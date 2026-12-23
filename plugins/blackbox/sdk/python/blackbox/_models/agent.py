@@ -323,5 +323,15 @@ class AgentUnprotectedRun(_Record):
     reason: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
+@dataclass(frozen=True)
+class ExportedInstance(_Record):
+    """One instance of the person's agent history export (``settings.export_history``): the instance as the owner sees it and its timeline, oldest first (at most 500 entries, as the dashboard's export holds). Never a prompt's text: a kept prompt is read by its entry's ``entry_id`` (``agents.kept_prompt``), behind the person's own switch."""
 
-__all__ = ["Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentHookSession", "AgentHooksChanged", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentUnprotectedRun", "AttachedAgent", "ConnectedAgent"]
+    _NESTED: ClassVar[dict[str, type]] = {"instance": AgentInstance, "actions": AgentAction}
+
+    instance: AgentInstance = field(default_factory=AgentInstance)
+    actions: tuple[AgentAction, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+
+__all__ = ["Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentHookSession", "AgentHooksChanged", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentUnprotectedRun", "AttachedAgent", "ConnectedAgent", "ExportedInstance"]

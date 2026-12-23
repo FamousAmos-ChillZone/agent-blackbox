@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:f160be3e01235d6349308a139a7a954e1724988007358a6545776843afae9e05 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:70f310c4d90f93573e6038a67e171a8c68287310ac2a22c823f9d375a0a0a614 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3717,6 +3717,9 @@ var BlackboxError = class extends Error {
 var EngineUnavailable = class extends BlackboxError {
   static defaultCode = "engine_unavailable";
 };
+var EngineStarting = class extends EngineUnavailable {
+  static defaultCode = "engine_starting";
+};
 var EngineNotRunning = class extends EngineUnavailable {
   static defaultCode = "engine_not_running";
 };
@@ -3772,6 +3775,7 @@ var Blocked = class extends BlackboxError {
 };
 var BY_CODE = {
   engine_unavailable: EngineUnavailable,
+  engine_starting: EngineStarting,
   engine_identity_unproven: EngineIdentityUnproven,
   engine_too_old: EngineTooOld,
   not_authorized: NotAuthorized,
@@ -4053,7 +4057,8 @@ var FINDING_FIELDS = [
   ["after_install", () => false],
   ["occurrence", () => ""],
   ["source", () => "heuristic"],
-  ["host_agent", () => ""]
+  ["host_agent", () => ""],
+  ["tool_call_id", () => ""]
 ];
 function decodeFinding(body) {
   return decodeWith(body, "Finding", FINDING_FIELDS);
@@ -4351,31 +4356,6 @@ var NOTIFICATIONPOLICY_FIELDS = [
 function decodeNotificationPolicy(body) {
   return decodeWith(body, "NotificationPolicy", NOTIFICATIONPOLICY_FIELDS);
 }
-var SETTINGS_FIELDS = [
-  ["mode", null],
-  ["block_severity", () => "critical"],
-  ["notifications", () => decodeNotificationPolicy({}), decodeNotificationPolicy],
-  ["conversation_text", () => "off"],
-  ["conversation_text_until", () => null],
-  ["auto_attach", () => null],
-  ["record_prompt_text", () => false],
-  ["history_days", () => 30]
-];
-function decodeSettings(body) {
-  return decodeWith(body, "Settings", SETTINGS_FIELDS);
-}
-var SETTINGSCHANGE_FIELDS = [
-  ["mode", () => null],
-  ["block_severity", () => null],
-  ["notifications", () => null, decodeNotificationPolicyChange],
-  ["conversation_text", () => null],
-  ["auto_attach", () => null],
-  ["record_prompt_text", () => null],
-  ["history_days", () => null]
-];
-function decodeSettingsChange(body) {
-  return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS);
-}
 var EVENT_FIELDS = [
   ["cursor", null],
   ["kind", null],
@@ -4422,6 +4402,69 @@ var ERRORBODY_FIELDS = [
 ];
 function decodeErrorBody(body) {
   return decodeWith(body, "ErrorBody", ERRORBODY_FIELDS);
+}
+var CATEGORYSETTING_FIELDS = [
+  ["key", null],
+  ["enabled", () => true],
+  ["min_severity", () => "info"]
+];
+function decodeCategorySetting(body) {
+  return decodeWith(body, "CategorySetting", CATEGORYSETTING_FIELDS);
+}
+var CATEGORYCHANGE_FIELDS = [
+  ["key", null],
+  ["enabled", () => null],
+  ["min_severity", () => null]
+];
+function decodeCategoryChange(body) {
+  return decodeWith(body, "CategoryChange", CATEGORYCHANGE_FIELDS);
+}
+var SETTINGS_FIELDS = [
+  ["mode", null],
+  ["block_severity", () => "critical"],
+  ["notifications", () => decodeNotificationPolicy({}), decodeNotificationPolicy],
+  ["conversation_text", () => "off"],
+  ["conversation_text_until", () => null],
+  ["auto_attach", () => null],
+  ["record_prompt_text", () => false],
+  ["history_days", () => 30],
+  ["categories", () => [], decodeCategorySetting],
+  ["category_labels", () => {
+  }],
+  ["protected_paths", () => []],
+  ["default_protected_paths", () => []],
+  ["discover", () => true],
+  ["osv_lookup", () => true],
+  ["community_sandbox", () => false],
+  ["report_min_severity", () => "high"],
+  ["sharing_on", () => null]
+];
+function decodeSettings(body) {
+  return decodeWith(body, "Settings", SETTINGS_FIELDS);
+}
+var SETTINGSCHANGE_FIELDS = [
+  ["mode", () => null],
+  ["block_severity", () => null],
+  ["notifications", () => null, decodeNotificationPolicyChange],
+  ["conversation_text", () => null],
+  ["auto_attach", () => null],
+  ["record_prompt_text", () => null],
+  ["history_days", () => null],
+  ["categories", () => [], decodeCategoryChange],
+  ["protected_paths", () => null],
+  ["discover", () => null],
+  ["osv_lookup", () => null],
+  ["community_sandbox", () => null],
+  ["report_min_severity", () => null]
+];
+function decodeSettingsChange(body) {
+  return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS);
+}
+var PROMPTTEXTDELETED_FIELDS = [
+  ["deleted", () => 0]
+];
+function decodePromptTextDeleted(body) {
+  return decodeWith(body, "PromptTextDeleted", PROMPTTEXTDELETED_FIELDS);
 }
 var AGENT_FIELDS = [
   ["id", null],
@@ -4700,6 +4743,13 @@ var AGENTUNPROTECTEDRUN_FIELDS = [
 ];
 function decodeAgentUnprotectedRun(body) {
   return decodeWith(body, "AgentUnprotectedRun", AGENTUNPROTECTEDRUN_FIELDS);
+}
+var EXPORTEDINSTANCE_FIELDS = [
+  ["instance", null, decodeAgentInstance],
+  ["actions", () => [], decodeAgentAction]
+];
+function decodeExportedInstance(body) {
+  return decodeWith(body, "ExportedInstance", EXPORTEDINSTANCE_FIELDS);
 }
 var AGENTMAPTERM_FIELDS = [
   ["id", null],
@@ -5019,6 +5069,51 @@ var ADDITIONCHANGE_FIELDS = [
 ];
 function decodeAdditionChange(body) {
   return decodeWith(body, "AdditionChange", ADDITIONCHANGE_FIELDS);
+}
+var ACTIVITYFINDING_FIELDS = [
+  ["title", () => ""]
+];
+function decodeActivityFinding(body) {
+  return decodeWith(body, "ActivityFinding", ACTIVITYFINDING_FIELDS);
+}
+var ACTIVITYENTRY_FIELDS = [
+  ["at", () => 0],
+  ["event", () => ""],
+  ["agent", () => ""],
+  ["tool", () => ""],
+  ["tool_call_id", () => ""],
+  ["decision", () => ""],
+  ["finding_count", () => 0],
+  ["findings", () => [], decodeActivityFinding]
+];
+function decodeActivityEntry(body) {
+  return decodeWith(body, "ActivityEntry", ACTIVITYENTRY_FIELDS);
+}
+var OVERVIEWENFORCER_FIELDS = [
+  ["running", () => false],
+  ["blocked_total", () => 0],
+  ["firewall_dropped", () => 0]
+];
+function decodeOverviewEnforcer(body) {
+  return decodeWith(body, "OverviewEnforcer", OVERVIEWENFORCER_FIELDS);
+}
+var OVERVIEWHEALTHITEM_FIELDS = [
+  ["message", () => ""],
+  ["what_to_do", () => ""],
+  ["red", () => false],
+  ["kind", () => "info"]
+];
+function decodeOverviewHealthItem(body) {
+  return decodeWith(body, "OverviewHealthItem", OVERVIEWHEALTHITEM_FIELDS);
+}
+var OVERVIEW_FIELDS = [
+  ["today_checked", () => 0],
+  ["enforcer", () => decodeOverviewEnforcer({}), decodeOverviewEnforcer],
+  ["items", () => [], decodeOverviewHealthItem],
+  ["ruleset_age", () => null]
+];
+function decodeOverview(body) {
+  return decodeWith(body, "Overview", OVERVIEW_FIELDS);
 }
 var SHIELDEVENTFACT_FIELDS = [
   ["label", null],
@@ -6064,12 +6159,15 @@ var DECODERS2 = {
   ProtectionChange: decodeProtectionChange,
   ListingAccepted: decodeListingAccepted,
   NotificationPolicy: decodeNotificationPolicy,
-  Settings: decodeSettings,
-  SettingsChange: decodeSettingsChange,
   Event: decodeEvent,
   Job: decodeJob,
   HookAnswer: decodeHookAnswer,
   ErrorBody: decodeErrorBody,
+  CategorySetting: decodeCategorySetting,
+  CategoryChange: decodeCategoryChange,
+  Settings: decodeSettings,
+  SettingsChange: decodeSettingsChange,
+  PromptTextDeleted: decodePromptTextDeleted,
   Agent: decodeAgent,
   AgentProtection: decodeAgentProtection,
   AgentAction: decodeAgentAction,
@@ -6091,6 +6189,7 @@ var DECODERS2 = {
   AgentProtectAll: decodeAgentProtectAll,
   ConnectedAgent: decodeConnectedAgent,
   AgentUnprotectedRun: decodeAgentUnprotectedRun,
+  ExportedInstance: decodeExportedInstance,
   AgentMapTerm: decodeAgentMapTerm,
   AgentMapSource: decodeAgentMapSource,
   AgentMapProfiles: decodeAgentMapProfiles,
@@ -6120,6 +6219,11 @@ var DECODERS2 = {
   ShieldAddition: decodeShieldAddition,
   ShieldAdditionInfo: decodeShieldAdditionInfo,
   AdditionChange: decodeAdditionChange,
+  ActivityFinding: decodeActivityFinding,
+  ActivityEntry: decodeActivityEntry,
+  OverviewEnforcer: decodeOverviewEnforcer,
+  OverviewHealthItem: decodeOverviewHealthItem,
+  Overview: decodeOverview,
   ShieldEventFact: decodeShieldEventFact,
   ShieldEventStep: decodeShieldEventStep,
   ShieldEventSession: decodeShieldEventSession,
@@ -6227,6 +6331,8 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/findings/{id}", operation: "findings.get", scopes: ["owner", "agent", "viewer"], changes: false, mayHold: false, response: "Finding" },
   { method: "GET", path: "/api/v1/findings/occurrences/{id}", operation: "findings.occurrence", scopes: ["owner"], changes: false, mayHold: false, response: "FindingConversation" },
   { method: "GET", path: "/api/v1/findings/occurrences/{id}/watch", operation: "findings.watch", scopes: ["owner"], changes: false, mayHold: false, response: "WatchSuggestion" },
+  { method: "GET", path: "/api/v1/activity", operation: "activity.recent", scopes: ["owner"], changes: false, mayHold: false, response: "ActivityEntry" },
+  { method: "GET", path: "/api/v1/overview", operation: "overview.get", scopes: ["owner"], changes: false, mayHold: false, response: "Overview" },
   { method: "GET", path: "/api/v1/events", operation: "events.read", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Event" },
   { method: "GET", path: "/api/v1/approvals", operation: "approvals.waiting", scopes: ["owner"], changes: false, mayHold: false, response: "Approval" },
   { method: "GET", path: "/api/v1/approvals/{id}", operation: "approvals.get", scopes: ["owner"], changes: false, mayHold: false, response: "Approval" },
@@ -6320,6 +6426,8 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/shields/{id}/settings", operation: "shields.settings", scopes: ["owner"], changes: false, mayHold: false, response: "ShieldSettingsForm" },
   { method: "POST", path: "/api/v1/shields/{id}/settings", operation: "shields.update_settings", scopes: ["owner"], changes: true, mayHold: true, response: "ShieldSettingsForm" },
   { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true, response: "Settings" },
+  { method: "POST", path: "/api/v1/settings/prompt-text/delete", operation: "settings.delete_prompt_text", scopes: ["owner"], changes: true, mayHold: false, response: "PromptTextDeleted" },
+  { method: "GET", path: "/api/v1/settings/history/export", operation: "settings.export_history", scopes: ["owner"], changes: false, mayHold: false, response: "ExportedInstance" },
   { method: "GET", path: "/api/v1/notifications/feed", operation: "notifications.feed", scopes: ["owner"], changes: false, mayHold: false, response: "NotificationFeed" },
   { method: "POST", path: "/api/v1/notifications/lease", operation: "notifications.lease", scopes: ["owner"], changes: true, mayHold: false, response: "NotificationLease" },
   { method: "POST", path: "/api/v1/notifications/delivered", operation: "notifications.delivered", scopes: ["owner"], changes: true, mayHold: false, response: "DeliveredCursor" },
@@ -6561,6 +6669,15 @@ var Settings = class extends Namespace {
   /** Lowering protection resolves to a held change (sharing consent is not a setting). */
   update(change) {
     return this.change(op("settings.update"), Object.fromEntries(Object.entries(change).filter(([, value]) => value !== null && value !== void 0)));
+  }
+  /** Delete every kept prompt text now; it can not be undone (the entries, findings and audit trail stay). The
+   * answer says only how many entries lost their text: read the state after with `agents.prompt_text`. */
+  deletePromptText() {
+    return this.post(op("settings.delete_prompt_text"), {});
+  }
+  /** The person's agent history to keep, a page at a time (oldest first, with its total); never a prompt's text. */
+  exportHistory(options2 = {}) {
+    return this.fetchPage(op("settings.export_history"), { limit: options2.limit ?? 10, cursor: options2.cursor ?? null });
   }
 };
 var Approvals = class extends Namespace {
@@ -6905,6 +7022,17 @@ var Notifications = class extends Namespace {
   /** The person asked to be notified (call it from their click): the system asks them once. */
   allow() {
     return this.post(op("notifications.allow"), {});
+  }
+};
+var Activity = class extends Namespace {
+  /** One page, newest first; `total` is how many entries there are in all. */
+  recent(options2 = {}) {
+    return this.fetchPage(op("activity.recent"), { limit: options2.limit ?? 20, cursor: options2.cursor });
+  }
+};
+var Overview = class extends Namespace {
+  get() {
+    return this.fetchOne(op("overview.get"));
   }
 };
 var Protection = class extends Namespace {
@@ -7547,6 +7675,8 @@ var Client = class extends AgentClient {
   jobs;
   protection;
   notifications;
+  activity;
+  overview;
   /** @internal Build it with `connect()`. */
   constructor(link) {
     super(link);
@@ -7557,6 +7687,8 @@ var Client = class extends AgentClient {
     this.jobs = new Jobs(this);
     this.protection = new Protection(this);
     this.notifications = new Notifications(this);
+    this.activity = new Activity(this);
+    this.overview = new Overview(this);
   }
   makePermissions() {
     return new Permissions(this);

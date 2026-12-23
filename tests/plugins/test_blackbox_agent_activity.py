@@ -184,7 +184,7 @@ def test_turning_it_off_stops_serving_the_text_and_deleting_removes_it():
     assert prompt_text.status().stored == 1 and "1 earlier entry still holds text until deleted" in prompt_text.status().statement
     _send("claude-code", "prompt", {"session_id": "p4", "cwd": "/w/app", "prompt": "second " + PROMPT})
     assert prompt_text.status().stored == 1                                                    # off: nothing new is kept
-    assert prompt_text.delete_stored() == 1 and prompt_text.status().statement == "Prompt text: not recorded."
+    assert prompt_text.delete_stored(by=prompt_text.BY_DASHBOARD) == 1 and prompt_text.status().statement == "Prompt text: not recorded."
     assert MARKER not in _blackbox_files()
     assert len(store.actions(key)) == 2                                                        # the entries stay
     assert json.loads(prompt_text.consent_path().read_text(encoding="utf-8"))["changes"][-1]["recording"] is False

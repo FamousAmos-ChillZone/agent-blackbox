@@ -115,25 +115,6 @@ class AgentPermissions(_Namespace):
         return models.Ask.from_json(answer.body)
 
 
-
-
-class Settings(_Namespace):
-    """The protection settings (sharing consent is not one of them)."""
-
-    def get(self) -> models.Settings:
-        return self._get(_op("settings.get"), models.Settings)
-
-    def update(self, *, mode: Optional[str] = None, block_severity: Optional[str] = None,
-               notifications: Optional[models.NotificationPolicyChange] = None,
-               conversation_text: Optional[str] = None) -> Change[models.Settings]:
-        """*notifications*: only the policy fields it names change. *conversation_text*: who may read the conversation
-        text Blackbox keeps — "off", "this-dashboard" or "on" (24 hours). Each step up waits for the person."""
-        body: dict[str, object] = {"mode": mode, "block_severity": block_severity, "conversation_text": conversation_text}
-        if notifications is not None:
-            body["notifications"] = policy_body(notifications)
-        return self._change(_op("settings.update"), {k: v for k, v in body.items() if v is not None}, models.Settings)
-
-
 class Agents(_Namespace):
     """The agents on this machine."""
 
@@ -269,7 +250,7 @@ class FileShield(_Namespace):
 # WHY here, not at the top: each builds on _Namespace, Change and Page above.
 from ._namespaces.approvals import Approvals
 from ._namespaces.network import NetworkShield
-from ._namespaces.notifications import Notifications, policy_body
+from ._namespaces.notifications import Notifications
 from ._namespaces.permissions import Permissions
 
 
@@ -338,14 +319,18 @@ class Protection(_Namespace):
         return self._change(_op("protection.set"), {"stopped": bool(stopped)}, models.ProtectionState)
 
 
-# WHY here, not at the top: it builds on _Namespace and _op above (split out by the size alarm).
+# WHY here, not at the top: they build on _Namespace and _op above (split out by the size alarm).
+from ._namespaces.activity import Activity
 from ._namespaces.jobs import MAX_JOB_POLL, Jobs
+from ._namespaces.overview import Overview
+from ._namespaces.settings import Settings
 from ._namespaces.threats import OwnerThreats, Threats
 
 
 __all__ = [
     "MAX_JOB_POLL",
     "POLL_SECONDS",
+    "Activity",
     "AgentPermissions",
     "Agents",
     "Approvals",
@@ -354,6 +339,7 @@ __all__ = [
     "Jobs",
     "NetworkShield",
     "Notifications",
+    "Overview",
     "OwnerThreats",
     "Page",
     "Permissions",

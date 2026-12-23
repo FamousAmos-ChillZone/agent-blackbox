@@ -3,18 +3,20 @@ the dashboard's own Save (``changes.through_approvals`` on ``/api/settings`` and
 
 Usage::
 
-    settings()                                          # -> models.Settings (raises NotRead while "starting")
+    settings(wiring)                                    # -> models.Settings (raises NotRead while "starting")
     update_settings(models.SettingsChange(mode="audit"))  # -> changes.Outcome (value: models.Settings)
     protect_agent("hermes-1a2b3c4d5e6f", models.AgentProtection(on=False))   # -> Outcome | None (no such agent)
     set_agent_hooks("claude-code", models.AgentProtection(on=False))  # -> Outcome | None (no such coding agent)
     shield_settings("network-shield")                   # -> models.ShieldSettingsForm | None (no such shield)
     update_shield_settings("network-shield", models.ShieldSettingsChange(enabled=True))   # -> Outcome | None
 
-Only what v1 names is written (mode, block severity, the notification policy's fields): the sharing switch is never
-one (DEC-275), so a v1 change can not opt the person in. The notification policy is read whole; a change of it keeps
-every field it does not name, and is checked by ``notify``'s own validator before it is judged (a malformed one is
-refused, never held). Turning protection down — Audit, a higher block severity, notices or security notices off, an
-agent muted, an agent no longer protected — is held for the person (the notifications judge is ``notify``'s).
+Only what v1 names is written (mode, block severity, the notification policy's fields, and the Settings screen's other
+fields in ``engine.protection_settings``: the detection categories and the rest): the sharing switch is never one
+(DEC-275), so a v1 change can not opt the person in. The notification policy is read whole; a change of it keeps every
+field it does not name, and is checked by ``notify``'s own validator before it is judged (a malformed one is refused,
+never held). Turning protection down — Audit, a higher block severity, notices or security notices off, an agent muted,
+a detection category off or flagging from a higher severity, an agent no longer protected — is held for the person
+(the notifications judge is ``notify``'s).
 
 A shield's settings form is exactly what the dashboard's Settings draws for it (``shields.settings_view``), and its
 change is the dashboard's own Save of that shield's section (``{"shields": {id: section}}`` naming only what changes),
@@ -23,10 +25,13 @@ judged the same way: switching a shield off, picking less, allowing more or prot
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
-from . import models, readings
+from . import models, protection_settings, readings
 from .changes import Outcome, through_approvals
+
+if TYPE_CHECKING:
+    from .wiring import Wiring
 
 SETTINGS_ROUTE = "/api/settings"
 AGENTS_ROUTE = "/api/agents/protection"
@@ -38,19 +43,33 @@ NOTIFICATION_FIELDS = ("enabled", "security", "lifecycle", "digest", "watched", 
 
 
 class NotRead(Exception):
-    """The saved settings were not read yet (the engine is starting): never a guessed mode."""
+    """The saved settings could not be read: never a guessed mode. ``starting`` is true while they were simply not
+    read YET (the engine is starting); false when a read was tried and failed (the config file can not be read or
+    parsed: the message names which, in plain words — the person must fix it, waiting will not help) or the saved mode
+    itself can not be read."""
+
+    def __init__(self, message: str, *, starting: bool) -> None:
+        super().__init__(message)
+        self.starting = starting
 
 
 class NotApplied(Exception):
     """The change was decided but could not be saved (the words say why)."""
 
 
-def settings() -> models.Settings:
+def settings(wiring: Optional[Wiring] = None) -> models.Settings:
+    """The settings now; *wiring* (the app's) says whether sharing is on (None without one: could not tell)."""
     from .. import notify
     from ..kernel import settings as saved
     view = saved.read_settings()
-    if view.get("starting") or view.get("mode") not in models.choices(models.Settings, "mode"):
-        raise NotRead("the settings are still being read")
+    if view.get("starting"):
+        from ..kernel import config
+        unreadable = config.settings_unread_reason()
+        if unreadable:   # a read was tried and failed: the person must fix the file, waiting will not help
+            raise NotRead(f"the saved settings can not be used: {unreadable}", starting=False)
+        raise NotRead("the settings are still being read", starting=True)
+    if view.get("mode") not in models.choices(models.Settings, "mode"):
+        raise NotRead("the saved mode can not be read", starting=False)
     policy = notify.read_policy()
     from . import conversation
     return models.Settings(mode=view["mode"], block_severity=view["block_severity"],
@@ -59,7 +78,8 @@ def settings() -> models.Settings:
                            conversation_text=conversation.serving(), conversation_text_until=conversation.on_until(),
                            auto_attach=view["auto_attach"] if isinstance(view.get("auto_attach"), bool) else None,
                            record_prompt_text=(view.get("agent_activity") or {}).get("record_prompt_text") is True,
-                           history_days=int((view.get("agent_activity") or {}).get("history_days") or 30))
+                           history_days=int((view.get("agent_activity") or {}).get("history_days") or 30),
+                           **protection_settings.read(view, wiring.sharing_on() if wiring is not None else None))
 
 
 def _settings_payload(change: models.SettingsChange) -> dict[str, Any]:
@@ -79,6 +99,7 @@ def _settings_payload(change: models.SettingsChange) -> dict[str, Any]:
                                                  ("history_days", change.history_days)) if value is not None}
     if activity:   # deep-merged by the writer; recording on is a privacy change the judge holds (approvals.weakening)
         payload["agent_activity"] = activity
+    payload.update(protection_settings.payload(change))   # the Settings screen's other fields (raises BadRecord)
     return payload
 
 
@@ -106,7 +127,7 @@ def protect_all() -> models.AgentProtectAll:
     return models.AgentProtectAll(protected=int(done["protected"]), errors=tuple(str(error) for error in done["errors"]))
 
 
-def update_settings(change: models.SettingsChange) -> Outcome:
+def update_settings(change: models.SettingsChange, wiring: Optional[Wiring] = None) -> Outcome:
     from .. import notify, shields
     from ..kernel import settings as saved
     payload = _settings_payload(change)
@@ -123,7 +144,7 @@ def update_settings(change: models.SettingsChange) -> Outcome:
         if change.conversation_text is not None and not conversation.stamp(was):
             # WHY say so: "on" without its stamp reads off (the gate's protective branch) — never on without an end
             raise NotApplied("the conversation-text switch was saved, but its end time could not be: it reads off")
-        return settings()
+        return settings(wiring)
     return through_approvals(SETTINGS_ROUTE, payload, apply)
 
 

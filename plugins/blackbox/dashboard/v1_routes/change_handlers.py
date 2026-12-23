@@ -1,5 +1,6 @@
-"""The v1 operations over the settings, agent protection, permissions, asks and held changes: parse the body as its public record, call the engine
-(``engine.asks``), and answer the record, a page, a held change (428) or the error.
+"""The v1 operations over the settings (and the person's kept prompt text), agent protection, permissions, asks and held
+changes: parse the body as its public record, call the engine (``engine.asks``), and answer the record, a page, a
+held change (428) or the error.
 
 Usage::
 
@@ -65,8 +66,10 @@ def guarded(work: Callable[[Call], Any]) -> Callable[[Call], Any]:
                                  refusal.message)
         except engine.configuration.NotApplied as failed:   # decided, but the save itself refused it
             return answers.error(call.request, 400, "invalid_request", str(failed))
-        except engine.configuration.NotRead:   # never a guessed mode while the saved settings are read
-            return answers.error(call.request, 503, "engine_unavailable", "the settings are still being read")
+        except engine.configuration.NotRead as unread:   # never a guessed mode
+            if unread.starting:   # not read YET: the engine is starting, not broken
+                return answers.starting(call.request, str(unread))
+            return answers.error(call.request, 503, "engine_unavailable", str(unread))
     return handler
 
 
@@ -132,6 +135,22 @@ def _approval(call: Call) -> Any:
     return answers.ok(found) if found else answers.error(call.request, 404, "not_found", "no such held change")
 
 
+def _update_settings(call: Call) -> Any:
+    """A settings change; one that names a sharing field is refused by name, in DEC-275's words (never applied)."""
+    try:
+        named = json.loads(call.body or b"{}")
+    except ValueError:
+        named = None
+    sharing = next((name for name in engine.protection_settings.SHARING_FIELDS if isinstance(named, dict) and name in named), "")
+    if sharing:
+        return answers.error(call.request, 400, "invalid_request", engine.protection_settings.SHARING_REFUSED, param=sharing)
+    change = record(call, engine.models.SettingsChange)
+    try:
+        return outcome(call, call.front.configuration.update_settings(change, call.front.wiring))
+    except engine.models.BadRecord as bad:   # a field the record reads but the setting has no value for (a category)
+        return answers.error(call.request, 400, "invalid_request", str(bad), param=bad.param)
+
+
 def _shield_settings(call: Call) -> Any:
     form = call.front.configuration.shield_settings(call.ident)
     return answers.ok(form) if form else answers.error(call.request, 404, "not_found", "no such shield")
@@ -146,6 +165,15 @@ def _update_shield_settings(call: Call) -> Any:
     return outcome(call, result) if result else answers.error(call.request, 404, "not_found", "no such shield")
 
 
+def _export_history(call: Call) -> Any:
+    """One page of the person's history export (``engine.history.export``), with its total."""
+    limit = call.query.get("limit") or str(engine.history.MAX_EXPORT_PAGE)
+    if not limit.isdigit():
+        return answers.error(call.request, 400, "invalid_request", "limit is a number", param="limit")
+    items, next_cursor, total = engine.history.export(int(limit), call.query.get("cursor"))
+    return answers.page(items, next_cursor, total=total)
+
+
 def _protect_agent(call: Call) -> Any:
     result = call.front.configuration.protect_agent(call.ident, record(call, engine.models.AgentProtection))
     return outcome(call, result) if result else answers.error(call.request, 404, "not_found", "no such agent")
@@ -156,16 +184,28 @@ def _set_hooks(call: Call) -> Any:
     return outcome(call, result) if result else answers.error(call.request, 404, "not_found", "no such coding agent")
 
 
-def _protect_all(call: Call) -> Any:
-    """Protect every agent: it takes no fields, and one it does not take is refused by name (like every v1 body)."""
+def _fieldless(call: Call, what: str) -> Any:
+    """None for an empty body; else the 400 that refuses its first field by name (like every v1 body)."""
     try:
         body = json.loads(call.body or b"{}")
     except ValueError:
         body = None
-    if not isinstance(body, dict) or body:
-        extra = next(iter(body), "") if isinstance(body, dict) else ""
-        return answers.error(call.request, 400, "invalid_request", "protect-all takes no fields", param=str(extra))
-    return answers.ok(call.front.configuration.protect_all())
+    if isinstance(body, dict) and not body:
+        return None
+    extra = next(iter(body), "") if isinstance(body, dict) else ""
+    return answers.error(call.request, 400, "invalid_request", f"{what} takes no fields", param=str(extra))
+
+
+def _protect_all(call: Call) -> Any:
+    """Protect every agent: it takes no fields."""
+    refused = _fieldless(call, "protect-all")
+    return refused if refused is not None else answers.ok(call.front.configuration.protect_all())
+
+
+def _delete_prompt_text(call: Call) -> Any:
+    """Delete every kept prompt text (``engine.history``): it takes no fields, and applies at once."""
+    refused = _fieldless(call, "deleting the prompt text")
+    return refused if refused is not None else answers.ok(engine.history.delete_prompt_text())
 
 
 def _forget_agent(call: Call) -> Any:
@@ -175,9 +215,8 @@ def _forget_agent(call: Call) -> Any:
 
 
 CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for name, work in {
-    "settings.get": lambda call: answers.ok(call.front.configuration.settings()),
-    "settings.update": lambda call: outcome(call, call.front.configuration.update_settings(
-        record(call, engine.models.SettingsChange))),
+    "settings.get": lambda call: answers.ok(call.front.configuration.settings(call.front.wiring)),
+    "settings.update": _update_settings,
     "shields.settings": _shield_settings,
     "shields.update_settings": _update_shield_settings,
     "agents.protect": _protect_agent,
@@ -186,6 +225,8 @@ CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for nam
                                                                engine.viewer.attach_coverage)),
     "agents.protect_all": _protect_all,
     "agents.forget": _forget_agent,
+    "settings.delete_prompt_text": _delete_prompt_text,
+    "settings.export_history": _export_history,
     "protection.get": lambda call: answers.ok(call.front.configuration.protection_state()),
     "protection.set": lambda call: outcome(call, call.front.configuration.set_protection(
         record(call, engine.models.ProtectionChange))),

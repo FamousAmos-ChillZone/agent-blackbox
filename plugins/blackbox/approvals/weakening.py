@@ -110,6 +110,11 @@ def _settings(body: Mapping[str, Any], current: Current) -> list[str]:
     for key, what in PROTECTING_SWITCHES.items():
         if body.get(key) is False and now.get(key, True) is not False:
             out.append(f"Stop {what}")
+    # WHY: report_min_severity is the share floor AND the floor heuristic findings are flagged from (guard.reporting's
+    # meets_report_threshold), so raised it flags less; a floor that could not be read reads as info (LES-159).
+    floor = _saved_severity(body.get("report_min_severity"))
+    if floor and SEVERITY_RANK[floor] > SEVERITY_RANK.get(_saved_severity(now.get("report_min_severity")) or "info", 0):
+        out.append(f"Flag heuristic findings only at {floor} and above")
     out.extend(_categories(body.get("categories"), now.get("categories")))
     for key, judge in SECTION_JUDGES.items():   # a section another package owns (notifications)
         if key in body:

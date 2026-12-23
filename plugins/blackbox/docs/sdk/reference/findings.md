@@ -49,7 +49,8 @@ Example answer:
   "source": "public",
   "tier": "verified",
   "title": "",
-  "tool": ""
+  "tool": "",
+  "tool_call_id": ""
 }
 ```
 
@@ -106,7 +107,8 @@ Example answer:
     "source": "public",
     "tier": "verified",
     "title": "",
-    "tool": ""
+    "tool": "",
+    "tool_call_id": ""
   },
   "included": false,
   "tool_input": "",
@@ -163,7 +165,8 @@ Example answer:
       "source": "public",
       "tier": "verified",
       "title": "",
-      "tool": ""
+      "tool": "",
+      "tool_call_id": ""
     }
   ],
   "next_cursor": "",

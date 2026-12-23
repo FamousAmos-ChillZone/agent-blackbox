@@ -113,6 +113,12 @@ class AsyncAgentClient:
     def scope(self) -> str: ...
 
 
+class AsyncActivity:
+    """Awaitable :class:`blackbox.namespaces.Activity`."""
+
+    async def recent(self, limit: int = ..., cursor: Optional[str] = ...) -> Page[models.ActivityEntry]: ...
+
+
 class AsyncAgents:
     """Awaitable :class:`blackbox.namespaces.Agents`."""
 
@@ -168,6 +174,12 @@ class AsyncNotifications:
     async def test(self) -> models.NotificationTest: ...
 
 
+class AsyncOverview:
+    """Awaitable :class:`blackbox.namespaces.Overview`."""
+
+    async def get(self) -> models.Overview: ...
+
+
 class AsyncPermissions(AsyncAgentPermissions):
     """Awaitable :class:`blackbox.namespaces.Permissions`."""
 
@@ -193,8 +205,10 @@ class AsyncProtection:
 class AsyncSettings:
     """Awaitable :class:`blackbox.namespaces.Settings`."""
 
+    async def delete_prompt_text(self) -> models.PromptTextDeleted: ...
+    async def export_history(self, limit: int = ..., cursor: Optional[str] = ...) -> Page[models.ExportedInstance]: ...
     async def get(self) -> models.Settings: ...
-    async def update(self, *, mode: Optional[str] = ..., block_severity: Optional[str] = ..., notifications: Optional[models.NotificationPolicyChange] = ..., conversation_text: Optional[str] = ...) -> AsyncChange[models.Settings]: ...
+    async def update(self, *, mode: Optional[str] = ..., block_severity: Optional[str] = ..., notifications: Optional[models.NotificationPolicyChange] = ..., conversation_text: Optional[str] = ..., categories: Sequence[models.CategoryChange] = ..., protected_paths: Optional[Sequence[str]] = ..., discover: Optional[bool] = ..., osv_lookup: Optional[bool] = ..., community_sandbox: Optional[bool] = ..., report_min_severity: Optional[str] = ...) -> AsyncChange[models.Settings]: ...
 
 
 class AsyncFileShield:
@@ -271,6 +285,8 @@ class AsyncClient(AsyncAgentClient):
     """Awaitable :class:`blackbox.Client`: what ``connect_async()`` answers, every namespace."""
 
     @property
+    def activity(self) -> AsyncActivity: ...
+    @property
     def agents(self) -> AsyncAgents: ...
     @property
     def approvals(self) -> AsyncApprovals: ...
@@ -278,6 +294,8 @@ class AsyncClient(AsyncAgentClient):
     def jobs(self) -> AsyncJobs: ...
     @property
     def notifications(self) -> AsyncNotifications: ...
+    @property
+    def overview(self) -> AsyncOverview: ...
     @property
     def permissions(self) -> AsyncPermissions: ...
     @property

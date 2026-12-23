@@ -24,12 +24,11 @@ community pulse beats while the dashboard runs even with no browser open (KI-283
 from __future__ import annotations
 
 import json
-import time
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
 from .. import community as _community   # the community page's counts and their reads (community.page)
-from . import trust_routes
+from . import operator_health, trust_routes
 from .lifecycle import on_shutdown, on_startup
 from .pulse_driver import PulseDriver
 from .safe_payloads import safe_identifier, safe_text, sanitized_ledger
@@ -81,6 +80,13 @@ def effective_sharing(result: dict[str, Any]) -> dict[str, Any]:
     if "report" in view:
         view["report"] = bool(view["report"]) and community.consent.in_force()
     return result
+
+
+def sharing_now() -> bool:
+    """Whether community sharing is on as ``GET /api/settings`` shows it (:func:`effective_sharing`: the switch AND a
+    consent in force) — the one reading v1's settings read serves (``engine.Wiring.sharing_on``)."""
+    from ..kernel import settings
+    return bool(effective_sharing({"report": settings.read_settings().get("report")})["report"])
 
 
 def community_stats_payload(verified_reports: VerifiedReportsRead, settings: Optional[Settings] = None) -> Any:
@@ -212,40 +218,6 @@ MembershipStatusCache = _community.page.MembershipStatusCache
 MEMBERSHIP_STATUS = _community.page.MEMBERSHIP_STATUS
 
 
-def _admission_value(cfg: Any) -> str:
-    """The admission state for the health banner, "" when no graph is configured."""
-    if not getattr(cfg, "context_graph_id", ""):
-        return ""
-    status = MEMBERSHIP_STATUS.read(cfg)
-    return status.admission.value if status is not None else ""
-
-
-def health_payload(community_read: CommunityReadSource, node_reachable: Callable[[Any], bool],
-                   settings: Optional[Settings] = None) -> dict[str, Any]:
-    """R10: the operator's health items from the same inputs `blackbox status` uses."""
-    from .. import audit, community, engine, ruleset, sync
-    from ..kernel import health
-    from . import sync_meter
-
-    cfg = engine.Wiring.settings_now(settings)
-    ruleset.pulse(cfg)   # R16: the dashboard is a long-lived process — its health poll keeps the pulse going
-    rs = ruleset.peek(cfg)
-    read = community_read(cfg) if getattr(cfg, "context_graph_id", "") else None
-    retries = community.share_retry_stats()
-    reachable, lookups = node_reachable(cfg), ruleset.live.HEALTH.read()
-    inputs = health.gather(cfg, rs, reachable, read, audit.blocked_counts_by_identifier(), time.time(),
-                           node_starting=not reachable and sync.node_starting(cfg),
-                           store_damage="" if reachable else sync.store_damage(cfg), store_open=sync.store_open(cfg),
-                           pending_shares=retries.pending, shares_given_up=retries.given_up,
-                           sharing_consent_problem=community.consent.why_not(),
-                           verified_lookup_problem=lookups.problem(), verified_lookup_store_answers=lookups.store_answers,
-                           first_sync=sync_meter.first_sync_state(),
-                           admission=_admission_value(cfg), sharing_since=community.consent.in_force_since(), graph_sync_problem=sync.unfinished_reason(cfg))
-    items = health.operator_health(inputs)
-    return {"items": [{**item.as_dict(), "red": health.red(item)} for item in items],
-            "ruleset_age": health.ruleset_age_text(inputs.ruleset_age_s), "community_paused": inputs.community_paused}
-
-
 def _envelope_proof(signed_text: str) -> dict[str, Any]:
     """What a signed statement proves, read from the statement itself: the signer's
     key, the record fingerprint (sha256 of exactly the signed bytes — anyone can
@@ -330,14 +302,21 @@ def register_community_routes(app: Any, *, community_read: CommunityReadSource,
     approvals.SECTION_JUDGES[community.consent.SHARING_KEY] = approvals.privacy(community.consent.sharing_weakening)   # consent is the person's
     verified_reports = _reports_of(community_read)
     reachable = node_reachable or (lambda cfg: True)
-    settings = engine.Wiring.of(app).config   # the app's settings reader (I2)
+    wiring = engine.Wiring.of(app)
+    settings = wiring.config   # the app's settings reader (I2)
+
+    def health_now() -> tuple[list[Any], Optional[float]]:
+        items, inputs = operator_health.reading(community_read, reachable, settings)
+        return items, inputs.ruleset_age_s
+    wiring.serve_health(health_now)   # the engine's v1 overview serves these same items (never a second reader)
+    wiring.serve_sharing(sharing_now)   # v1's settings read says sharing as the Settings toggle reads it (read only)
     driver = pulse_driver or PulseDriver(settings=settings)
     on_startup(app)(driver.start)
     on_shutdown(app)(driver.stop)
 
     @app.get("/api/health")
     def health_items() -> Any:
-        return health_payload(community_read, reachable, settings)
+        return operator_health.health_payload(community_read, reachable, settings)
 
     @app.get("/api/community-stats")
     def community_stats() -> Any:

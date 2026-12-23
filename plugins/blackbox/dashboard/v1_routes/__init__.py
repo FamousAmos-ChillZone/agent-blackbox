@@ -96,7 +96,8 @@ def _endpoint(route: Any):
             return answers.error(request, 501, "internal", f"the engine does not serve {route.operation} yet")
         call = handlers.Call(request=request, caller=caller, front=state.engine, change_token=state.change_token,
                              instance_id=state.engine_instance, ident=unquote(request.path_params.get("id", "")),
-                             query=dict(request.query_params), body=body)
+                             query=dict(request.query_params), body=body,
+                             started=getattr(state, "engine_started", 0.0))
         key = request.headers.get(idempotency.KEY_HEADER) if route.changes else None
         if key is None:
             return await run_in_threadpool(handler, call)
@@ -163,6 +164,7 @@ def register(app: Any, _swr: Any = None) -> None:
     # The app's own wiring when create_app built one (its settings reader, node clients and node probe, I2).
     app.state.engine = engine.Engine(home=constants.blackbox_home(), port=0, wiring=getattr(app.state, "wiring", None))
     app.state.engine_instance = "i-" + secrets.token_hex(6)
+    app.state.engine_started = handlers.monotonic()   # the start window of a health proof before the port (handlers)
     for route in sorted(engine.contract.ROUTES, key=_specific_first):
         app.add_api_route(_mounted_path(route.path), _endpoint(route), methods=[route.method], include_in_schema=False)
 

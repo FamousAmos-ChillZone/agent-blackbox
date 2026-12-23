@@ -14,13 +14,14 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar, Literal, Mapping, Optional
 
+from ._models.activity import ActivityEntry, ActivityFinding
 from ._models.addition import AdditionChange, ShieldAddition, ShieldAdditionInfo
 from ._models.agent import (
     Agent, AgentAction, AgentAttachCoverage, AgentCoverage, AgentFacet,
     AgentHistoryFacets, AgentHooksChanged, AgentHookSession, AgentInstance,
     AgentInstructionFile, AgentMcpServer, AgentProblem, AgentProcess, AgentProfile,
     AgentProfileDetail, AgentProtectAll, AgentProtection, AgentScopeSettings,
-    AgentUnprotectedRun, AttachedAgent, ConnectedAgent,
+    AgentUnprotectedRun, AttachedAgent, ConnectedAgent, ExportedInstance,
 )
 from ._models.agent_map import (
     AgentMap, AgentMapCoverage, AgentMapEntry, AgentMapEvent, AgentMapInstalled,
@@ -51,10 +52,14 @@ from ._models.notification import (
     NotificationFeed, NotificationLease, NotificationPolicy, NotificationPolicyChange,
     NotificationTest, NotifierState,
 )
+from ._models.overview import Overview, OverviewEnforcer, OverviewHealthItem
 from ._models.permission import (
     AgentStop, AskHeldBack, CataloguePermission, FolderClear, FolderRule, FolderSet,
     NamedRule, OpenPlace, OpenPlaceChange, PermissionCatalogue, PermissionClear,
     PermissionRule, RestartNeeded, ScopeAgent, UnreadRule,
+)
+from ._models.settings import (
+    CategoryChange, CategorySetting, PromptTextDeleted, Settings, SettingsChange,
 )
 from ._models.shield import (
     FreezeStatus, ShieldEvent, ShieldEventFact, ShieldEventSession, ShieldEventStep,
@@ -121,6 +126,7 @@ class Finding(_Record):
     occurrence: str = ''
     source: Literal["public", "community", "heuristic", "custom", "llm", "secret", "engine", "helper", ""] | str = 'heuristic'
     host_agent: str = ''
+    tool_call_id: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -271,37 +277,6 @@ class ListingAccepted(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
-class Settings(_Record):
-    """The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client)."""
-
-    _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicy}
-
-    mode: Literal["audit", "block"] | str = ""
-    block_severity: Literal["info", "low", "medium", "high", "critical"] | str = 'critical'
-    notifications: NotificationPolicy = field(default_factory=NotificationPolicy)
-    conversation_text: Literal["off", "this-dashboard", "on"] | str = 'off'
-    conversation_text_until: Optional[float] = None
-    auto_attach: Optional[bool] = None
-    record_prompt_text: bool = False
-    history_days: int = 30
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class SettingsChange(_Record):
-    """The settings to change; a field left out stays as it is. Lowering protection waits for the person."""
-
-    _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicyChange}
-
-    mode: Optional[str] = None
-    block_severity: Optional[str] = None
-    notifications: Optional[NotificationPolicyChange] = None
-    conversation_text: Optional[str] = None
-    auto_attach: Optional[bool] = None
-    record_prompt_text: Optional[bool] = None
-    history_days: Optional[int] = None
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
 class Event(_Record):
     """One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip."""
 
@@ -342,7 +317,7 @@ class HookAnswer(_Record):
 class ErrorBody(_Record):
     """Why a request failed: a stable ``code``, words for people, a help page and the request's id. ``param``: the request field refused, for ``invalid_request`` ("scope.folder", "rules[2]"; "" when no one field is)."""
 
-    code: Literal["engine_unavailable", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused", "agent_cannot_change", "read_only_view", "caller_unverified", "agent_not_trusted", "approval_denied", "approval_expired", "not_found", "invalid_request", "query_limit", "too_large", "rate_limited", "graph_unavailable", "internal", "conversation_text_off", "idempotency_key_reused", "addon_unavailable"] | str = ""
+    code: Literal["engine_unavailable", "engine_starting", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused", "agent_cannot_change", "read_only_view", "caller_unverified", "agent_not_trusted", "approval_denied", "approval_expired", "not_found", "invalid_request", "query_limit", "too_large", "rate_limited", "graph_unavailable", "internal", "conversation_text_off", "idempotency_key_reused", "addon_unavailable"] | str = ""
     message: str = ''
     doc_url: str = ''
     request_id: str = ''
@@ -366,4 +341,4 @@ class FindingConversation(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["AdditionChange", "AddressBlock", "AddressUnblock", "Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentHookSession", "AgentHooksChanged", "AgentInstance", "AgentInstructionFile", "AgentMap", "AgentMapCoverage", "AgentMapEntry", "AgentMapEvent", "AgentMapInstalled", "AgentMapLaunch", "AgentMapProfiles", "AgentMapScope", "AgentMapSource", "AgentMapTerm", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentStop", "AgentUnprotectedRun", "AppConnection", "AppTraffic", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "AttachedAgent", "AutoBlock", "Battery", "BlockedAddress", "BlockedName", "BruteForce", "CataloguePermission", "CheckRequest", "CommunityStanding", "CommunityStats", "ConnectedAgent", "ConversationTurn", "DeliveredCursor", "DeliveredMark", "DiskUse", "EnforcerStatus", "ErrorBody", "Event", "ExposedListener", "ExposureView", "FailedLogin", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "FolderSet", "Freeze", "FreezeStatus", "GraphCount", "GraphPage", "GraphRow", "GraphState", "GraphSyncProgress", "Health", "HookAnswer", "Job", "KeptPrompt", "LeaseRequest", "ListSizeAcceptance", "ListingAccepted", "LookupSource", "MemoryUse", "NamedRule", "NetworkAlert", "NetworkInterface", "NetworkOverview", "NetworkTraffic", "Notice", "NotificationDelivery", "NotificationFeed", "NotificationLease", "NotificationPolicy", "NotificationPolicyChange", "NotificationTest", "NotifierState", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "PostureCheck", "PostureFix", "PostureFixes", "PostureRefreshRequested", "PostureView", "ProgramSignature", "PromptTextState", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "PublicList", "RemoteAccess", "RemoteAlert", "RemoteLock", "RemoteProcess", "RemoteService", "RemoteSession", "RemoteSettingsChange", "RemoteTool", "RemoteWho", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "SessionEnd", "SessionEndRequested", "Settings", "SettingsChange", "ShieldAddition", "ShieldAdditionInfo", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldSettingField", "ShieldSettingOption", "ShieldSettingUnread", "ShieldSettingValues", "ShieldSettingsChange", "ShieldSettingsForm", "ShieldStatus", "SshAccessStatus", "SshApproval", "SshControl", "SshKey", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshLogin", "SshNote", "SshOrganisation", "SshSettingsChange", "SshUnreadable", "StartupItem", "SystemStatus", "TamperGuardChange", "TamperGuardState", "TamperStatus", "ThreatMatch", "ThreatRule", "ThreatStatus", "TierProgress", "Unfreeze", "UnreadRule", "Verdict", "WatchSuggestion"]
+__all__ = ["ActivityEntry", "ActivityFinding", "AdditionChange", "AddressBlock", "AddressUnblock", "Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentHookSession", "AgentHooksChanged", "AgentInstance", "AgentInstructionFile", "AgentMap", "AgentMapCoverage", "AgentMapEntry", "AgentMapEvent", "AgentMapInstalled", "AgentMapLaunch", "AgentMapProfiles", "AgentMapScope", "AgentMapSource", "AgentMapTerm", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentStop", "AgentUnprotectedRun", "AppConnection", "AppTraffic", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "AttachedAgent", "AutoBlock", "Battery", "BlockedAddress", "BlockedName", "BruteForce", "CataloguePermission", "CategoryChange", "CategorySetting", "CheckRequest", "CommunityStanding", "CommunityStats", "ConnectedAgent", "ConversationTurn", "DeliveredCursor", "DeliveredMark", "DiskUse", "EnforcerStatus", "ErrorBody", "Event", "ExportedInstance", "ExposedListener", "ExposureView", "FailedLogin", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "FolderSet", "Freeze", "FreezeStatus", "GraphCount", "GraphPage", "GraphRow", "GraphState", "GraphSyncProgress", "Health", "HookAnswer", "Job", "KeptPrompt", "LeaseRequest", "ListSizeAcceptance", "ListingAccepted", "LookupSource", "MemoryUse", "NamedRule", "NetworkAlert", "NetworkInterface", "NetworkOverview", "NetworkTraffic", "Notice", "NotificationDelivery", "NotificationFeed", "NotificationLease", "NotificationPolicy", "NotificationPolicyChange", "NotificationTest", "NotifierState", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Overview", "OverviewEnforcer", "OverviewHealthItem", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "PostureCheck", "PostureFix", "PostureFixes", "PostureRefreshRequested", "PostureView", "ProgramSignature", "PromptTextDeleted", "PromptTextState", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "PublicList", "RemoteAccess", "RemoteAlert", "RemoteLock", "RemoteProcess", "RemoteService", "RemoteSession", "RemoteSettingsChange", "RemoteTool", "RemoteWho", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "SessionEnd", "SessionEndRequested", "Settings", "SettingsChange", "ShieldAddition", "ShieldAdditionInfo", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldSettingField", "ShieldSettingOption", "ShieldSettingUnread", "ShieldSettingValues", "ShieldSettingsChange", "ShieldSettingsForm", "ShieldStatus", "SshAccessStatus", "SshApproval", "SshControl", "SshKey", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshLogin", "SshNote", "SshOrganisation", "SshSettingsChange", "SshUnreadable", "StartupItem", "SystemStatus", "TamperGuardChange", "TamperGuardState", "TamperStatus", "ThreatMatch", "ThreatRule", "ThreatStatus", "TierProgress", "Unfreeze", "UnreadRule", "Verdict", "WatchSuggestion"]

@@ -18,9 +18,9 @@ Nothing on the hot path imports this package: guard and agent_hooks never do (AR
 
 from __future__ import annotations
 
-from . import additions, asks, configuration, contract, conversation, custom_agents, errors, findings, instances, models, notifications, threat_rules, viewer
+from . import activity, additions, asks, configuration, contract, conversation, custom_agents, errors, findings, history, instances, models, notifications, overview, protection_settings, threat_rules, viewer
 from .facade import API, Engine, Page
-from .wiring import Wiring
+from .wiring import HealthNotServed, Wiring
 from .proof import bearer_token, sign_proof, viewer_token
 
-__all__ = ["API", "Engine", "Page", "Wiring", "additions", "asks", "bearer_token", "configuration", "contract", "conversation", "custom_agents", "errors", "findings", "instances", "models", "notifications", "sign_proof", "threat_rules", "viewer", "viewer_token"]
+__all__ = ["API", "Engine", "HealthNotServed", "Page", "Wiring", "activity", "additions", "asks", "bearer_token", "configuration", "contract", "conversation", "custom_agents", "errors", "findings", "history", "instances", "models", "notifications", "overview", "protection_settings", "sign_proof", "threat_rules", "viewer", "viewer_token"]

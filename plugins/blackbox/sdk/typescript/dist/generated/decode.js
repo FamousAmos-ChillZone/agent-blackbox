@@ -68,6 +68,7 @@ const FINDING_FIELDS = [
     ["occurrence", () => ""],
     ["source", () => "heuristic"],
     ["host_agent", () => ""],
+    ["tool_call_id", () => ""],
 ];
 export function decodeFinding(body) {
     return decodeWith(body, "Finding", FINDING_FIELDS);
@@ -364,31 +365,6 @@ const NOTIFICATIONPOLICY_FIELDS = [
 export function decodeNotificationPolicy(body) {
     return decodeWith(body, "NotificationPolicy", NOTIFICATIONPOLICY_FIELDS);
 }
-const SETTINGS_FIELDS = [
-    ["mode", null],
-    ["block_severity", () => "critical"],
-    ["notifications", () => decodeNotificationPolicy({}), decodeNotificationPolicy],
-    ["conversation_text", () => "off"],
-    ["conversation_text_until", () => null],
-    ["auto_attach", () => null],
-    ["record_prompt_text", () => false],
-    ["history_days", () => 30],
-];
-export function decodeSettings(body) {
-    return decodeWith(body, "Settings", SETTINGS_FIELDS);
-}
-const SETTINGSCHANGE_FIELDS = [
-    ["mode", () => null],
-    ["block_severity", () => null],
-    ["notifications", () => null, decodeNotificationPolicyChange],
-    ["conversation_text", () => null],
-    ["auto_attach", () => null],
-    ["record_prompt_text", () => null],
-    ["history_days", () => null],
-];
-export function decodeSettingsChange(body) {
-    return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS);
-}
 const EVENT_FIELDS = [
     ["cursor", null],
     ["kind", null],
@@ -434,6 +410,68 @@ const ERRORBODY_FIELDS = [
 ];
 export function decodeErrorBody(body) {
     return decodeWith(body, "ErrorBody", ERRORBODY_FIELDS);
+}
+const CATEGORYSETTING_FIELDS = [
+    ["key", null],
+    ["enabled", () => true],
+    ["min_severity", () => "info"],
+];
+export function decodeCategorySetting(body) {
+    return decodeWith(body, "CategorySetting", CATEGORYSETTING_FIELDS);
+}
+const CATEGORYCHANGE_FIELDS = [
+    ["key", null],
+    ["enabled", () => null],
+    ["min_severity", () => null],
+];
+export function decodeCategoryChange(body) {
+    return decodeWith(body, "CategoryChange", CATEGORYCHANGE_FIELDS);
+}
+const SETTINGS_FIELDS = [
+    ["mode", null],
+    ["block_severity", () => "critical"],
+    ["notifications", () => decodeNotificationPolicy({}), decodeNotificationPolicy],
+    ["conversation_text", () => "off"],
+    ["conversation_text_until", () => null],
+    ["auto_attach", () => null],
+    ["record_prompt_text", () => false],
+    ["history_days", () => 30],
+    ["categories", () => [], decodeCategorySetting],
+    ["category_labels", () => { }],
+    ["protected_paths", () => []],
+    ["default_protected_paths", () => []],
+    ["discover", () => true],
+    ["osv_lookup", () => true],
+    ["community_sandbox", () => false],
+    ["report_min_severity", () => "high"],
+    ["sharing_on", () => null],
+];
+export function decodeSettings(body) {
+    return decodeWith(body, "Settings", SETTINGS_FIELDS);
+}
+const SETTINGSCHANGE_FIELDS = [
+    ["mode", () => null],
+    ["block_severity", () => null],
+    ["notifications", () => null, decodeNotificationPolicyChange],
+    ["conversation_text", () => null],
+    ["auto_attach", () => null],
+    ["record_prompt_text", () => null],
+    ["history_days", () => null],
+    ["categories", () => [], decodeCategoryChange],
+    ["protected_paths", () => null],
+    ["discover", () => null],
+    ["osv_lookup", () => null],
+    ["community_sandbox", () => null],
+    ["report_min_severity", () => null],
+];
+export function decodeSettingsChange(body) {
+    return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS);
+}
+const PROMPTTEXTDELETED_FIELDS = [
+    ["deleted", () => 0],
+];
+export function decodePromptTextDeleted(body) {
+    return decodeWith(body, "PromptTextDeleted", PROMPTTEXTDELETED_FIELDS);
 }
 const AGENT_FIELDS = [
     ["id", null],
@@ -712,6 +750,13 @@ const AGENTUNPROTECTEDRUN_FIELDS = [
 ];
 export function decodeAgentUnprotectedRun(body) {
     return decodeWith(body, "AgentUnprotectedRun", AGENTUNPROTECTEDRUN_FIELDS);
+}
+const EXPORTEDINSTANCE_FIELDS = [
+    ["instance", null, decodeAgentInstance],
+    ["actions", () => [], decodeAgentAction],
+];
+export function decodeExportedInstance(body) {
+    return decodeWith(body, "ExportedInstance", EXPORTEDINSTANCE_FIELDS);
 }
 const AGENTMAPTERM_FIELDS = [
     ["id", null],
@@ -1031,6 +1076,51 @@ const ADDITIONCHANGE_FIELDS = [
 ];
 export function decodeAdditionChange(body) {
     return decodeWith(body, "AdditionChange", ADDITIONCHANGE_FIELDS);
+}
+const ACTIVITYFINDING_FIELDS = [
+    ["title", () => ""],
+];
+export function decodeActivityFinding(body) {
+    return decodeWith(body, "ActivityFinding", ACTIVITYFINDING_FIELDS);
+}
+const ACTIVITYENTRY_FIELDS = [
+    ["at", () => 0.0],
+    ["event", () => ""],
+    ["agent", () => ""],
+    ["tool", () => ""],
+    ["tool_call_id", () => ""],
+    ["decision", () => ""],
+    ["finding_count", () => 0],
+    ["findings", () => [], decodeActivityFinding],
+];
+export function decodeActivityEntry(body) {
+    return decodeWith(body, "ActivityEntry", ACTIVITYENTRY_FIELDS);
+}
+const OVERVIEWENFORCER_FIELDS = [
+    ["running", () => false],
+    ["blocked_total", () => 0],
+    ["firewall_dropped", () => 0],
+];
+export function decodeOverviewEnforcer(body) {
+    return decodeWith(body, "OverviewEnforcer", OVERVIEWENFORCER_FIELDS);
+}
+const OVERVIEWHEALTHITEM_FIELDS = [
+    ["message", () => ""],
+    ["what_to_do", () => ""],
+    ["red", () => false],
+    ["kind", () => "info"],
+];
+export function decodeOverviewHealthItem(body) {
+    return decodeWith(body, "OverviewHealthItem", OVERVIEWHEALTHITEM_FIELDS);
+}
+const OVERVIEW_FIELDS = [
+    ["today_checked", () => 0],
+    ["enforcer", () => decodeOverviewEnforcer({}), decodeOverviewEnforcer],
+    ["items", () => [], decodeOverviewHealthItem],
+    ["ruleset_age", () => null],
+];
+export function decodeOverview(body) {
+    return decodeWith(body, "Overview", OVERVIEW_FIELDS);
 }
 const SHIELDEVENTFACT_FIELDS = [
     ["label", null],
@@ -2076,12 +2166,15 @@ export const DECODERS = {
     ProtectionChange: decodeProtectionChange,
     ListingAccepted: decodeListingAccepted,
     NotificationPolicy: decodeNotificationPolicy,
-    Settings: decodeSettings,
-    SettingsChange: decodeSettingsChange,
     Event: decodeEvent,
     Job: decodeJob,
     HookAnswer: decodeHookAnswer,
     ErrorBody: decodeErrorBody,
+    CategorySetting: decodeCategorySetting,
+    CategoryChange: decodeCategoryChange,
+    Settings: decodeSettings,
+    SettingsChange: decodeSettingsChange,
+    PromptTextDeleted: decodePromptTextDeleted,
     Agent: decodeAgent,
     AgentProtection: decodeAgentProtection,
     AgentAction: decodeAgentAction,
@@ -2103,6 +2196,7 @@ export const DECODERS = {
     AgentProtectAll: decodeAgentProtectAll,
     ConnectedAgent: decodeConnectedAgent,
     AgentUnprotectedRun: decodeAgentUnprotectedRun,
+    ExportedInstance: decodeExportedInstance,
     AgentMapTerm: decodeAgentMapTerm,
     AgentMapSource: decodeAgentMapSource,
     AgentMapProfiles: decodeAgentMapProfiles,
@@ -2132,6 +2226,11 @@ export const DECODERS = {
     ShieldAddition: decodeShieldAddition,
     ShieldAdditionInfo: decodeShieldAdditionInfo,
     AdditionChange: decodeAdditionChange,
+    ActivityFinding: decodeActivityFinding,
+    ActivityEntry: decodeActivityEntry,
+    OverviewEnforcer: decodeOverviewEnforcer,
+    OverviewHealthItem: decodeOverviewHealthItem,
+    Overview: decodeOverview,
     ShieldEventFact: decodeShieldEventFact,
     ShieldEventStep: decodeShieldEventStep,
     ShieldEventSession: decodeShieldEventSession,

@@ -131,12 +131,12 @@ def test_no_banner_unless_the_node_says_waiting(admission):
 
 
 def test_the_health_check_reads_admission_from_the_node(monkeypatch):
-    from plugins.blackbox.dashboard import community_routes
+    from plugins.blackbox.dashboard import operator_health
 
     monkeypatch.setattr(community, "read_membership_status",
                         lambda client, graph: join_status.MembershipStatus(JoinState.JOINED, Admission.WAITING))
     cfg = type("Cfg", (), {"context_graph_id": GRAPH, "dkg_url": "http://127.0.0.1:1", "dkg_home": ""})()
-    assert community_routes._admission_value(cfg) == "waiting"
+    assert operator_health.admission_value(cfg) == "waiting"
 
 
 def test_the_membership_reading_is_shared_for_its_ttl(monkeypatch):

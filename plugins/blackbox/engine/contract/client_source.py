@@ -188,6 +188,20 @@ def _grouped() -> dict[str, dict[str, type]]:
     return groups
 
 
+def _sibling_imports(source: str, group: dict[str, type], home: dict[str, str]) -> str:
+    """The imports of the records *group* nests from another part (the settings' ``NotificationPolicy`` is the
+    notifications part's), one line per part. WHY: a part names only its own records otherwise, and a nested record
+    from a sibling part would be a name it can not see. Parts never import ``models.py`` (records nesting a main one
+    are generated there, :func:`_grouped`), so these imports make no cycle."""
+    wanted: dict[str, set[str]] = {}
+    for model in group.values():
+        for fact in models.fields_of(model):
+            other = home.get(fact.inner.__name__) if fact.kind == "record" else None
+            if other is not None and other != source:
+                wanted.setdefault(other, set()).add(fact.inner.__name__)
+    return "".join(_import_line(_part_module(other), sorted(names, key=str.casefold)) for other, names in sorted(wanted.items()))
+
+
 def _all_line(names) -> str:
     return "__all__ = [" + ", ".join(f'"{name}"' for name in sorted(names)) + "]\n"
 
@@ -196,10 +210,12 @@ def python_model_parts() -> dict[str, str]:
     """Every generated part's path (relative to ``blackbox/``) and exact text, the sub-package's entry included (no
     main records here: see python_models_text)."""
     parts = {f"{PARTS_PACKAGE}/__init__.py": _PARTS_ENTRY}
-    for source, group in _grouped().items():
+    groups = _grouped()
+    home = {name: source for source, group in groups.items() for name in group}
+    for source, group in groups.items():
         if source == _MAIN_SOURCE:
             continue
-        body = "".join(_class_source(name, model) for name, model in group.items())
+        body = _sibling_imports(source, group, home) + "".join(_class_source(name, model) for name, model in group.items())
         # WHY from the module and not the name: a records module may sit in a sub-package (models/network/)
         path = next(iter(group.values())).__module__.split(".engine.", 1)[-1].replace(".", "/")
         header = _PART_HEADER.format(what=f"{source.removesuffix('_records')} screen's records", path=path,

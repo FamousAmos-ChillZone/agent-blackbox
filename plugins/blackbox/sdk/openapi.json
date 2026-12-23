@@ -21,6 +21,48 @@
       }
     },
     "schemas": {
+      "ActivityEntry": {
+        "description": "One entry of the activity trail. ``at`` is when (unix seconds; 0 when the row has no time), ``event`` the hook event (``pre_tool_call``, ``session_start``, ``flagged`` for a finding's own row, …), ``agent`` the agent that recorded it (``hermes``, ``claude-code``, …), ``tool`` and ``tool_call_id`` the tool call it is about (\"\" when none), ``decision`` what the hook decided (\"\" when it recorded none), ``finding_count`` how many findings the row holds and ``findings`` each one's title (at most ``engine.activity.MAX_FINDINGS``).",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "at": {
+            "type": "number"
+          },
+          "decision": {
+            "type": "string"
+          },
+          "event": {
+            "type": "string"
+          },
+          "finding_count": {
+            "type": "integer"
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/ActivityFinding"
+            },
+            "type": "array"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "tool_call_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "ActivityFinding": {
+        "description": "One finding of an activity entry: its title (secrets removed).",
+        "properties": {
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "AdditionChange": {
         "description": "A change sent to addition ``name`` of a shield: ``body`` is the add-on's own (its JSON object, as it takes it).",
         "properties": {
@@ -1664,6 +1706,63 @@
         ],
         "type": "object"
       },
+      "CategoryChange": {
+        "description": "One detection category to change, by its ``key``; a field left out stays as it is. Turning a category off, or raising the severity it flags from, waits for the person.",
+        "properties": {
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "min_severity": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
+      "CategorySetting": {
+        "description": "One detection category's policy: its ``key`` (``injection``, ``escalation``, … — its name on the screen is in ``Settings.category_labels``), whether it is ``enabled`` and the lowest severity it flags (``min_severity``).",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "min_severity": {
+            "enum": [
+              "info",
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "type": "object"
+      },
       "CheckRequest": {
         "description": "An action to judge: the tool and its arguments as the agent would run it. ``args`` is the one free-form object in the contract, because every tool has its own arguments. ``agent`` is the label a developer's own agent gives itself (always ``custom:<name>``; the engine binds it to the calling program on first use and never lets it name a catalogue agent).",
         "properties": {
@@ -1955,6 +2054,7 @@
           "code": {
             "enum": [
               "engine_unavailable",
+              "engine_starting",
               "engine_identity_unproven",
               "engine_too_old",
               "not_authorized",
@@ -2059,6 +2159,24 @@
         "required": [
           "cursor",
           "kind"
+        ],
+        "type": "object"
+      },
+      "ExportedInstance": {
+        "description": "One instance of the person's agent history export (``settings.export_history``): the instance as the owner sees it and its timeline, oldest first (at most 500 entries, as the dashboard's export holds). Never a prompt's text: a kept prompt is read by its entry's ``entry_id`` (``agents.kept_prompt``), behind the person's own switch.",
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/AgentAction"
+            },
+            "type": "array"
+          },
+          "instance": {
+            "$ref": "#/components/schemas/AgentInstance"
+          }
+        },
+        "required": [
+          "instance"
         ],
         "type": "object"
       },
@@ -2406,6 +2524,9 @@
             "type": "string"
           },
           "tool": {
+            "type": "string"
+          },
+          "tool_call_id": {
             "type": "string"
           }
         },
@@ -3488,6 +3609,72 @@
         },
         "type": "object"
       },
+      "Overview": {
+        "description": "The overview. ``today_checked`` is how many agent actions Blackbox checked in the last 24 hours (a rolling window, counted exactly from the activity trail: a finding's own entry is not an action); ``enforcer`` is Network Shield's enforcer; ``items`` the health items, red ones first; ``ruleset_age`` the seconds since the threat ruleset was last synced (null when it never was).",
+        "properties": {
+          "enforcer": {
+            "$ref": "#/components/schemas/OverviewEnforcer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewHealthItem"
+            },
+            "type": "array"
+          },
+          "ruleset_age": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "today_checked": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "OverviewEnforcer": {
+        "description": "Network Shield's enforcer (the system protection helper). ``running`` is true only while the helper is installed and its last report is fresh — measured from the report's age, never a saved flag; ``blocked_total`` is how many lookups it refused and ``firewall_dropped`` how many connections its firewall dropped, since it last started.",
+        "properties": {
+          "blocked_total": {
+            "type": "integer"
+          },
+          "firewall_dropped": {
+            "type": "integer"
+          },
+          "running": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "OverviewHealthItem": {
+        "description": "One health item: what is wrong (``message``) and what to do about it (``what_to_do``). ``kind`` is its class: ``action`` (the person should act), ``security`` or ``info`` (nothing to do, protection unchanged); ``red`` says whether a screen may show it red — never for ``info``.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "action",
+              "security",
+              "info"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "red": {
+            "type": "boolean"
+          },
+          "what_to_do": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Permission": {
         "description": "One capability's setting for an agent (or every agent) and a project (or every project).",
         "properties": {
@@ -3881,6 +4068,15 @@
         "required": [
           "kind"
         ],
+        "type": "object"
+      },
+      "PromptTextDeleted": {
+        "description": "What deleting the kept prompt text did, and only that: how many timeline entries lost their text (``deleted``). The entries themselves stay, and so do the findings and the audit trail. The state after (how many still hold text, the recording switch) is read with ``agents.prompt_text``, never carried here.",
+        "properties": {
+          "deleted": {
+            "type": "integer"
+          }
+        },
         "type": "object"
       },
       "PromptTextState": {
@@ -4582,6 +4778,21 @@
             ],
             "type": "string"
           },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategorySetting"
+            },
+            "type": "array"
+          },
+          "category_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "community_sandbox": {
+            "type": "boolean"
+          },
           "conversation_text": {
             "enum": [
               "off",
@@ -4600,6 +4811,15 @@
               }
             ]
           },
+          "default_protected_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "discover": {
+            "type": "boolean"
+          },
           "history_days": {
             "type": "integer"
           },
@@ -4613,8 +4833,37 @@
           "notifications": {
             "$ref": "#/components/schemas/NotificationPolicy"
           },
+          "osv_lookup": {
+            "type": "boolean"
+          },
+          "protected_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "record_prompt_text": {
             "type": "boolean"
+          },
+          "report_min_severity": {
+            "enum": [
+              "info",
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "sharing_on": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -4645,10 +4894,36 @@
               }
             ]
           },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryChange"
+            },
+            "type": "array"
+          },
+          "community_sandbox": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "conversation_text": {
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "discover": {
+            "anyOf": [
+              {
+                "type": "boolean"
               },
               {
                 "type": "null"
@@ -4685,10 +4960,43 @@
               }
             ]
           },
+          "osv_lookup": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "protected_paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "record_prompt_text": {
             "anyOf": [
               {
                 "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "report_min_severity": {
+            "anyOf": [
+              {
+                "type": "string"
               },
               {
                 "type": "null"
@@ -6217,6 +6525,103 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/activity": {
+      "get": {
+        "operationId": "activity.recent",
+        "parameters": [
+          {
+            "description": "The most items to return (the engine caps it).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Where the previous page ended.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "agent": "",
+                      "at": 0,
+                      "decision": "",
+                      "event": "",
+                      "finding_count": 0,
+                      "findings": [
+                        {
+                          "title": ""
+                        }
+                      ],
+                      "tool": "",
+                      "tool_call_id": ""
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/ActivityEntry"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The activity trail, newest first, with its total: each hook event's time, agent, tool and call id, the hook's decision and its findings' titles — never a prompt, a tool's input or output, or a command (owner only).",
+        "tags": [
+          "activity"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/agents": {
       "get": {
         "operationId": "agents.list",
@@ -8688,7 +9093,8 @@
                       "source": "public",
                       "tier": "verified",
                       "title": "",
-                      "tool": ""
+                      "tool": "",
+                      "tool_call_id": ""
                     }
                   ],
                   "message": "",
@@ -8877,7 +9283,8 @@
                       "source": "public",
                       "tier": "verified",
                       "title": "",
-                      "tool": ""
+                      "tool": "",
+                      "tool_call_id": ""
                     }
                   ],
                   "next_cursor": "",
@@ -9000,7 +9407,8 @@
                     "source": "public",
                     "tier": "verified",
                     "title": "",
-                    "tool": ""
+                    "tool": "",
+                    "tool_call_id": ""
                   },
                   "included": false,
                   "tool_input": "",
@@ -9125,7 +9533,8 @@
                   "source": "public",
                   "tier": "verified",
                   "title": "",
-                  "tool": ""
+                  "tool": "",
+                  "tool_call_id": ""
                 },
                 "schema": {
                   "$ref": "#/components/schemas/Finding"
@@ -9939,6 +10348,55 @@
         "summary": "Hand one harmless notification to the system now and say what became of it (only an installed Blackbox sends one).",
         "tags": [
           "notifications"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/overview": {
+      "get": {
+        "operationId": "overview.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "enforcer": {
+                    "blocked_total": 0,
+                    "firewall_dropped": 0,
+                    "running": false
+                  },
+                  "items": [
+                    {
+                      "kind": "action",
+                      "message": "",
+                      "red": false,
+                      "what_to_do": ""
+                    }
+                  ],
+                  "ruleset_age": 0,
+                  "today_checked": 0
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Is this machine protected right now, and what Blackbox did today: the agent actions checked in the last 24 hours, Network Shield's enforcer (running only while its helper reports now; what it stopped), the health items `blackbox status` prints and how old the threat ruleset is (owner only). The threat graph's sync meter is not here: read it from threats.status.",
+        "tags": [
+          "overview"
         ],
         "x-blackbox-scopes": [
           "owner"
@@ -11558,8 +12016,21 @@
                 "example": {
                   "auto_attach": false,
                   "block_severity": "info",
+                  "categories": [
+                    {
+                      "enabled": false,
+                      "key": "",
+                      "min_severity": "info"
+                    }
+                  ],
+                  "category_labels": {},
+                  "community_sandbox": false,
                   "conversation_text": "off",
                   "conversation_text_until": 0,
+                  "default_protected_paths": [
+                    ""
+                  ],
+                  "discover": false,
                   "history_days": 0,
                   "mode": "audit",
                   "notifications": {
@@ -11576,7 +12047,13 @@
                     "security": false,
                     "watched": false
                   },
-                  "record_prompt_text": false
+                  "osv_lookup": false,
+                  "protected_paths": [
+                    ""
+                  ],
+                  "record_prompt_text": false,
+                  "report_min_severity": "info",
+                  "sharing_on": false
                 },
                 "schema": {
                   "$ref": "#/components/schemas/Settings"
@@ -11633,8 +12110,21 @@
                 "example": {
                   "auto_attach": false,
                   "block_severity": "info",
+                  "categories": [
+                    {
+                      "enabled": false,
+                      "key": "",
+                      "min_severity": "info"
+                    }
+                  ],
+                  "category_labels": {},
+                  "community_sandbox": false,
                   "conversation_text": "off",
                   "conversation_text_until": 0,
+                  "default_protected_paths": [
+                    ""
+                  ],
+                  "discover": false,
                   "history_days": 0,
                   "mode": "audit",
                   "notifications": {
@@ -11651,7 +12141,13 @@
                     "security": false,
                     "watched": false
                   },
-                  "record_prompt_text": false
+                  "osv_lookup": false,
+                  "protected_paths": [
+                    ""
+                  ],
+                  "record_prompt_text": false,
+                  "report_min_severity": "info",
+                  "sharing_on": false
                 },
                 "schema": {
                   "$ref": "#/components/schemas/Settings"
@@ -11688,6 +12184,196 @@
           }
         ],
         "summary": "Change protection settings (lowering protection waits for the person).",
+        "tags": [
+          "settings"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/settings/history/export": {
+      "get": {
+        "operationId": "settings.export_history",
+        "parameters": [
+          {
+            "description": "The most items to return (the engine caps it).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Where the previous page ended.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "actions": [
+                        {
+                          "at": 0,
+                          "entry_id": "",
+                          "kind": "",
+                          "late": false,
+                          "reason": "",
+                          "tool": "",
+                          "verdict": "",
+                          "what": ""
+                        }
+                      ],
+                      "instance": {
+                        "agent": "",
+                        "agent_name": "",
+                        "checked": 0,
+                        "cwd": "",
+                        "end_reason": "",
+                        "ended": 0,
+                        "events": 0,
+                        "flagged": 0,
+                        "id": "",
+                        "kind": "session",
+                        "last": 0,
+                        "last_action": "",
+                        "latest_action": {
+                          "at": 0,
+                          "entry_id": "",
+                          "kind": "",
+                          "late": false,
+                          "reason": "",
+                          "tool": "",
+                          "verdict": "",
+                          "what": ""
+                        },
+                        "launch": "",
+                        "model": "",
+                        "parent": "",
+                        "pid": 0,
+                        "profile": "",
+                        "project": "",
+                        "prompts": 0,
+                        "protection": "sandboxed",
+                        "protection_label": "",
+                        "refused": 0,
+                        "root": false,
+                        "root_note": "",
+                        "started": 0,
+                        "status": "live",
+                        "sub_agents": [
+                          ""
+                        ],
+                        "task": "",
+                        "too_late": 0,
+                        "type": "",
+                        "waiting": "",
+                        "waiting_for": ""
+                      }
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/ExportedInstance"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The person's agent history to keep, a page at a time (at most 10 instances, oldest first, with total): each instance and its timeline, as the dashboard's export holds them, never a prompt's text (a kept prompt is read by its entry_id, agents.kept_prompt).",
+        "tags": [
+          "settings"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/settings/prompt-text/delete": {
+      "post": {
+        "operationId": "settings.delete_prompt_text",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "deleted": 0
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PromptTextDeleted"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Delete every kept prompt text now (it can not be undone; the timeline entries, the findings and the audit trail stay, and the delete writes one audit row: how many entries, by whom, when, never any text). The person's own data: it applies at once, as on the dashboard. The answer says only how many entries lost their text; the state after is read with agents.prompt_text.",
         "tags": [
           "settings"
         ],

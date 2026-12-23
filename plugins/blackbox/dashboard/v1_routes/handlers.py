@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping, Optional
 
@@ -26,6 +27,13 @@ logger = logging.getLogger(__name__)
 MAX_BODY_BYTES = 16 * 1024 * 1024
 #: The longest value a threat lookup takes (``ruleset.lookup_value`` reads no more).
 MAX_VALUE_CHARS = 2048
+#: How long after the app was built (``v1_routes.register``) a missing port still means "starting". WHY 60: a
+#: dashboard (re)start takes 5-15 s, longer on a 2-CPU machine while the node syncs, and the installer waits 60 s for
+#: it before calling it broken (``setup/blackbox-install.sh`` ``BLACKBOX_DASHBOARD_ANSWER_WAIT_SECONDS``, LES-011).
+#: Past it the post-bind publish (``v1_routes.publish``) failed or never ran, and waiting will not help.
+START_WINDOW_SECONDS = 60.0
+#: The clock the start window is measured on (tests replace it; never the wall clock, which can be set back).
+monotonic = time.monotonic
 
 
 @dataclass(frozen=True)
@@ -40,6 +48,8 @@ class Call:
     ident: str
     query: Mapping[str, str]
     body: bytes
+    #: When the app was built, on :data:`monotonic` (``app.state.engine_started``).
+    started: float = 0.0
 
 
 Handler = Callable[[Call], Any]
@@ -73,6 +83,14 @@ def view_one(call: Call, record: Any, reduce: Callable[[Any], Any], *, agent_own
 
 
 def _health(call: Call) -> Any:
+    if call.query.get("nonce") and not call.front.port:
+        # WHY: before the post-bind publish (v1_routes.publish) the engine has no bound port to sign for; a proof for
+        # port 0 reads to the client as an engine that can not prove itself. Within the start window it is only
+        # starting; past it the publish failed, and "retry" would be answered forever.
+        if monotonic() - call.started <= START_WINDOW_SECONDS:
+            return answers.starting(call.request, "the engine has not taken its port yet")
+        return answers.error(call.request, 503, "engine_unavailable",
+                             f"the engine never published its port ({int(START_WINDOW_SECONDS)} s after it started)")
     health = call.front.health(instance_id=call.instance_id, key=call.change_token, nonce=call.query.get("nonce", ""))
     # WHY not ``viewed``: health is every local program's (its home folder included, the SDK's way to find the engine's
     # home); only the read-only view, which shows it to people who are not the person, reads it without the home.
@@ -126,6 +144,22 @@ def _findings_recent(call: Call) -> Any:
                                        instance=own_instance(call))
     return answers.page(viewed(call, found.items, engine.viewer.finding, agent_own=True), found.next_cursor,
                         total=found.total)
+
+
+def _activity_recent(call: Call) -> Any:
+    try:
+        limit = int(call.query.get("limit") or 20)
+    except ValueError:
+        return answers.error(call.request, 400, "invalid_request", "limit is a number", param="limit")
+    found = call.front.activity_recent(limit=limit, cursor=call.query.get("cursor"))
+    return answers.page(found.items, found.next_cursor, total=found.total)
+
+
+def _overview(call: Call) -> Any:
+    try:
+        return answers.ok(call.front.overview())
+    except engine.HealthNotServed as missing:   # could not tell is said so, never an empty health list
+        return answers.error(call.request, 503, "engine_unavailable", str(missing))
 
 
 def _findings_get(call: Call) -> Any:
@@ -294,7 +328,7 @@ def _found_map(call: Call) -> Any:
 
 HANDLERS: dict[str, Callable[[Call], Any]] = {
     "health.get": _health, "check.run": _check, "findings.recent": _findings_recent, "findings.get": _findings_get,
-    "events.read": _events,
+    "events.read": _events, "activity.recent": _activity_recent, "overview.get": _overview,
     "threats.status": lambda call: answers.ok(call.front.threat_status(owner_view=call.caller.scope == OWNER)),
     "threats.lookup": _threat_lookup,
     "threats.rule": _threat_rule,

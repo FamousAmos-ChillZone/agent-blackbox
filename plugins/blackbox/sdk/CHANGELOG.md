@@ -94,6 +94,54 @@ each release.
   `posture()` (`PostureView`: score, `PostureCheck` rows, fixes wanted and applied), `posture_fix(fix, apply)` /
   `postureFix` (undoing a wanted fix waits for the person), `posture_refresh()` / `postureRefresh`, and
   `tamper_guard(on)` / `tamperGuard` (off waits for the person).
+- The history export (owner only): `GET /api/v1/settings/history/export` (`settings.export_history`;
+  `bb.settings.export_history(limit=, cursor=)` / `bb.settings.exportHistory({ limit, cursor })`) answers a page of
+  `ExportedInstance` (at most 10, oldest first, with its `total`): each `instance` (an `AgentInstance`) and its
+  `actions` (`AgentAction`, at most 500), as the dashboard's export holds them. It never carries a prompt's text: a
+  kept prompt is read by its entry's `entry_id` with `agents.kept_prompt`, behind the person's switch.
+- Deleting the kept prompt text (owner only): `POST /api/v1/settings/prompt-text/delete`
+  (`settings.delete_prompt_text`; `bb.settings.delete_prompt_text()` / `deletePromptText()`) deletes every kept
+  prompt text at once, answering a `PromptTextDeleted` with only `deleted` (how many entries lost their text); the
+  state after is read with `agents.prompt_text`. It can not be undone; the timeline entries, the findings and the
+  audit trail stay, and the delete writes one audit row there (how many entries, by whom, when; never any text).
+- Whether community sharing is on, read only: `Settings.sharing_on` (the switch AND the person's consent in force,
+  as the dashboard's Settings toggle reads it; null when the engine could not tell). Sharing is turned on or off only
+  by the person: a `settings.update` naming `report`, `sharing`, `sharing_on`, `sharing_consent` or
+  `consent` is refused (`invalid_request`, `param` the field) and changes nothing.
+- The lookups and community sharing's own options in the settings (owner only): `Settings.discover`,
+  `Settings.osv_lookup`, `Settings.community_sandbox` and `Settings.report_min_severity`, each also in
+  `settings.update`. Switching `discover` or `osv_lookup` off waits for the person, and so does raising
+  `report_min_severity` (it is also the floor built-in heuristic findings are flagged from, so a higher one flags
+  less); lowering it applies at once, and sandbox mode applies at once either way (sharing itself stays the person's).
+- The protected file paths in the settings (owner only): `Settings.protected_paths` and
+  `Settings.default_protected_paths` (what a reset restores; read only). `settings.update` takes `protected_paths`, the
+  WHOLE list (at most 100), which replaces the saved one: a list that only adds applies at once, one that drops any
+  entry (an empty list included) waits for the person. `bb.settings.update(protected_paths=[...])` in Python.
+- The detection categories in the settings (owner only): `Settings.categories` (each a `CategorySetting`: `key`,
+  `enabled`, `min_severity`) and `Settings.category_labels` (each category's name on the screen, by key);
+  `settings.update` takes `categories` (each a `CategoryChange`: `key` and the fields to change). Turning a category
+  off, or raising the severity it flags from, waits for the person; a category there is none of is refused naming
+  the field (`categories[0].key`). `bb.settings.update(categories=[...])` in Python; the TypeScript `update` takes it
+  as it takes every field.
+- `Finding.tool_call_id`: the one tool call a finding was met in ("" when its row names none), the same id
+  an `ActivityEntry` names, so a finding can be tied to the entry of the call that set it off.
+- An engine that is still starting says so: `engine_starting` (503, retryable, with a `Retry-After`), raised by
+  both clients as `EngineStarting`, a kind of `EngineUnavailable`. The engine answers it while its saved settings
+  are still being read (`settings.get`, `settings.update`) and when a health check asks for a signed proof before
+  the engine has taken its port (for at most a minute after the start); `engine_unavailable` now means only that
+  the engine could not do what was asked — a config file that can not be read or parsed, or a port never taken,
+  answers it with the problem named.
+- The overview (owner only): `GET /api/v1/overview` (`overview.get`; `bb.overview.get()` in both clients) answers an
+  `Overview`: `today_checked` (the agent actions checked in the last 24 hours, counted exactly from the activity
+  trail), `enforcer` (an `OverviewEnforcer`: `running` only while Network Shield's helper reports now, and its
+  `blocked_total` and `firewall_dropped`), `items` (each an `OverviewHealthItem` with `message`, `what_to_do`, `red`
+  and `kind`: the health items `blackbox status` prints) and `ruleset_age` (seconds since the threat ruleset was last
+  synced; null when it never was).
+- The activity trail (owner only): `GET /api/v1/activity` (`activity.recent`; `bb.activity.recent(limit=, cursor=)` /
+  `bb.activity.recent({ limit, cursor })`) answers a page of `ActivityEntry`, newest first, with its `total`: `at`,
+  `event`, `agent`, `tool`, `tool_call_id`, `decision`, `finding_count` and `findings` (each an `ActivityFinding`
+  with its `title`). It reads the same trail as the dashboard's own activity list; texts are redacted on the way
+  out, and an entry never holds a prompt, a tool's input or output, a command or a file's contents.
 - Jobs say how they are going and can be waited for: `Job.progress` (0 to 1, null when it can not tell) and
   `Job.message`; the engine's threats sync and agent rescan report what they are doing. `bb.jobs.wait(id,
   timeout=, poll_every=, max_poll=, on_progress=)` / `bb.jobs.wait(id, { timeoutMs, pollMs, maxPollMs, onProgress })`

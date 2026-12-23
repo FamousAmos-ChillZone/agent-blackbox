@@ -13,8 +13,8 @@ What each is built from in today's engine (the services in ``engine`` do the map
 * ``Verdict``  — ``guard.ToolCallVerdict``, with "ask" as a decision of its own;
 * ``Ask``      — a sandbox ``PermissionRequest`` (an agent wanted a permission it does not have);
 * ``Approval`` — a change held by the approvals gate for the person;
-* ``Permission``, ``ShieldStatus``, ``Settings`` — the dashboard's reads (``Agent`` is in ``agent_records``,
-  ``ThreatStatus`` in ``threat_records``).
+* ``Permission``, ``ShieldStatus`` — the dashboard's reads (``Agent`` is in ``agent_records``, ``ThreatStatus`` in
+  ``threat_records``, ``Settings`` in ``settings_records``).
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from typing import Mapping, Optional
 
 from .choices import one_of
-from .notification_records import NotificationPolicy, NotificationPolicyChange
+from .notification_records import NotificationPolicy
 from .shield_records import (
     FreezeStatus, ShieldOption, ShieldRow, ShieldSection, ShieldStatus, SshAccessStatus, SshApproval, SshControl, SshKey, SshLogin,
     SshNote, SshOrganisation, SshUnreadable,
@@ -36,7 +36,7 @@ SOURCES = ("public", "community", "heuristic", "custom", "llm", "secret", "engin
 MODES = ("audit", "block")
 #: Every code a v1 answer may carry (design §5.3), ``ErrorBody.code``'s known values; ``engine.errors.CODES`` is this.
 #: Adding one: add it here, in both clients' tables, and a help page.
-ERROR_CODES = ("engine_unavailable", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused",
+ERROR_CODES = ("engine_unavailable", "engine_starting", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused",
                "agent_cannot_change", "read_only_view", "caller_unverified", "agent_not_trusted", "approval_denied",
                "approval_expired", "not_found", "invalid_request", "query_limit", "too_large", "rate_limited",
                "graph_unavailable", "internal", "conversation_text_off", "idempotency_key_reused",
@@ -106,6 +106,8 @@ class Finding:
     source: str = one_of(*SOURCES, "", default="heuristic")
     #: The agent inside its host that met it (an OpenClaw agent's name; ``agent`` is the host), "" when none is named.
     host_agent: str = ""
+    #: The one tool call it was met in (the activity trail's ``ActivityEntry.tool_call_id``), "" when the row names none.
+    tool_call_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -274,37 +276,6 @@ class ListingAccepted:
 
 
 @dataclass(frozen=True)
-class Settings:
-    """The protection settings a client may read and set (sharing consent is not one: only the
-    person gives it, never a client)."""
-
-    mode: str = one_of(*MODES)
-    block_severity: str = one_of(*SEVERITIES, default="critical")
-    notifications: NotificationPolicy = field(default_factory=NotificationPolicy)
-    #: Who may read the conversation text Blackbox keeps (DEC-290): as it is served NOW (an expired "on" reads what it
-    #: falls back to), and when "on" ends while it is in force.
-    conversation_text: str = one_of("off", "this-dashboard", "on", default="off")
-    conversation_text_until: Optional[float] = None
-    auto_attach: Optional[bool] = None   # new agents protected automatically (None: settings not read yet, never "off")
-    record_prompt_text: bool = False   # the text of the person's prompts is kept (on this machine, secrets removed)
-    history_days: int = 30   # how long the agent history, and any kept text, is kept (1-365 days)
-
-
-@dataclass(frozen=True)
-class SettingsChange:
-    """The settings to change; a field left out stays as it is. Lowering protection waits for the person."""
-
-    mode: Optional[str] = None
-    block_severity: Optional[str] = None
-    notifications: Optional[NotificationPolicyChange] = None   # a field it leaves out stays as it is
-    #: "off", "this-dashboard" or "on" (24 hours); each step up waits for the person (DEC-290).
-    conversation_text: Optional[str] = None
-    auto_attach: Optional[bool] = None   # protect new agents automatically; off waits for the person (protecting switch)
-    record_prompt_text: Optional[bool] = None   # keep prompts' text: on waits for the person (a privacy change), off at once
-    history_days: Optional[int] = None   # the history's retention, 1-365 days
-
-
-@dataclass(frozen=True)
 class Event:
     """One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about
     (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to
@@ -367,5 +338,5 @@ MODELS: dict[str, type] = {model.__name__: model for model in (
     Health, Finding, Verdict, CheckRequest, AskChoice, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, ApprovalChallenge, Permission,
     PermissionChange, ShieldRow, ShieldSection, ShieldOption, ShieldStatus,
     SshKey, SshLogin, SshUnreadable, SshNote, SshControl, SshOrganisation, SshApproval, FreezeStatus, SshAccessStatus, ProtectionState, ProtectionChange, ListingAccepted,
-    NotificationPolicy, Settings, SettingsChange, Event, Job, HookAnswer, ErrorBody,
+    NotificationPolicy, Event, Job, HookAnswer, ErrorBody,
 )}

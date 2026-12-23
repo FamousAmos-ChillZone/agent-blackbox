@@ -16,6 +16,7 @@ From Blackbox 1.10, an error's `doc_url` opens its page, served by Blackbox itse
 | [`engine_connection_lost`](engine_connection_lost.md) | `EngineConnectionLost` |
 | [`engine_identity_unproven`](engine_identity_unproven.md) | `EngineIdentityUnproven` |
 | [`engine_not_running`](engine_not_running.md) | `EngineNotRunning` |
+| [`engine_starting`](engine_starting.md) | `EngineStarting` |
 | [`engine_timeout`](engine_timeout.md) | `EngineTimeout` |
 | [`engine_too_old`](engine_too_old.md) | `EngineTooOld` |
 | [`engine_unavailable`](engine_unavailable.md) | `EngineUnavailable` |

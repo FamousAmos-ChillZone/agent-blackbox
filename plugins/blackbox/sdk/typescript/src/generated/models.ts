@@ -43,6 +43,7 @@ export interface Finding {
   occurrence?: string;
   source?: "public" | "community" | "heuristic" | "custom" | "llm" | "secret" | "engine" | "helper" | "" | (string & {});
   host_agent?: string;
+  tool_call_id?: string;
 }
 
 /** Blackbox's judgement of one action. ``checked`` is False when the engine could not judge it (the client then applies its fail-open policy); ``ask_id`` names the question put to the person. */
@@ -309,29 +310,6 @@ export interface NotificationPolicy {
   digest_minutes?: number;
 }
 
-/** The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client). */
-export interface Settings {
-  mode: "audit" | "block" | (string & {});
-  block_severity?: "info" | "low" | "medium" | "high" | "critical" | (string & {});
-  notifications?: NotificationPolicy;
-  conversation_text?: "off" | "this-dashboard" | "on" | (string & {});
-  conversation_text_until?: number | null;
-  auto_attach?: boolean | null;
-  record_prompt_text?: boolean;
-  history_days?: number;
-}
-
-/** The settings to change; a field left out stays as it is. Lowering protection waits for the person. */
-export interface SettingsChange {
-  mode?: string | null;
-  block_severity?: string | null;
-  notifications?: NotificationPolicyChange | null;
-  conversation_text?: string | null;
-  auto_attach?: boolean | null;
-  record_prompt_text?: boolean | null;
-  history_days?: number | null;
-}
-
 /** One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip. */
 export interface Event {
   cursor: string;
@@ -365,13 +343,70 @@ export interface HookAnswer {
 
 /** Why a request failed: a stable ``code``, words for people, a help page and the request's id. ``param``: the request field refused, for ``invalid_request`` ("scope.folder", "rules[2]"; "" when no one field is). */
 export interface ErrorBody {
-  code: "engine_unavailable" | "engine_identity_unproven" | "engine_too_old" | "not_authorized" | "scope_refused" | "agent_cannot_change" | "read_only_view" | "caller_unverified" | "agent_not_trusted" | "approval_denied" | "approval_expired" | "not_found" | "invalid_request" | "query_limit" | "too_large" | "rate_limited" | "graph_unavailable" | "internal" | "conversation_text_off" | "idempotency_key_reused" | "addon_unavailable" | (string & {});
+  code: "engine_unavailable" | "engine_starting" | "engine_identity_unproven" | "engine_too_old" | "not_authorized" | "scope_refused" | "agent_cannot_change" | "read_only_view" | "caller_unverified" | "agent_not_trusted" | "approval_denied" | "approval_expired" | "not_found" | "invalid_request" | "query_limit" | "too_large" | "rate_limited" | "graph_unavailable" | "internal" | "conversation_text_off" | "idempotency_key_reused" | "addon_unavailable" | (string & {});
   message?: string;
   doc_url?: string;
   request_id?: string;
   retryable?: boolean;
   details?: Record<string, string>;
   param?: string;
+}
+
+/** One detection category's policy: its ``key`` (``injection``, ``escalation``, … — its name on the screen is in ``Settings.category_labels``), whether it is ``enabled`` and the lowest severity it flags (``min_severity``). */
+export interface CategorySetting {
+  key: string;
+  enabled?: boolean;
+  min_severity?: "info" | "low" | "medium" | "high" | "critical" | (string & {});
+}
+
+/** One detection category to change, by its ``key``; a field left out stays as it is. Turning a category off, or raising the severity it flags from, waits for the person. */
+export interface CategoryChange {
+  key: string;
+  enabled?: boolean | null;
+  min_severity?: string | null;
+}
+
+/** The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client). */
+export interface Settings {
+  mode: "audit" | "block" | (string & {});
+  block_severity?: "info" | "low" | "medium" | "high" | "critical" | (string & {});
+  notifications?: NotificationPolicy;
+  conversation_text?: "off" | "this-dashboard" | "on" | (string & {});
+  conversation_text_until?: number | null;
+  auto_attach?: boolean | null;
+  record_prompt_text?: boolean;
+  history_days?: number;
+  categories?: readonly CategorySetting[];
+  category_labels?: Record<string, string>;
+  protected_paths?: readonly string[];
+  default_protected_paths?: readonly string[];
+  discover?: boolean;
+  osv_lookup?: boolean;
+  community_sandbox?: boolean;
+  report_min_severity?: "info" | "low" | "medium" | "high" | "critical" | (string & {});
+  sharing_on?: boolean | null;
+}
+
+/** The settings to change; a field left out stays as it is. Lowering protection waits for the person. */
+export interface SettingsChange {
+  mode?: string | null;
+  block_severity?: string | null;
+  notifications?: NotificationPolicyChange | null;
+  conversation_text?: string | null;
+  auto_attach?: boolean | null;
+  record_prompt_text?: boolean | null;
+  history_days?: number | null;
+  categories?: readonly CategoryChange[];
+  protected_paths?: readonly string[] | null;
+  discover?: boolean | null;
+  osv_lookup?: boolean | null;
+  community_sandbox?: boolean | null;
+  report_min_severity?: string | null;
+}
+
+/** What deleting the kept prompt text did, and only that: how many timeline entries lost their text (``deleted``). The entries themselves stay, and so do the findings and the audit trail. The state after (how many still hold text, the recording switch) is read with ``agents.prompt_text``, never carried here. */
+export interface PromptTextDeleted {
+  deleted?: number;
 }
 
 /** An agent on this machine: whether it is installed and whether Blackbox protects it. */
@@ -629,6 +664,12 @@ export interface AgentUnprotectedRun {
   started?: number;
   folder?: string;
   reason?: string;
+}
+
+/** One instance of the person's agent history export (``settings.export_history``): the instance as the owner sees it and its timeline, oldest first (at most 500 entries, as the dashboard's export holds). Never a prompt's text: a kept prompt is read by its entry's ``entry_id`` (``agents.kept_prompt``), behind the person's own switch. */
+export interface ExportedInstance {
+  instance: AgentInstance;
+  actions?: readonly AgentAction[];
 }
 
 /** One protection layer (hooks, sandbox, os) or coverage status (tested, covered-untested, not-covered) and the words that explain it. */
@@ -919,6 +960,46 @@ export interface ShieldAdditionInfo {
 export interface AdditionChange {
   name: string;
   body: Record<string, unknown>;
+}
+
+/** One finding of an activity entry: its title (secrets removed). */
+export interface ActivityFinding {
+  title?: string;
+}
+
+/** One entry of the activity trail. ``at`` is when (unix seconds; 0 when the row has no time), ``event`` the hook event (``pre_tool_call``, ``session_start``, ``flagged`` for a finding's own row, …), ``agent`` the agent that recorded it (``hermes``, ``claude-code``, …), ``tool`` and ``tool_call_id`` the tool call it is about ("" when none), ``decision`` what the hook decided ("" when it recorded none), ``finding_count`` how many findings the row holds and ``findings`` each one's title (at most ``engine.activity.MAX_FINDINGS``). */
+export interface ActivityEntry {
+  at?: number;
+  event?: string;
+  agent?: string;
+  tool?: string;
+  tool_call_id?: string;
+  decision?: string;
+  finding_count?: number;
+  findings?: readonly ActivityFinding[];
+}
+
+/** Network Shield's enforcer (the system protection helper). ``running`` is true only while the helper is installed and its last report is fresh — measured from the report's age, never a saved flag; ``blocked_total`` is how many lookups it refused and ``firewall_dropped`` how many connections its firewall dropped, since it last started. */
+export interface OverviewEnforcer {
+  running?: boolean;
+  blocked_total?: number;
+  firewall_dropped?: number;
+}
+
+/** One health item: what is wrong (``message``) and what to do about it (``what_to_do``). ``kind`` is its class: ``action`` (the person should act), ``security`` or ``info`` (nothing to do, protection unchanged); ``red`` says whether a screen may show it red — never for ``info``. */
+export interface OverviewHealthItem {
+  message?: string;
+  what_to_do?: string;
+  red?: boolean;
+  kind?: "action" | "security" | "info" | (string & {});
+}
+
+/** The overview. ``today_checked`` is how many agent actions Blackbox checked in the last 24 hours (a rolling window, counted exactly from the activity trail: a finding's own entry is not an action); ``enforcer`` is Network Shield's enforcer; ``items`` the health items, red ones first; ``ruleset_age`` the seconds since the threat ruleset was last synced (null when it never was). */
+export interface Overview {
+  today_checked?: number;
+  enforcer?: OverviewEnforcer;
+  items?: readonly OverviewHealthItem[];
+  ruleset_age?: number | null;
 }
 
 /** One labelled fact of a shield event; ``mono``: shown in a fixed-width font. */
@@ -1855,6 +1936,8 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/findings/{id}", operation: "findings.get", scopes: ["owner", "agent", "viewer"], changes: false, mayHold: false, response: "Finding" },
   { method: "GET", path: "/api/v1/findings/occurrences/{id}", operation: "findings.occurrence", scopes: ["owner"], changes: false, mayHold: false, response: "FindingConversation" },
   { method: "GET", path: "/api/v1/findings/occurrences/{id}/watch", operation: "findings.watch", scopes: ["owner"], changes: false, mayHold: false, response: "WatchSuggestion" },
+  { method: "GET", path: "/api/v1/activity", operation: "activity.recent", scopes: ["owner"], changes: false, mayHold: false, response: "ActivityEntry" },
+  { method: "GET", path: "/api/v1/overview", operation: "overview.get", scopes: ["owner"], changes: false, mayHold: false, response: "Overview" },
   { method: "GET", path: "/api/v1/events", operation: "events.read", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Event" },
   { method: "GET", path: "/api/v1/approvals", operation: "approvals.waiting", scopes: ["owner"], changes: false, mayHold: false, response: "Approval" },
   { method: "GET", path: "/api/v1/approvals/{id}", operation: "approvals.get", scopes: ["owner"], changes: false, mayHold: false, response: "Approval" },
@@ -1948,6 +2031,8 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/shields/{id}/settings", operation: "shields.settings", scopes: ["owner"], changes: false, mayHold: false, response: "ShieldSettingsForm" },
   { method: "POST", path: "/api/v1/shields/{id}/settings", operation: "shields.update_settings", scopes: ["owner"], changes: true, mayHold: true, response: "ShieldSettingsForm" },
   { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true, response: "Settings" },
+  { method: "POST", path: "/api/v1/settings/prompt-text/delete", operation: "settings.delete_prompt_text", scopes: ["owner"], changes: true, mayHold: false, response: "PromptTextDeleted" },
+  { method: "GET", path: "/api/v1/settings/history/export", operation: "settings.export_history", scopes: ["owner"], changes: false, mayHold: false, response: "ExportedInstance" },
   { method: "GET", path: "/api/v1/notifications/feed", operation: "notifications.feed", scopes: ["owner"], changes: false, mayHold: false, response: "NotificationFeed" },
   { method: "POST", path: "/api/v1/notifications/lease", operation: "notifications.lease", scopes: ["owner"], changes: true, mayHold: false, response: "NotificationLease" },
   { method: "POST", path: "/api/v1/notifications/delivered", operation: "notifications.delivered", scopes: ["owner"], changes: true, mayHold: false, response: "DeliveredCursor" },

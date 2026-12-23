@@ -257,6 +257,13 @@ export class Settings extends Namespace {
   update(change: m.SettingsChange): Promise<Change<m.Settings>> {
     return this.change(op("settings.update"), Object.fromEntries(Object.entries(change).filter(([, value]) => value !== null && value !== undefined)));
   }
+  /** Delete every kept prompt text now; it can not be undone (the entries, findings and audit trail stay). The
+   * answer says only how many entries lost their text: read the state after with `agents.prompt_text`. */
+  deletePromptText(): Promise<m.PromptTextDeleted> { return this.post(op("settings.delete_prompt_text"), {}); }
+  /** The person's agent history to keep, a page at a time (oldest first, with its total); never a prompt's text. */
+  exportHistory(options: { limit?: number; cursor?: string | null } = {}): Promise<Page<m.ExportedInstance>> {
+    return this.fetchPage(op("settings.export_history"), { limit: options.limit ?? 10, cursor: options.cursor ?? null });
+  }
 }
 
 export class Approvals extends Namespace {
@@ -490,6 +497,21 @@ export class Notifications extends Namespace {
   test(): Promise<m.NotificationTest> { return this.post(op("notifications.test"), {}); }
   /** The person asked to be notified (call it from their click): the system asks them once. */
   allow(): Promise<m.NotifierState> { return this.post(op("notifications.allow"), {}); }
+}
+
+/** The activity trail, the owner's: each hook event's time, agent, tool and call id, the hook's decision and its
+ * findings' titles — never a prompt, a tool's input or output, or a command. */
+export class Activity extends Namespace {
+  /** One page, newest first; `total` is how many entries there are in all. */
+  recent(options: { limit?: number; cursor?: string | null } = {}): Promise<Page<m.ActivityEntry>> {
+    return this.fetchPage(op("activity.recent"), { limit: options.limit ?? 20, cursor: options.cursor });
+  }
+}
+
+/** The overview, the owner's: the agent actions checked in the last 24 hours, Network Shield's enforcer, the health
+ * items `blackbox status` prints and the threat ruleset's age (seconds; null when it was never synced). */
+export class Overview extends Namespace {
+  get(): Promise<m.Overview> { return this.fetchOne(op("overview.get")); }
 }
 
 /** The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it. */

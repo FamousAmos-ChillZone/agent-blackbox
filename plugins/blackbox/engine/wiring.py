@@ -12,7 +12,13 @@ apps in one process (tests) keep apart.
 * :meth:`Wiring.node_reachable` — is the node answering: cached, debounced, every outage logged once
   (``kernel.node_probe.NodeLiveness``; re-asked off the request, so a poll never waits on it);
 * :meth:`Wiring.agents_map` — the agents map, through the reader ``create_app`` hands in (``agents_map=``: the
-  dashboard's Docs registry, typed; a Strategy, since the engine may not import the dashboard).
+  dashboard's Docs registry, typed; a Strategy, since the engine may not import the dashboard);
+* :meth:`Wiring.operator_health` — the operator's health items and the ruleset's age, read by the reader the app
+  handed in (:meth:`Wiring.serve_health`: the dashboard's ``operator_health``, which holds the community read the
+  engine may not import), so v1 serves the SAME items as ``GET /api/health``, never a second reader;
+* :meth:`Wiring.sharing_on` — whether community sharing is on as the dashboard's Settings toggle reads it (the switch
+  AND a consent in force), by the reader the app handed in (:meth:`Wiring.serve_sharing`, beside the health reader):
+  read only, for v1's settings read; the engine never turns sharing on or off (DEC-275).
 
 Pattern: **Facade** over the kernel's config reader, node client and node probe.
 
@@ -26,18 +32,28 @@ Usage::
 
 from __future__ import annotations
 
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Optional, Sequence
 
 from ..kernel import config as kernel_config
 from ..kernel import dkg_client
 from ..kernel.config import BlackboxConfig
 from ..kernel.dkg_client import DkgClient
+from ..kernel.health import HealthItem
 from ..kernel.node_probe import NodeLiveness
 from . import models
 
 #: How long a liveness answer is reused, and how long one check may take (KI-335: /api/status can take a couple of
 #: seconds under load, and the debounce absorbs one check that still misses).
 LIVENESS_TTL_SECONDS, LIVENESS_TIMEOUT_SECONDS = 15.0, 5.0
+#: The operator's health now: its items (``kernel.health``, as ``blackbox status`` prints them) and the seconds since
+#: the ruleset was last synced (None: never).
+HealthReader = Callable[[], tuple[Sequence[HealthItem], Optional[float]]]
+#: Whether community sharing is on now, as the Settings toggle reads it.
+SharingReader = Callable[[], bool]
+
+
+class HealthNotServed(LookupError):
+    """The app wired no health reader (a bare app): the engine can not tell, and never answers an empty list."""
 
 
 class Wiring:
@@ -48,6 +64,8 @@ class Wiring:
         self._liveness = liveness or NodeLiveness(lambda cfg, timeout: self.graph_client(cfg).reachable(timeout=timeout),
                                                   ttl=LIVENESS_TTL_SECONDS, timeout=LIVENESS_TIMEOUT_SECONDS)
         self._agents_map = agents_map
+        self._health: Optional[HealthReader] = None
+        self._sharing: Optional[SharingReader] = None
 
     def agents_map(self) -> Optional[models.AgentMap]:
         """The agents map behind "What Blackbox protects", read now by the reader the dashboard wired in (its registry
@@ -66,6 +84,24 @@ class Wiring:
     def node_reachable(self, cfg: Any = None) -> bool:
         """Whether the node answers: the cached answer now, re-asked off the request when it is older than its TTL."""
         return self._liveness.reachable(cfg if cfg is not None else self.config())
+
+    def serve_health(self, reader: HealthReader) -> None:
+        """Hand in the app's health reader (``dashboard.community_routes`` does, beside ``GET /api/health``)."""
+        self._health = reader
+
+    def operator_health(self) -> tuple[Sequence[HealthItem], Optional[float]]:
+        """The health items and the ruleset's age now; :class:`HealthNotServed` when the app wired no reader."""
+        if self._health is None:
+            raise HealthNotServed("the health items are not set up in this app")
+        return self._health()
+
+    def serve_sharing(self, reader: SharingReader) -> None:
+        """Hand in the app's sharing reader (``dashboard.community_routes`` does, with the Settings toggle's reading)."""
+        self._sharing = reader
+
+    def sharing_on(self) -> Optional[bool]:
+        """Whether community sharing is on now; None when the app wired no reader (could not tell, never "off")."""
+        return None if self._sharing is None else bool(self._sharing())
 
     @classmethod
     def settings_now(cls, settings: Optional[Callable[[], Any]] = None) -> BlackboxConfig:
@@ -88,4 +124,4 @@ class Wiring:
         return self._liveness
 
 
-__all__ = ["LIVENESS_TIMEOUT_SECONDS", "LIVENESS_TTL_SECONDS", "Wiring"]
+__all__ = ["LIVENESS_TIMEOUT_SECONDS", "LIVENESS_TTL_SECONDS", "HealthNotServed", "HealthReader", "SharingReader", "Wiring"]

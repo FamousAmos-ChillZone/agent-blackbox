@@ -52,7 +52,8 @@ Example answer:
       "source": "public",
       "tier": "verified",
       "title": "",
-      "tool": ""
+      "tool": "",
+      "tool_call_id": ""
     }
   ],
   "message": "",

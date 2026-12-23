@@ -145,6 +145,15 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/findings/occurrences/{id}/watch", "findings.watch", "findings",
           "A watch rule pre-filled from one stored finding (the host or package it names), computed by the engine "
           "from what it stored: the page never sends the finding back.", _OWNER, "WatchSuggestion"),
+    Route("GET", "/api/v1/activity", "activity.recent", "activity",
+          "The activity trail, newest first, with its total: each hook event's time, agent, tool and call id, the "
+          "hook's decision and its findings' titles — never a prompt, a tool's input or output, or a command (owner "
+          "only).", _OWNER, "ActivityEntry", many=True, params=(_LIMIT, _CURSOR)),
+    Route("GET", "/api/v1/overview", "overview.get", "overview",
+          "Is this machine protected right now, and what Blackbox did today: the agent actions checked in the last 24 "
+          "hours, Network Shield's enforcer (running only while its helper reports now; what it stopped), the health "
+          "items `blackbox status` prints and how old the threat ruleset is (owner only). The threat graph's sync meter is "
+          "not here: read it from threats.status.", _OWNER, "Overview"),
     Route("GET", "/api/v1/events", "events.read", "events",
           "Events after a cursor, in order; a gap event when some can no longer be read.", _OWNER_AGENT, "Event",
           many=True, params=(_CURSOR, Param("kinds", "Comma-separated kinds to keep."),
@@ -387,6 +396,16 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", "/api/v1/settings", "settings.update", "settings",
           "Change protection settings (lowering protection waits for the person).", _OWNER, "Settings",
           "SettingsChange", changes=True, may_hold=True),
+    Route("POST", "/api/v1/settings/prompt-text/delete", "settings.delete_prompt_text", "settings",
+          "Delete every kept prompt text now (it can not be undone; the timeline entries, the findings and the audit "
+          "trail stay, and the delete writes one audit row: how many entries, by whom, when, never any text). The person's own data: it applies at once, as on the dashboard. The answer says only how many "
+          "entries lost their text; the state after is read with agents.prompt_text.", _OWNER, "PromptTextDeleted",
+          changes=True),
+    Route("GET", "/api/v1/settings/history/export", "settings.export_history", "settings",
+          "The person's agent history to keep, a page at a time (at most 10 instances, oldest first, with total): each "
+          "instance and its timeline, as the dashboard's export holds them, never a prompt's text (a kept prompt is "
+          "read by its entry_id, agents.kept_prompt).", _OWNER, "ExportedInstance", many=True,
+          params=(_LIMIT, _CURSOR)),
     *_NOTIFICATION_ROUTES,
 )
 

@@ -67,6 +67,9 @@ export class BlackboxError extends Error {
 }
 
 export class EngineUnavailable extends BlackboxError { static override defaultCode = "engine_unavailable"; }
+/** The engine is running but starting (its settings not read, or its port not taken, yet): retryable, after its
+ * `retryAfter`. Show "starting", never "down". */
+export class EngineStarting extends EngineUnavailable { static override defaultCode = "engine_starting"; }
 export class EngineNotRunning extends EngineUnavailable { static override defaultCode = "engine_not_running"; }
 export class EngineTimeout extends EngineUnavailable { static override defaultCode = "engine_timeout"; }
 /** The engine took the connection, then it ended without a whole answer: a `check()` blocks on it. */
@@ -95,7 +98,7 @@ type ErrorClass = new (message: string, facts?: ErrorFacts) => BlackboxError;
 
 /** The class each code the engine sends maps to; unknown codes fall back to the HTTP status. */
 export const BY_CODE: Readonly<Record<string, ErrorClass>> = {
-  engine_unavailable: EngineUnavailable, engine_identity_unproven: EngineIdentityUnproven,
+  engine_unavailable: EngineUnavailable, engine_starting: EngineStarting, engine_identity_unproven: EngineIdentityUnproven,
   engine_too_old: EngineTooOld, not_authorized: NotAuthorized, scope_refused: ScopeRefused,
   agent_cannot_change: ScopeRefused, read_only_view: ScopeRefused, caller_unverified: ScopeRefused, conversation_text_off: ScopeRefused, agent_not_trusted: ScopeRefused, approval_denied: ApprovalDenied, approval_expired: ApprovalExpired,
   not_found: NotFound, invalid_request: InvalidRequest, query_limit: InvalidRequest, idempotency_key_reused: IdempotencyKeyReused, too_large: TooLarge,

@@ -6,6 +6,29 @@ Every record the API sends or takes. A client keeps any field it does not know y
 
 Back to [the reference](README.md).
 
+## ActivityEntry
+
+One entry of the activity trail. ``at`` is when (unix seconds; 0 when the row has no time), ``event`` the hook event (``pre_tool_call``, ``session_start``, ``flagged`` for a finding's own row, …), ``agent`` the agent that recorded it (``hermes``, ``claude-code``, …), ``tool`` and ``tool_call_id`` the tool call it is about ("" when none), ``decision`` what the hook decided ("" when it recorded none), ``finding_count`` how many findings the row holds and ``findings`` each one's title (at most ``engine.activity.MAX_FINDINGS``).
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | no |
+| `at` | number | no |
+| `decision` | text | no |
+| `event` | text | no |
+| `finding_count` | whole number | no |
+| `findings` | list of [ActivityFinding](records.md#activityfinding) | no |
+| `tool` | text | no |
+| `tool_call_id` | text | no |
+
+## ActivityFinding
+
+One finding of an activity entry: its title (secrets removed).
+
+| Field | Type | Always there |
+|---|---|---|
+| `title` | text | no |
+
 ## AdditionChange
 
 A change sent to addition ``name`` of a shield: ``body`` is the add-on's own (its JSON object, as it takes it).
@@ -674,6 +697,26 @@ One permission as the card sets it: what it unlocks, what the agent meets while 
 | `unlocks` | text | no |
 | `when_blocked` | text | no |
 
+## CategoryChange
+
+One detection category to change, by its ``key``; a field left out stays as it is. Turning a category off, or raising the severity it flags from, waits for the person.
+
+| Field | Type | Always there |
+|---|---|---|
+| `enabled` | true or false or null | no |
+| `key` | text | yes |
+| `min_severity` | text or null | no |
+
+## CategorySetting
+
+One detection category's policy: its ``key`` (``injection``, ``escalation``, … — its name on the screen is in ``Settings.category_labels``), whether it is ``enabled`` and the lowest severity it flags (``min_severity``).
+
+| Field | Type | Always there |
+|---|---|---|
+| `enabled` | true or false | no |
+| `key` | text | yes |
+| `min_severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no |
+
 ## CheckRequest
 
 An action to judge: the tool and its arguments as the agent would run it. ``args`` is the one free-form object in the contract, because every tool has its own arguments. ``agent`` is the label a developer's own agent gives itself (always ``custom:<name>``; the engine binds it to the calling program on first use and never lets it name a catalogue agent).
@@ -792,7 +835,7 @@ Why a request failed: a stable ``code``, words for people, a help page and the r
 
 | Field | Type | Always there |
 |---|---|---|
-| `code` | `engine_unavailable` \| `engine_identity_unproven` \| `engine_too_old` \| `not_authorized` \| `scope_refused` \| `agent_cannot_change` \| `read_only_view` \| `caller_unverified` \| `agent_not_trusted` \| `approval_denied` \| `approval_expired` \| `not_found` \| `invalid_request` \| `query_limit` \| `too_large` \| `rate_limited` \| `graph_unavailable` \| `internal` \| `conversation_text_off` \| `idempotency_key_reused` \| `addon_unavailable` | yes |
+| `code` | `engine_unavailable` \| `engine_starting` \| `engine_identity_unproven` \| `engine_too_old` \| `not_authorized` \| `scope_refused` \| `agent_cannot_change` \| `read_only_view` \| `caller_unverified` \| `agent_not_trusted` \| `approval_denied` \| `approval_expired` \| `not_found` \| `invalid_request` \| `query_limit` \| `too_large` \| `rate_limited` \| `graph_unavailable` \| `internal` \| `conversation_text_off` \| `idempotency_key_reused` \| `addon_unavailable` | yes |
 | `details` | map of text to text | no |
 | `doc_url` | text | no |
 | `message` | text | no |
@@ -813,6 +856,15 @@ One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names wh
 | `kind` | `finding` \| `verdict.blocked` \| `ask.waiting` \| `ask.answered` \| `approval.waiting` \| `approval.done` \| `shield.changed` \| `protection.changed` \| `health.changed` \| `gap` | yes |
 | `ref` | text | no |
 | `summary` | text | no |
+
+## ExportedInstance
+
+One instance of the person's agent history export (``settings.export_history``): the instance as the owner sees it and its timeline, oldest first (at most 500 entries, as the dashboard's export holds). Never a prompt's text: a kept prompt is read by its entry's ``entry_id`` (``agents.kept_prompt``), behind the person's own switch.
+
+| Field | Type | Always there |
+|---|---|---|
+| `actions` | list of [AgentAction](records.md#agentaction) | no |
+| `instance` | [AgentInstance](records.md#agentinstance) | yes |
 
 ## ExposedListener
 
@@ -921,6 +973,7 @@ One thing Blackbox found in an action: what kind, how severe, which rule tier, a
 | `tier` | `verified` \| `community` \| `heuristic` \| `custom` \| `local` | no |
 | `title` | text | no |
 | `tool` | text | no |
+| `tool_call_id` | text | no |
 
 ## FindingConversation
 
@@ -1373,6 +1426,38 @@ A place to accept open (agents may start with it although this machine could not
 | `path` | text | no |
 | `row` | text | no |
 
+## Overview
+
+The overview. ``today_checked`` is how many agent actions Blackbox checked in the last 24 hours (a rolling window, counted exactly from the activity trail: a finding's own entry is not an action); ``enforcer`` is Network Shield's enforcer; ``items`` the health items, red ones first; ``ruleset_age`` the seconds since the threat ruleset was last synced (null when it never was).
+
+| Field | Type | Always there |
+|---|---|---|
+| `enforcer` | [OverviewEnforcer](records.md#overviewenforcer) | no |
+| `items` | list of [OverviewHealthItem](records.md#overviewhealthitem) | no |
+| `ruleset_age` | number or null | no |
+| `today_checked` | whole number | no |
+
+## OverviewEnforcer
+
+Network Shield's enforcer (the system protection helper). ``running`` is true only while the helper is installed and its last report is fresh — measured from the report's age, never a saved flag; ``blocked_total`` is how many lookups it refused and ``firewall_dropped`` how many connections its firewall dropped, since it last started.
+
+| Field | Type | Always there |
+|---|---|---|
+| `blocked_total` | whole number | no |
+| `firewall_dropped` | whole number | no |
+| `running` | true or false | no |
+
+## OverviewHealthItem
+
+One health item: what is wrong (``message``) and what to do about it (``what_to_do``). ``kind`` is its class: ``action`` (the person should act), ``security`` or ``info`` (nothing to do, protection unchanged); ``red`` says whether a screen may show it red — never for ``info``.
+
+| Field | Type | Always there |
+|---|---|---|
+| `kind` | `action` \| `security` \| `info` | no |
+| `message` | text | no |
+| `red` | true or false | no |
+| `what_to_do` | text | no |
+
 ## Permission
 
 One capability's setting for an agent (or every agent) and a project (or every project).
@@ -1514,6 +1599,14 @@ Who signed a program: how (``apple``, ``app_store``, ``developer_id``, ``develop
 | `signer` | text | no |
 | `team` | text | no |
 | `version` | text | no |
+
+## PromptTextDeleted
+
+What deleting the kept prompt text did, and only that: how many timeline entries lost their text (``deleted``). The entries themselves stay, and so do the findings and the audit trail. The state after (how many still hold text, the recording switch) is read with ``agents.prompt_text``, never carried here.
+
+| Field | Type | Always there |
+|---|---|---|
+| `deleted` | whole number | no |
 
 ## PromptTextState
 
@@ -1811,12 +1904,21 @@ The protection settings a client may read and set (sharing consent is not one: o
 |---|---|---|
 | `auto_attach` | true or false or null | no |
 | `block_severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no |
+| `categories` | list of [CategorySetting](records.md#categorysetting) | no |
+| `category_labels` | map of text to text | no |
+| `community_sandbox` | true or false | no |
 | `conversation_text` | `off` \| `this-dashboard` \| `on` | no |
 | `conversation_text_until` | number or null | no |
+| `default_protected_paths` | list of text | no |
+| `discover` | true or false | no |
 | `history_days` | whole number | no |
 | `mode` | `audit` \| `block` | yes |
 | `notifications` | [NotificationPolicy](records.md#notificationpolicy) | no |
+| `osv_lookup` | true or false | no |
+| `protected_paths` | list of text | no |
 | `record_prompt_text` | true or false | no |
+| `report_min_severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no |
+| `sharing_on` | true or false or null | no |
 
 ## SettingsChange
 
@@ -1826,11 +1928,17 @@ The settings to change; a field left out stays as it is. Lowering protection wai
 |---|---|---|
 | `auto_attach` | true or false or null | no |
 | `block_severity` | text or null | no |
+| `categories` | list of [CategoryChange](records.md#categorychange) | no |
+| `community_sandbox` | true or false or null | no |
 | `conversation_text` | text or null | no |
+| `discover` | true or false or null | no |
 | `history_days` | whole number or null | no |
 | `mode` | text or null | no |
 | `notifications` | [NotificationPolicyChange](records.md#notificationpolicychange) or null | no |
+| `osv_lookup` | true or false or null | no |
+| `protected_paths` | list of text or null | no |
 | `record_prompt_text` | true or false or null | no |
+| `report_min_severity` | text or null | no |
 
 ## ShieldAddition
 

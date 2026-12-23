@@ -78,6 +78,7 @@ const FINDING_FIELDS: readonly Field[] = [
   ["occurrence", () => ""],
   ["source", () => "heuristic"],
   ["host_agent", () => ""],
+  ["tool_call_id", () => ""],
 ];
 
 export function decodeFinding(body: unknown): m.Finding {
@@ -432,35 +433,6 @@ export function decodeNotificationPolicy(body: unknown): m.NotificationPolicy {
   return decodeWith(body, "NotificationPolicy", NOTIFICATIONPOLICY_FIELDS) as unknown as m.NotificationPolicy;
 }
 
-const SETTINGS_FIELDS: readonly Field[] = [
-  ["mode", null],
-  ["block_severity", () => "critical"],
-  ["notifications", () => decodeNotificationPolicy({}), decodeNotificationPolicy],
-  ["conversation_text", () => "off"],
-  ["conversation_text_until", () => null],
-  ["auto_attach", () => null],
-  ["record_prompt_text", () => false],
-  ["history_days", () => 30],
-];
-
-export function decodeSettings(body: unknown): m.Settings {
-  return decodeWith(body, "Settings", SETTINGS_FIELDS) as unknown as m.Settings;
-}
-
-const SETTINGSCHANGE_FIELDS: readonly Field[] = [
-  ["mode", () => null],
-  ["block_severity", () => null],
-  ["notifications", () => null, decodeNotificationPolicyChange],
-  ["conversation_text", () => null],
-  ["auto_attach", () => null],
-  ["record_prompt_text", () => null],
-  ["history_days", () => null],
-];
-
-export function decodeSettingsChange(body: unknown): m.SettingsChange {
-  return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS) as unknown as m.SettingsChange;
-}
-
 const EVENT_FIELDS: readonly Field[] = [
   ["cursor", null],
   ["kind", null],
@@ -513,6 +485,78 @@ const ERRORBODY_FIELDS: readonly Field[] = [
 
 export function decodeErrorBody(body: unknown): m.ErrorBody {
   return decodeWith(body, "ErrorBody", ERRORBODY_FIELDS) as unknown as m.ErrorBody;
+}
+
+const CATEGORYSETTING_FIELDS: readonly Field[] = [
+  ["key", null],
+  ["enabled", () => true],
+  ["min_severity", () => "info"],
+];
+
+export function decodeCategorySetting(body: unknown): m.CategorySetting {
+  return decodeWith(body, "CategorySetting", CATEGORYSETTING_FIELDS) as unknown as m.CategorySetting;
+}
+
+const CATEGORYCHANGE_FIELDS: readonly Field[] = [
+  ["key", null],
+  ["enabled", () => null],
+  ["min_severity", () => null],
+];
+
+export function decodeCategoryChange(body: unknown): m.CategoryChange {
+  return decodeWith(body, "CategoryChange", CATEGORYCHANGE_FIELDS) as unknown as m.CategoryChange;
+}
+
+const SETTINGS_FIELDS: readonly Field[] = [
+  ["mode", null],
+  ["block_severity", () => "critical"],
+  ["notifications", () => decodeNotificationPolicy({}), decodeNotificationPolicy],
+  ["conversation_text", () => "off"],
+  ["conversation_text_until", () => null],
+  ["auto_attach", () => null],
+  ["record_prompt_text", () => false],
+  ["history_days", () => 30],
+  ["categories", () => [], decodeCategorySetting],
+  ["category_labels", () => {}],
+  ["protected_paths", () => []],
+  ["default_protected_paths", () => []],
+  ["discover", () => true],
+  ["osv_lookup", () => true],
+  ["community_sandbox", () => false],
+  ["report_min_severity", () => "high"],
+  ["sharing_on", () => null],
+];
+
+export function decodeSettings(body: unknown): m.Settings {
+  return decodeWith(body, "Settings", SETTINGS_FIELDS) as unknown as m.Settings;
+}
+
+const SETTINGSCHANGE_FIELDS: readonly Field[] = [
+  ["mode", () => null],
+  ["block_severity", () => null],
+  ["notifications", () => null, decodeNotificationPolicyChange],
+  ["conversation_text", () => null],
+  ["auto_attach", () => null],
+  ["record_prompt_text", () => null],
+  ["history_days", () => null],
+  ["categories", () => [], decodeCategoryChange],
+  ["protected_paths", () => null],
+  ["discover", () => null],
+  ["osv_lookup", () => null],
+  ["community_sandbox", () => null],
+  ["report_min_severity", () => null],
+];
+
+export function decodeSettingsChange(body: unknown): m.SettingsChange {
+  return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS) as unknown as m.SettingsChange;
+}
+
+const PROMPTTEXTDELETED_FIELDS: readonly Field[] = [
+  ["deleted", () => 0],
+];
+
+export function decodePromptTextDeleted(body: unknown): m.PromptTextDeleted {
+  return decodeWith(body, "PromptTextDeleted", PROMPTTEXTDELETED_FIELDS) as unknown as m.PromptTextDeleted;
 }
 
 const AGENT_FIELDS: readonly Field[] = [
@@ -833,6 +877,15 @@ const AGENTUNPROTECTEDRUN_FIELDS: readonly Field[] = [
 
 export function decodeAgentUnprotectedRun(body: unknown): m.AgentUnprotectedRun {
   return decodeWith(body, "AgentUnprotectedRun", AGENTUNPROTECTEDRUN_FIELDS) as unknown as m.AgentUnprotectedRun;
+}
+
+const EXPORTEDINSTANCE_FIELDS: readonly Field[] = [
+  ["instance", null, decodeAgentInstance],
+  ["actions", () => [], decodeAgentAction],
+];
+
+export function decodeExportedInstance(body: unknown): m.ExportedInstance {
+  return decodeWith(body, "ExportedInstance", EXPORTEDINSTANCE_FIELDS) as unknown as m.ExportedInstance;
 }
 
 const AGENTMAPTERM_FIELDS: readonly Field[] = [
@@ -1210,6 +1263,61 @@ const ADDITIONCHANGE_FIELDS: readonly Field[] = [
 
 export function decodeAdditionChange(body: unknown): m.AdditionChange {
   return decodeWith(body, "AdditionChange", ADDITIONCHANGE_FIELDS) as unknown as m.AdditionChange;
+}
+
+const ACTIVITYFINDING_FIELDS: readonly Field[] = [
+  ["title", () => ""],
+];
+
+export function decodeActivityFinding(body: unknown): m.ActivityFinding {
+  return decodeWith(body, "ActivityFinding", ACTIVITYFINDING_FIELDS) as unknown as m.ActivityFinding;
+}
+
+const ACTIVITYENTRY_FIELDS: readonly Field[] = [
+  ["at", () => 0.0],
+  ["event", () => ""],
+  ["agent", () => ""],
+  ["tool", () => ""],
+  ["tool_call_id", () => ""],
+  ["decision", () => ""],
+  ["finding_count", () => 0],
+  ["findings", () => [], decodeActivityFinding],
+];
+
+export function decodeActivityEntry(body: unknown): m.ActivityEntry {
+  return decodeWith(body, "ActivityEntry", ACTIVITYENTRY_FIELDS) as unknown as m.ActivityEntry;
+}
+
+const OVERVIEWENFORCER_FIELDS: readonly Field[] = [
+  ["running", () => false],
+  ["blocked_total", () => 0],
+  ["firewall_dropped", () => 0],
+];
+
+export function decodeOverviewEnforcer(body: unknown): m.OverviewEnforcer {
+  return decodeWith(body, "OverviewEnforcer", OVERVIEWENFORCER_FIELDS) as unknown as m.OverviewEnforcer;
+}
+
+const OVERVIEWHEALTHITEM_FIELDS: readonly Field[] = [
+  ["message", () => ""],
+  ["what_to_do", () => ""],
+  ["red", () => false],
+  ["kind", () => "info"],
+];
+
+export function decodeOverviewHealthItem(body: unknown): m.OverviewHealthItem {
+  return decodeWith(body, "OverviewHealthItem", OVERVIEWHEALTHITEM_FIELDS) as unknown as m.OverviewHealthItem;
+}
+
+const OVERVIEW_FIELDS: readonly Field[] = [
+  ["today_checked", () => 0],
+  ["enforcer", () => decodeOverviewEnforcer({}), decodeOverviewEnforcer],
+  ["items", () => [], decodeOverviewHealthItem],
+  ["ruleset_age", () => null],
+];
+
+export function decodeOverview(body: unknown): m.Overview {
+  return decodeWith(body, "Overview", OVERVIEW_FIELDS) as unknown as m.Overview;
 }
 
 const SHIELDEVENTFACT_FIELDS: readonly Field[] = [
@@ -2450,12 +2558,15 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   ProtectionChange: decodeProtectionChange,
   ListingAccepted: decodeListingAccepted,
   NotificationPolicy: decodeNotificationPolicy,
-  Settings: decodeSettings,
-  SettingsChange: decodeSettingsChange,
   Event: decodeEvent,
   Job: decodeJob,
   HookAnswer: decodeHookAnswer,
   ErrorBody: decodeErrorBody,
+  CategorySetting: decodeCategorySetting,
+  CategoryChange: decodeCategoryChange,
+  Settings: decodeSettings,
+  SettingsChange: decodeSettingsChange,
+  PromptTextDeleted: decodePromptTextDeleted,
   Agent: decodeAgent,
   AgentProtection: decodeAgentProtection,
   AgentAction: decodeAgentAction,
@@ -2477,6 +2588,7 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   AgentProtectAll: decodeAgentProtectAll,
   ConnectedAgent: decodeConnectedAgent,
   AgentUnprotectedRun: decodeAgentUnprotectedRun,
+  ExportedInstance: decodeExportedInstance,
   AgentMapTerm: decodeAgentMapTerm,
   AgentMapSource: decodeAgentMapSource,
   AgentMapProfiles: decodeAgentMapProfiles,
@@ -2506,6 +2618,11 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   ShieldAddition: decodeShieldAddition,
   ShieldAdditionInfo: decodeShieldAdditionInfo,
   AdditionChange: decodeAdditionChange,
+  ActivityFinding: decodeActivityFinding,
+  ActivityEntry: decodeActivityEntry,
+  OverviewEnforcer: decodeOverviewEnforcer,
+  OverviewHealthItem: decodeOverviewHealthItem,
+  Overview: decodeOverview,
   ShieldEventFact: decodeShieldEventFact,
   ShieldEventStep: decodeShieldEventStep,
   ShieldEventSession: decodeShieldEventSession,

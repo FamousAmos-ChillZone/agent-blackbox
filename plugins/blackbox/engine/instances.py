@@ -189,6 +189,17 @@ def actions(instance_id: str, agent: Optional[str] = None, instance: str = "", l
     return items, (str(offset + size) if len(rows) > size else None)
 
 
+def exported(instance_id: str) -> Optional[models.ExportedInstance]:
+    """One instance and its timeline as the history export holds it (``agent_hooks.tracking.EXPORT_ACTIONS`` entries
+    at most, oldest first), the owner's view; never a prompt's text. None when the instance is gone."""
+    from .. import agent_hooks
+    found = agent_hooks.tracking.detail(instance_id, offset=0, limit=agent_hooks.tracking.EXPORT_ACTIONS)
+    if not found or not found.get("instance"):
+        return None
+    return models.ExportedInstance(instance=to_instance(found["instance"], owner=True),
+                                   actions=tuple(_action(instance_id, row) for row in found.get("actions") or ()))
+
+
 def profiles() -> tuple[models.AgentProfile, ...]:
     """Every config home of every agent (``agent_hooks.tracking.profile_rows``)."""
     from .. import agent_hooks
@@ -272,8 +283,8 @@ def finding_owners() -> Callable[[Any], Any]:
     return resolve
 
 
-__all__ = ["ALL", "MAX_ACTIONS_PAGE", "MAX_HISTORY_PAGE", "MAX_WAIT_SECONDS", "BadFilter", "HistoryFilters", "actions", "coverage",
-           "ended", "finding_owners", "live", "one", "process", "profiles", "sandboxed_runs", "to_instance", "unprotected"]
+__all__ = ["ALL", "MAX_ACTIONS_PAGE", "MAX_HISTORY_PAGE", "MAX_WAIT_SECONDS", "BadFilter", "HistoryFilters",
+           "actions", "coverage", "ended", "exported", "finding_owners", "live", "one", "process", "profiles",]
 
 
 def profile(agent: str, home: str, project: str = "") -> Optional[models.AgentProfileDetail]:

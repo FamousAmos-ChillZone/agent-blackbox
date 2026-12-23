@@ -10,6 +10,7 @@ Usage::
     shields.request_permission("network", agent="codex", what="fetch the docs", pid=4242)   # an agent's own ask
     shields.ssh_status(); shields.freeze_status()           # the SSH and freeze views
     shields.front.network_read("connections"); shields.front.network_write("unblock-address", {"ip": "203.0.113.9"})
+    shields.front.enforcer_counts()                         # Network Shield's enforcer, typed (the v1 overview)
 
 A change that can lower protection is judged by the same ``write_weakening`` the dashboard's approval gate reads;
 the caller holds it (``approvals``). The context is a quiet one: none of these endpoints asks the assistant or
@@ -147,6 +148,26 @@ def freeze_status() -> JsonValue:
     return call_api(NETWORK, "GET", "freeze", quiet_context(), {})
 
 
+@dataclass(frozen=True)
+class EnforcerCounts:
+    """Network Shield's enforcer as the overview counts it, typed (engine SDK I1): ``running`` only while the system
+    protection helper is installed and its last report is fresh (``enforcer_status.summary``: measured from the
+    report's age, never a saved flag, LES-166), and what it stopped since it last started — refused lookups
+    (``blocked_total``) and firewall drops (``firewall_dropped``)."""
+
+    running: bool = False
+    blocked_total: int = 0
+    firewall_dropped: int = 0
+
+
+def enforcer_counts() -> EnforcerCounts:
+    """The enforcer as Network Shield's own overview reads it (its ``enforcer`` value: ``enforcer_status.summary``)."""
+    from .network.protect import enforcer_status
+    view = enforcer_status.summary()
+    return EnforcerCounts(running=view["running"] is True, blocked_total=int(view.get("blocked_total") or 0),
+                          firewall_dropped=int(view.get("firewall_dropped") or 0))
+
+
 #: The Network Shield page's own endpoints (engine SDK A4, §20): what the engine's v1 ``shields.network.*`` read and
 #: write. Every other Network Shield endpoint (the helper's signed plans and reports, the companion app's) is not one.
 NETWORK_READS = frozenset({"system", "connections", "ssh-access", "lists", "remote-access", "overview", "blocks",
@@ -172,6 +193,6 @@ def network_write(name: str, body: Mapping[str, Any]) -> JsonValue:
     return call_api(NETWORK, "POST", name, quiet_context(), dict(body))
 
 
-__all__ = ["BUILT_IN_LISTS", "NETWORK_READS", "NETWORK_WRITES", "OpenAsk", "PermissionMode", "answer_permission", "call_api", "freeze_status",
-           "network_read", "network_write", "open_asks", "permission_modes", "permission_requests", "permissions_view",
-           "quiet_context", "request_permission", "set_permission", "ssh_status"]
+__all__ = ["BUILT_IN_LISTS", "NETWORK_READS", "NETWORK_WRITES", "EnforcerCounts", "OpenAsk", "PermissionMode",
+           "answer_permission", "call_api", "enforcer_counts", "freeze_status", "network_read", "network_write",
+           "open_asks", "permission_modes", "permission_requests", "permissions_view", "quiet_context",]
