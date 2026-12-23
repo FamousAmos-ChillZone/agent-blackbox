@@ -38,6 +38,7 @@ const SETUP: Record<string, Setup> = {
   ...Object.fromEntries(TROUBLES.map((kind) => [`trouble_${kind.replaceAll("-", "_")}`, (fake: FakeEngine) => { fake.troubleOnCheck = kind; }])),
   agent_label: nothing,
   agent_guard_blocks: block,
+  agent_guard_sends_the_command: nothing,
   agent_guard_ask_allowed: ask("allowed"),
   agent_guard_ask_denied: ask("denied"),
   agent_fail_open_and_closed: nothing,

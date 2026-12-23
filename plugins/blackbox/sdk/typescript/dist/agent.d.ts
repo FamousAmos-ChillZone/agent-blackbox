@@ -13,6 +13,16 @@
 import type * as m from "./models.ts";
 export declare const NAME: RegExp;
 export declare const PREFIX = "custom:";
+/** The tools the engine reads a shell command from (its `shell_shapes.SHELL_TOOLS`; a test keeps the two equal). */
+export declare const SHELL_TOOLS: ReadonlySet<string>;
+/**
+ * What a guarded call is checked as when no `describe` is given. JavaScript can not read a function's argument names,
+ * so only these are read for you, each the way the Python client's guard sends it: no argument (`{}`), one plain object
+ * (its fields are the arguments), and a shell tool's one string (`{ command }`, what the engine's shell checks read). Any other
+ * call throws instead of being checked with arguments the engine does not read (the code-quality review: `{ args }`
+ * hid a shell command from every check).
+ */
+export declare function describedByDefault(tool: string): (...args: unknown[]) => Record<string, unknown>;
 export interface AgentOptions {
     onUnavailable?: "allow" | "block";
     askTimeoutMs?: number;

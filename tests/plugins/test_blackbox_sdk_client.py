@@ -541,3 +541,40 @@ def test_an_engine_too_old_links_the_help_page_of_the_engine_that_answered():
         with pytest.raises(errors.EngineTooOld) as raised:
             blackbox.connect(home=fake.home).request("GET", "/api/v1/findings")
         assert raised.value.doc_url == f"http://127.0.0.1:{fake.port}/docs/errors/engine_too_old"
+
+
+def test_a_late_answer_is_a_timeout_on_python_3_9_too(monkeypatch):
+    """On 3.9 ``socket.timeout`` is a plain OSError, not TimeoutError; read as one it came back as a lost connection
+    (the code-quality review). A stand-in 3.9 ``socket.timeout`` is raised by the connection."""
+    from blackbox import transport
+
+    class Python39Timeout(OSError):
+        pass
+
+    class LateConnection:
+        sock = None
+
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def request(self, *args, **kwargs):
+            raise Python39Timeout("timed out")
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(transport.socket, "timeout", Python39Timeout)
+    monkeypatch.setattr(transport.http.client, "HTTPConnection", LateConnection)
+    with pytest.raises(errors.EngineTimeout):
+        transport.Transport("127.0.0.1", 9).send("GET", "/api/v1/health")
+
+
+def test_connect_is_typed_as_the_owner_client_and_as_agent_as_the_agent_client():
+    """The documented ``bb = blackbox.connect(); bb.settings.update(...)`` must type-check (the code-quality review,
+    M3): the plain call is typed as :class:`Client`, ``as_agent=True`` as :class:`AgentClient`."""
+    import typing
+
+    from blackbox import client
+    typed = {str(typing.get_type_hints(each)["as_agent"]): typing.get_type_hints(each)["return"]
+             for each in typing.get_overloads(client.connect)}
+    assert typed == {"typing.Literal[True]": client.AgentClient, "typing.Literal[False]": client.Client}

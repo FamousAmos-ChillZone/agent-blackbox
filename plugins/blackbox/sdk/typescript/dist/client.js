@@ -259,12 +259,6 @@ export class Client extends AgentClient {
     makePermissions() { return new ns.Permissions(this); }
     makeThreats() { return new ns.OwnerThreats(this); }
 }
-/**
- * Connect to the local engine: a `Client` when this program holds the owner key, else an `AgentClient`.
- * Never throws because no engine answers: the client's `running` is false, `health()` says
- * "off", `check()` follows `onUnavailable`, and any other call connects then or throws `EngineNotRunning`.
- * An engine that answers but can not prove itself, or is too old, IS an error here.
- */
 export async function connect(options = {}) {
     const env = options.env ?? process.env;
     const link = new Link(discovery.homeFrom(options.home, env), discovery.portFrom(options.port, env), options.asAgent ?? false, settle(options), env);

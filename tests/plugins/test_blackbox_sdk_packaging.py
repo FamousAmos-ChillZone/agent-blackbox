@@ -7,7 +7,8 @@ Contracts:
 - the committed TypeScript build (``dist/``: JavaScript and type declarations) is exactly what the sources
   build to — a drift test, like the OpenClaw bridge's bundle;
 - a wheel built from ``sdk/python`` installs into a fresh environment and, run isolated (``python -I``, no
-  PYTHONPATH), connects to a running engine and gets a verdict;
+  PYTHONPATH), connects to a running engine and gets a verdict; it carries ``py.typed`` (PEP 561), so type
+  checkers read the client's annotations;
 - ``npm install`` of ``sdk/typescript`` into a fresh project gives a package plain ``node`` imports (no tsx),
   and it too connects and gets a verdict; its ``/testing`` entry gives the TypeScript FakeEngine;
 - both packages stay unpublishable ("Private :: Do Not Upload"; ``"private": true``): publishing is the
@@ -150,6 +151,16 @@ def test_the_python_package_installs_and_works_without_pythonpath(tmp_path):
                                 env={**env, "BLACKBOX_HOME": str(fake.home)}, capture_output=True, text=True,
                                 timeout=RUN_SECONDS, check=False)
     assert result.stdout.split() == [blackbox.__version__, "owner", "block"], result.stdout + result.stderr
+
+
+def test_the_python_wheel_says_its_package_is_typed(tmp_path):
+    """Without the marker mypy and pyright treat every call into the client as untyped (the code-quality review)."""
+    import zipfile
+    source = tmp_path / "source"
+    shutil.copytree(PY_SDK, source, ignore=shutil.ignore_patterns("__pycache__", "*.egg-info", "build"))
+    wheel = subprocess.run([sys.executable, "-c", "import setuptools.build_meta as b; print(b.build_wheel('wheels'))"],
+                           cwd=source, check=True, capture_output=True, text=True, timeout=RUN_SECONDS).stdout.split()[-1]
+    assert "blackbox/py.typed" in zipfile.ZipFile(source / "wheels" / wheel).namelist()
 
 
 @pytest.mark.skipif(NPM is None or NODE is None, reason="npm/node not installed")

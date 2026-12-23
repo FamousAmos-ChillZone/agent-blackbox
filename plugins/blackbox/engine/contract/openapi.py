@@ -72,6 +72,14 @@ def _operation(route: Route) -> dict:
     return operation
 
 
+#: What the owner's header carries. WHY spelled out: an earlier text said "the owner key", and a client written from
+#: the spec would then send the raw key to whatever answers the port, before any proof (the code-quality review).
+OWNER_CREDENTIAL = ("A bearer derived from the owner key the engine writes in its home, HMAC-SHA256(key, "
+                    "\"blackbox-bearer/v1\") in hex, never the key itself. It is sent only on a connection where the "
+                    "engine first proved it holds the key: GET /api/v1/health?nonce=<fresh nonce> answers a proof "
+                    "signed with HMAC-SHA256(key, \"blackbox-proof-key/v1\") over the nonce, the port and the "
+                    "instance id, checked before the bearer goes out on that same connection.")
+
 def openapi_document() -> dict:
     """The whole document as a dict."""
     paths: dict = {}
@@ -88,7 +96,7 @@ def openapi_document() -> dict:
         "components": {
             "schemas": schemas,
             "securitySchemes": {"ownerKey": {"type": "apiKey", "in": "header", "name": TOKEN_HEADER,
-                                             "description": "The owner key the engine writes in its home."}},
+                                             "description": OWNER_CREDENTIAL}},
             "responses": {"Error": {"description": "The request failed.", "content": {"application/json": {
                 "schema": {"type": "object", "required": ["error"], "properties": {"error": _ref("ErrorBody")}}}}}},
         },

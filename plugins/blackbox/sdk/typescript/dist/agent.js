@@ -13,6 +13,29 @@
 import { Blocked } from "./errors.js";
 export const NAME = /^[a-z0-9][a-z0-9-]{0,47}$/;
 export const PREFIX = "custom:";
+/** The tools the engine reads a shell command from (its `shell_shapes.SHELL_TOOLS`; a test keeps the two equal). */
+export const SHELL_TOOLS = new Set(["terminal", "shell", "bash", "run_command", "exec", "command",
+    "powershell", "pwsh", "powershell.exe", "pwsh.exe"]);
+/**
+ * What a guarded call is checked as when no `describe` is given. JavaScript can not read a function's argument names,
+ * so only these are read for you, each the way the Python client's guard sends it: no argument (`{}`), one plain object
+ * (its fields are the arguments), and a shell tool's one string (`{ command }`, what the engine's shell checks read). Any other
+ * call throws instead of being checked with arguments the engine does not read (the code-quality review: `{ args }`
+ * hid a shell command from every check).
+ */
+export function describedByDefault(tool) {
+    return (...args) => {
+        const [only] = args;
+        if (args.length === 0)
+            return {};
+        if (args.length === 1 && only !== null && typeof only === "object" && Object.getPrototypeOf(only) === Object.prototype) {
+            return only;
+        }
+        if (args.length === 1 && typeof only === "string" && SHELL_TOOLS.has(tool.toLowerCase()))
+            return { command: only };
+        throw new TypeError(`guard("${tool}"): give describe to name this call's arguments; it was not run`);
+    };
+}
 const POLL_MS = 500;
 export class Agent {
     host;
@@ -37,7 +60,7 @@ export class Agent {
     /** `fn`, checked before every call. `describe` turns its arguments into the check's arguments. */
     guard(fn, options = {}) {
         const tool = options.tool ?? (fn.name || "call");
-        const describe = options.describe ?? ((...args) => ({ args }));
+        const describe = options.describe ?? describedByDefault(tool);
         return async (...args) => {
             await this.admit(await this.check(tool, describe(...args)));
             return fn(...args);

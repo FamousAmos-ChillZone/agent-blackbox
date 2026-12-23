@@ -27,6 +27,7 @@ from __future__ import annotations
 import errno
 import http.client
 import json
+import socket
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 from urllib.parse import urlencode
@@ -45,6 +46,13 @@ HEALTH_PATH = "/api/v1/health"
 #: Connect errors that mean nothing can be reached on the port (as good as refused).
 _UNREACHABLE = frozenset({errno.EHOSTUNREACH, errno.ENETUNREACH, errno.EADDRNOTAVAIL})
 
+
+
+def _late() -> tuple[type, ...]:
+    """What a socket raises when an answer is late. WHY both: ``socket.timeout`` is ``TimeoutError`` only from
+    Python 3.10; on 3.9, which this package supports, it is a plain ``OSError`` and read as a lost connection
+    (the code-quality review). Read at each call, so a test can stand in a 3.9 ``socket.timeout``."""
+    return (TimeoutError, socket.timeout)
 
 @dataclass(frozen=True)
 class Answer:
@@ -92,7 +100,7 @@ class Transport:
                 headers[TOKEN_HEADER] = proof.bearer(owner.key)
             answer = self._exchange(connection, method, path + ("?" + urlencode(dict(query)) if query else ""),
                                     body, headers)
-        except TimeoutError as late:   # socket.timeout is TimeoutError
+        except _late() as late:
             raise errors.EngineTimeout(f"the engine on port {self.port} did not answer in time", base_url=self.base_url) from late
         except OSError as failure:
             raise self._failure(failure) from None
@@ -128,7 +136,7 @@ class Transport:
     def _failure(self, reason: object) -> errors.EngineUnavailable:
         """The typed error for a connection failure. Only a REFUSED connection (or no route to the host) is
         "not running"; anything after the engine took the connection is lost or late."""
-        if isinstance(reason, TimeoutError):
+        if isinstance(reason, _late()):
             return errors.EngineTimeout(f"the engine on port {self.port} did not answer in time", base_url=self.base_url)
         if isinstance(reason, (ConnectionRefusedError, FileNotFoundError)) or getattr(reason, "errno", None) in _UNREACHABLE:
             return errors.EngineNotRunning(f"nothing answers on port {self.port}", base_url=self.base_url)

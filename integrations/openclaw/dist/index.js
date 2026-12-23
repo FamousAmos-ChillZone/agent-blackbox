@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:e3e17978b9ea833a6baec8c24964cf31b74dfe7aa8edada3b6df0d0e6d674d7f */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:468bf128c4b7f7afef9a0ac7192069e585e2d54f4410297acf779d65fdbeaee9 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3813,6 +3813,31 @@ function fromAnswer(status, body, baseUrl, requestId = "") {
 // ../../plugins/blackbox/sdk/typescript/dist/agent.js
 var NAME = /^[a-z0-9][a-z0-9-]{0,47}$/;
 var PREFIX = "custom:";
+var SHELL_TOOLS2 = /* @__PURE__ */ new Set([
+  "terminal",
+  "shell",
+  "bash",
+  "run_command",
+  "exec",
+  "command",
+  "powershell",
+  "pwsh",
+  "powershell.exe",
+  "pwsh.exe"
+]);
+function describedByDefault(tool) {
+  return (...args) => {
+    const [only] = args;
+    if (args.length === 0)
+      return {};
+    if (args.length === 1 && only !== null && typeof only === "object" && Object.getPrototypeOf(only) === Object.prototype) {
+      return only;
+    }
+    if (args.length === 1 && typeof only === "string" && SHELL_TOOLS2.has(tool.toLowerCase()))
+      return { command: only };
+    throw new TypeError(`guard("${tool}"): give describe to name this call's arguments; it was not run`);
+  };
+}
 var POLL_MS = 500;
 var Agent = class {
   host;
@@ -3837,7 +3862,7 @@ var Agent = class {
   /** `fn`, checked before every call. `describe` turns its arguments into the check's arguments. */
   guard(fn, options2 = {}) {
     const tool = options2.tool ?? (fn.name || "call");
-    const describe = options2.describe ?? ((...args) => ({ args }));
+    const describe = options2.describe ?? describedByDefault(tool);
     return async (...args) => {
       await this.admit(await this.check(tool, describe(...args)));
       return fn(...args);

@@ -112,4 +112,10 @@ export declare class Client extends AgentClient {
  * "off", `check()` follows `onUnavailable`, and any other call connects then or throws `EngineNotRunning`.
  * An engine that answers but can not prove itself, or is too old, IS an error here.
  */
+export declare function connect(options: ConnectOptions & {
+    asAgent: true;
+}): Promise<AgentClient>;
+export declare function connect(options?: ConnectOptions & {
+    asAgent?: false;
+}): Promise<Client>;
 export declare function connect(options?: ConnectOptions): Promise<AgentClient>;

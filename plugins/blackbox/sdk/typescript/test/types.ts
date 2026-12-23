@@ -1,0 +1,19 @@
+/**
+ * The clients' type contract, checked by `tsc --noEmit` and never run: the owner's calls type-check from the plain
+ * `connect()` the docs show, and an agent client (`asAgent: true`) has no owner namespaces.
+ */
+
+import { connect, type AgentClient, type Client } from "../src/index.ts";
+
+export async function theDocumentedOwnerUsageTypeChecks(): Promise<void> {
+  const bb: Client = await connect();
+  await bb.settings.update({ mode: "audit" });
+  await bb.approvals.waiting();
+}
+
+export async function anAgentClientHasNoOwnerNamespaces(): Promise<AgentClient> {
+  const agent = await connect({ asAgent: true });
+  // @ts-expect-error an agent client has no settings
+  void agent.settings;
+  return agent;
+}

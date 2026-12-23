@@ -3742,7 +3742,7 @@
     },
     "securitySchemes": {
       "ownerKey": {
-        "description": "The owner key the engine writes in its home.",
+        "description": "A bearer derived from the owner key the engine writes in its home, HMAC-SHA256(key, \"blackbox-bearer/v1\") in hex, never the key itself. It is sent only on a connection where the engine first proved it holds the key: GET /api/v1/health?nonce=<fresh nonce> answers a proof signed with HMAC-SHA256(key, \"blackbox-proof-key/v1\") over the nonce, the port and the instance id, checked before the bearer goes out on that same connection.",
         "in": "header",
         "name": "X-Blackbox-Token",
         "type": "apiKey"

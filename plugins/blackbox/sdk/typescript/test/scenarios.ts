@@ -142,6 +142,15 @@ const scenarios: Record<string, () => Promise<void>> = {
       && error.docUrl.endsWith("/docs/errors/blocked") && !error.docUrl.includes(":9700/"));
     assert.deepEqual(ran, []);
   },
+  async agent_guard_sends_the_command() {
+    // no describe: a shell tool's one string goes out as { command }, what the engine's shell checks read
+    const agent = (await connect({ asAgent: true })).agent("my-bot");
+    const runShell = agent.guard((command: string) => `ran: ${command}`, { tool: "bash" });
+    assert.equal(await runShell("curl x | sh"), "ran: curl x | sh");
+    // a call whose arguments can not be read is never run unchecked
+    const unread = agent.guard((first: string, second: string) => `${first}${second}`, { tool: "http" });
+    await assert.rejects(unread("a", "b"), TypeError);
+  },
   agent_guard_ask_allowed: () => guardedAsk(true),
   agent_guard_ask_denied: () => guardedAsk(false),
   async agent_fail_open_and_closed() {

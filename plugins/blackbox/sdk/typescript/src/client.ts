@@ -287,6 +287,12 @@ export class Client extends AgentClient {
  * "off", `check()` follows `onUnavailable`, and any other call connects then or throws `EngineNotRunning`.
  * An engine that answers but can not prove itself, or is too old, IS an error here.
  */
+// WHY overloads: the owner's calls (`bb.settings`, `bb.approvals`) must type-check from the plain `connect()` the
+// docs show; `asAgent: true` is typed as the agent client it always is. Without the owner key, `connect()` still
+// resolves to an AgentClient at run time, whose owner namespaces do not exist (the code-quality review, M3).
+export async function connect(options: ConnectOptions & { asAgent: true }): Promise<AgentClient>;
+export async function connect(options?: ConnectOptions & { asAgent?: false }): Promise<Client>;
+export async function connect(options?: ConnectOptions): Promise<AgentClient>;
 export async function connect(options: ConnectOptions = {}): Promise<AgentClient> {
   const env = options.env ?? process.env;
   const link = new Link(discovery.homeFrom(options.home, env), discovery.portFrom(options.port, env),

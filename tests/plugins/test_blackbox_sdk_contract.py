@@ -138,3 +138,13 @@ def test_every_route_the_fake_serves_is_in_the_spec_with_its_scopes():
         assert operation["operationId"] == route.operation
         assert tuple(operation["x-blackbox-scopes"]) == route.scopes
     assert set(FakeEngine.SERVED) <= {route.operation for route in routes.ROUTES}
+
+
+def test_the_spec_says_the_owner_header_carries_a_derived_bearer_never_the_raw_key():
+    """A client written from the spec alone must not send the owner key to whatever answers the port (the
+    code-quality review): the header carries the bearer the clients derive, only after the engine proved itself."""
+    from blackbox import proof
+    scheme = json.loads((SDK / "openapi.json").read_text(encoding="utf-8"))["components"]["securitySchemes"]["ownerKey"]
+    words = scheme["description"]
+    assert "never the key itself" in words and f'"{proof.BEARER_CONTEXT}"' in words
+    assert f'"{proof.PROOF_KEY_CONTEXT}"' in words and "nonce" in words
