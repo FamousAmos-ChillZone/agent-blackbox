@@ -17,6 +17,7 @@ from .agent_records import (Agent, AgentAction, AgentAttachCoverage, AgentCovera
                             AgentHookSession, AgentHooksChanged, AgentInstance, AgentInstructionFile, AgentMcpServer,
                             AgentProblem, AgentProcess, AgentProfile, AgentProfileDetail, AgentProtectAll,
                             AgentProtection, AgentScopeSettings, AgentUnprotectedRun, AttachedAgent, ConnectedAgent)
+from .addition_records import AdditionChange, ShieldAddition, ShieldAdditionInfo
 from .agent_map_records import (AgentMap, AgentMapCoverage, AgentMapEntry, AgentMapEvent, AgentMapInstalled,
                                 AgentMapLaunch, AgentMapProfiles, AgentMapScope, AgentMapSource, AgentMapTerm)
 from .conversation_records import (ConversationTurn, FindingConversation, KeptPrompt, PromptTextState, WatchSuggestion)
@@ -65,6 +66,7 @@ MODELS.update({model.__name__: model for model in (   # threats.status, .lookup 
 # CommunityStanding first: a generated client defines a nested record before the one that names it.
 MODELS.update({CommunityStanding.__name__: CommunityStanding,   # the Graph page's community facts (DEC-298)
                ThreatRule.__name__: ThreatRule})   # the findings screen's rule read (DEC-324)
+MODELS.update({model.__name__: model for model in (ShieldAddition, ShieldAdditionInfo, AdditionChange)})   # an add-on's additions (DEC-346)
 MODELS.update({model.__name__: model for model in (   # the shields screen's events (§18)
     ShieldEventFact, ShieldEventStep, ShieldEventSession, ShieldEvent)})
 MODELS.update({model.__name__: model for model in (   # the File Shield page's records (A2)
@@ -83,7 +85,7 @@ MODELS.update({model.__name__: model for model in (   # notifications (a compani
     NotificationPolicyChange, Notice, NotificationFeed, LeaseRequest, NotificationLease, DeliveredMark, DeliveredCursor,
     NotifierState, NotificationDelivery, NotificationTest)})
 
-__all__ = ["ERROR_CODES", "LOOKUP_STATES", "MODELS", "RISKS", "AddressBlock", "AddressUnblock", "Agent", "AgentAction",
+__all__ = ["ERROR_CODES", "LOOKUP_STATES", "MODELS", "RISKS", "AdditionChange", "AddressBlock", "AddressUnblock", "Agent", "AgentAction",
            "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentHookSession",
            "AgentHooksChanged", "AgentInstance", "AgentInstructionFile", "AgentMap", "AgentMapCoverage",
            "AgentMapEntry", "AgentMapEvent", "AgentMapInstalled", "AgentMapLaunch", "AgentMapProfiles",
@@ -107,7 +109,7 @@ __all__ = ["ERROR_CODES", "LOOKUP_STATES", "MODELS", "RISKS", "AddressBlock", "A
            "RemoteAccess", "RemoteAlert", "RemoteLock", "RemoteProcess", "RemoteService", "RemoteSession",
            "RemoteSettingsChange", "RemoteTool", "RemoteWho", "RestartNeeded", "SandboxAgent", "SandboxApp",
            "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "SessionEnd",
-           "SessionEndRequested", "Settings", "SettingsChange", "ShieldEvent", "ShieldEventFact",
+           "SessionEndRequested", "Settings", "SettingsChange", "ShieldAddition", "ShieldAdditionInfo", "ShieldEvent", "ShieldEventFact",
            "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection",
            "ShieldSettingField", "ShieldSettingOption", "ShieldSettingUnread", "ShieldSettingValues",
            "ShieldSettingsChange", "ShieldSettingsForm", "ShieldStatus", "SshAccessStatus", "SshApproval",

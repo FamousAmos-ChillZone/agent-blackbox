@@ -181,6 +181,7 @@ BY_CODE: dict[str, type[BlackboxError]] = {
     "too_large": TooLarge,
     "rate_limited": RateLimited,
     "graph_unavailable": EngineError,
+    "addon_unavailable": EngineError,   # an add-on's addition failed; the engine itself did not
     "internal": EngineError,
 }
 #: The code an answer without the envelope gets, by its HTTP status.

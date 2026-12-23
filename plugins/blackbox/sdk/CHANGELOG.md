@@ -44,6 +44,13 @@ each release.
   (`sandboxed`), as the dashboard's coverage answer does. `POST /api/v1/agents/coverage/{agent}/hooks`
   (`agents.set_hooks`, `{on}` -> `AgentHooksChanged`): Python `bb.agents.set_hooks(agent, on)`, TypeScript
   `bb.agents.setHooks(agent, on)`; installing applies at once, removing waits for the person. Owner only.
+- What installed add-ons serve on a shield, typed by the add-on: `shields.additions` (each addition's
+  method, query names and its data's JSON Schema), `shields.addition` (a read; it only reads) and
+  `shields.change_addition` (a `Change`, held when it may turn protection down). Python `bb.shields.additions(id)`,
+  `bb.shields.addition(id, name, **params)`, `bb.shields.change_addition(id, name, body)`; TypeScript
+  `additions(id)`, `addition(id, name, params)`, `changeAddition(id, name, body)`. Owner only; the read-only view
+  reads only the additions the add-on reduced for it, with places emptied. New error code `addon_unavailable`
+  (`EngineError`): the add-on failed, answered too much or too late.
 - Both clients set a folder's sandbox access (`permissions.folders_set`): Python
   `bb.permissions.set_folder(path, access, agent=..., project=...)`, TypeScript
   `bb.permissions.setFolder(path, access, { agent, project })`. A `Change` like every permissions write: a new rule or

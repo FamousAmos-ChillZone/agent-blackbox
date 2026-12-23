@@ -6,6 +6,15 @@ Every record the API sends or takes. A client keeps any field it does not know y
 
 Back to [the reference](README.md).
 
+## AdditionChange
+
+A change sent to addition ``name`` of a shield: ``body`` is the add-on's own (its JSON object, as it takes it).
+
+| Field | Type | Always there |
+|---|---|---|
+| `body` | object | yes |
+| `name` | text | yes |
+
 ## AddressBlock
 
 Refuse an address inbound for *minutes* (5 to 10080; 60 when not given): applies at once (it only protects more). Never this machine's own address.
@@ -783,7 +792,7 @@ Why a request failed: a stable ``code``, words for people, a help page and the r
 
 | Field | Type | Always there |
 |---|---|---|
-| `code` | `engine_unavailable` \| `engine_identity_unproven` \| `engine_too_old` \| `not_authorized` \| `scope_refused` \| `agent_cannot_change` \| `read_only_view` \| `caller_unverified` \| `agent_not_trusted` \| `approval_denied` \| `approval_expired` \| `not_found` \| `invalid_request` \| `query_limit` \| `too_large` \| `rate_limited` \| `graph_unavailable` \| `internal` \| `conversation_text_off` \| `idempotency_key_reused` | yes |
+| `code` | `engine_unavailable` \| `engine_identity_unproven` \| `engine_too_old` \| `not_authorized` \| `scope_refused` \| `agent_cannot_change` \| `read_only_view` \| `caller_unverified` \| `agent_not_trusted` \| `approval_denied` \| `approval_expired` \| `not_found` \| `invalid_request` \| `query_limit` \| `too_large` \| `rate_limited` \| `graph_unavailable` \| `internal` \| `conversation_text_off` \| `idempotency_key_reused` \| `addon_unavailable` | yes |
 | `details` | map of text to text | no |
 | `doc_url` | text | no |
 | `message` | text | no |
@@ -1822,6 +1831,30 @@ The settings to change; a field left out stays as it is. Lowering protection wai
 | `mode` | text or null | no |
 | `notifications` | [NotificationPolicyChange](records.md#notificationpolicychange) or null | no |
 | `record_prompt_text` | true or false or null | no |
+
+## ShieldAddition
+
+What an installed add-on serves on a shield: ``shield`` and ``name`` say which, ``provider`` is the add-on's package, ``data`` its record as JSON (the listing's ``schema`` describes it).
+
+| Field | Type | Always there |
+|---|---|---|
+| `data` | object | yes |
+| `name` | text | yes |
+| `provider` | text | yes |
+| `shield` | text | yes |
+
+## ShieldAdditionInfo
+
+One addition a shield serves: ``method`` GET (it only reads) or POST (it changes); ``params``, the query names a GET reads; ``schema``, the JSON Schema of its ``data``; ``judged``, a POST that may wait for the person (428).
+
+| Field | Type | Always there |
+|---|---|---|
+| `judged` | true or false | no |
+| `method` | text | yes |
+| `name` | text | yes |
+| `params` | list of text | yes |
+| `provider` | text | yes |
+| `schema` | object | yes |
 
 ## ShieldEvent
 

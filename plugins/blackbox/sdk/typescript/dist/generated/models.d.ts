@@ -325,7 +325,7 @@ export interface HookAnswer {
 }
 /** Why a request failed: a stable ``code``, words for people, a help page and the request's id. ``param``: the request field refused, for ``invalid_request`` ("scope.folder", "rules[2]"; "" when no one field is). */
 export interface ErrorBody {
-    code: "engine_unavailable" | "engine_identity_unproven" | "engine_too_old" | "not_authorized" | "scope_refused" | "agent_cannot_change" | "read_only_view" | "caller_unverified" | "agent_not_trusted" | "approval_denied" | "approval_expired" | "not_found" | "invalid_request" | "query_limit" | "too_large" | "rate_limited" | "graph_unavailable" | "internal" | "conversation_text_off" | "idempotency_key_reused" | (string & {});
+    code: "engine_unavailable" | "engine_identity_unproven" | "engine_too_old" | "not_authorized" | "scope_refused" | "agent_cannot_change" | "read_only_view" | "caller_unverified" | "agent_not_trusted" | "approval_denied" | "approval_expired" | "not_found" | "invalid_request" | "query_limit" | "too_large" | "rate_limited" | "graph_unavailable" | "internal" | "conversation_text_off" | "idempotency_key_reused" | "addon_unavailable" | (string & {});
     message?: string;
     doc_url?: string;
     request_id?: string;
@@ -808,6 +808,27 @@ export interface ThreatRule {
     severity?: string;
     advisory_id?: string;
     community?: CommunityStanding | null;
+}
+/** What an installed add-on serves on a shield: ``shield`` and ``name`` say which, ``provider`` is the add-on's package, ``data`` its record as JSON (the listing's ``schema`` describes it). */
+export interface ShieldAddition {
+    shield: string;
+    name: string;
+    provider: string;
+    data: Record<string, unknown>;
+}
+/** One addition a shield serves: ``method`` GET (it only reads) or POST (it changes); ``params``, the query names a GET reads; ``schema``, the JSON Schema of its ``data``; ``judged``, a POST that may wait for the person (428). */
+export interface ShieldAdditionInfo {
+    name: string;
+    method: string;
+    provider: string;
+    params: readonly string[];
+    schema: Record<string, unknown>;
+    judged?: boolean;
+}
+/** A change sent to addition ``name`` of a shield: ``body`` is the add-on's own (its JSON object, as it takes it). */
+export interface AdditionChange {
+    name: string;
+    body: Record<string, unknown>;
 }
 /** One labelled fact of a shield event; ``mono``: shown in a fixed-width font. */
 export interface ShieldEventFact {

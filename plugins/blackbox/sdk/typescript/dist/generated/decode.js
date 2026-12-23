@@ -1005,6 +1005,33 @@ const THREATRULE_FIELDS = [
 export function decodeThreatRule(body) {
     return decodeWith(body, "ThreatRule", THREATRULE_FIELDS);
 }
+const SHIELDADDITION_FIELDS = [
+    ["shield", null],
+    ["name", null],
+    ["provider", null],
+    ["data", null],
+];
+export function decodeShieldAddition(body) {
+    return decodeWith(body, "ShieldAddition", SHIELDADDITION_FIELDS);
+}
+const SHIELDADDITIONINFO_FIELDS = [
+    ["name", null],
+    ["method", null],
+    ["provider", null],
+    ["params", null],
+    ["schema", null],
+    ["judged", () => false],
+];
+export function decodeShieldAdditionInfo(body) {
+    return decodeWith(body, "ShieldAdditionInfo", SHIELDADDITIONINFO_FIELDS);
+}
+const ADDITIONCHANGE_FIELDS = [
+    ["name", null],
+    ["body", null],
+];
+export function decodeAdditionChange(body) {
+    return decodeWith(body, "AdditionChange", ADDITIONCHANGE_FIELDS);
+}
 const SHIELDEVENTFACT_FIELDS = [
     ["label", null],
     ["value", () => ""],
@@ -2102,6 +2129,9 @@ export const DECODERS = {
     GraphPage: decodeGraphPage,
     CommunityStanding: decodeCommunityStanding,
     ThreatRule: decodeThreatRule,
+    ShieldAddition: decodeShieldAddition,
+    ShieldAdditionInfo: decodeShieldAdditionInfo,
+    AdditionChange: decodeAdditionChange,
     ShieldEventFact: decodeShieldEventFact,
     ShieldEventStep: decodeShieldEventStep,
     ShieldEventSession: decodeShieldEventSession,

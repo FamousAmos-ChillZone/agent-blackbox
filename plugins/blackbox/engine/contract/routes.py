@@ -299,6 +299,13 @@ ROUTES: tuple[Route, ...] = (
           "quotes it, while the person's conversation-text switch allows this caller (owner only, every read audited "
           "first, never cached); while sandbox mode is on, a Playground test's too, marked sandbox.", _OWNER, "ShieldEvent",
           params=(Param("event", "The event's event_id.", required=True),)),
+    # -- what installed add-ons serve on a shield (DEC-346, engine.additions): owner only; the view through a reduction
+    Route("GET", "/api/v1/shields/{id}/additions", "shields.additions", "shields", "What add-ons serve on this shield, each "
+          "with its query names and data schema.", _OWNER_VIEWER, "ShieldAdditionInfo", many=True),
+    Route("GET", "/api/v1/shields/{id}/addition", "shields.addition", "shields", "Read an add-on's addition (it only "
+          "reads); other query names are its own.", _OWNER_VIEWER, "ShieldAddition", params=(Param("name", "Which.", True),)),
+    Route("POST", "/api/v1/shields/{id}/addition", "shields.change_addition", "shields", "Change through an add-on's "
+          "addition (held when it weakens).", _OWNER, "ShieldAddition", request="AdditionChange", changes=True, may_hold=True),
     Route("GET", "/api/v1/shields/network-shield/ssh", "shields.network.ssh", "shields",
           "SSH access as Network Shield sees it.", _OWNER, "SshAccessStatus"),
     Route("GET", "/api/v1/shields/network-shield/freeze", "shields.network.freeze", "shields",

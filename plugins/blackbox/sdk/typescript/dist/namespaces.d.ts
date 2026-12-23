@@ -350,6 +350,13 @@ export declare class Shields extends Namespace {
     /** One event whole (the person's request and the story that quotes it) by its `event_id`, while the person's
      * conversation-text switch allows this program (else `ScopeRefused`). */
     event(id: string, eventId: string): Promise<m.ShieldEvent>;
+    /** What installed add-ons serve on this shield: each addition's method, query names and data's JSON Schema. */
+    additions(id: string): Promise<Page<m.ShieldAdditionInfo>>;
+    /** Read addition `name` (it only reads); `params` are its own query names (the listing's). Its `data` is the add-on's
+     * record as JSON: decode it with your own type or the listing's schema. */
+    addition(id: string, name: string, params?: Record<string, string>): Promise<m.ShieldAddition>;
+    /** Send `body` (the add-on's own) to addition `name`; one that may turn protection down waits for the person. */
+    changeAddition(id: string, name: string, body: Record<string, unknown>): Promise<Change<m.ShieldAddition>>;
     /** The shield's settings form (its fields, the engage switch first) and its saved values. */
     settings(id: string): Promise<m.ShieldSettingsForm>;
     /** Switch the shield on or off and/or replace some fields' values (by key), or remove stored entries not in force

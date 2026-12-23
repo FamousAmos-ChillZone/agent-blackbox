@@ -31,7 +31,7 @@ from _v1_app import BOUND_PORT, as_agent, as_plain_program, build_v1
 
 #: The routes the read-only view may read (the reviewed list; widening it is a reviewed change to this test).
 VIEWER_ROUTES = {"shields.list", "shields.get", "shields.events", "protection.get", "shields.network.freeze",
-                 "shields.network.lists",
+                 "shields.network.lists", "shields.additions", "shields.addition",   # an add-on's, only through its reduction (DEC-346)
                  "threats.status", "health.get", "agents.list", "agents.coverage", "agents.connected",
                  "agents.attach_coverage", "agents.instances", "agents.unprotected", "findings.recent", "findings.get"}
 MARK = "MARKER-viewer-7d1f"
