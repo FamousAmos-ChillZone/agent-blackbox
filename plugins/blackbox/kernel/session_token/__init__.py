@@ -24,11 +24,11 @@ import os
 import secrets
 from pathlib import Path
 
-from .. import constants
+from .. import constants, key_files
 from ..bounded_files import atomic_write
 
 #: The files, in Blackbox's home: the change token's and the read-only view's key's.
-FILE, VIEWER_FILE = "dashboard-change.key", "dashboard-viewer.key"
+FILE, VIEWER_FILE = key_files.DASHBOARD_CHANGE, key_files.DASHBOARD_VIEWER
 
 
 def path() -> Path:
@@ -52,7 +52,7 @@ def read() -> str:
 
 
 #: The secret that keys the read-only view's opaque ids (``engine.viewer.opaque``), in Blackbox's home.
-OPAQUE_FILE = "viewer-opaque.key"
+OPAQUE_FILE = key_files.VIEWER_OPAQUE
 
 
 def opaque_secret() -> bytes:

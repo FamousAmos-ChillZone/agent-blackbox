@@ -45,12 +45,12 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ... import agent_hooks, approvals, engine
-from ...kernel import constants, display_safety
+from ...kernel import constants, display_safety, key_files
 from ...kernel.bounded_files import atomic_write, read_json_object
 from ...kernel.browser_boundary import LOOPBACK_HOSTS, BrowserBoundary, ReadTokenAnswer
 
 #: The hashes of the paired browsers' cookies (a key file too).
-BROWSERS_FILE = "dashboard-browsers.key"
+BROWSERS_FILE = key_files.DASHBOARD_BROWSERS
 #: The cookie a paired browser carries, and how long it lasts (a year: one password per browser).
 BROWSER_COOKIE, COOKIE_SECONDS = "blackbox_browser", 365 * 24 * 3600
 #: The held change a pairing is, in the approvals store; how many may wait at once, and the pause after

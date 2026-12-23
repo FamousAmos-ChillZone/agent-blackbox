@@ -926,12 +926,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,093 Python files, 162,227 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,094 Python files, 162,270 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 210 | 30,252 | `████████████████████` |
-| `kernel/` | 144 | 18,993 | `█████████████` |
+| `kernel/` | 145 | 19,036 | `█████████████` |
 | `detection/` | 89 | 14,899 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,792 | `████████` |
@@ -1743,7 +1743,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 144 files · 18,993 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 145 files · 19,036 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1819,6 +1819,7 @@ Click a module to open its file list.
 | `host_secrets/__init__.py` | Reading a credential the way Hermes hands it out — the one route for secrets |
 | `identity.py` | This node's reporting identity — the agent address it speaks for |
 | `json_values/__init__.py` | Reading numbers and lists out of JSON another component sent (a shield's endpoint, the system protection helper) |
+| `key_files/__init__.py` | The names of the key files Blackbox keeps in its home: ONE list, read by every module that writes one and by |
 | `linear_search/__init__.py` | Is this word followed by that one in the same stretch of text? Answered in time that follows the text |
 | `linear_search/foreign.py` | A pattern somebody else wrote (``pkill -f PATTERN``, ``awk '/PATTERN/'``), run only when it is cheap |
 | `linear_search/runs.py` | A pattern that can start at many places of one unbroken run of characters, searched from the first one only |
