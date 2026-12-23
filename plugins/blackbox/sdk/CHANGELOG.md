@@ -225,6 +225,6 @@ each release.
 - A test engine in each language (`blackbox.testing.FakeEngine`, `@umanitek/blackbox/testing`),
   held to one conformance suite with both clients.
 - `bb.events`: `read`, `stream` (iterable, resumable by `cursor`, `async for` in Python) and `on(kind, handler)`.
-  A trimmed or reset log gives one `gap` event first, never a silent loss. Blackbox serves `/api/v1/events`
-  from 1.10; both test engines serve it now.
+  A trimmed or reset log gives one `gap` event first, never a silent loss. Blackbox and both test engines
+  serve `/api/v1/events`.
 - Python `AsyncClient`. Packages: `sdk/python/pyproject.toml` and the built `sdk/typescript/dist/`.

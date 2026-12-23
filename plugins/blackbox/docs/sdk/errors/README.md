@@ -1,7 +1,7 @@
 # Error help
 
 Every SDK error has a `code`. Each code has a page here: what it means and what to do.
-From Blackbox 1.10, an error's `doc_url` opens its page, served by Blackbox itself, so it works offline. Until then, the pages are here.
+An error's `doc_url` opens its page, served by Blackbox itself, so it works offline. The same pages are here.
 
 | Code | Error class |
 |---|---|

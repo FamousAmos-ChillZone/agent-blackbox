@@ -72,7 +72,7 @@ Every field is in the [reference](reference/records.md#finding).
 | `bb.findings.occurrence(id, conversation=True)` | `bb.findings.occurrence(id, { conversation: true })` | the same, with the conversation around it |
 
 The conversation around a finding is the person's own words, the agent's replies and the tool
-output. In Blackbox 1.10 it is guarded more strictly than anything else:
+output. Blackbox guards it more strictly than anything else:
 
 - only the person's own programs may ask for it, and only while the person's
   [conversation-text setting](settings.md#conversation-text) allows that program;

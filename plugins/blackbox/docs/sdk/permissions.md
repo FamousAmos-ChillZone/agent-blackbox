@@ -70,7 +70,7 @@ The permission names and every argument are in the [reference](reference/permiss
 ## Held changes
 
 Some changes lower protection: loosening a permission, protecting fewer files, switching
-Blackbox to audit-only. In Blackbox 1.10 the engine never applies those on a program's word
+Blackbox to audit-only. The engine never applies those on a program's word
 alone. It **holds** the change and asks the person, and your program gets a `Change` back:
 
 - `change.applied` is true when it applied at once (it did not lower protection);

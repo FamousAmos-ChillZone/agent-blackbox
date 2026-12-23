@@ -58,7 +58,7 @@ the person decides who may read it, with the `conversation_text` setting:
 | `this-dashboard` | only Blackbox's own dashboard, in the person's paired browser |
 | `on` | any of the person's own programs, for 24 hours; then it goes back by itself to what it was before |
 
-In Blackbox 1.10:
+In Blackbox:
 
 - each step up (from `off` towards `on`) waits for the person's yes; each step down applies at
   once, and Blackbox keeps a history of every choice;

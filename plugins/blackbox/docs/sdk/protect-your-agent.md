@@ -101,7 +101,7 @@ A name is lowercase letters, digits and dashes, up to 48 characters, such as `my
 carries it as `custom:my-bot`, so your agent can never borrow the name, or the rules, of a coding
 agent Blackbox already knows.
 
-In Blackbox 1.10, a name belongs to the first program that uses it. Another program that uses the
+A name belongs to the first program that uses it. Another program that uses the
 same name is not trusted with it ([`agent_not_trusted`](errors/agent_not_trusted.md)); if your own
 program moved, the person can re-trust the name with `blackbox forget-agent`.
 

@@ -2,10 +2,11 @@
 
 In five minutes you will ask Blackbox about a risky command and read its answer.
 
-> **Blackbox 1.10 is not released yet.** The SDK ships with Blackbox 1.10, the first version that
-> serves the SDK's API. Until it is out, run everything against the [test engine](testing.md#run-these-pages-against-the-test-engine):
-> every sample in these pages works with it. Where a page says "in Blackbox 1.10", that is how
-> the released Blackbox will behave; today only the test engine behaves that way.
+> **Which Blackbox.** The SDK works with the Blackbox release it ships in, or a newer one: the first that
+> serves the SDK's API (`/api/v1`). The client checks it as it connects (`MIN_ENGINE_VERSION`) and names an
+> older Blackbox [`engine_too_old`](errors/engine_too_old.md). To try a page without a running Blackbox, run it
+> against the [test engine](testing.md#run-these-pages-against-the-test-engine): every sample in these pages
+> works with it.
 
 ## 1. Install
 
@@ -70,7 +71,7 @@ Blocked: this downloads a script and runs it straight away.
 
 That is it. `connect()` found Blackbox, and `check()` returned its verdict.
 
-Until Blackbox 1.10 is out, run the same code against the [test engine](testing.md#run-these-pages-against-the-test-engine).
+To try it without a running Blackbox, run the same code against the [test engine](testing.md#run-these-pages-against-the-test-engine).
 
 ## Next
 

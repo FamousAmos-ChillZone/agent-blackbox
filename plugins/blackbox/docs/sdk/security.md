@@ -2,7 +2,7 @@
 
 Blackbox is a security product, and the programs that talk to it may include the very agents it
 watches. These notes say what the SDK and the engine guarantee, and what your program must do.
-They describe the SDK as it ships with Blackbox 1.10.
+They describe the SDK as it ships with Blackbox.
 
 ## What Blackbox guarantees
 

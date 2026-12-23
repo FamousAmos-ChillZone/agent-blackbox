@@ -1,8 +1,8 @@
 # Follow events
 
-> **Test engine only until Blackbox 1.10.** Blackbox 1.9 does not send events. Everything on this
-> page works against the [test engine](testing.md#run-these-pages-against-the-test-engine) today,
-> and against Blackbox from 1.10.
+> **Which Blackbox.** Events come from the Blackbox release this SDK ships in, or a newer one; older
+> releases send none. Everything on this page also works against the
+> [test engine](testing.md#run-these-pages-against-the-test-engine).
 
 `bb.events` tells your program what happens in Blackbox, in order: a new finding, an agent
 asking for a permission, a change waiting for the person. Each event has:
@@ -152,5 +152,5 @@ from now, prints each new finding, and says when events were missed.
 
 ## Who sees what
 
-In Blackbox 1.10, the person's own programs see every event. Code an agent runs sees only what
+The person's own programs see every event. Code an agent runs sees only what
 concerns that agent, such as its own asks.

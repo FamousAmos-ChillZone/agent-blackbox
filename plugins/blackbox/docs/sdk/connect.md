@@ -34,7 +34,7 @@ scope: owner
 protection: on
 ```
 
-The client reads the key file Blackbox wrote for the person's programs. In Blackbox 1.10, owner
+The client reads the key file Blackbox wrote for the person's programs. Owner
 scope can read everything and change settings, and a change that makes protection weaker waits
 until the person says yes.
 
@@ -93,7 +93,7 @@ const proof = blackbox.proveListener(9700); // TypeScript
 On Linux the proof reads `/proc`. On macOS it asks the lookup Blackbox installs beside its hook runner, run with the
 interpreter Blackbox recorded; with no lookup there it can not tell, and never answers `unchecked`.
 
-An agent client sends no secret at all. In Blackbox 1.10, Blackbox will work out which agent is
+An agent client sends no secret at all. Blackbox works out which agent is
 asking from the connection itself. Agent scope may check actions, read its own findings and ask
 for a permission. It can never change anything, so an agent cannot loosen its own rules.
 

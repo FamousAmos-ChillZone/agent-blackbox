@@ -7,10 +7,11 @@ manage protection.
 
 There is one client for Python and one for TypeScript. They work the same way.
 
-> **Blackbox 1.10 is not released yet.** The SDK ships with Blackbox 1.10, the first version that
-> serves the SDK's API in full. Until it is out, run everything against the [test engine](testing.md#run-these-pages-against-the-test-engine):
-> every sample in these pages works with it. Where a page says "in Blackbox 1.10", that is how
-> the released Blackbox will behave; today only the test engine behaves that way.
+> **Which Blackbox.** The SDK works with the Blackbox release it ships in, or a newer one: the first that
+> serves the SDK's API (`/api/v1`). The client checks it as it connects (`MIN_ENGINE_VERSION`) and names an
+> older Blackbox [`engine_too_old`](errors/engine_too_old.md). To try a page without a running Blackbox, run it
+> against the [test engine](testing.md#run-these-pages-against-the-test-engine): every sample in these pages
+> works with it.
 
 ## Get started
 
@@ -56,14 +57,14 @@ engine, so they always work as written.
 ## What you need
 
 - Blackbox, the release this SDK ships in or a newer one, running on the same computer (the client
-  checks it: `MIN_ENGINE_VERSION`). Until 1.10 is out, use the [test engine](testing.md).
+  checks it: `MIN_ENGINE_VERSION`). To try the SDK without it, use the [test engine](testing.md).
 - Python 3.9 or newer, or Node 20 or newer.
 
 ## What the SDK will not do
 
 - It never talks to another computer. It only reaches Blackbox on this one (127.0.0.1).
 - It sends nothing to anyone else. There is no telemetry.
-- In Blackbox 1.10, it cannot make protection weaker without the person saying yes.
+- It cannot make protection weaker without the person saying yes.
 
 ## Licence
 

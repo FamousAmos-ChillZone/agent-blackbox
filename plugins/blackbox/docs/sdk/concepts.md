@@ -133,8 +133,8 @@ cooperative. It is not the thing that stops an agent.
 
 ## Who may do what
 
-In Blackbox 1.10, Blackbox decides each program's scope and holds it to these rules. Today the
-test engine enforces them.
+Blackbox decides each program's scope and holds it to these rules; the test engine enforces them
+the same way.
 
 | Scope | Who has it | May | May never |
 |---|---|---|---|

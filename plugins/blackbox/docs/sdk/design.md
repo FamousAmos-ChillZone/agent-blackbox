@@ -1,7 +1,7 @@
 # How the Blackbox SDK is designed, and how it compares
 
 This page compares the SDK with the client libraries of Docker, Stripe, Kubernetes, Tailscale and Ollama.
-It describes the SDK as it ships with Blackbox 1.10.
+It describes the SDK as it ships with Blackbox.
 
 Blackbox runs on your machine as a small local service, the **engine**. It watches what AI agents do, judges each action against threat intelligence, and keeps a record. The **SDK** is the client library (Python and TypeScript) your own program uses to talk to that engine.
 

@@ -9,7 +9,7 @@ works against Blackbox.
 
 ## Run these pages against the test engine
 
-Until Blackbox 1.10 is out, a sample from these pages finds no Blackbox, so its checks come back
+On a computer with no Blackbox running, a sample from these pages finds none, so its checks come back
 `allow (not checked)`. To see what the page shows, start a test engine and run the sample with
 `BLACKBOX_HOME` pointing at the test engine's home. Save this next to the samples:
 
