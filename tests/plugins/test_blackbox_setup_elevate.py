@@ -73,6 +73,7 @@ def _audit(monkeypatch) -> list[dict]:
 def _run(action="install", dialog=None, parents=PERSON, env=None, say=None):
     """elevate.run with the system's dialog (the kernel's run_fixed, which elevate calls directly: CR1) stood in."""
     _PATCH["mp"].setattr(elevate.admin_prompt, "run_fixed", dialog or Dialog())
+    _PATCH["mp"].setattr(elevate.admin_prompt, "FIXED_DIALOG", True)
     return elevate.run(action, parents=lambda: parents, env=env or {}, **({"say": say} if say else {}))
 
 
@@ -224,7 +225,7 @@ def test_a_system_with_no_dialog_asks_nothing(home, monkeypatch):
     _, release, folder = home
     _helper(folder, release, monkeypatch)
     root_ticket.issue("install")
-    monkeypatch.setattr(elevate.admin_prompt, "run_fixed", None)
+    monkeypatch.setattr(elevate.admin_prompt, "FIXED_DIALOG", False)
     code, said = elevate.run("install", parents=lambda: PERSON, env={})
     assert code == elevate.REFUSED and "no password dialog" in said
 

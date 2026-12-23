@@ -8,7 +8,6 @@ import os
 import sys
 
 from ... import agent_hooks
-from ...kernel import admin_prompt
 from .. import elevate
 
 
@@ -16,8 +15,7 @@ def main(argv: list[str]) -> int:
     if len(argv) != 1:
         print("usage: python -m plugins.blackbox.setup.elevate install|uninstall", file=sys.stderr)
         return elevate.REFUSED
-    code, said = elevate.run(argv[0], dialog=getattr(admin_prompt, "run_fixed", None),
-                     parents=lambda: agent_hooks.process_asker(os.getpid()), env=os.environ,
+    code, said = elevate.run(argv[0], parents=lambda: agent_hooks.process_asker(os.getpid()), env=os.environ,
                              say=lambda text: print(text, flush=True))
     if said:
         print(said, file=sys.stderr if code else sys.stdout)
