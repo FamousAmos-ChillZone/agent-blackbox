@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- The Python client refuses an answer that is not the contract, as the TypeScript client does: a record, a
+  nested record or a list item that is not an object, or one without a required field, raises `EngineError` (never a
+  record of defaults such as `Approval(id="")`); a field the engine may leave out still takes its default. `check()`
+  never raises for it: in both clients a half-formed verdict is the unchecked block (`reason="not_a_verdict"`).
 - The Python client's namespace methods take every optional or boolean parameter by keyword only, after
   the required identifiers: `bb.agents.protect(agent_id, on=False)`, `bb.events.read(cursor="now")`,
   `bb.shields.network.freeze_machine(reason=..., auto_release_seconds=...)`. A call that passed one by position raises

@@ -16,6 +16,8 @@ from ..._record import _Record
 class ProgramSignature(_Record):
     """Who signed a program: how (``apple``, ``app_store``, ``developer_id``, ``development``, ``invalid``, ``unsigned`` …), the signer and team, whether Apple notarised it, and its bundle id, app name and version."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"kind"})
+
     kind: str = ""
     signer: str = ''
     team: str = ''
@@ -95,6 +97,8 @@ class ExposureView(_Record):
 class PostureCheck(_Record):
     """One posture check: its id and title, its status, why, the one-click fix that would set it right ("" none), the System Settings link where the person sets it, more detail, and its weight in the score."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id"})
+
     id: str = ""
     title: str = ''
     status: Literal["ok", "warn", "bad", "unknown"] | str = 'unknown'
@@ -124,6 +128,8 @@ class PostureView(_Record):
 class PostureFix(_Record):
     """Ask for a one-click fix (``apply`` true: at once) or its undo (false: undoing a fix the person wanted waits for the person); the system protection helper applies it."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"fix"})
+
     fix: str = ""
     apply: bool = True
     extra: Mapping[str, object] = field(default_factory=dict)
@@ -145,6 +151,8 @@ class PostureRefreshRequested(_Record):
 @dataclass(frozen=True)
 class TamperGuardChange(_Record):
     """Switch the tamper guard on (at once) or off (while it is on, that waits for the person)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"on"})
 
     on: bool = False
     extra: Mapping[str, object] = field(default_factory=dict)

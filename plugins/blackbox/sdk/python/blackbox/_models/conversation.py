@@ -7,7 +7,7 @@ Do not edit: change the records and regenerate. Import them from ``blackbox.mode
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal, Mapping
+from typing import ClassVar, Literal, Mapping
 
 from .._record import _Record
 
@@ -23,6 +23,8 @@ class ConversationTurn(_Record):
 @dataclass(frozen=True)
 class KeptPrompt(_Record):
     """A prompt the person chose to keep (``agent_activity.record_prompt_text``), as one entry of an agent instance's timeline: which instance and entry (``AgentAction.entry_id``), when, and its text (secrets removed when kept)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"instance", "entry"})
 
     instance: str = ""
     entry: str = ""

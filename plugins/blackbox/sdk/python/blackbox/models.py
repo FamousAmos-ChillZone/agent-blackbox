@@ -87,6 +87,8 @@ from ._record import _Record
 class Health(_Record):
     """The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"state"})
+
     state: Literal["on", "degraded", "off"] | str = ""
     api: str = ''
     engine_version: str = ''
@@ -98,6 +100,8 @@ class Health(_Record):
 @dataclass(frozen=True)
 class Finding(_Record):
     """One thing Blackbox found in an action: what kind, how severe, which rule tier, and what to do."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id", "category", "severity"})
 
     id: str = ""
     category: str = ""
@@ -136,6 +140,8 @@ class Verdict(_Record):
 
     _NESTED: ClassVar[dict[str, type]] = {"findings": Finding}
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"decision"})
+
     decision: Literal["allow", "flag", "ask", "block"] | str = ""
     checked: bool = True
     reason: str = ''
@@ -150,6 +156,8 @@ class Verdict(_Record):
 class CheckRequest(_Record):
     """An action to judge: the tool and its arguments as the agent would run it. ``args`` is the one free-form object in the contract, because every tool has its own arguments. ``agent`` is the label a developer's own agent gives itself (always ``custom:<name>``; the engine binds it to the calling program on first use and never lets it name a catalogue agent)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"tool"})
+
     tool: str = ""
     args: Mapping[str, object] = field(default_factory=dict)
     cwd: str = ''
@@ -160,6 +168,8 @@ class CheckRequest(_Record):
 class AskChoice(_Record):
     """One answer a person is offered for an ask, in the words every client shows: ``once``, ``agent`` (this agent type), ``all`` (every agent) or ``deny``."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"choice"})
+
     choice: Literal["once", "agent", "all", "deny"] | str = ""
     label: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
@@ -169,6 +179,8 @@ class Ask(_Record):
     """An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none). The OWNER's alone ("" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in and File Shield's sentence for the person (``text``: "Codex in ~/shop wants to use Docker.", the host or item asked for quoted and capped)."""
 
     _NESTED: ClassVar[dict[str, type]] = {"answers": AskChoice}
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id", "agent", "capability"})
 
     id: str = ""
     agent: str = ""
@@ -191,6 +203,8 @@ class Ask(_Record):
 class AskRequest(_Record):
     """What an agent asks for: one capability, what it is for, and why."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"capability"})
+
     capability: str = ""
     what: str = ''
     reason: str = ''
@@ -200,6 +214,8 @@ class AskRequest(_Record):
 class AskAnswer(_Record):
     """The person's answer to an ask: allow this ``once``, for this ``agent`` type, for ``all`` agents, ``always`` (this agent in this project: an older client's answer), or ``deny``. ``project``: keep an ``agent`` or ``all`` allow to the ask's project (``Ask.project_choice``). Every allow waits for the person; deny applies at once."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"answer"})
+
     answer: Literal["once", "agent", "all", "always", "deny"] | str = ""
     project: bool = False
     extra: Mapping[str, object] = field(default_factory=dict)
@@ -207,6 +223,8 @@ class AskAnswer(_Record):
 @dataclass(frozen=True)
 class Approval(_Record):
     """A change held for the person's confirmation (a weakening change). It applies only once they say yes, and only as it was asked."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id"})
 
     id: str = ""
     summary: str = ''
@@ -221,6 +239,8 @@ class Approval(_Record):
 class ApprovalAnswer(_Record):
     """A companion app's signed answer to a held change (the proof is made with its paired key)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"approve", "proof"})
+
     approve: bool = False
     proof: str = ""
     extra: Mapping[str, object] = field(default_factory=dict)
@@ -229,6 +249,8 @@ class ApprovalAnswer(_Record):
 class ApprovalChallenge(_Record):
     """``blackbox approve``'s one-time challenge for one held change: the person confirms it from their own terminal when root writes *nonce* into *folder* (the root-owned folder the engine checks)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"nonce", "folder"})
+
     nonce: str = ""
     folder: str = ""
     extra: Mapping[str, object] = field(default_factory=dict)
@@ -236,6 +258,8 @@ class ApprovalChallenge(_Record):
 @dataclass(frozen=True)
 class Pairing(_Record):
     """Whether a companion app's key is paired, and where the person can confirm a held change: in the system's own dialog (``confirm_here``) or with ``blackbox approve`` in a terminal (``confirm_in_terminal``)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"paired"})
 
     paired: bool = False
     confirm_here: bool = False
@@ -246,6 +270,8 @@ class Pairing(_Record):
 class PairingRequest(_Record):
     """A companion app's key to pair (64 hex characters: 32 bytes), with ``proof``, the key in force's signature of the new key (``HMAC-SHA256(current, "pair:<new key hex>")``), when one is paired; without it a key is held for the person."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"key"})
+
     key: str = ""
     proof: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
@@ -253,6 +279,8 @@ class PairingRequest(_Record):
 @dataclass(frozen=True)
 class Permission(_Record):
     """One capability's setting for an agent (or every agent) and a project (or every project)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"capability", "mode"})
 
     capability: str = ""
     mode: Literal["allow", "ask", "block"] | str = ""
@@ -263,6 +291,8 @@ class Permission(_Record):
 @dataclass(frozen=True)
 class PermissionChange(_Record):
     """Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports`` (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added is a loosening."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"capability", "mode"})
 
     capability: str = ""
     mode: Literal["allow", "ask", "block"] | str = ""
@@ -283,6 +313,8 @@ class ProtectionState(_Record):
 class ProtectionChange(_Record):
     """Stop protection (``true``: waits for the person) or turn it back on (``false``: at once)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"stopped"})
+
     stopped: bool = False
     extra: Mapping[str, object] = field(default_factory=dict)
 
@@ -298,6 +330,8 @@ class ListingAccepted(_Record):
 class Event(_Record):
     """One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"cursor", "kind"})
+
     cursor: str = ""
     kind: Literal["finding", "verdict.blocked", "ask.waiting", "ask.answered", "approval.waiting", "approval.done", "shield.changed", "protection.changed", "health.changed", "gap"] | str = ""
     at: float = 0.0
@@ -310,6 +344,8 @@ class Event(_Record):
 @dataclass(frozen=True)
 class Job(_Record):
     """A long call (a sync, a rescan) running in the engine; ask it again by ``id`` until it is done. *progress*: how far it is, 0 to 1 (None while it can not tell); *message*: what it is doing now, in words ("" none)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id"})
 
     id: str = ""
     kind: str = ''
@@ -334,6 +370,8 @@ class HookAnswer(_Record):
 @dataclass(frozen=True)
 class ErrorBody(_Record):
     """Why a request failed: a stable ``code``, words for people, a help page and the request's id. ``param``: the request field refused, for ``invalid_request`` ("scope.folder", "rules[2]"; "" when no one field is)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"code"})
 
     code: Literal["engine_unavailable", "engine_starting", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused", "agent_cannot_change", "read_only_view", "caller_unverified", "agent_not_trusted", "approval_denied", "approval_expired", "not_found", "invalid_request", "query_limit", "too_large", "rate_limited", "graph_unavailable", "internal", "conversation_text_off", "idempotency_key_reused", "addon_unavailable"] | str = ""
     message: str = ''

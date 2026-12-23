@@ -16,6 +16,8 @@ from .._record import _Record
 class ShieldSettingOption(_Record):
     """One choice of a multi-pick field: its id, its name, its ``status`` (``supported`` or why it is not, such as ``needs-helper``), a ``logo`` path on this engine ("" none) and ``note``, the sentence that says why when it is not plainly supported."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id"})
+
     id: str = ""
     name: str = ''
     status: str = ''
@@ -28,6 +30,8 @@ class ShieldSettingField(_Record):
     """One field of a shield's form. *kind*: ``toggle`` (the engage switch, ``ShieldSettingsForm.enabled``), ``multi-pick`` (ids from *options*) or ``lines`` (text typed one per line; each must match *pattern* in full when it has one — the shield still decides). *guards_key_places*: each picked option guards that choice's own key places (a wallet's)."""
 
     _NESTED: ClassVar[dict[str, type]] = {"options": ShieldSettingOption}
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"key", "kind"})
 
     key: str = ""
     kind: Literal["toggle", "multi-pick", "lines"] | str = ""
@@ -42,6 +46,8 @@ class ShieldSettingField(_Record):
 class ShieldSettingValues(_Record):
     """One option's values: a multi-pick field's chosen ids, or a lines field's lines (by the field's *key*)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"key"})
+
     key: str = ""
     values: tuple[str, ...] = ()
     extra: Mapping[str, object] = field(default_factory=dict)
@@ -49,6 +55,8 @@ class ShieldSettingValues(_Record):
 @dataclass(frozen=True)
 class ShieldSettingUnread(_Record):
     """A stored entry the shield keeps out of force (it can not be read, or it is past the list's limit): its option, its text as stored (what a removal names), how Settings shows it, and why."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"option"})
 
     option: str = ""
     text: str = ''
@@ -61,6 +69,8 @@ class ShieldSettingsForm(_Record):
     """One shield's settings as Settings draws them: its *fields* in order, whether it is *enabled*, the saved *values* of its other fields, the *problems* of the saved settings and the stored entries not in force."""
 
     _NESTED: ClassVar[dict[str, type]] = {"fields": ShieldSettingField, "values": ShieldSettingValues, "unreadable": ShieldSettingUnread}
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id"})
 
     id: str = ""
     enabled: bool = False
