@@ -246,7 +246,8 @@ def process_asker(pid: int) -> Asker:
     commands = [proc.command for proc in (chain or {}).values()] + [" ".join(platform.process_argv(responsible))]
     automated = automation_of([pid, responsible, *(chain or {})], commands)
     scope, scope_read = agent_scope_of([pid, responsible])
-    read = chain is not None and theirs is not None and scope_read
+    # WHY ``bool``: {} is a process gone before its parents were read, which places it no better than None.
+    read = bool(chain) and bool(theirs) and scope_read
     return Asker(pid, platform.process_path(pid), signer_of(pid), agent, read=read, automated=automated, scope=scope,
                  cwd=platform.process_cwd(pid), started=started,
                  responsible_agent=_agent_among(theirs) if responsible != pid else "")

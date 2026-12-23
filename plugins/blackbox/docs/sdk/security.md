@@ -15,8 +15,12 @@ They describe the SDK as it ships with Blackbox.
 - **The engine decides who is asking.** On every request it decides whether the caller is the
   person's own program (owner), code an agent runs (agent), or another local program. A name a
   caller gives about itself does not count.
-  - An owner program whose process Blackbox cannot place (its parents can not be read) may read, but not change
-    anything ([`caller_unverified`](errors/caller_unverified.md)).
+  - The owner key from a process Blackbox cannot place (none found, or its parents can not be read) counts as no
+    credential at all ([`not_authorized`](errors/not_authorized.md)), and Blackbox records a HIGH finding: it could
+    not tell that program from one an agent started.
+  - Code an agent starts and detaches (a double fork, `nohup`, a system launcher) still counts as that agent when it
+    runs inside the agent's sandbox (Linux) or under the agent's app (macOS), and the owner key used from it is
+    recorded as a HIGH finding.
   - Another local program, with no owner key and not an agent's, may only ask whether Blackbox is running, read the
     threat graph's status and ask for a check ([`scope_refused`](errors/scope_refused.md) for the rest).
 - **Agents cannot loosen their own rules.** Code an agent runs may check, ask and read about

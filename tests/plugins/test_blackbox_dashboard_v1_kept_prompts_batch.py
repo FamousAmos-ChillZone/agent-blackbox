@@ -9,8 +9,8 @@ one entry at a time (``agents.kept_prompt``). Contracts, in the one read's order
 * ``agents.kept_prompts`` (``GET /api/v1/agents/instances/{id}/kept-prompts?entries=<id>,<id>``) answers each named
   entry that holds kept text, in the order asked, each once, as ``KeptPrompt``; an entry with no kept text, or none by
   that id, is left out;
-* the caller and the person's switch refuse as for one kept prompt (an agent, ``conversation_text_off``,
-  ``caller_unverified``); recording off is 404, as for one;
+* the caller and the person's switch refuse as for one kept prompt (an agent, ``conversation_text_off``, the owner
+  key from a process nobody could place: ``not_authorized``); recording off is 404, as for one;
 * ``entries`` is required, holds timeline ids only (16 hex) and at most 500 of them: else 400 naming it;
 * the read is audited before any text is served (kind ``kept-prompts``, the instance and the entries served, never
   the text); a read that serves nothing writes no row.
@@ -107,7 +107,7 @@ def test_the_caller_and_the_switch_refuse_as_for_one_kept_prompt(v1, monkeypatch
     assert off.status_code == 403 and off.json()["error"]["code"] == "conversation_text_off"
     _on(monkeypatch)
     unverified = _read(v1, first, verified=False)
-    assert unverified.status_code == 403 and unverified.json()["error"]["code"] == "caller_unverified"
+    assert unverified.status_code == 401 and unverified.json()["error"]["code"] == "not_authorized"
     as_agent(v1)
     assert v1.client.get(f"/api/v1/agents/instances/{KEY}/kept-prompts?entries={first}").status_code == 403
     assert _read_rows() == []

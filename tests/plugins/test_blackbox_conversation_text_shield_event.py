@@ -1,7 +1,7 @@
 """One shield event read WHOLE through v1 (DEC-290 kind C): the person's request (``asked``) and the story that
 quotes it, which a list never serves. On the real app, in the order of every conversation-text read:
 
-* an agent is refused; an owner whose ancestry could not be read gets ``caller_unverified``;
+* an agent is refused; the owner key from a process whose ancestry could not be read is no credential (``not_authorized``);
 * the person's switch decides: ``off`` is ``conversation_text_off``;
 * the event is named by its ``event_id`` (``shields.event_id``, as the list gives it), never a place; an unknown id
   is 404, and nothing is audited;
@@ -73,7 +73,7 @@ def test_the_switch_the_caller_and_an_unknown_event_refuse_and_nothing_is_audite
     off = _read(v1, event)
     assert off.status_code == 403 and off.json()["error"]["code"] == "conversation_text_off" and MARKER not in off.text
     _on(monkeypatch)
-    assert _read(v1, event, verified=False).json()["error"]["code"] == "caller_unverified"
+    assert _read(v1, event, verified=False).json()["error"]["code"] == "not_authorized"
     assert _read(v1, "0" * 16).status_code == 404
     as_agent(v1)
     assert v1.client.get(f"/api/v1/shields/trader/event?event={event}").status_code == 403

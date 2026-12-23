@@ -8,8 +8,10 @@ Usage::
 * OWNER — the request carries the bearer derived from the change token (``engine.bearer_token``, never the token
   itself) AND the process holding the connection is not an agent's by any signal (``agent_hooks.Asker.acting_agent``:
   its parents, its responsible process's parents, its sandbox scope) (S1: a hooks-only agent that read the key
-  file is downgraded to AGENT, and a HIGH finding is recorded). When that process's parents can not be read, S1
-  could not look: such an owner READS, and a change answers ``caller_unverified`` (security review P1);
+  file is downgraded to AGENT, and a HIGH finding is recorded). The bearer from a process that can not be placed
+  (none found, or its parents unread: ``Asker.placed``) is UNIDENTIFIED on every route, never OWNER, and a HIGH
+  finding of its own is recorded (:func:`record_unplaced`; the security review's HIGH on S1 replaced P1's "such an
+  owner reads": a failed lookup is what an agent holding the bearer can arrange);
 * VIEWER — the request carries the read-only view's key (``engine.viewer_token``, derived one way from the change
   token: never the bearer) from a process that is no agent's (DEC-332). From an agent's process the key is that
   AGENT's, with S1's HIGH finding as for the owner's bearer; from a process whose parents can not be read it is
@@ -44,9 +46,9 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Caller:
-    """The caller of one request: its scope, the agent it is (catalogue id; "" for none), its process, and whether
-    that process's parents could be read (``verified``: an owner whose ancestry is unread may read, not change; no
-    caller whose ancestry is unread uses a ``custom:`` name)."""
+    """The caller of one request: its scope, the agent it is (catalogue id, or the sandbox scope that names it; ""
+    for none), its process, and whether that process could be placed (``verified``: an OWNER always was; no caller
+    whose ancestry is unread uses a ``custom:`` name)."""
 
     scope: str
     agent: str = ""
@@ -66,12 +68,27 @@ class Caller:
 def record_high(*, agent: str, pid: int, client: str = "") -> None:
     """S1's HIGH finding: Blackbox's owner key was used from an agent's process (its bearer, or the read-only view's
     key derived from it: either means the agent read a key file it is refused)."""
-    finding = {"identifier": "blackbox-owner-key-from-agent", "category": "escalation", "severity": "high",
-               "title": "An agent's process used Blackbox's owner key or its read-only key", "tool_name": "blackbox-api",
-               "confirmed": True, "source": "custom"}
-    audit.record(event="sdk.owner_key_from_agent", findings=[finding],
-                 detail={"agent": agent, "pid": pid, **({"client": client} if client else {})})
+    _record_escalation("sdk.owner_key_from_agent", "blackbox-owner-key-from-agent",
+                       "An agent's process used Blackbox's owner key or its read-only key", agent=agent, pid=pid,
+                       client=client)
     logger.warning("blackbox: the owner key was used from agent %s (pid %s); treated as that agent", agent, pid)
+
+
+def record_unplaced(*, pid: int, client: str = "") -> None:
+    """S1's sibling HIGH finding: the owner bearer came from a process Blackbox could not place (none found, or its
+    parents unread), so it could not tell it was not an agent's; the request was answered as UNIDENTIFIED."""
+    _record_escalation("sdk.owner_key_unplaced", "blackbox-owner-key-from-unplaced-process",
+                       "Blackbox's owner key was used from a process it could not tell apart from an agent's", pid=pid,
+                       client=client)
+    logger.warning("blackbox: the owner key was used from a process that could not be placed (pid %s); unidentified", pid)
+
+
+def _record_escalation(event: str, identifier: str, title: str, *, pid: int, client: str, agent: str = "") -> None:
+    """One HIGH escalation finding on the audit trail, in the shape S1's findings share."""
+    finding = {"identifier": identifier, "category": "escalation", "severity": "high", "title": title,
+               "tool_name": "blackbox-api", "confirmed": True, "source": "custom"}
+    detail = {**({"agent": agent} if agent else {}), "pid": pid, **({"client": client} if client else {})}
+    audit.record(event=event, findings=[finding], detail=detail)
 
 
 def _presents(request: Any, expected: str) -> bool:
@@ -112,8 +129,11 @@ def _resolved(request: Any, change_token: str) -> Caller:
     if (owner or viewer) and agent:   # either key from an agent's process: that agent, never more (S1)
         record_high(agent=agent, pid=asker.pid, client=client_of(request))
         return Caller(AGENT, agent, asker.pid, program=program, signer=asker.signer, asker=asker)
-    if owner:   # P1: S1 could not look at an unread ancestry, so such an owner reads but never changes
-        return Caller(OWNER, "", asker.pid, verified=read, program=program, signer=asker.signer, asker=asker)
+    if owner and not read:   # nobody could tell it is not an agent's: never the owner (the review's HIGH on S1)
+        record_unplaced(pid=asker.pid, client=client_of(request))
+        return Caller(UNIDENTIFIED, "", asker.pid, verified=False, program=program, signer=asker.signer, asker=asker)
+    if owner:
+        return Caller(OWNER, "", asker.pid, program=program, signer=asker.signer, asker=asker)
     if viewer and read:
         return Caller(VIEWER, "", asker.pid, program=program, signer=asker.signer, asker=asker)
     if agent:
@@ -124,9 +144,6 @@ def _resolved(request: Any, change_token: str) -> Caller:
 
 def admit(route: engine.contract.Route, caller: Caller) -> Optional[tuple[int, str, str]]:
     """None when *caller* may use *route*; else the refusal: (status, code, message)."""
-    if caller.scope == OWNER and route.changes and not caller.verified:
-        return 403, "caller_unverified", ("could not tell whether the asking process is an agent's (its parents "
-                                          "could not be read); a change needs that answered")
     if caller.scope in route.scopes:
         return None
     if caller.scope == UNIDENTIFIED:
@@ -140,4 +157,5 @@ def admit(route: engine.contract.Route, caller: Caller) -> Optional[tuple[int, s
     return 403, "scope_refused", "this caller's scope can not use this route"
 
 
-__all__ = ["AGENT", "OWNER", "UNIDENTIFIED", "VIEWER", "Caller", "admit", "presents_viewer_key", "record_high", "resolve"]
+__all__ = ["AGENT", "OWNER", "UNIDENTIFIED", "VIEWER", "Caller", "admit", "presents_viewer_key", "record_high",
+           "record_unplaced", "resolve"]

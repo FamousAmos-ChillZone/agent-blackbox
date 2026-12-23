@@ -3,7 +3,8 @@ S1, S3), on the real dashboard app and the real audit writer. Contracts, in the 
 
 * an unknown occurrence (or a row written before occurrences existed) is 404; two sessions' rows of the same threat
   each answer their OWN conversation (L1);
-* an agent is refused; an owner whose ancestry could not be read gets ``caller_unverified`` and no text (L2);
+* an agent is refused; the owner key from a process whose ancestry could not be read is no credential (``not_authorized``) and gets no text
+  (L2; the security review's HIGH on S1);
 * the person's switch: ``off`` (the default) refuses the text (``conversation_text_off``) and still serves the finding
   itself; ``this-dashboard`` serves only the request with the paired browser's cookie; ``on`` any owner program;
 * the read is audited BEFORE the text is served — the occurrence, the caller class, the program and its arguments,
@@ -107,7 +108,7 @@ def test_an_unverified_owner_and_an_agent_get_no_text(v1, monkeypatch):
     occurrence = next(iter(_two_sessions().values()))
     _serve(monkeypatch, "on")
     unverified = v1.client.get(ROUTE.format(occurrence), headers=_owner(v1, verified=False))
-    assert unverified.status_code == 403 and unverified.json()["error"]["code"] == "caller_unverified"
+    assert unverified.status_code == 401 and unverified.json()["error"]["code"] == "not_authorized"
     as_agent(v1)
     assert v1.client.get(ROUTE.format(occurrence)).status_code == 403
     assert _read_rows() == []
