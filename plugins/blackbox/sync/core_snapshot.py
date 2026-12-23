@@ -273,10 +273,10 @@ def _read_rules(progress, *, complete) -> bool:
     if not force and time.monotonic() < progress.next_compile:
         return False
     started = time.monotonic()
-    progress.next_compile, progress.forced = started + LOCAL_REREAD_SECONDS, progress.forced or force
-    progress.failed_reads += 1   # a read that raises counts; a prompt one resets the count below
+    progress.next_compile, progress.failed_reads = started + LOCAL_REREAD_SECONDS, progress.failed_reads + 1
     compiled = ruleset.refresh(cfg, DkgClient.for_config(cfg), wait_for_lock=False, force_query=force)
-    if time.monotonic() - started <= SLOW_REREAD_SECONDS:
+    progress.forced = progress.forced or force   # only once it succeeded: else old rules read "ready" (LES-159)
+    if time.monotonic() - started <= SLOW_REREAD_SECONDS:   # a read that raised or was slow stays counted
         progress.failed_reads = 0
     progress.usable = compiled.source_count("public")
     return True
