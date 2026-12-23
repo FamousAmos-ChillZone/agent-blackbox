@@ -165,12 +165,19 @@ def use_reports_reader(reader: ReportsReader) -> None:
         _Registered.reader = reader
 
 
-def reports_reader() -> ReportsReader:
-    """The process's community read (:func:`use_reports_reader`), made on first use when none was registered."""
+def reports_reader(make: Optional[Callable[[], ReportsReader]] = None) -> ReportsReader:
+    """The process's community read (:func:`use_reports_reader`). When none was registered, *make* builds it once
+    and it is kept (v1 hands in ``engine.Wiring.reports_reader``, gated and witnessed as the dashboard's). With no
+    *make* either, a reader that never reads (its graph is never ready): this package may not build the gates' inputs,
+    and an ungated read is what BB-124 and BB-126 closed."""
     with _Registered.lock:
         if _Registered.reader is None:
-            _Registered.reader = ReportsReader(reachable=lambda _cfg: True)
+            _Registered.reader = make() if make is not None else ReportsReader(reachable=_never, ready=_never)
         return _Registered.reader
+
+
+def _never(_cfg: Any) -> bool:
+    return False
 
 
 __all__ = ["MEMBERSHIP_STATUS", "REPORTS_TTL_SECONDS", "SLOW_READ_SECONDS", "MembershipStatusCache", "ReportsReader",

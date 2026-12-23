@@ -22,8 +22,7 @@ UNLISTED = ("npm", "left-pad", "1.3.0")
 @pytest.fixture
 def verified(monkeypatch):
     """The scope after two refreshes: both assets read twice and believed."""
-    if hasattr(presence, "_all_there"):   # each lookup here asks, none rests on the one before
-        monkeypatch.setattr(presence, "WITNESS_SECONDS", 0.0)
+    monkeypatch.setattr(presence, "WITNESS_SECONDS", 0.0)   # each lookup here asks, none rests on the one before
     node = _Node()
     return _refresh(node, _refresh(node, None, GRAPHS), GRAPHS)
 

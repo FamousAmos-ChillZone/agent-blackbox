@@ -23,7 +23,7 @@ from .. import engine, sync
 from . import (v1_routes, activity_routes, agents_routes, background, graph_routes, graph_status, page_routes, settings_routes, agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, docs_routes, frame_guard, guard_routes, lifecycle, model_connect_routes,
                notify_routes, playground_routes, protection_routes, security_routes, session_gate, shields_routes, sync_meter, verified_listing_routes)
 from .assistant import runner as assistant_runner
-from ..kernel.node_probe import EmptyReadWitness, GraphReadiness, NodeReadCache, RepeatGate
+from ..kernel.node_probe import GraphReadiness, NodeReadCache, RepeatGate
 
 logger = logging.getLogger(__name__)
 
@@ -35,13 +35,6 @@ _RULESET_HEAVY_REFRESH_MIN_SEC = 15 * 60.0
 
 #: The sub-packages that add their own routes and pages, each through ``register(app, swr)``.
 _ROUTE_PACKAGES = (v1_routes, shields_routes, docs_routes, playground_routes, model_connect_routes, agent_coverage_routes, guard_routes, agent_hooks_routes, approval_routes, notify_routes, protection_routes, security_routes, verified_listing_routes)
-
-
-def _empty_read_witness() -> EmptyReadWitness:
-    """Whether the community read's empty answer is believed (BB-126): only once it has lasted the wait the community
-    tier follows, or with no earlier read past the node's restart wait."""
-    from .. import ruleset
-    return EmptyReadWitness(lambda cfg: sync.node_starting(cfg), wait_seconds=ruleset.COMMUNITY_EMPTY_READ_WITNESS_SECONDS)
 
 
 def create_app(*, manage_blackbox: bool = False):
@@ -78,8 +71,8 @@ def create_app(*, manage_blackbox: bool = False):
     sync.meter.use_node_reads(_node_reads)   # v1's threat status probes the node through this same cache
 
     # THE community read behind every dashboard statistic (R0d), stale-while-revalidate (community.ReportsReader):
-    # registered as the process's, so v1's threats.community reads the same one.
-    _reports = community.ReportsReader(client_for=_wiring.graph_client, reachable=_node_reachable, ready=_graph_ready, witness=_empty_read_witness())
+    # registered as the process's, so v1's threats.community reads the same one; its gates are the wiring's (BB-124, BB-126).
+    _reports = _wiring.reports_reader(ready=_graph_ready)
     community.use_reports_reader(_reports)
     _community_read, _verified_reports = _reports.read, _reports.reports
 
