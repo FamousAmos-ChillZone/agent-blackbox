@@ -335,7 +335,8 @@ RAN_AND_FAILED_OUTPUT = "7:45: execution error: x (-128) (1)\n"
     (1, RAN_AND_FAILED_OUTPUT, False),                          # the command ran: osascript ends with ITS exit code
     (1, "0:62: execution error: boom (3)", False),
     (126, f"blackbox: refused {CANCELLED_OUTPUT}", False),      # NOT_RUN: Blackbox refused, no dialog was shown
-    (124, "blackbox: nobody answered the password dialog; nothing ran", False),
+    (124, "blackbox: nobody answered the password dialog within 300 seconds and it was closed; the command may not "
+           "have run, or may have started just before: check what it was to do", False),
     (0, "", False),
     (1, "x" * (64 * 1024 - len("(-128)")) + "(-128)", False),   # cut at the output cap: its end is not osascript's
 ], ids=["cancelled", "cancelled-other-language", "ran-printed-128", "ran-failed", "refused", "timed-out", "ran-ok", "cut-at-cap"])

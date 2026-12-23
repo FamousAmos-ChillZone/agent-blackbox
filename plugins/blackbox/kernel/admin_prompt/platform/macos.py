@@ -49,7 +49,7 @@ from ...display_safety import show_hidden
 OSASCRIPT = "/usr/bin/osascript"
 MAX_OUTPUT_CHARS = 64 * 1024
 #: How long the system's dialog waits for the person (long enough to read it and type their password); a dialog
-#: nobody answers is then closed (osascript is stopped) and nothing ran.
+#: nobody answers is then closed (osascript is stopped), and the command may not have run.
 DIALOG_SECONDS = 300
 ADMIN_TIMEOUT_SECONDS = DIALOG_SECONDS
 #: The most characters the dialog shows whole: the go-between's own limit (``brokered.admin.MAX_COMMAND_CHARS``),
@@ -224,7 +224,10 @@ def _through_dialog(argv: list[str], prompt: str) -> tuple[int, str]:
         done = subprocess.run([*admin_command_lines(), line, prompt], stdin=subprocess.DEVNULL, capture_output=True,
                               text=True, encoding="utf-8", errors="replace", env=env, timeout=DIALOG_SECONDS, check=False)
     except subprocess.TimeoutExpired:
-        return 124, "blackbox: nobody answered the password dialog; nothing ran"
+        # WHY "may not have run", never "nothing ran": osascript is stopped, but a root shell the person approved
+        # just before the wait ended may already be running (review CR2); the caller checks the real state.
+        return 124, (f"blackbox: nobody answered the password dialog within {DIALOG_SECONDS} seconds and it was closed; "
+                     "the command may not have run, or may have started just before: check what it was to do")
     return done.returncode, (done.stdout + done.stderr)[:MAX_OUTPUT_CHARS]
 
 #: The one program :func:`run_fixed` runs, by this exact path: Blackbox's own command is a script for it.
@@ -257,7 +260,8 @@ def run_fixed(argv: list[str], prompt: str) -> tuple[int, str]:
     held by root) and would refuse ``/bin/sh`` and the helper's download folder; what keeps this safe is that the
     caller builds every word itself. Still: only :data:`FIXED_SHELL`, held by root, by that exact path; the prompt
     must be shown whole and honestly; the line and the prompt reach AppleScript as arguments; a dialog nobody
-    answers is closed after :data:`DIALOG_SECONDS`. A refused request runs nothing (:data:`NOT_RUN`); a cancel reads
+    answers is closed after :data:`DIALOG_SECONDS` (exit 124: the command MAY not have run; a root shell approved just
+    before may still run, so the caller checks the real state). A refused request runs nothing (:data:`NOT_RUN`); a cancel reads
     as :func:`admin_dialog_cancelled`."""
     refusal = fixed_refusal(argv, prompt)
     if refusal:

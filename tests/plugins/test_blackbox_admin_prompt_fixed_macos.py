@@ -9,7 +9,8 @@ The contract:
 * the command line and the prompt reach AppleScript as arguments (``on run argv``), the prompt is shown as the
   dialog's text, the command runs in ``/``;
 * a prompt the dialog would not show whole or honestly runs nothing;
-* a dialog nobody answers is closed after ``DIALOG_SECONDS`` (osascript is stopped) and nothing ran;
+* a dialog nobody answers is closed after ``DIALOG_SECONDS`` (osascript is stopped); the command may not have run,
+  or may have started just before (never "nothing ran");
 * :func:`admin_dialog_cancelled` reads its results as it reads ``run_as_admin``'s.
 
 Every test uses a stand-in for ``subprocess.run`` (the conftest refuses the real dialog); a real dialog is checked on
@@ -80,7 +81,7 @@ def test_a_prompt_the_dialog_would_not_show_whole_or_honestly_runs_nothing(ran, 
     assert macos.run_fixed(SCRIPT, prompt)[0] == macos.NOT_RUN and ran == []
 
 
-def test_a_dialog_nobody_answers_is_closed_and_nothing_ran(monkeypatch):
+def test_a_dialog_nobody_answers_is_closed_and_says_the_command_may_not_have_run(monkeypatch):
     monkeypatch.setattr(macos, "_held_by_root", lambda path: True)
     seen = {}
 
@@ -89,7 +90,10 @@ def test_a_dialog_nobody_answers_is_closed_and_nothing_ran(monkeypatch):
         raise subprocess.TimeoutExpired(command, kwargs["timeout"])
     monkeypatch.setattr(macos.subprocess, "run", stalls)
     code, output = macos.run_fixed(SCRIPT, PROMPT)
-    assert seen["timeout"] == macos.DIALOG_SECONDS and code == 124 and "nothing ran" in output
+    # Review CR2: osascript is stopped, but a root shell the person approved just before may already run: never
+    # "nothing ran" (the caller checks the real state).
+    assert seen["timeout"] == macos.DIALOG_SECONDS and code == 124 and "may not have run" in output
+    assert "nothing ran" not in output
     assert not macos.admin_dialog_cancelled(code, output)
 
 
