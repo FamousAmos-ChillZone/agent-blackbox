@@ -90,14 +90,15 @@ def finding(found: models.Finding) -> models.Finding:
     a session, a command or what matched: the title is the category's (:data:`CATEGORY_TITLES`), and the advice and
     the de-duplication key are empty (a rule's advice can name what it met; the key holds the folder, the session and
     the person's words). A public graph's id stays (it names the threat; the one-finding read takes it); any other is
-    :func:`opaque`. No occurrence and no host agent; a custom agent's id :func:`opaque`, a tool only by its catalogue
+    :func:`opaque`. No occurrence, no host agent and no tool call id (it ties the finding to one call in the agent's own
+    record); a custom agent's id :func:`opaque`, a tool only by its catalogue
     name (:func:`names.tool`)."""
     reduced = agent_view(found)
     shown_id = found.id if found.tier in PUBLIC_TIERS else opaque(found.id)
     # occurrence: the handle the owner-only conversation read takes; host_agent: a name the person chose (OpenClaw's)
     return dataclasses.replace(reduced, id=shown_id, title=CATEGORY_TITLES.get(found.category, FINDING_TITLE), advice="", project="",
                                matched="", evidence="", fields={}, key="", session="", folder="", occurrence="",
-                               host_agent="", agent=_agent_id(found.agent), tool=names.tool(found.tool))
+                               host_agent="", tool_call_id="", agent=_agent_id(found.agent), tool=names.tool(found.tool))
 
 
 def _opaque_or_empty(identifier: str) -> str:

@@ -137,7 +137,7 @@ TABLES: dict[str, dict[str, Treatment | ReducedBy]] = {
         "tool": TOOL, "kind": KEPT, "rule": EMPTIED, "advice": EMPTIED, "at": KEPT, "agent": AGENT_ID, "project": EMPTIED,
         "matched": EMPTIED, "evidence": EMPTIED, "fields": EMPTIED, "key": EMPTIED, "blocking": KEPT, "rank": KEPT,
         "event": KEPT, "decision": KEPT, "found_in": KEPT, "session": EMPTIED, "folder": EMPTIED, "after_install": KEPT,
-        "occurrence": EMPTIED, "source": EMPTIED, "host_agent": EMPTIED,
+        "occurrence": EMPTIED, "source": EMPTIED, "host_agent": EMPTIED, "tool_call_id": EMPTIED,
     },
     # latest_action (an AgentAction, whose ``what`` quotes the command or path) is emptied whole: None. type: a
     # sub-agent's type or an --agent name, which the person can define, and no catalogue of types exists: emptied.

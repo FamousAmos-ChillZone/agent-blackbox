@@ -278,6 +278,7 @@ def test_protection_freeze_lists_and_health_reach_the_view_without_the_persons_w
     assert _viewer_get(v1, "/api/v1/protection").json() == {"stopped": True, "since": 5.0}
     for path in ("/api/v1/shields/network-shield/freeze", "/api/v1/shields/network-shield/lists"):
         assert MARK not in _viewer_get(v1, path).text, path
+    v1.routes.publish(v1.app, BOUND_PORT)   # a running engine has taken its port: before that a proof is "starting"
     health = _viewer_get(v1, "/api/v1/health?nonce=" + "ab" * 16).json()
     assert str(v1.home) not in json.dumps(health) and v1.app.state.engine_instance not in json.dumps(health)
     assert health["proof"] in (None, "") and health["instance_id"] == ""
