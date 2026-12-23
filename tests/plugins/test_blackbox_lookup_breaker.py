@@ -195,11 +195,63 @@ def test_a_second_blip_another_process_recorded_is_re_measured_too(tmp_path, clo
 
 def test_a_store_that_answers_without_the_verified_assets_stays_paused(tmp_path, clock):
     """Review of 982a1d205e (LES-159): a store that came back empty answered the presence read with no rows, and the
-    pause ended as healthy. Only the asset's presence proves the store holds the graph."""
+    pause ended as healthy. Only the assets' presence proves the store holds the graph. An emptied store answers, so it
+    is said as the assets-missing state a lookup records (BB-095), never as "store down"."""
     health = _paused(tmp_path, clock)
     assert live_lookup.remeasure(_scope(), store=_Store([StoreAnswer([])]), health=health) is False
     state = LookupHealth(tmp_path / "state.json").read()
-    assert state.degraded and "holds none" in state.reason
+    assert state.degraded and state.store_answers, "an emptied store was said as a store that does not answer"
+    assert "gone from the local store" in state.reason
+
+
+def _assets(count):
+    return {f"{ASSET}-{n}" for n in range(count)}
+
+
+class _Holding(_Store):
+    """A store holding only *held* of the assets: answers the presence read with those it was asked about."""
+
+    def __init__(self, held, extra=()):
+        super().__init__([])
+        self.held, self.extra, self.queries = set(held), list(extra), []
+
+    def select(self, sparql, *, timeout=None):
+        self.queries.append(sparql)
+        return StoreAnswer([{"g": g} for g in sorted(self.held) if f"<{g}>" in sparql] + [{"g": g} for g in self.extra])
+
+
+@pytest.mark.parametrize("holds", ["half", "another graph", "all"])
+def test_the_re_measure_ends_a_pause_only_when_every_asset_it_asked_is_there(tmp_path, clock, holds):
+    """Review: the probe asked one asset and took any row as presence. It asks several (the lookups' witnesses) and
+    every one asked must come back: a store holding some of them, or answering rows for another graph, stays paused,
+    said as assets missing (the store answered)."""
+    graphs = sorted(_assets(40))
+    held = {"half": graphs[:20], "another graph": [], "all": graphs}[holds]
+    store, health = _Holding(held, extra=["urn:other:graph"]), _paused(tmp_path, clock)
+    ended = live_lookup.remeasure(_scope(assertion_graphs=set(graphs)), store=store, health=health)
+    assert sum(f"<{g}>" in store.queries[0] for g in graphs) > 1, "the probe asked only one asset"
+    state = LookupHealth(tmp_path / "state.json").read()
+    if holds == "all":
+        assert ended is True and not state.degraded
+    else:
+        assert ended is False and state.degraded and state.store_answers, f"a store holding {holds} ended the pause"
+
+
+def test_a_lookup_failure_recorded_while_the_probe_waits_is_not_overwritten(tmp_path, clock):
+    """Review: the probe waits up to 5 s outside the lock; an agent's lookup that failed meanwhile was overwritten by
+    the probe's older "the store answers"."""
+    path = tmp_path / "state.json"
+    health = _paused(tmp_path, clock)
+
+    class _AgentFailsMeanwhile(_Holding):
+        def select(self, sparql, *, timeout=None):
+            clock[0] += 1
+            LookupHealth(path).record(False, "an agent's lookup timed out")   # another process, during the probe
+            return super().select(sparql, timeout=timeout)
+
+    live_lookup.remeasure(_scope(), store=_AgentFailsMeanwhile({ASSET}), health=health)
+    assert health.read().degraded, "the probe's older answer ended a pause a newer lookup recorded"
+    assert LookupHealth(path).read().degraded
 
 
 @pytest.mark.parametrize("damage", ["missing", "corrupt"])
