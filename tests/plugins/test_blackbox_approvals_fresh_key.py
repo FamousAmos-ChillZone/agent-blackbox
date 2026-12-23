@@ -3,9 +3,8 @@
 The app makes a new key at every start and keeps none on disk (DEC-336), so after a restart it has no old key to
 prove a new one with. The dashboard may still be running and still hold the old key.
 
-* DG1, where apps are pinned: the pinned app's running code is the proof. Its fresh key is accepted without the
-  old key's proof and replaces the old key at once. The person is told the app paired again, and the waiting
-  changes keep waiting for it.
+* Where apps are pinned and a key is in force, a fresh key needs the old key's proof or the person's yes (the
+  key-replacement rule: ``test_blackbox_approvals_key_in_force.py``).
 * DG1, where nothing is pinned: a fresh key while one is paired is held for the person and replaces the current key
   once they confirm it. It is never refused outright, so the app can show the person what to confirm.
 * AZ1, where nothing is pinned: since a fresh key is held, any caller could raise a "pair in place" prompt at any
@@ -44,40 +43,10 @@ def _answers(store: Approvals, held, key: bytes, caller: Caller) -> bool:
 # ------------------------------------------------------------- DG1: the pinned app, restarted
 
 
-def test_the_pinned_app_restarted_with_a_fresh_key_pairs_it_without_the_old_keys_proof(pins):
-    store = paired_store(pins)
-    waiting = store.hold(SETTINGS, AUDIT, ["Switch from Block to Audit mode"])
-    assert store.pair(SECOND_KEY.hex(), caller=pins.caller(APP))   # no proof: the app kept no old key
-    assert [held.id for held in store.waiting()] == [waiting.id]   # the change still waits, for the new key
-    assert not _answers(store, waiting, FIRST_KEY, pins.caller(APP))   # the old key is replaced at once
-    assert _answers(store, waiting, SECOND_KEY, pins.caller(APP))
-    assert pins.alarms == [] and pins.saved() == COMPANION
-
-
-def test_the_person_is_told_the_pinned_app_paired_again(pins):
-    store = paired_store(pins)
-    assert pins.notices == []   # the first pairing is the person's own confirmation: nothing to tell
-    store.pair(SECOND_KEY.hex(), caller=pins.caller(APP))
-    assert [(program, what) for program, what in pins.notices] == [(APP, store_mod.PAIRED_AGAIN)]
-
-
 def test_a_fresh_key_with_a_proof_that_does_not_fit_is_never_paired(pins):
     store = paired_store(pins)
     assert not store.pair(SECOND_KEY.hex(), "00" * 32, caller=pins.caller(APP))
     assert not store.pair(SECOND_KEY.hex(), sign(PROGRAMS_KEY, pair_message(SECOND_KEY.hex())), caller=pins.caller(APP))
-
-
-def test_the_dashboard_tells_the_person_on_the_activity_timeline(monkeypatch, pins):
-    from plugins.blackbox import audit
-    from plugins.blackbox.dashboard import approval_routes
-    recorded = []
-    monkeypatch.setattr(audit, "record", lambda **entry: recorded.append(entry))
-    store = Approvals(companion=pins)
-    approval_routes.register(FastAPI(), store=store)
-    store.companion.notice(APP, store_mod.PAIRED_AGAIN)
-    [entry] = recorded
-    assert entry["event"] == "approvals.companion_paired_again" and not entry.get("findings")
-    assert entry["detail"] == {"program": APP, "what": store_mod.PAIRED_AGAIN}
 
 
 # ------------------------------------------------------------- DG1: where nothing is pinned
