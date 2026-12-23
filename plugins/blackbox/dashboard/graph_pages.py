@@ -8,15 +8,15 @@ Lifted out of ``server.py`` (at its size alarm) as pure functions, so the
 * :func:`tier_response` — the page dict (totals describe the whole filtered result).
 * :func:`public_tier_response` — the public page: compiled small-tier entries first,
   then the live dependency / IOC tiers from the node's store (DKG-lookup B7).
-* :func:`compiled_rule` / :func:`rule_for` — the rule behind one identifier (live
-  lookup for a public ``dep:`` / ``ioc:`` identifier).
+* :func:`verified_profile` — what this node's own verified copy says a community threat is (the rule behind an
+  identifier is ``ruleset.rule_for``).
 """
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Any
 
-from ..kernel import threat_ids
+from .. import ruleset
 from .safe_payloads import graph_tier_item, safe_identifier, safe_text
 
 
@@ -103,20 +103,6 @@ def tier_response(tier: str, all_threats: list[dict[str, Any]], offset: int, lim
     }
 
 
-def compiled_rule(rs: Any, tier: str, identifier: str) -> dict[str, Any]:
-    """The compiled rule of *tier* with this *identifier*, else its graph entry, else {}."""
-    try:
-        for _cat, rule in rs.iter_rules():
-            if rule.get("source") == tier and rule.get("identifier") == identifier:
-                return rule
-    except Exception:
-        pass
-    try:
-        return next(item for item in _graph_entries(rs, tier) if item.get("identifier") == identifier)
-    except Exception:
-        return {}
-
-
 def public_tier_response(rs: Any, compiled: list[dict[str, Any]], *, needle: str, category: str, ecosystem: str,
                          offset: int, limit: int) -> dict[str, Any]:
     """The public page: *compiled* entries (small tiers, already filtered and
@@ -146,15 +132,6 @@ def public_tier_response(rs: Any, compiled: list[dict[str, Any]], *, needle: str
     return response
 
 
-def rule_for(rs: Any, tier: str, identifier: str) -> dict[str, Any]:
-    """:func:`compiled_rule`, then — for a public ``dep:`` / ``ioc:`` identifier —
-    the live lookup, which carries the rule's subject for the detail read."""
-    found = compiled_rule(rs, tier, identifier)
-    if found or tier != "public":
-        return found
-    return _live_rule(rs, identifier) or {}
-
-
 def verified_profile(rs: Any, identifier: str) -> dict[str, Any]:
     """What this node's OWN verified copy says a community threat is (threat profiles):
     its name, description, kind and — for an injection — the pattern text. A community
@@ -162,7 +139,7 @@ def verified_profile(rs: Any, identifier: str) -> dict[str, Any]:
     trusts, so nothing describing it ever has to travel. Empty when the verified graph
     does not list the identifier."""
     try:
-        rule = rule_for(rs, "public", identifier)
+        rule = ruleset.rule_for(rs, "public", identifier)
     except Exception:   # fail open: a down store means "no verified description", never an error
         rule = {}
     if not rule:
@@ -174,16 +151,6 @@ def verified_profile(rs: Any, identifier: str) -> dict[str, Any]:
     if rule.get("pattern_src"):
         out["pattern"] = str(rule["pattern_src"])
     return out
-
-
-def _live_rule(rs: Any, identifier: str) -> Optional[dict[str, Any]]:
-    parsed = threat_ids.parse_dependency_identifier(identifier)
-    if parsed is not None and callable(getattr(rs, "dependency_rules", None)):
-        return next((rule for rule in rs.dependency_rules([parsed]).rules.values()
-                     if rule.get("identifier") == identifier), None)
-    if identifier.startswith("ioc:") and callable(getattr(rs, "ioc_rules", None)):
-        return rs.ioc_rules([identifier]).rules.get(identifier)
-    return None
 
 
 def page_response(rs: Any, tier: str, threats: list[dict[str, Any]], *, needle: str, category: str, ecosystem: str,

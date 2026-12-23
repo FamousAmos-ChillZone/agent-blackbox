@@ -15,16 +15,12 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from ... import audit, ruleset, sync
-from ...kernel import constants, sparql_text, threat_ids
-from ...kernel.dkg_client import extract_binding
+from ...kernel import constants
 from .. import direct_reads, graph_pages
 from ..graph_pages import _balanced_graph_entries, _graph_entries
 from ..safe_payloads import graph_tier_item
-from ..threat_detail_fields import DETAIL_FIELDS
 
 logger = logging.getLogger(__name__)
-
-_PREFIX = sparql_text.GUARDIAN_PREFIX + " "
 
 
 @dataclass(frozen=True)
@@ -123,7 +119,7 @@ def graph_payload(src: GraphSources, tier: str, limit: int, offset: int, q: str,
     return src.swr("graph:" + tier, _load, {"tier": tier, "threats": []})
 
 
-def threat_payload(src: GraphSources, identifier: str, tier: str) -> Any:  # health: allow CC -- moved as is from server.create_app (I3); splitting it is its own change
+def threat_payload(src: GraphSources, identifier: str, tier: str) -> Any:
     """Targeted threat detail in the requested tier; unavailable reads are explicit."""
     tier, view = _tier_view(tier, default="public")
     cfg = src.wiring.config()
@@ -131,80 +127,17 @@ def threat_payload(src: GraphSources, identifier: str, tier: str) -> Any:  # hea
         return direct_reads.lookup(cfg, identifier, tier)
     if tier == "community":
         return graph_pages.community_threat(ruleset.peek(cfg), identifier)
-    category = threat_ids.category_for(identifier)
-    detail: dict[str, Any] = {
-        "identifier": identifier,
-        "tier": tier,
-        "category": category,
-        "sources": [],
-        "references": [],
-        "found": False,
-    }
-    cached_rule = graph_pages.rule_for(ruleset.peek(cfg), tier, identifier)
-    if cached_rule:
-        detail.update({
-            key: value
-            for key, value in cached_rule.items()
-            if key not in {"pattern", "source"} and value is not None and value != ""
-        })
-        detail["found"] = True
-    # A threat and its ThreatReports share g:identifier; one point-lookup
-    # returns both and we separate them in Python. Far cheaper than a SPARQL
-    # FILTER NOT EXISTS (~3x slower, re-scans the view per row) and folds the
-    # reporter count into the same round-trip.
-    lit = sparql_text.sparql_string_literal(identifier)   # the kernel's one escaper: quotes, backslashes, newlines
-    rdf_type = constants.RDF_TYPE
-    try:
-        # Skip the point-lookup on an unreachable node so opening a threat
-        # can't hang on a dead node.
-        client = src.wiring.graph_client(cfg) if src.node_reachable(cfg) else None
-        if client is None:
-            rows = []
-        else:
-            subject = sparql_text.sparql_iri(cached_rule.get("subject"))   # "" when it cannot be written as <iri>
-            if subject:
-                lookup = f"SELECT ?t ?p ?o WHERE {{ VALUES ?t {{ {subject} }} ?t ?p ?o }}"
-            else:
-                lookup = _PREFIX + f'SELECT ?t ?p ?o WHERE {{ ?t g:identifier {lit} . ?t ?p ?o }}'
-            agent_address = None
-            if tier == "local":
-                identity = client.agent_identity()
-                agent_address = str(identity.get("agentAddress") or "")
-            graph = (audit.local_audit_graph(client) or cfg.context_graph_id) if tier == "local" else cfg.context_graph_id
-            rows = client.query(lookup, graph, view=view, agent_address=agent_address)
-        subjects: dict[str, list[Any]] = {}
-        for row in rows:
-            subjects.setdefault(extract_binding(row.get("t")), []).append(
-                (extract_binding(row.get("p")), extract_binding(row.get("o")))
-            )
-        reporters = set()
-        for pairs in subjects.values():
-            types = {obj for (pred, obj) in pairs if pred == rdf_type}
-            if constants.REPORT_TYPE_IRI in types:  # a sighting, not the threat
-                for pred, obj in pairs:
-                    if pred == constants.REPORTER_PRED and obj:
-                        reporters.add(obj)
-                    elif pred == constants.FRAMEWORK_PRED and obj:
-                        detail.setdefault("framework", obj)
-                continue
-            if constants.FALSE_POSITIVE_TYPE_IRI in types:
-                continue
-            detail["found"] = True  # the threat asset itself
-            for pred, obj in pairs:
-                if pred in {constants.REFERENCE_PRED, "http://schema.org/citation"}:
-                    if obj and obj not in detail["references"]:
-                        detail["references"].append(obj)
-                elif pred in {constants.SOURCE_PRED, "urn:defender:p:source"}:
-                    if obj and obj not in detail["sources"]:
-                        detail["sources"].append(obj)
-                elif pred == "urn:defender:p:contributor":
-                    detail["contributor"] = obj
-                elif pred in DETAIL_FIELDS:
-                    detail[DETAIL_FIELDS[pred]] = obj
-        detail["reporters"] = len(reporters)
-    except Exception as exc:  # health: allow BLE001 -- fail-open read moved as is from server.create_app (I3)
-        logger.debug("blackbox dashboard: threat detail query failed: %s", exc)
-    return detail
+
+    # The local tier reads this node's own audit graph as this node's agent; the shared tiers the verified graph.
+    def where(client: Any) -> tuple:
+        if tier != "local":
+            return cfg.context_graph_id, None
+        agent_address = str(client.agent_identity().get("agentAddress") or "")
+        return audit.local_audit_graph(client) or cfg.context_graph_id, agent_address
+
+    # Skip the point-lookup on an unreachable node so opening a threat can't hang on a dead node.
+    return ruleset.rule_detail(ruleset.peek(cfg), lambda: src.wiring.graph_client(cfg) if src.node_reachable(cfg) else None,
+                               identifier, tier, view=view, where=where)
 
 
 def register(app: Any, src: GraphSources) -> None:

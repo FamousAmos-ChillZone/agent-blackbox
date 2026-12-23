@@ -18,6 +18,8 @@ and serves it to the hot path. Callers use this surface only:
 * :func:`build_from_rows`, :func:`fetch_tier` —
   compile / paging entry points used by the dashboard and tests.
 * ``RulesetRefresh*`` — refresh outcomes callers branch on.
+* :func:`rule_detail` / :func:`rule_for` — what the graph says about one rule by its
+  identifier (the compiled rule, then the node's point lookup of its subject).
 * :mod:`.live` — the live verified lookups (DKG-lookup): ``rs.live_lookup()``
   asks the node's local store at check time instead of a compiled dict.
 
@@ -53,6 +55,7 @@ from .direct.view import ready_sample, page as graph_page, lookup as graph_looku
 from .direct.semantic import semantic_candidates, INDEX_SPEC as semantic_index_spec
 from .direct.client import local_url as local_graph_url
 from .value_lookup import ValueLookup, lookup_value
+from .one_rule import rule_detail, rule_for
 
 __all__ = [
     "SAMPLE_GRAPH",
@@ -85,6 +88,8 @@ __all__ = [
     "refresh",
     "refresh_direct_community",
     "request_refresh_now",
+    "rule_detail",
+    "rule_for",
     "semantic_candidates",
     "semantic_index_spec",
     "validate_config",
