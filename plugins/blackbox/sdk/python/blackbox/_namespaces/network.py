@@ -20,31 +20,29 @@ from __future__ import annotations
 from typing import Optional, Sequence
 
 from .. import models
-from ..namespaces import Change, Page, _Namespace
-
-_PATH = "/api/v1/shields/network-shield/"
+from ..namespaces import Change, Page, _Namespace, _op
 
 
 class NetworkShield(_Namespace):
     """Network Shield: the machine, its internet traffic, SSH access and the freeze, the public lists, remote access."""
 
     def system(self) -> models.SystemStatus:
-        return self._get(_PATH + "system", models.SystemStatus)
+        return self._get(_op("shields.network.system"), models.SystemStatus)
 
     def traffic(self) -> models.NetworkTraffic:
-        return self._get(_PATH + "traffic", models.NetworkTraffic)
+        return self._get(_op("shields.network.traffic"), models.NetworkTraffic)
 
     def ssh(self) -> models.SshAccessStatus:
-        return self._get(_PATH + "ssh", models.SshAccessStatus)
+        return self._get(_op("shields.network.ssh"), models.SshAccessStatus)
 
     def freeze(self) -> models.FreezeStatus:
-        return self._get(_PATH + "freeze", models.FreezeStatus)
+        return self._get(_op("shields.network.freeze"), models.FreezeStatus)
 
     def lists(self) -> Page[models.PublicList]:
-        return self._list(_PATH + "lists", models.PublicList)
+        return self._list(_op("shields.network.lists"), models.PublicList)
 
     def remote(self) -> models.RemoteAccess:
-        return self._get(_PATH + "remote", models.RemoteAccess)
+        return self._get(_op("shields.network.remote"), models.RemoteAccess)
 
     def ssh_settings(self, *, level: Optional[str] = None,
                      remove_unreadable: Sequence[str] = ()) -> Change[models.SshAccessStatus]:
@@ -52,31 +50,31 @@ class NetworkShield(_Namespace):
         body: dict = {"remove_unreadable": list(remove_unreadable)}
         if level is not None:
             body["level"] = level
-        return self._change(_PATH + "ssh/settings", body, models.SshAccessStatus)
+        return self._change(_op("shields.network.ssh_settings"), body, models.SshAccessStatus)
 
     def approve_key(self, fingerprint: str, users: Sequence[str] = ()) -> Change[models.SshAccessStatus]:
         """Let the key with this SHA256 fingerprint log in as *users* (that waits for the person)."""
-        return self._change(_PATH + "ssh/keys/approve", {"fingerprint": fingerprint, "users": list(users)},
+        return self._change(_op("shields.network.approve_key"), {"fingerprint": fingerprint, "users": list(users)},
                             models.SshAccessStatus)
 
     def unapprove_key(self, fingerprint: str) -> Change[models.SshAccessStatus]:
-        return self._change(_PATH + "ssh/keys/unapprove", {"fingerprint": fingerprint}, models.SshAccessStatus)
+        return self._change(_op("shields.network.unapprove_key"), {"fingerprint": fingerprint}, models.SshAccessStatus)
 
     def remove_key(self, user: str, fingerprint: str) -> Change[models.SshKeyRemovalRequested]:
         """Remove a key from *user*'s authorized-keys file (the system protection helper does it)."""
-        return self._change(_PATH + "ssh/keys/remove", {"user": user, "fingerprint": fingerprint},
+        return self._change(_op("shields.network.remove_key"), {"user": user, "fingerprint": fingerprint},
                             models.SshKeyRemovalRequested)
 
     def freeze_machine(self, reason: str = "", auto_release_seconds: int = 0) -> Change[models.FreezeStatus]:
         """Freeze this machine now (at once): only approved SSH keys and the organisation's addresses stay reachable.
         *reason* is shown with the freeze; *auto_release_seconds* lifts it by itself after that long (0 never)."""
-        return self._change(_PATH + "freeze", {"reason": reason, "auto_release_seconds": auto_release_seconds},
+        return self._change(_op("shields.network.freeze_machine"), {"reason": reason, "auto_release_seconds": auto_release_seconds},
                             models.FreezeStatus)
 
     def unfreeze(self, release_code: Optional[str] = None) -> Change[models.FreezeStatus]:
         """Lift the freeze: with the organisation's *release_code*, or the person's own yes (that waits for them)."""
         body = {"by": "code", "release_code": release_code} if release_code else {"by": "local"}
-        return self._change(_PATH + "freeze/lift", body, models.FreezeStatus)
+        return self._change(_op("shields.network.unfreeze"), body, models.FreezeStatus)
 
     def unfreeze_signed(self, signature_hex: str, *, command_id: str = "", expires_at: int = 0,
                         machine_id: str = "") -> Change[models.FreezeStatus]:
@@ -84,21 +82,21 @@ class NetworkShield(_Namespace):
         *expires_at* and *machine_id* it is bound to (that waits for the person)."""
         body = {"by": "organisation", "signature_hex": signature_hex, "command_id": command_id,
                 "expires_at": expires_at, "machine_id": machine_id}
-        return self._change(_PATH + "freeze/lift", body, models.FreezeStatus)
+        return self._change(_op("shields.network.unfreeze"), body, models.FreezeStatus)
 
     def accept_list_size(self, list_id: str) -> Change[Page[models.PublicList]]:
         """Accept a public list's new size (that waits for the person); the change's value is every list."""
-        return self._change(_PATH + "lists/accept-size", {"list": list_id}, models.PublicList, many=True)
+        return self._change(_op("shields.network.accept_list_size"), {"list": list_id}, models.PublicList, many=True)
 
     def remote_settings(self, *, lock: Optional[bool] = None,
                         auto_block: Optional[bool] = None) -> Change[models.RemoteLock]:
         """Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person)."""
         body = {name: value for name, value in (("lock", lock), ("brute_force_enabled", auto_block)) if value is not None}
-        return self._change(_PATH + "remote/settings", body, models.RemoteLock)
+        return self._change(_op("shields.network.remote_settings"), body, models.RemoteLock)
 
     def unblock(self, ip: str) -> Change[models.RemoteLock]:
         """Unblock an address the automatic block blocked (that waits for the person)."""
-        return self._change(_PATH + "remote/unblock", {"ip": ip}, models.RemoteLock)
+        return self._change(_op("shields.network.unblock"), {"ip": ip}, models.RemoteLock)
 
 
 __all__ = ["NetworkShield"]

@@ -15,7 +15,7 @@ Every call is the owner's.
 from __future__ import annotations
 
 from .. import models
-from ..namespaces import Page, _Namespace, _one
+from ..namespaces import Page, _Namespace, _op
 
 
 class Approvals(_Namespace):
@@ -23,20 +23,20 @@ class Approvals(_Namespace):
     app's signed answer, or ``blackbox approve``'s terminal steps)."""
 
     def waiting(self) -> Page[models.Approval]:
-        return self._list("/api/v1/approvals", models.Approval)
+        return self._list(_op("approvals.waiting"), models.Approval)
 
     def get(self, approval_id: str) -> models.Approval:
-        return self._get(f"/api/v1/approvals/{_one(approval_id)}", models.Approval)
+        return self._get(_op("approvals.get", approval_id), models.Approval)
 
     def challenge(self, approval_id: str) -> models.ApprovalChallenge:
         """``blackbox approve``'s first step: a one-time challenge root proves from the person's own terminal."""
         return models.ApprovalChallenge.from_json(
-            self._c.request("POST", f"/api/v1/approvals/{_one(approval_id)}/challenge", body={}).body)
+            self._send(_op("approvals.challenge", approval_id), body={}).body)
 
     def confirm(self, approval_id: str) -> models.Approval:
         """Its second step: approved only when root wrote the challenge (refused: :class:`errors.ApprovalDenied`)."""
         return models.Approval.from_json(
-            self._c.request("POST", f"/api/v1/approvals/{_one(approval_id)}/confirm", body={}).body)
+            self._send(_op("approvals.confirm", approval_id), body={}).body)
 
     def answer(self, approval_id: str, *, approve: bool, proof: str) -> models.Approval:
         """A companion app's answer: *proof* is the hex HMAC-SHA256, with its paired key, of
@@ -45,7 +45,7 @@ class Approvals(_Namespace):
         (:class:`errors.NotAuthorized`)."""
         body = {"approve": bool(approve), "proof": str(proof)}
         return models.Approval.from_json(
-            self._c.request("POST", f"/api/v1/approvals/{_one(approval_id)}/answer", body=body).body)
+            self._send(_op("approvals.answer", approval_id), body=body).body)
 
 
 __all__ = ["Approvals"]

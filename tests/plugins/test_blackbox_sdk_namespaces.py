@@ -274,3 +274,19 @@ def test_an_id_is_sent_encoded(fake):
     """The security review (Low): an id with "/" or "?" must not change the path the client asks."""
     fake.add_finding(models.Finding(id="a/b?c=d", category="dependency", severity="high"))
     assert blackbox.connect(home=fake.home).findings.get("a/b?c=d").id == "a/b?c=d"
+
+
+def test_every_call_takes_its_method_and_path_from_the_generated_route_table():
+    """The code-quality review, S1: a path is written once, in the engine's route table, which ``routes.ROUTES`` copies;
+    a namespace names an operation. An id is one encoded segment; an id a route does not take, one it needs and
+    does not get, and an operation the table does not have are all refused, never sent somewhere else."""
+    from blackbox import namespaces, routes
+    for route in routes.ROUTES:
+        target = namespaces._op(route.operation, "a/b?c" if "{id}" in route.path else None)
+        assert target.method == route.method and target.path == route.path.replace("{id}", "a%2Fb%3Fc")
+    with pytest.raises(ValueError):
+        namespaces._op("findings.get")
+    with pytest.raises(ValueError):
+        namespaces._op("findings.recent", "x")
+    with pytest.raises(KeyError):
+        namespaces._op("findings.no_such_operation")

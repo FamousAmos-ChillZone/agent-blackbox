@@ -58,7 +58,7 @@ API = "v1"
 #: The oldest engine this client works with: the engine its own install runs (the release raises both, and a
 #: guard test keeps the minimum never above the tree's engine). An engine that serves no /api/v1 fails the API check.
 MIN_ENGINE_VERSION = "1.9.1"
-HEALTH_PATH, CHECK_PATH = "/api/v1/health", "/api/v1/check"
+HEALTH_PATH, CHECK_PATH = namespaces._op("health.get").path, namespaces._op("check.run").path   # the route table (S1)
 ALLOW, BLOCK = "allow", "block"
 #: The decisions a verdict may carry; anything else is not a verdict.
 DECISIONS = frozenset({"allow", "flag", "ask", "block"})

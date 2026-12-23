@@ -27,10 +27,10 @@ import threading
 from typing import AsyncIterator, Callable, Iterable, Iterator, Optional
 
 from . import errors, models
-from .namespaces import _Namespace
+from .namespaces import _Namespace, _op
 from .pages import Page, _page
 
-PATH = "/api/v1/events"
+PATH = _op("events.read").path   # from the generated route table (S1)
 #: The longest an engine holds one long-poll (the engine caps it too), and the pause after a failed poll.
 MAX_WAIT_SECONDS, AWAY_PAUSE_SECONDS = 25, 1.0
 NOW = "now"

@@ -33,6 +33,7 @@ from typing import Mapping, Optional
 from urllib.parse import urlencode
 
 from . import errors, proof
+from .routes import ROUTES
 
 #: The one host the client ever asks.
 LOOPBACK_HOSTS = frozenset({"127.0.0.1"})
@@ -42,7 +43,8 @@ MAX_ANSWER_BYTES = 4 * 1024 * 1024
 HELD = 428
 TOKEN_HEADER = "X-Blackbox-Token"
 REQUEST_ID_HEADER = "X-Request-Id"
-HEALTH_PATH = "/api/v1/health"
+#: Asked first on every connection; from the generated route table, like every other path (S1).
+HEALTH_PATH = next(route.path for route in ROUTES if route.operation == "health.get")
 #: Connect errors that mean nothing can be reached on the port (as good as refused).
 _UNREACHABLE = frozenset({errno.EHOSTUNREACH, errno.ENETUNREACH, errno.EADDRNOTAVAIL})
 
