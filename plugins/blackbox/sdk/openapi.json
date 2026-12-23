@@ -7313,7 +7313,7 @@
             "name": "since",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           },
           {
@@ -7322,7 +7322,7 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           },
           {
@@ -7331,7 +7331,7 @@
             "name": "wait",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "number"
             }
           }
         ],

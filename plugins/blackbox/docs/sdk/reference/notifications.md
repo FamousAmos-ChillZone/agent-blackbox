@@ -68,9 +68,9 @@ The notifications after a cursor, oldest first (after the delivered cursor when 
 
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
-| `since` | query | no | text | Only notices after this seq. |
-| `limit` | query | no | text | The most notices (at most 500; 100). |
-| `wait` | query | no | text | Seconds (at most 25) to wait for a notice after since when there is none yet. |
+| `since` | query | no | whole number | Only notices after this seq. |
+| `limit` | query | no | whole number | The most notices (at most 500; 100). |
+| `wait` | query | no | number | Seconds (at most 25) to wait for a notice after since when there is none yet. |
 
 Example answer:
 

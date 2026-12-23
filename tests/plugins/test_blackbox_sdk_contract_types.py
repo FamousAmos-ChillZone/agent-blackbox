@@ -35,6 +35,9 @@ SPEC = json.loads(contract.openapi_text())   # as committed: the reference rende
 REFERENCE = REPO / "plugins" / "blackbox" / "docs" / "sdk" / "reference"
 #: How the engine's handlers parse each typed query parameter (``dashboard/v1_routes/handlers.py``).
 PARSED_AS = {"limit": "integer", "wait": "number", "since": "number", "until": "number"}
+#: Where one route reads a name its own way: the notifications feed's ``since`` is a notice's seq, a whole number
+#: (``notification_handlers``), never seconds.
+PARSED_HERE = {("GET /api/v1/notifications/feed", "since"): "integer"}
 
 
 def _parameters():
@@ -46,7 +49,7 @@ def _parameters():
 
 def test_each_query_parameter_is_typed_as_the_engine_parses_it():
     wrong = [f"{where} {p['name']}: {p['schema']}" for where, p in _parameters() if p["in"] == "query"
-             and p["schema"].get("type") != PARSED_AS.get(p["name"], "string")]
+             and p["schema"].get("type") != PARSED_HERE.get((where, p["name"]), PARSED_AS.get(p["name"], "string"))]
     assert not wrong, wrong
 
 

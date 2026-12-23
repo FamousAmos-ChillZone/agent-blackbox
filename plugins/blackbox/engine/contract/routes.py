@@ -139,8 +139,10 @@ _NOTIFICATION_ROUTES: tuple[Route, ...] = (
     Route("GET", _NOTIFY + "feed", "notifications.feed", "notifications",
           "The notifications after a cursor, oldest first (after the delivered cursor when since is not given), the "
           "feed's top, its delivered cursor and who holds the delivery lease.", _OWNER, "NotificationFeed",
-          params=(Param("since", "Only notices after this seq."), Param("limit", "The most notices (at most 500; 100)."),
-                  Param("wait", "Seconds (at most 25) to wait for a notice after since when there is none yet."))),
+          params=(Param("since", "Only notices after this seq.", kind="integer"),
+                  Param("limit", "The most notices (at most 500; 100).", kind="integer"),
+                  Param("wait", "Seconds (at most 25) to wait for a notice after since when there is none yet.",
+                        kind="number"))),
     Route("POST", _NOTIFY + "lease", "notifications.lease", "notifications",
           "Show the notifications for some seconds (at most 120; renew before it runs out, 0 gives it up): the plugin's "
           "own notifier is silent meanwhile, and a later claim takes the lease over.", _OWNER, "NotificationLease",
