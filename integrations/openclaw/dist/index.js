@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:34bc0edc4978dade6b1397e59d66a6e77aef2f887f89bbca1de128212a2b024f */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:710e4c7bbad735160d01912c07511442067113eeb462d8e8f2edb7cf1ce01386 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -7210,9 +7210,9 @@ var Shields = class extends Namespace {
 };
 var Notifications = class extends Namespace {
   /** The notices after `since` (default: after the delivered cursor, what nobody has shown yet), oldest first, at most
-   * `limit`; with `waitSeconds` (at most 25), the engine answers once one arrives or the time is up. */
+   * `limit`; with `wait` seconds (at most 25), the engine answers once one arrives or the time is up. */
   feed(options2 = {}) {
-    return this.fetchOne(op("notifications.feed"), { since: options2.since, limit: options2.limit ?? 100, wait: options2.waitSeconds || void 0 });
+    return this.fetchOne(op("notifications.feed"), { since: options2.since, limit: options2.limit ?? 100, wait: options2.wait || void 0 });
   }
   /** `holder` (this app's name) shows the notifications for `seconds` (at most 120; 0 gives the lease up): the plugin's
    * own notifier is silent meanwhile. A later claim by another app takes the lease over. */
