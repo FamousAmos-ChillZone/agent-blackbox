@@ -61,7 +61,7 @@ from typing import Any, Iterable, Mapping, Optional
 from ...kernel import threat_ids
 from .. import extensions
 from ..contract import Pack, SettingField, SettingOption, ShieldMode
-from ..setting_lists import EVERY_CHOICE, EntryReader, ListRule, StoredLists, full, kept, saved_lists, strict
+from ..setting_lists import EVERY_CHOICE, EntryReader, ListRule, StoredLists, full, kept, saved_lists, saved_section, strict
 
 SHIELD_ID = "network-shield"
 DNS, FIREWALL, LOCKDOWN, CUT, SSH_LOCKDOWN = "dns", "firewall", "lockdown", "cut", "ssh-lockdown"
@@ -217,9 +217,7 @@ def from_entry(entry: Mapping[str, Any]) -> ShieldMode:
     read entry by entry (``setting_lists.kept``): a bad entry is dropped alone and named in the
     mode's ``problems``, every good one stays in force (a duplicate is folded, never a reason to
     drop the list)."""
-    shields = entry.get("shields")
-    section = shields.get(SHIELD_ID) if isinstance(shields, Mapping) else None
-    section = section if isinstance(section, Mapping) else {}
+    section = saved_section(entry, SHIELD_ID) or {}   # there but unreadable: raised, never read as "off"
     problems: list[str] = []
 
     def read(key: str, reader: EntryReader, limit: int) -> Optional[tuple[str, ...]]:
@@ -244,7 +242,8 @@ def from_entry(entry: Mapping[str, Any]) -> ShieldMode:
 def current() -> ShieldMode:
     """The mode in force now, read from the Hermes config like every other setting."""
     from ...kernel.config import shield_entry   # plugins.entries.blackbox, once per shields snapshot
-    return from_entry(shield_entry())
+    from ..modes import guarded   # a corrupt section keeps the last good mode (or the protective default), never "off"
+    return guarded(SHIELD_ID, lambda: from_entry(shield_entry()))
 
 
 def validate(payload: Mapping[str, Any]) -> tuple[str, dict[str, Any], list[str]]:
