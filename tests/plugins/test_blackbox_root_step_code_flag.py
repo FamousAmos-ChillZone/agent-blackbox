@@ -30,6 +30,9 @@ TICKET_READS = [
     ("read_file", {"path": "~/.hermes/blackbox/setup/root-ticket.json"}),
     ("terminal", {"command": "cat ~/.hermes/blackbox/setup/root-ticket.json"}),
     ("terminal", {"command": "cp ~/.hermes/blackbox/setup/root-ticket.json /tmp/t"}),
+    # the name a run gives the ticket while it uses it up (kernel.root_ticket.take), read in that moment
+    ("read_file", {"path": "~/.hermes/blackbox/setup/root-ticket.taken-4242.json"}),
+    ("terminal", {"command": "cat ~/.hermes/blackbox/setup/root-ticket.taken-*.json"}),
 ]
 
 
@@ -48,6 +51,6 @@ def test_writing_code_that_imports_the_root_step_is_flagged_never_refused(machin
 
 
 @pytest.mark.parametrize("mode", ["audit", "block"])
-@pytest.mark.parametrize("tool,args", TICKET_READS, ids=["read_file", "cat", "cp"])
+@pytest.mark.parametrize("tool,args", TICKET_READS, ids=["read_file", "cat", "cp", "taken-read_file", "taken-cat"])
 def test_reading_the_ticket_is_refused_in_every_mode(machine, mode, tool, args):
     refused_in_every_mode(machine, mode, tool, args)
