@@ -100,6 +100,8 @@ class OpenAsk:
     cost: str = ""
     agent_name: str = ""
     project: str = ""
+    #: The agent's own words for an ask it wrote (shown marked as its claim), "" for one Blackbox raised.
+    claim: str = ""
 
     @classmethod
     def of(cls, row: Mapping[str, Any]) -> OpenAsk:
@@ -109,7 +111,8 @@ class OpenAsk:
                    answers=_answers(row.get("answers")),
                    default=str(row.get("default") or ""), project_choice=str(row.get("project_choice") or ""),
                    name=str(row.get("name") or ""), cost=str(row.get("cost") or ""),
-                   agent_name=str(row.get("agent_name") or ""), project=str(row.get("project") or ""))
+                   agent_name=str(row.get("agent_name") or ""), project=str(row.get("project") or ""),
+                   claim=str(row.get("claim") or ""))
 
 
 def permission_modes(agent: Optional[str] = None, project: Optional[str] = None) -> tuple[PermissionMode, ...]:
@@ -133,8 +136,10 @@ def request_permission(permission: str, *, agent: str, what: str, pid: int = 0, 
                        instance: str = "") -> Optional[OpenAsk]:
     """Open an agent's ask for *permission* (the person answers it) and answer it as the ``permission-requests`` read
     shows it — the one already open for this agent and permission when there is one. None when the permission is not
-    on "ask" for that agent there (it is allowed, or blocked, and nobody is asked)."""
-    permissions.ask(permission, agent, instance, folder, what, pid)
+    on "ask" for that agent there (it is allowed, or blocked, and nobody is asked). *what* is the AGENT's text: it goes
+    to the shield as the ask's claim, shown marked as the agent's own (review, security 9), never as Blackbox's words;
+    *folder* is where the agent was started (the project the person reads)."""
+    permissions.ask(permission, agent, instance, folder, "", pid, claim=what)
     open_now = [row for row in open_asks()
                 if row.agent == agent and row.permission == permission and (not instance or row.instance == instance)]
     return open_now[-1] if open_now else None

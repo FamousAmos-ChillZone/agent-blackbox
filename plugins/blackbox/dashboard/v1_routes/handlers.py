@@ -137,6 +137,13 @@ def own_instance(call: Call) -> str:
     return agent_hooks.instance_of(call.caller.agent, call.caller.pid) if call.caller.scope == AGENT else ""
 
 
+def launch_folder(call: Call) -> str:
+    """The folder the calling agent was started in ("" for the owner, and when it can not be told): the project an
+    agent's ask names for the person (review, security 9), read from the connection's process, never from the body."""
+    from ... import agent_hooks
+    return agent_hooks.launch_folder(call.caller.pid, call.caller.agent) if call.caller.scope == AGENT else ""
+
+
 def _findings_recent(call: Call) -> Any:
     try:
         limit = int(call.query.get("limit") or 20)

@@ -362,6 +362,9 @@ class PermissionRequest:
     target: str = ""
     #: When an unanswered request becomes a deny (``requests``: sooner while a command waits on it); 0 = not set.
     expires: float = 0.0
+    #: The agent's OWN words for why it asks (the v1 ask), "" when Blackbox raised the request from what it saw. Shown
+    #: marked as the agent's claim, never as Blackbox's; a request with one is limited per agent (``requests``).
+    claim: str = ""
 
 
 @dataclass(frozen=True)

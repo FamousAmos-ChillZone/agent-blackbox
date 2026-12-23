@@ -20,7 +20,7 @@ from typing import Any, Callable
 from ... import approvals, engine, shields
 from ..approval_routes import companion_caller   # the ONE check of the app's process, shared with pairing
 from . import answers
-from .handlers import Call, own_agent, own_instance, served_to, view_one
+from .handlers import Call, launch_folder, own_agent, own_instance, served_to, view_one
 from .scope import AGENT, OWNER
 
 #: A shield refusal's status, as the v1 code the client maps.
@@ -87,7 +87,7 @@ def _request_permission(call: Call) -> Any:
     request = record(call, engine.models.AskRequest)
     try:
         return answers.ok(call.front.asks.ask(request, agent=call.caller.agent, pid=call.caller.pid,
-                                              instance=own_instance(call)))
+                                              instance=own_instance(call), folder=launch_folder(call)))
     except engine.asks.NotAsked:
         return answers.error(call.request, 400, "invalid_request",
                              f"{request.capability} is not asked for: it is allowed or blocked for this agent",
