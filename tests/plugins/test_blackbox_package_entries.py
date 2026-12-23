@@ -13,7 +13,8 @@ Contracts (one block per entry):
 - ``sync.start_background(load_config, ruleset)`` starts the verified-graph sync in a lowered-priority child
   process and never two at once (``busy``); ``/api/sync`` answers what it gives. ``sync.threat_status(cfg)``:
   the local graph's state from the sync's own record — only ``done`` is ``synced`` (LES-159), a running sync is
-  ``syncing``, a failed one ``unavailable``, none ``unknown`` — with the rule counts.
+  ``syncing``, a failed one ``unavailable``, none ``unknown`` — with the rule counts, the community tier's
+  read from the ruleset's own community rules (the review: it was always 0).
 """
 
 from __future__ import annotations
@@ -210,6 +211,17 @@ def test_threat_status_says_synced_only_when_the_sync_is_done(monkeypatch, recor
     cfg = type("Cfg", (), {"context_graph_id": "g"})()
     status = sync.threat_status(cfg, _RulesetModule(_Counts(public=7)))
     assert (status.state, status.last_sync) == expected and status.verified_rules == 7
+
+
+def test_the_sync_counts_the_community_rules_the_ruleset_holds(monkeypatch):
+    sync = load_blackbox("sync")
+    monkeypatch.setattr(sync.state, "read_for_graph", lambda _graph: {})
+    rules = _Counts(public=7)
+    rules.community = {"ioc:domain:a.example": {}, "ioc:domain:b.example": {}, "dep:npm:evil@1": {}}
+    cfg = type("Cfg", (), {"context_graph_id": "g"})()
+    assert sync.threat_status(cfg, _RulesetModule(rules)).community_rules == 3
+    assert sync.ruleset_sync_counts(rules)["community"] == 3
+    assert sync.ruleset_sync_counts(_Counts(public=7))["community"] == 0   # a ruleset with no community tier holds none
 
 
 # -- shields -------------------------------------------------------------------------------------------------

@@ -8,6 +8,7 @@ Contracts:
   a severity the contract does not know is "info", never dropped;
 - ``findings_recent`` maps the audit rows and, for an agent, returns only that agent's own rows, paged
   with a cursor, and names no rule (security review S6);
+- ``threat_status`` counts the community rules the compiled ruleset holds (the review: it was always 0);
 - the engine's proof is the one the client checks (the two sides can not drift);
 - an engine failure is raised to the caller, never turned into an allow here (the caller's fail-open
   policy decides, design §4.8);
@@ -250,3 +251,13 @@ def test_the_owners_findings_page_has_the_exact_total_an_agents_has_none(the_eng
     monkeypatch.setattr(audit, "count_findings", lambda: 3)
     assert the_engine.findings_recent(limit=2).total == 3
     assert the_engine.findings_recent(limit=2, agent="codex").total is None
+
+
+def test_the_threat_status_counts_the_community_rules_the_ruleset_holds(the_engine, monkeypatch):
+    from plugins.blackbox import ruleset, sync
+    rules = ruleset.Ruleset()
+    rules.community = {"ioc:domain:evil.example": {"identifier": "ioc:domain:evil.example", "source": "community"},
+                       "dep:npm:evil@1": {"identifier": "dep:npm:evil@1", "source": "community"}}
+    monkeypatch.setattr(ruleset, "peek", lambda _cfg: rules)
+    monkeypatch.setattr(sync.state, "read_for_graph", lambda _graph: {"status": "done", "updated_at": 1.0})
+    assert the_engine.threat_status().community_rules == 2
