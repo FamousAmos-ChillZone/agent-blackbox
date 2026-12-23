@@ -48,7 +48,9 @@ from typing import Any, Callable, Optional
 from ... import ruleset
 from ...kernel import store
 from ..progress import read_recovery_backlog
+from . import activity, graph_health, sync_labels, sync_timing
 from .download_counts import CountReading, DownloadCountReader
+from .graph_health import graph_progress
 from .progress import STALL_SECONDS, WATCH, SyncProgress, SyncProgressWatch, sync_phase
 
 
@@ -363,11 +365,16 @@ __all__ = [
     "SyncMeter",
     "SyncProgress",
     "SyncProgressWatch",
+    "activity",
     "build_sync_meter",
+    "graph_health",
+    "graph_progress",
     "lookup_status",
     "read_sync_meter",
     "shared_reader",
+    "sync_labels",
     "sync_phase",
+    "sync_timing",
     "use_reader",
     "verified_graph_still_arriving",
 ]

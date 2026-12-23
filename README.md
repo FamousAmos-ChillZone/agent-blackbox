@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,018 Python files, 152,267 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,018 Python files, 152,298 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -937,9 +937,9 @@ plugins/blackbox/
 | `agent_hooks/` | 58 | 11,721 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
 | `ruleset/` | 46 | 8,410 | `█████` |
-| `dashboard/` | 66 | 8,381 | `█████` |
+| `dashboard/` | 62 | 7,605 | `█████` |
+| `sync/` | 41 | 6,804 | `████` |
 | `engine/` | 38 | 6,096 | `████` |
-| `sync/` | 37 | 5,997 | `████` |
 | `sdk/` | 35 | 4,740 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
@@ -1440,7 +1440,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 37 files · 5,997 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 41 files · 6,804 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -1454,8 +1454,12 @@ Click a module to open its file list.
 | `direct_preflight.py` | Validate direct graph mode before any sync side effect |
 | `managed_node.py` | The managed local DKG node: its sync settings, process and restarts |
 | `meter/__init__.py` | The dashboard's verified-sync meter — how much of Umanitek's verified threat |
+| `meter/activity.py` | What the verified graph's sync is doing right now, in words the card shows (:func:`_sync_activity`): the |
 | `meter/download_counts.py` | How much of the verified graph this node holds — read in the background, never on a page poll |
+| `meter/graph_health.py` | How the verified graph's sync is going, as the Graph status card says it: the verified tier's state |
 | `meter/progress.py` | Is the verified sync moving, and which step is it on? |
+| `meter/sync_labels.py` | Sync-state presentation for ``GET /api/graph-status`` (the ``sync_progress`` labels) |
+| `meter/sync_timing.py` | When the dashboard's ruleset worker runs its first refresh |
 | `native.py` | The native route for Umanitek's default public graph (DKG 10.0.21+) |
 | `node_process.py` | Which running process is this installation's managed DKG node |
 | `node_profile.py` | The managed DKG node's sync profile: which sync settings it should run with |
@@ -1507,7 +1511,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 66 files · 8,381 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 62 files · 7,605 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1536,8 +1540,6 @@ Click a module to open its file list.
 | `graph_pages.py` | The dashboard's graph pages: how a tier's threats become one page |
 | `graph_routes/__init__.py` | The threat graph's reads and its sync button: ``GET /api/graph`` (one tier's threats, paged and filtered |
 | `graph_status/__init__.py` | ``GET /api/graph-status``: the counts and the configuration the dashboard's status card draws, and how the |
-| `graph_status/activity.py` | What the verified graph's sync is doing right now, in words the card shows (:func:`_sync_activity`): the |
-| `graph_status/health.py` | How the verified graph's sync is going, as the Graph status card says it: the verified tier's state |
 | `guard_routes/__init__.py` | The verdict a runtime that is not Hermes asks for before each tool call |
 | `lifecycle.py` | Startup and shutdown hooks for the dashboard app, without FastAPI's deprecated ``on_event`` |
 | `model_connect_routes/__init__.py` | The dashboard's "Connect your agent's AI model" panel and its routes |
@@ -1559,10 +1561,8 @@ Click a module to open its file list.
 | `settings_routes/__init__.py` | The person's Blackbox settings: ``GET /api/settings`` (the detection policy with its defaults, the shields' |
 | `shields_routes/__init__.py` | The dashboard's side of shields: the settings each shield adds, and ``GET /api/shields`` |
 | `shields_routes/api_routes.py` | ``GET`` / ``POST /api/shields/{shield_id}/api/{name}`` — a shield's own endpoints |
-| `sync_labels.py` | Sync-state presentation for ``GET /api/graph-status`` (the ``sync_progress`` labels) |
 | `sync_meter/__init__.py` | The dashboard's verified-sync meter route: ``GET /api/verified-sync``, one cached reading per |
 | `sync_meter/lookup_alarm.py` | The finding that says the threat graph cannot answer — never silent, never a flood |
-| `sync_timing.py` | When the dashboard's ruleset worker runs its first refresh |
 | `trust_routes.py` | The dashboard's trust panel endpoint |
 | `v1_routes/__init__.py` | ``/api/v1``: the engine's versioned API, the one way an application reaches the engine |
 | `v1_routes/answers.py` | The shapes every v1 answer takes: a record (or a page of records) as JSON, or the error envelope |

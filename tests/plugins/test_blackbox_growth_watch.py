@@ -13,7 +13,7 @@ from typing import List, Optional
 
 import pytest
 
-from plugins.blackbox.dashboard import sync_timing
+from plugins.blackbox.sync.meter import sync_timing
 from plugins.blackbox.kernel import constants
 from plugins.blackbox.ruleset import compiler, disk_cache, pulse_beat, refresh_cycle
 from plugins.blackbox.ruleset.partitions import growth_watch

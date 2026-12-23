@@ -21,6 +21,7 @@ from _dashboard_token import dashboard_client
 
 from plugins.blackbox import ruleset
 from plugins.blackbox.dashboard import graph_status, server, sync_meter
+from plugins.blackbox.sync.meter import graph_health
 from plugins.blackbox.sync.meter import download_counts
 from plugins.blackbox.ruleset import graph_queries
 from plugins.blackbox.sync import read_recovery_backlog
@@ -356,12 +357,12 @@ def _cfg(tmp_path):
 
 
 def test_rules_over_a_graph_still_arriving_are_syncing_not_ready():
-    assert graph_status._graph_sync_state(490_760, True, "", still_arriving=True) == "syncing"
-    assert graph_status._graph_sync_state(490_760, True, "") == "ready"
+    assert graph_health._graph_sync_state(490_760, True, "", still_arriving=True) == "syncing"
+    assert graph_health._graph_sync_state(490_760, True, "") == "ready"
 
 
 def test_an_unreachable_node_is_never_called_syncing_on_a_stale_backlog():
-    assert graph_status._graph_sync_state(490_760, False, "", still_arriving=True) == "ready"
+    assert graph_health._graph_sync_state(490_760, False, "", still_arriving=True) == "ready"
 
 
 def test_a_backlog_in_the_nodes_log_means_still_arriving(tmp_path, monkeypatch):

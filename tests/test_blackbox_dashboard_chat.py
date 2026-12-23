@@ -8,7 +8,8 @@ from tests.plugins._dashboard_token import dashboard_client, pair_this_browser
 
 from plugins.blackbox import attach
 from plugins.blackbox.attach import plugin_copy as attach_plugin_copy
-from plugins.blackbox.dashboard import graph_pages, graph_status, server
+from plugins.blackbox.dashboard import graph_pages, server
+from plugins.blackbox.sync.meter import activity as sync_activity, graph_health
 from plugins.blackbox.dashboard.background import ruleset_loop
 from plugins.blackbox.dashboard.assistant import runner as assistant_runner
 
@@ -182,7 +183,7 @@ def test_running_sync_state_keeps_latest_committed_count(monkeypatch, tmp_path):
 
 
 def test_active_catchup_supersedes_older_authoritative_failure():
-    activity = graph_status._sync_activity(
+    activity = sync_activity._sync_activity(
         public=0,
         community=0,
         node_reachable=True,
@@ -208,7 +209,7 @@ def test_active_catchup_supersedes_older_authoritative_failure():
 def test_an_older_catchup_job_does_not_hide_a_newer_failure():
     # The reverse of the test above: the job started BEFORE the transfer failed, so the
     # failure is the newer fact and stays visible (as the publisher-capacity wait).
-    activity = graph_status._sync_activity(
+    activity = sync_activity._sync_activity(
         public=0,
         community=0,
         node_reachable=True,
@@ -584,11 +585,11 @@ def test_dashboard_serves_only_allowlisted_brand_fonts():
 
 
 def test_dashboard_graph_sync_state_tracks_real_dkg_catchup():
-    assert graph_status._graph_sync_state(5, True, "running") == "syncing"
-    assert graph_status._graph_sync_state(0, False, "running") == "unreachable"
-    assert graph_status._graph_sync_state(0, True, "queued") == "syncing"
-    assert graph_status._graph_sync_state(0, True, "running") == "syncing"
-    assert graph_status._graph_sync_state(0, True, "done") == "empty"
+    assert graph_health._graph_sync_state(5, True, "running") == "syncing"
+    assert graph_health._graph_sync_state(0, False, "running") == "unreachable"
+    assert graph_health._graph_sync_state(0, True, "queued") == "syncing"
+    assert graph_health._graph_sync_state(0, True, "running") == "syncing"
+    assert graph_health._graph_sync_state(0, True, "done") == "empty"
 
 
 def test_dashboard_retries_empty_ruleset_promptly():
@@ -792,14 +793,14 @@ def test_agent_cards_distinguish_attached_from_active(monkeypatch):
     (1791626401000, 1791626400, True),
 ])
 def test_catchup_only_supersedes_a_provably_older_failure(started, failed, expected):
-    from plugins.blackbox.dashboard.sync_timing import catchup_supersedes_failure
+    from plugins.blackbox.sync.meter.sync_timing import catchup_supersedes_failure
 
     assert catchup_supersedes_failure({"status": "running", "startedAt": started},
                                      {"status": "failed", "updated_at": failed}) is expected
 
 
 def test_new_retryable_failure_is_not_hidden_by_old_running_job():
-    activity = graph_status._sync_activity(public=0, community=0, node_reachable=True,
+    activity = sync_activity._sync_activity(public=0, community=0, node_reachable=True,
         catchup={"status": "running", "startedAt": 100.0}, connection={"state": "syncing"},
         transfer={"status": "failed", "updated_at": 200.0,
                   "error": 'POST /api/shared-memory/catchup {"retryable":true,"errorCode":"DURABLE_CATCHUP_ALL_PEERS_FAILED"}'})
@@ -812,7 +813,7 @@ def test_an_older_job_stamped_in_milliseconds_never_hides_the_transfer_failure()
     epoch MILLISECONDS beat any seconds value, so an OLDER catch-up job hid the failure (and its
     "publisher busy" reason) while catchup_supersedes_failure, beside it, said no. Both now read
     times through sync_timing.sync_time."""
-    from plugins.blackbox.dashboard.sync_labels import current_transfer_error
+    from plugins.blackbox.sync.meter.sync_labels import current_transfer_error
     failed_at = 1_800_000_000.0
     transfer = {"status": "failed", "updated_at": failed_at, "error": "publisher busy"}
     older_job = {"status": "running", "startedAt": int((failed_at - 60) * 1000)}   # milliseconds, a minute before

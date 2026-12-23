@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from typing import Any
 
-from .. import sync_timing
-from ..sync_labels import _is_hidden_swm_catchup_error, _is_retryable_durable_catchup_error, current_transfer_error
+from . import sync_timing
+from .sync_labels import _is_hidden_swm_catchup_error, _is_retryable_durable_catchup_error, current_transfer_error
 
 
 def _sync_activity(
