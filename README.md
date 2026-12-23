@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,034 Python files, 154,716 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,034 Python files, 154,748 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,15 +936,15 @@ plugins/blackbox/
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,744 | `████████` |
 | `community/` | 72 | 10,808 | `███████` |
-| `dashboard/` | 71 | 9,439 | `██████` |
+| `dashboard/` | 71 | 9,451 | `██████` |
 | `ruleset/` | 46 | 8,413 | `█████` |
-| `engine/` | 43 | 6,887 | `████` |
+| `engine/` | 43 | 6,896 | `████` |
 | `sdk/` | 43 | 5,783 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
-| `audit/` | 14 | 2,274 | `█` |
+| `audit/` | 14 | 2,285 | `█` |
 | `approvals/` | 13 | 1,822 | `█` |
 | `notify/` | 12 | 1,621 | `█` |
 | `desktop/` | 4 | 886 | `█` |
@@ -1482,7 +1482,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 14 files · 2,274 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 14 files · 2,285 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -1504,7 +1504,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 71 files · 9,439 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 71 files · 9,451 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -2014,7 +2014,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 43 files · 6,887 lines</summary>
+<summary><b><code>engine/</code></b> · 43 files · 6,896 lines</summary>
 
 | File | What it does |
 |---|---|

@@ -117,10 +117,16 @@ def threat_payload(identifier: str, lane_of: LaneReader = _read_now, settings: O
     return _safe_detail(playground.graph.threat_detail(_sandbox_view(lane_of, settings), identifier))
 
 
-def local_payload(settings: Optional[Settings] = None, *, shown: bool = False) -> dict[str, Any]:
-    """This node's sandbox tests for the findings table and the Local tab (empty outside sandbox mode). *shown*: the
-    conversation-text switch lets this caller see the person's conversation (``engine.conversation.allows``); else it
-    is emptied as the real activity reads empty it (BB-134), and the evidence and commands of the Local tab too."""
+def _emptied(value: Any, keys: frozenset[str]) -> Any:
+    from ... import audit
+    return audit.without(value, keys)
+
+
+def local_payload(settings: Optional[Settings] = None, *, show: Callable[[Any, frozenset[str]], Any] = _emptied
+                  ) -> dict[str, Any]:
+    """This node's sandbox tests for the findings table and the Local tab (empty outside sandbox mode). *show(value,
+    keys)*: the route's gate for the person's conversation, as the real activity reads gate it
+    (``activity_routes.shown``, BB-134); by default it is emptied, and the Local tab's evidence and commands too."""
     from ... import audit, engine, playground
 
     if not engine.Wiring.settings_now(settings).community_sandbox:
@@ -128,18 +134,14 @@ def local_payload(settings: Optional[Settings] = None, *, shown: bool = False) -
                 "local": {"sessions": [], "sessionCount": 0, "threatCount": 0}}
     payload = {"sandbox": True, "findings": playground.recent_tests(limit=100), "audit": playground.sandbox_audit(),
                "local": playground.sandbox_activity()}
-    if shown:
-        return payload
-    return {**audit.without({key: payload[key] for key in ("findings", "audit")}, audit.CONVERSATION_KEYS),
-            "sandbox": True, "local": audit.without(payload["local"], audit.CONVERSATION_KEYS | audit.QUOTING_KEYS)}
+    return {**show({key: payload[key] for key in ("findings", "audit")}, audit.CONVERSATION_KEYS), "sandbox": True,
+            "local": show(payload["local"], audit.CONVERSATION_KEYS | audit.QUOTING_KEYS)}
 
 
-def _conversation_shown(request: Any) -> bool:
-    """Whether the conversation-text switch lets *request*'s caller see the person's conversation (Blackbox's own page
-    is a paired browser): the one decision, ``engine.conversation.allows``."""
-    from ... import engine
-    from .. import session_gate
-    return engine.conversation.allows(dashboard_page=session_gate.paired_browser(request))
+def _gate(request: Any) -> Callable[[Any, frozenset[str]], Any]:
+    """The real activity reads' gate (``activity_routes.shown``) for this request, on this route."""
+    from ..activity_routes import shown
+    return lambda value, keys: shown(request, "/api/playground/local", value, keys)
 
 
 def run_payload(body: Any) -> tuple[int, dict[str, Any]]:
@@ -208,7 +210,7 @@ def register(app: Any, swr: Cache) -> None:
 
     @app.get("/api/playground/local")
     def playground_local(request: Request) -> Any:
-        return JSONResponse(local_payload(settings, shown=_conversation_shown(request)), headers=NO_CACHE)
+        return JSONResponse(local_payload(settings, show=_gate(request)), headers=NO_CACHE)
 
     @app.get("/api/playground/threat")
     def playground_threat(identifier: str = Query(..., min_length=1)) -> Any:

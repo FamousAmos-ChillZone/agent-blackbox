@@ -323,9 +323,10 @@ def _build_local_activity(max_sessions: int) -> dict[str, Any]:   # health: allo
 
 
 #: What carries the person's conversation in the activity rows (BB-134): a finding's ``context`` (the turn that asked,
-#: the tool's input and its result) — and, in the Local graph's tree, what can quote it: a threat's ``evidence`` and a
+#: the tool's input and its result) and every tool call's own input (``args``) and output (``result``) — DEC-290 counts
+#: both as conversation (review CI1) — and, in the Local graph's tree, what can quote it: a threat's ``evidence`` and a
 #: tool call's ``action`` (its command). The conversation-text switch decides who sees them (``engine.conversation``).
-CONVERSATION_KEYS = frozenset({"context"})
+CONVERSATION_KEYS = frozenset({"context", "args", "result"})
 QUOTING_KEYS = frozenset({"evidence", "action"})
 
 
@@ -338,3 +339,12 @@ def without(value: Any, keys: frozenset[str]) -> Any:
     if isinstance(value, list):
         return [without(item, keys) for item in value]
     return value
+
+
+def holding(value: Any, keys: frozenset[str]) -> int:
+    """How many rows at any depth of *value* hold one of *keys* with something in it (what a read would show)."""
+    if isinstance(value, dict):
+        return int(any(value.get(key) for key in keys)) + sum(holding(item, keys) for item in value.values())
+    if isinstance(value, list):
+        return sum(holding(item, keys) for item in value)
+    return 0

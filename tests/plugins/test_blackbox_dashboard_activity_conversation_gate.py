@@ -94,7 +94,9 @@ def test_with_the_switch_on_a_token_holder_that_is_not_the_page_gets_no_conversa
     _switch(monkeypatch, "on")
     _not_the_page(monkeypatch)
     answer = page(path)
-    assert not [marker for marker in (*CONVERSATION, *QUOTED) if marker in answer], path
+    # the Local graph's tree drops evidence too; the findings and audit rows keep a finding's evidence, as v1 does
+    hidden = (*CONVERSATION, *QUOTED) if path == "/api/local-activity" else CONVERSATION
+    assert not [marker for marker in hidden if marker in answer], path
 
 
 def test_the_pages_read_of_the_conversation_is_audited_with_its_route_and_count(page, monkeypatch):

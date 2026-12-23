@@ -93,6 +93,14 @@ def _audited(subject: dict[str, str], asker: Asker) -> bool:
     return written
 
 
+def page_read(route: str, count: int) -> bool:
+    """Write the audit row of Blackbox's own page reading *count* conversations on the old route *route* (kind
+    ``old-route``; review CI2), as every conversation read writes one first; False when it could not be written (then
+    the route shows nothing: a read nobody can see did not happen, DEC-290). Repeats are counted on one row."""
+    page = Asker(verified=True, dashboard_page=True, program="Blackbox's dashboard page")
+    return _audited({"route": route, "count": str(count), "kind": "old-route"}, page)
+
+
 def _turns(context: Any) -> tuple[models.ConversationTurn, ...]:
     turns = context.get("turns") if isinstance(context, dict) else None
     return tuple(models.ConversationTurn(role=str(turn.get("role")) if turn.get("role") in _ROLES else "user",

@@ -21,7 +21,7 @@ Usage::
 
 from __future__ import annotations
 
-from .activity import CONVERSATION_KEYS, QUOTING_KEYS, count_audit, read_audit, read_local_activity, without
+from .activity import CONVERSATION_KEYS, QUOTING_KEYS, count_audit, holding, read_audit, read_local_activity, without
 from .finding_rows import FindingRow   # one finding row as a typed record (engine SDK I1)
 from .findings import (
     count_findings,
@@ -70,6 +70,7 @@ __all__ = [
     "erase_share_records",
     "finding_by_occurrence",
     "fold_profile_logs",
+    "holding",
     "in_sandbox_run",
     "local_active_frameworks",
     "local_audit_graph",
