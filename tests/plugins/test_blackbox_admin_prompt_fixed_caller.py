@@ -9,9 +9,9 @@ who builds the command. The guard below fails when:
 * a call there is not ``run_fixed(["/bin/sh", "-c", SCRIPT, ...], prompt)`` where ``SCRIPT`` is a string literal or a
   module constant bound once to a string literal and never bound again: the root script is never built from a
   request, a file, the environment or a parameter. The words after it (``$1``: the helper's path) are elevate's;
-* anything names macOS's ``_through_dialog`` (the step that runs a checked command as root through the dialog, with
-  no checks of its own) other than a call from ``run_as_admin`` or ``run_fixed`` in its own module: a new caller
-  there would skip both runners' refusals.
+* anything names an OS's dialog step — macOS's ``_through_dialog``, Linux's ``_through_pkexec`` (the step that runs a
+  checked command as root through the password dialog, with no checks of its own) — other than a call from
+  ``run_as_admin`` or ``run_fixed`` in its own module: a new caller there would skip both runners' refusals.
 """
 
 from __future__ import annotations
@@ -104,25 +104,34 @@ def violations(relative: str, source: str) -> list[str]:
     return problems
 
 
-#: The dialog step, its module, and the only functions there that may call it (after their own refusals).
-DIALOG = "_through_dialog"
-DIALOG_HOME = "kernel/admin_prompt/platform/macos.py"
+#: Each OS's dialog step, by the module that holds it, and the only functions there that may call it (after their own
+#: refusals).
+DIALOG_STEPS = {"kernel/admin_prompt/platform/macos.py": "_through_dialog",
+                "kernel/admin_prompt/platform/linux.py": "_through_pkexec"}
 DIALOG_CALLERS = frozenset({"run_as_admin", "run_fixed"})
+#: macOS's (the stand-ins below are written for it; Linux's are the same with its step's name).
+DIALOG_HOME = "kernel/admin_prompt/platform/macos.py"
+LINUX_HOME = "kernel/admin_prompt/platform/linux.py"
 
 
 def dialog_violations(relative: str, source: str) -> list[str]:
-    """What names the dialog step in the plugin file *relative* holding *source* other than a call from one of
-    :data:`DIALOG_CALLERS` in :data:`DIALOG_HOME`."""
+    """What names a dialog step of :data:`DIALOG_STEPS` in the plugin file *relative* holding *source* other than a
+    call from one of :data:`DIALOG_CALLERS` in that step's own module."""
     tree = ast.parse(source)
-    found = _references(tree, DIALOG)
-    if relative != DIALOG_HOME:
-        return [f"{relative}:{node.lineno} names {DIALOG}: only run_as_admin and run_fixed may call it" for node in found]
-    allowed = set()
-    for function in tree.body:
-        if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)) and function.name in DIALOG_CALLERS:
-            allowed |= {id(node.func) for node in ast.walk(function) if isinstance(node, ast.Call)}
-    return [f"{relative}:{node.lineno} names {DIALOG} outside a call from run_as_admin or run_fixed"
-            for node in found if id(node) not in allowed]
+    problems = []
+    for home, step in DIALOG_STEPS.items():
+        found = _references(tree, step)
+        if relative != home:
+            problems += [f"{relative}:{node.lineno} names {step}: only run_as_admin and run_fixed may call it"
+                         for node in found]
+            continue
+        allowed = set()
+        for function in tree.body:
+            if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)) and function.name in DIALOG_CALLERS:
+                allowed |= {id(node.func) for node in ast.walk(function) if isinstance(node, ast.Call)}
+        problems += [f"{relative}:{node.lineno} names {step} outside a call from run_as_admin or run_fixed"
+                     for node in found if id(node) not in allowed]
+    return problems
 
 
 GOOD_ELEVATE = '''
@@ -145,12 +154,12 @@ def test_the_real_plugin_keeps_the_choke_point():
     assert found == []
 
 
-def test_the_dialog_step_is_reached_from_the_real_runners():
+@pytest.mark.parametrize("home, step", sorted(DIALOG_STEPS.items()))
+def test_the_dialog_step_is_reached_from_the_real_runners(home, step):
     """The guard's allow list names the real callers (a rename would leave it guarding nothing)."""
-    source = (PLUGIN / DIALOG_HOME).read_text(encoding="utf-8")
-    tree = ast.parse(source)
+    tree = ast.parse((PLUGIN / home).read_text(encoding="utf-8"))
     callers = {function.name for function in tree.body if isinstance(function, ast.FunctionDef)
-               and any(isinstance(node, ast.Call) and _names_it(node.func, DIALOG) for node in ast.walk(function))}
+               and any(isinstance(node, ast.Call) and _names_it(node.func, step) for node in ast.walk(function))}
     assert callers == DIALOG_CALLERS
 
 
@@ -168,8 +177,12 @@ def run_fixed(argv, prompt):
 """
 
 
+LINUX_RUNNERS = GOOD_RUNNERS.replace("_through_dialog", "_through_pkexec")
+
+
 def test_the_two_runners_calling_the_dialog_step_pass():
     assert dialog_violations(DIALOG_HOME, GOOD_RUNNERS) == []
+    assert dialog_violations(LINUX_HOME, LINUX_RUNNERS) == []
 
 
 @pytest.mark.parametrize("relative, source", [
@@ -180,6 +193,13 @@ def test_the_two_runners_calling_the_dialog_step_pass():
     ("kernel/admin_prompt/platform/linux.py", "from .macos import _through_dialog\n"),
     ("kernel/admin_prompt/__init__.py", "from .platform import HERE\nstep = getattr(HERE, '_through_dialog', None)\n"),
     ("setup/elevate.py", "from ..kernel.admin_prompt.platform import macos\nmacos._through_dialog(['/bin/sh'], 'p')\n"),
+    # Linux's pkexec step, the same ways.
+    (LINUX_HOME, LINUX_RUNNERS + "\n\ndef run_quietly(argv):\n    return _through_pkexec('/usr/bin/pkexec', '/bin/sh', argv)\n"),
+    (LINUX_HOME, LINUX_RUNNERS + "\n\nRUN = _through_pkexec\n"),
+    (LINUX_HOME, LINUX_RUNNERS + "\n\nclass Runner:\n    def run_fixed(self, argv):\n        return _through_pkexec(argv)\n"),
+    (DIALOG_HOME, "from .linux import _through_pkexec\n"),
+    ("kernel/admin_prompt/__init__.py", "from .platform import HERE\nstep = getattr(HERE, '_through_pkexec', None)\n"),
+    ("setup/elevate.py", "from ..kernel.admin_prompt.platform import linux\nlinux._through_pkexec('/usr/bin/pkexec', '/bin/sh', [])\n"),
 ])
 def test_a_stand_in_caller_of_the_dialog_step_fails_the_guard(relative, source):
     assert dialog_violations(relative, source)
