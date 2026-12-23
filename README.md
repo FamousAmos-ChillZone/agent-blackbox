@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,016 Python files, 151,667 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,017 Python files, 151,690 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -938,9 +938,9 @@ plugins/blackbox/
 | `community/` | 72 | 10,805 | `███████` |
 | `dashboard/` | 68 | 8,983 | `██████` |
 | `ruleset/` | 46 | 8,410 | `██████` |
-| `engine/` | 38 | 5,906 | `████` |
+| `engine/` | 38 | 5,907 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
-| `sdk/` | 34 | 4,630 | `███` |
+| `sdk/` | 35 | 4,652 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
@@ -2010,7 +2010,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 38 files · 5,906 lines</summary>
+<summary><b><code>engine/</code></b> · 38 files · 5,907 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2100,7 +2100,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 34 files · 4,630 lines</summary>
+<summary><b><code>sdk/</code></b> · 35 files · 4,652 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2118,6 +2118,7 @@ Click a module to open its file list.
 | `python/blackbox/_models/threat.py` | The engine SDK's threat screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_namespaces/__init__.py` | The owner namespaces split out of:mod:`blackbox.namespaces` by the size and folder alarms: Network Shield's |
 | `python/blackbox/_namespaces/approvals.py` | The held changes' namespace of a client (``bb.approvals``): what waits for the person, and ``blackbox approve``'s |
+| `python/blackbox/_namespaces/jobs.py` | The long calls' namespace of a client (``bb.jobs``): read one job, or follow it to its end with its progress |
 | `python/blackbox/_namespaces/network.py` | Network Shield's namespace of a client (``bb.shields.network``): the Network Shield page's reads and writes (engine |
 | `python/blackbox/_record.py` | The base every client record extends: ``from_json`` with nested records, tuples, defaults and ``extra`` |
 | `python/blackbox/agent.py` | ``bb.agent(name)``: protect your own agent or bot with the same judgement every coding agent gets |

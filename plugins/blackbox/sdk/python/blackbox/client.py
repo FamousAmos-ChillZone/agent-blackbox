@@ -44,7 +44,6 @@ import contextlib
 import contextvars
 import logging
 import os
-import random
 import threading
 import uuid
 from dataclasses import dataclass
@@ -52,6 +51,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Iterator, Literal, Mapping, Optional, overload
 
 from . import discovery, errors, events, namespaces
+from .errors import MAX_BACKOFF
 from .models import Health, Verdict
 from .transport import IDEMPOTENCY_KEY_HEADER, Answer, OwnerProof, Transport
 
@@ -102,27 +102,9 @@ def new_idempotency_key() -> str:
     return uuid.uuid4().hex
 
 
-#: The longest computed pause between two read attempts (seconds); the engine's own Retry-After is not capped.
-MAX_BACKOFF = 4.0
-
-
-def _pause_before_retry(failure: errors.BlackboxError, attempt: int, options: ClientOptions) -> float:
-    """How long to wait before retry *attempt* + 1: the engine's ``Retry-After`` exactly, else "full jitter" — a
-    random wait up to the doubled backoff, capped — so many clients turned away at once do not come back at once."""
-    if failure.retry_after is not None:
-        return failure.retry_after
-    return random.uniform(0.0, min(MAX_BACKOFF, options.retry_backoff * (2 ** attempt)))
-
-
 def _version(text: str) -> tuple[int, ...]:
     return tuple(int(piece) if piece.isdigit() else 0 for piece in text.split("+")[0].split("-")[0].split("."))
 
-
-def _retryable(failure: errors.BlackboxError) -> bool:
-    """Whether a read may be asked again: the engine said so (``retryable`` on any answer: its own 503 is
-    ``engine_unavailable``), or the engine was not reached, late or cut off, or asked us to slow down."""
-    return failure.retryable or isinstance(failure, (errors.EngineNotRunning, errors.EngineTimeout,
-                                                     errors.EngineConnectionLost, errors.RateLimited))
 
 
 class _Link:
@@ -314,9 +296,9 @@ class AgentClient:
             try:
                 return self._send_once(method, path, query, body, timeout)
             except errors.BlackboxError as failure:
-                if attempt + 1 >= attempts or not _retryable(failure):
+                if attempt + 1 >= attempts or not errors.retryable(failure):
                     raise
-                wait = _pause_before_retry(failure, attempt, self.options)
+                wait = errors.pause_before_retry(failure, attempt, self.options.retry_backoff)
                 if waited + wait > self.options.retry_budget:   # the engine asks for longer than this read may wait
                     raise
             pause.wait(wait)

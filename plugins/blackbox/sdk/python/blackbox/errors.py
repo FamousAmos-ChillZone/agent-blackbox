@@ -21,6 +21,7 @@ was asked about and did not answer — in time, or at all.
 
 from __future__ import annotations
 
+import random
 from typing import Mapping, Optional
 
 #: Where the help pages for each code live on the local engine (served by its docs pages, offline).
@@ -207,10 +208,30 @@ def from_answer(status: int, body: object, *, base_url: str, request_id: str = "
                retryable=retryable, details=details, status=status, param=param, retry_after=retry_after)
 
 
+#: The longest computed pause between two read attempts (seconds); the engine's own Retry-After is not capped.
+MAX_BACKOFF = 4.0
+
+
+def retryable(failure: BlackboxError) -> bool:
+    """Whether a read may be asked again: the engine said so (``retryable`` on any answer: its own 503 is
+    ``engine_unavailable``), or the engine was not reached, late or cut off, or asked us to slow down."""
+    return failure.retryable or isinstance(failure, (EngineNotRunning, EngineTimeout, EngineConnectionLost, RateLimited))
+
+
+def pause_before_retry(failure: BlackboxError, attempt: int, backoff: float) -> float:
+    """How long to wait before retry *attempt* + 1: the engine's ``Retry-After`` exactly, else "full jitter" — a
+    random wait up to the doubled *backoff*, capped — so many clients turned away at once do not come back at once.
+    (The client's read retries use both; they live here, beside the errors they judge, by the size alarm.)"""
+    if failure.retry_after is not None:
+        return failure.retry_after
+    return random.uniform(0.0, min(MAX_BACKOFF, backoff * (2 ** attempt)))
+
+
 __all__ = [
     "BY_CODE",
     "BY_STATUS",
     "DEFAULT_ENGINE_URL",
+    "MAX_BACKOFF",
     "ApprovalDenied",
     "ApprovalExpired",
     "BlackboxError",
@@ -229,4 +250,6 @@ __all__ = [
     "TooLarge",
     "from_answer",
     "help_url",
+    "pause_before_retry",
+    "retryable",
 ]

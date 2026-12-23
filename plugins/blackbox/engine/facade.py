@@ -26,7 +26,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Generic, Optional, TypeVar
+from typing import TYPE_CHECKING, Generic, Optional, TypeVar
 
 from ..kernel import agent_hosts
 from . import asks, configuration, instances, models, network, readings, threat_rules
@@ -298,7 +298,7 @@ class Engine:
     def file_refusals(self, limit: int = 50) -> tuple[models.FileRefusal, ...]:
         """The newest refusals of protected items (at most 200), each with the agent instance it belongs to."""
         from .. import shields
-        return tuple(readings.refusal_record(row) for row in shields.file_refusals(limit=limit, owner_of=_finding_owners))
+        return tuple(readings.refusal_record(row) for row in shields.file_refusals(limit=limit, owner_of=instances.finding_owners))
 
     def file_changes(self, cursor: str = "") -> Page[models.FileChange]:
         """The helper's real-time changes after *cursor* (a change's ``cursor``; "" from the start). The page's
@@ -343,7 +343,7 @@ class Engine:
         """The permissions card for every agent and folder, or for one agent and/or one project (File Shield refuses an
         unknown agent or a too-broad folder with its own words: ``shields.ShieldApiError``)."""
         from .. import shields
-        return readings.catalogue_record(shields.card_view(agent=agent, project=project, runs=_sandboxed_runs))
+        return readings.catalogue_record(shields.card_view(agent=agent, project=project, runs=instances.sandboxed_runs))
 
     def permission_clear(self, change: models.PermissionClear) -> Outcome:
         """Remove one rule (a loosening when it blocked or asked: held). Answers the card for every agent."""
@@ -370,7 +370,7 @@ class Engine:
     def _card_change(self, name: str, body: dict) -> Outcome:
         def apply() -> models.PermissionCatalogue:
             from .. import shields
-            shields.card_write(name, body, runs=_sandboxed_runs)
+            shields.card_write(name, body, runs=instances.sandboxed_runs)
             return self.permission_catalogue()
         return through_approvals(FILE_SHIELD_API + name, body, apply)
 
@@ -378,26 +378,6 @@ class Engine:
 def _given(**fields: str) -> dict:
     """Only the fields a request gave: the shield reads a missing scope as "every one", never an empty name."""
     return {name: value for name, value in fields.items() if value}
-
-
-def _sandboxed_runs() -> list:
-    """The live sandboxed agents and the profile each started in, as the shields' own record — built as the dashboard's
-    shields routes build it (the shields may not import the agent tracker)."""
-    from .. import agent_hooks, shields
-    return [shields.RunningAgent(run.agent, run.instance, run.pid, run.profile) for run in agent_hooks.owners.sandboxed_runs()]
-
-
-def _finding_owners() -> Callable[[Any], Any]:
-    """The agent tracker's resolver for a refusal's row, as the shields' own record (KI-588) — built once per listing.
-    WHY here and in the dashboard's shields routes alike: the shields may not import the agent tracker, so each caller
-    that lists refusals hands the resolver in."""
-    from .. import agent_hooks, shields
-    owner_of = agent_hooks.owners.finding_owners()
-
-    def resolve(row: Any) -> Any:
-        found = owner_of(row)
-        return shields.InstanceRef(found.agent, found.instance, found.sub_agent) if found is not None else None
-    return resolve
 
 
 __all__ = ["API", "Engine", "Page"]

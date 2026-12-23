@@ -31,18 +31,18 @@ def test_a_retry_after_header_is_whole_seconds_up_to_a_day(header, wait):
 
 def test_the_backoff_is_full_jitter_up_to_the_doubled_backoff_and_capped(monkeypatch):
     asked = []
-    monkeypatch.setattr(client.random, "uniform", lambda low, high: asked.append((low, high)) or high / 2)
-    options = client.ClientOptions(retry_backoff=1.0)
+    monkeypatch.setattr(errors.random, "uniform", lambda low, high: asked.append((low, high)) or high / 2)
     failure = errors.EngineUnavailable("busy", retryable=True)
-    waits = [client._pause_before_retry(failure, attempt, options) for attempt in range(4)]
+    waits = [errors.pause_before_retry(failure, attempt, client.ClientOptions(retry_backoff=1.0).retry_backoff)
+             for attempt in range(4)]
     assert asked == [(0.0, 1.0), (0.0, 2.0), (0.0, client.MAX_BACKOFF), (0.0, client.MAX_BACKOFF)]
     assert waits == [0.5, 1.0, client.MAX_BACKOFF / 2, client.MAX_BACKOFF / 2]
 
 
 def test_a_named_wait_is_waited_exactly_and_never_jittered(monkeypatch):
-    monkeypatch.setattr(client.random, "uniform", lambda *_a: pytest.fail("a named wait is not jittered"))
+    monkeypatch.setattr(errors.random, "uniform", lambda *_a: pytest.fail("a named wait is not jittered"))
     failure = errors.RateLimited("slow down", retry_after=7.0)
-    assert client._pause_before_retry(failure, 0, client.ClientOptions()) == 7.0
+    assert errors.pause_before_retry(failure, 0, client.ClientOptions().retry_backoff) == 7.0
 
 
 def test_the_budget_is_an_option_and_never_negative():

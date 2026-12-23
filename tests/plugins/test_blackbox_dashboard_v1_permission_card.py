@@ -74,7 +74,7 @@ def _card(v1, query=""):
 
 def _shield_view():
     """File Shield's own ``permissions`` view, read with the same sandboxed runs the engine hands in."""
-    return load_blackbox("shields").card_view(runs=load_blackbox("engine.facade")._sandboxed_runs)
+    return load_blackbox("shields").card_view(runs=load_blackbox("engine.instances").sandboxed_runs)
 
 
 def test_an_agent_is_refused_every_card_route(v1):
