@@ -104,4 +104,5 @@ def test_a_shield_whose_settings_can_not_be_read_says_so_in_its_form(v1, monkeyp
     monkeypatch.setattr(entry, "all_shields", lambda: tuple(dataclasses.replace(shield, mode=broken)
                                                             if shield.id == "network-shield" else shield for shield in real))
     form = _get(v1).json()
-    assert form["enabled"] is False and any("could not be read" in problem for problem in form["problems"])
+    [said] = [problem for problem in form["problems"] if "could not be read" in problem]
+    assert form["enabled"] is False and "keeps protecting" in said and "off" not in said   # it never runs as off
