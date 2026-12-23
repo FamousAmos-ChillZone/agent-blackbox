@@ -38,7 +38,7 @@ from typing import Any, Mapping
 
 from ...kernel import constants
 from ...kernel.agent_hosts import Host
-from ...kernel.bounded_files import read_json_object, write_json_object
+from ...kernel.bounded_files import atomic_write, read_json_object, write_json_object
 from .config_edit import MARK
 
 #: The finding every restoration (or failed one) is recorded as; never shared (source ``custom``).
@@ -229,8 +229,7 @@ def take_interpreter_changed_finding() -> dict[str, Any] | None:
     seen = seen_path.read_text(encoding="utf-8-sig").strip() if seen_path.exists() else ""
     if not changed or now == seen:
         return None
-    seen_path.parent.mkdir(parents=True, exist_ok=True)
-    seen_path.write_text(now, encoding="utf-8")
+    atomic_write(seen_path, now)
     return {"identifier": INTERPRETER_CHANGED_ID, "category": "self-protection", "severity": "high",
             "title": "The program that runs the agents' hooks changed", "tool_name": "",
             "evidence": f"{', '.join(changed)[:200]} is not the binary Blackbox recorded: the hook events it sends are "

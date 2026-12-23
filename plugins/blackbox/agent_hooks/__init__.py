@@ -98,7 +98,8 @@ RUNNER_LOOKUPS = LOOKUP_SOURCES   # the runner's own definition (protect.identit
 
 
 def install_runner() -> Path:
-    """The ONE writer of the runner's folder (every hooked install, the engine's look): the runner, its siblings, this OS's lookup, judge-here."""
+    """The runner, its siblings, this OS's lookup and judge-here, in the runner's folder (every hooked install, the engine's
+    look); :func:`_python` writes the launcher there. Every write lands by rename: a hook may be starting (LES-167)."""
     folder, lookup = constants.blackbox_home() / "agent-hooks", RUNNER_LOOKUPS.get(sys.platform)
     narrow_mode(folder, runner_record.FOLDER_MODE, make=True)
     for source_name, name in [(name, name) for name in RUNNER_FILES] + ([(lookup, LOOKUP_FILE)] if lookup else []):
@@ -148,9 +149,8 @@ def _python() -> Path:
         "exit 0   # no Python left: the agent goes on (fail-open), and the next hook watch says so\n"
     )
     if not target.exists() or target.read_text(encoding="utf-8-sig") != text:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
-        target.chmod(0o755)
+        atomic_write(target, text, mode=runner_record.LAUNCHER_MODE)   # by rename: a shell running the old one reads it to its end
+    narrow_mode(target, runner_record.LAUNCHER_MODE)
     return target
 
 
