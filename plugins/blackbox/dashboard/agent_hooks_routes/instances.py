@@ -2,7 +2,10 @@
 companion app's live view and history read. Hashed ids. No GET ever carries a prompt's text: the text a
 person chose to keep (``agent_hooks.prompt_text``, off by default) is served only by the POST
 routes below, which the browser boundary answers only with the session token — so a program that
-merely curls this dashboard cannot read it.
+merely curls this dashboard cannot read it. And a prompt's text is the person's conversation (DEC-290): those
+routes send it only through the old activity reads' gate (``activity_routes.shown``) — to Blackbox's own page, while
+the conversation-text switch allows it, after the read's audit row is written; anyone else gets it emptied, the
+record otherwise whole (the security review).
 
 * ``GET /agent-instances.js``, ``/agent-pages.js``, ``/agent-profiles.js`` — the core dashboard's
   plain views over these routes (``dashboard/static/agent_*.js``): "Running now" under Connected
@@ -23,7 +26,7 @@ merely curls this dashboard cannot read it.
   (``live`` / ``waiting`` / ``ended``), ``waiting`` + ``waiting_for``, and ``last_action``.
 * ``POST /api/agent-instances/detail`` ``{key, offset?, limit?}`` (session token) → the same,
   and each prompt entry also carries ``text`` WHILE prompt-text recording is on (absent
-  otherwise).
+  otherwise), emptied unless the gate above lets it out.
 * ``GET /api/agent-instances/prompt-text`` → ``{recording, days, stored, since, statement}``.
 * ``POST /api/agent-instances/prompt-text/delete`` (session token) → removes every stored
   prompt text now: ``{deleted, prompt_text}``.
@@ -62,6 +65,8 @@ SCRIPTS = {"/agent-instances.js": "agent_instances.js", "/agent-pages.js": "agen
 MAX_PID = 4_194_304
 #: A project folder name longer than this is cut before it is matched.
 MAX_PROJECT_CHARS = 200
+#: Where an answer of these routes carries a prompt's kept text (``instances.Action.text``): what the gate empties.
+PROMPT_TEXT_KEYS = frozenset({"text"})
 
 
 def _number(text: Any, default: float = 0.0) -> float:
@@ -156,17 +161,21 @@ def _register_scripts(app: Any) -> None:
 
 def _register_kept_text(app: Any, tracking: Any) -> None:
     """The routes that touch a prompt's kept text or the whole history: POSTs, so the browser
-    boundary answers them only with the session token (see the module doc)."""
+    boundary answers them only with the session token, and the text goes out only through the conversation gate
+    (see the module doc)."""
+    from fastapi import Request
     from fastapi.responses import JSONResponse
 
+    from ..activity_routes import shown
+
     @app.post("/api/agent-instances/detail")
-    def agent_instances_detail_with_text(body: dict[str, Any]) -> Any:   # POST: the boundary required the session token
+    def agent_instances_detail_with_text(request: Request, body: dict[str, Any]) -> Any:   # POST: the boundary required the session token
         key = str(body.get("key") or "")[:200]
         found = tracking.detail(key, with_text=True, offset=max(0, int(_number(body.get("offset")))),
                                 limit=int(_number(body.get("limit"), 200)))
         if found is None:
             return JSONResponse({"error": "no such instance"}, status_code=404, headers=NO_CACHE)
-        return JSONResponse(found, headers=NO_CACHE)
+        return JSONResponse(shown(request, "/api/agent-instances/detail", found, PROMPT_TEXT_KEYS), headers=NO_CACHE)
 
     @app.get("/api/agent-instances/prompt-text")
     def agent_instances_prompt_text() -> Any:
