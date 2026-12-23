@@ -2,7 +2,7 @@
 severity and the notifications (``engine.configuration`` holds those): each detection category's policy and its
 screen name, the protected file paths (with the defaults a reset restores, read only), the two lookups (``discover``,
 ``osv_lookup``) and community sharing's own options (``community_sandbox``, ``report_min_severity``; sharing itself is
-never one, DEC-275).
+never one, DEC-275) with, read only, whether sharing is on (``sharing_on``).
 
 Every value is read from the dashboard's own settings view (``kernel.settings.read_settings``, what
 ``GET /api/settings`` serves), and every change is a part of the same ``/api/settings`` payload the dashboard's Save
@@ -24,17 +24,23 @@ A change naming a category there is none of, one category twice, or a category w
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from typing import Any, Mapping, Optional
 
 from .. import models
 from ...kernel.config import DETECTION_CATEGORIES
 
+#: The names a settings change could turn sharing on or off by: none is a SettingsChange field, and a change naming
+#: one is refused in these words (DEC-275: the consent is the person's own, never a client's).
+SHARING_FIELDS = ("report", "sharing", "sharing_on", "sharing_consent", "consent")
+SHARING_REFUSED = ("community sharing is turned on or off only by the person, on the dashboard or with blackbox "
+                   "report; a v1 change never names it")
 #: The settings named the same in a SettingsChange and in the dashboard's Save, each sent as it is.
 SWITCHES = ("discover", "osv_lookup", "community_sandbox", "report_min_severity")
 
 
-def read(view: Mapping[str, Any]) -> dict[str, Any]:
-    """The fields of ``models.Settings`` this module owns, from the settings view *view*."""
+def read(view: Mapping[str, Any], sharing_on: Optional[bool] = None) -> dict[str, Any]:
+    """The fields of ``models.Settings`` this module owns, from the settings view *view* and *sharing_on* (the app's
+    ``Wiring.sharing_on``: None when it could not tell)."""
     saved = view.get("categories") if isinstance(view.get("categories"), Mapping) else {}
     labels = view.get("category_labels") if isinstance(view.get("category_labels"), Mapping) else {}
     return {"categories": tuple(_category(key, saved.get(key)) for key in DETECTION_CATEGORIES),
@@ -43,7 +49,8 @@ def read(view: Mapping[str, Any]) -> dict[str, Any]:
             "default_protected_paths": _texts(view.get("default_protected_paths")),
             **{name: view.get(name) is not False for name in ("discover", "osv_lookup")},
             "community_sandbox": view.get("community_sandbox") is True,
-            "report_min_severity": _severity(view.get("report_min_severity"), "high")}
+            "report_min_severity": _severity(view.get("report_min_severity"), "high"),
+            "sharing_on": sharing_on}
 
 
 def _severity(value: Any, default: str) -> str:
@@ -86,4 +93,4 @@ def _categories(changes: tuple[models.CategoryChange, ...]) -> dict[str, dict[st
     return out
 
 
-__all__ = ["SWITCHES", "payload", "read"]
+__all__ = ["SHARING_FIELDS", "SHARING_REFUSED", "SWITCHES", "payload", "read"]

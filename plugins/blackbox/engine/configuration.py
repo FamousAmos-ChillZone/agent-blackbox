@@ -3,7 +3,7 @@ the dashboard's own Save (``changes.through_approvals`` on ``/api/settings`` and
 
 Usage::
 
-    settings()                                          # -> models.Settings (raises NotRead while "starting")
+    settings(wiring)                                    # -> models.Settings (raises NotRead while "starting")
     update_settings(models.SettingsChange(mode="audit"))  # -> changes.Outcome (value: models.Settings)
     protect_agent("hermes-1a2b3c4d5e6f", models.AgentProtection(on=False))   # -> Outcome | None (no such agent)
     shield_settings("network-shield")                   # -> models.ShieldSettingsForm | None (no such shield)
@@ -22,10 +22,13 @@ judged the same way: switching a shield off, picking less, allowing more or prot
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from . import models, protection_settings, readings
 from .changes import Outcome, through_approvals
+
+if TYPE_CHECKING:
+    from .wiring import Wiring
 
 SETTINGS_ROUTE = "/api/settings"
 AGENTS_ROUTE = "/api/agents/protection"
@@ -45,7 +48,8 @@ class NotApplied(Exception):
     """The change was decided but could not be saved (the words say why)."""
 
 
-def settings() -> models.Settings:
+def settings(wiring: Optional[Wiring] = None) -> models.Settings:
+    """The settings now; *wiring* (the app's) says whether sharing is on (None without one: could not tell)."""
     from .. import notify
     from ..kernel import settings as saved
     view = saved.read_settings()
@@ -62,7 +66,7 @@ def settings() -> models.Settings:
                            auto_attach=view["auto_attach"] if isinstance(view.get("auto_attach"), bool) else None,
                            record_prompt_text=(view.get("agent_activity") or {}).get("record_prompt_text") is True,
                            history_days=int((view.get("agent_activity") or {}).get("history_days") or 30),
-                           **protection_settings.read(view))
+                           **protection_settings.read(view, wiring.sharing_on() if wiring is not None else None))
 
 
 def _settings_payload(change: models.SettingsChange) -> dict[str, Any]:
@@ -108,7 +112,7 @@ def protect_all() -> models.AgentProtectAll:
     return models.AgentProtectAll(protected=int(done["protected"]), errors=tuple(str(error) for error in done["errors"]))
 
 
-def update_settings(change: models.SettingsChange) -> Outcome:
+def update_settings(change: models.SettingsChange, wiring: Optional[Wiring] = None) -> Outcome:
     from .. import shields
     from ..kernel import settings as saved
     payload = _settings_payload(change)
@@ -122,7 +126,7 @@ def update_settings(change: models.SettingsChange) -> Outcome:
         if change.conversation_text is not None and not conversation.stamp(was):
             # WHY say so: "on" without its stamp reads off (the gate's protective branch) — never on without an end
             raise NotApplied("the conversation-text switch was saved, but its end time could not be: it reads off")
-        return settings()
+        return settings(wiring)
     return through_approvals(SETTINGS_ROUTE, payload, apply)
 
 

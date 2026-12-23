@@ -432,6 +432,7 @@ const SETTINGS_FIELDS = [
     ["osv_lookup", () => true],
     ["community_sandbox", () => false],
     ["report_min_severity", () => "high"],
+    ["sharing_on", () => null],
 ];
 export function decodeSettings(body) {
     return decodeWith(body, "Settings", SETTINGS_FIELDS);

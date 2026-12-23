@@ -1132,6 +1132,7 @@ The protection settings a client may read and set (sharing consent is not one: o
 | `protected_paths` | list of text | no |
 | `record_prompt_text` | true or false | no |
 | `report_min_severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no |
+| `sharing_on` | true or false or null | no |
 
 ## SettingsChange
 

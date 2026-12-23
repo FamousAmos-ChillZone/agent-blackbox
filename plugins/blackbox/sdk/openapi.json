@@ -2823,6 +2823,16 @@
               "critical"
             ],
             "type": "string"
+          },
+          "sharing_on": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [

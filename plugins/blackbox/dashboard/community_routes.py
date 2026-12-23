@@ -83,6 +83,13 @@ def effective_sharing(result: dict[str, Any]) -> dict[str, Any]:
     return result
 
 
+def sharing_now() -> bool:
+    """Whether community sharing is on as ``GET /api/settings`` shows it (:func:`effective_sharing`: the switch AND a
+    consent in force) — the one reading v1's settings read serves (``engine.Wiring.sharing_on``)."""
+    from ..kernel import settings
+    return bool(effective_sharing({"report": settings.read_settings().get("report")})["report"])
+
+
 def community_stats_payload(verified_reports: VerifiedReportsRead, settings: Optional[Settings] = None) -> Any:
     """The launch instruments: contributing agents, corroboration, health."""
     from .. import community, engine, ruleset
@@ -343,6 +350,7 @@ def register_community_routes(app: Any, *, community_read: CommunityReadSource,
         items, inputs = operator_health.reading(community_read, reachable, settings)
         return items, inputs.ruleset_age_s
     wiring.serve_health(health_now)   # the engine's v1 overview serves these same items (never a second reader)
+    wiring.serve_sharing(sharing_now)   # v1's settings read says sharing as the Settings toggle reads it (read only)
     driver = pulse_driver or PulseDriver(settings=settings)
     on_startup(app)(driver.start)
     on_shutdown(app)(driver.stop)

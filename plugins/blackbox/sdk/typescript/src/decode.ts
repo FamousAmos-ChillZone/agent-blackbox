@@ -514,6 +514,7 @@ const SETTINGS_FIELDS: readonly Field[] = [
   ["osv_lookup", () => true],
   ["community_sandbox", () => false],
   ["report_min_severity", () => "high"],
+  ["sharing_on", () => null],
 ];
 
 export function decodeSettings(body: unknown): m.Settings {

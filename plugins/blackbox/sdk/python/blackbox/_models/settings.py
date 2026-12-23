@@ -62,6 +62,7 @@ class Settings(_Record):
     osv_lookup: bool = True
     community_sandbox: bool = False
     report_min_severity: str = 'high'
+    sharing_on: Optional[bool] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

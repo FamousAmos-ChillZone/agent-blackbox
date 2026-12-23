@@ -329,6 +329,7 @@ export interface Settings {
     osv_lookup?: boolean;
     community_sandbox?: boolean;
     report_min_severity?: "info" | "low" | "medium" | "high" | "critical";
+    sharing_on?: boolean | null;
 }
 /** The settings to change; a field left out stays as it is. Lowering protection waits for the person. */
 export interface SettingsChange {

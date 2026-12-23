@@ -76,6 +76,9 @@ class Settings:
     #: mode (shares go to the graph's sandbox lane, which no rule reads) and the lowest severity a share is made from.
     community_sandbox: bool = False
     report_min_severity: str = one_of(*SEVERITIES, default="high")
+    #: Whether community sharing is on now (the switch AND the person's consent in force); None when it could not be
+    #: told. Read only: only the person turns sharing on or off, on the dashboard or with ``blackbox report``.
+    sharing_on: Optional[bool] = None
 
 
 @dataclass(frozen=True)

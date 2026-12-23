@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- Whether community sharing is on, read only: `Settings.sharing_on` (the switch AND the person's consent in force,
+  as the dashboard's Settings toggle reads it; null when the engine could not tell). Sharing is turned on or off only
+  by the person: a `settings.update` naming `report`, `sharing`, `sharing_on`, `sharing_consent` or
+  `consent` is refused (`invalid_request`, `param` the field) and changes nothing.
 - The lookups and community sharing's own options in the settings (owner only): `Settings.discover`,
   `Settings.osv_lookup`, `Settings.community_sandbox` and `Settings.report_min_severity`, each also in
   `settings.update`. Switching `discover` or `osv_lookup` off waits for the person; sandbox mode and the share floor

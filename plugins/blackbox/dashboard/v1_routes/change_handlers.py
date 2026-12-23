@@ -139,9 +139,17 @@ def _approval(call: Call) -> Any:
 
 
 def _update_settings(call: Call) -> Any:
+    """A settings change; one that names a sharing field is refused by name, in DEC-275's words (never applied)."""
+    try:
+        named = json.loads(call.body or b"{}")
+    except ValueError:
+        named = None
+    sharing = next((name for name in engine.protection_settings.SHARING_FIELDS if isinstance(named, dict) and name in named), "")
+    if sharing:
+        return answers.error(call.request, 400, "invalid_request", engine.protection_settings.SHARING_REFUSED, param=sharing)
     change = record(call, engine.models.SettingsChange)
     try:
-        return outcome(call, call.front.configuration.update_settings(change))
+        return outcome(call, call.front.configuration.update_settings(change, call.front.wiring))
     except engine.models.BadRecord as bad:   # a field the record reads but the setting has no value for (a category)
         return answers.error(call.request, 400, "invalid_request", str(bad), param=bad.param)
 
@@ -184,7 +192,7 @@ def _forget_agent(call: Call) -> Any:
 
 
 CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for name, work in {
-    "settings.get": lambda call: answers.ok(call.front.configuration.settings()),
+    "settings.get": lambda call: answers.ok(call.front.configuration.settings(call.front.wiring)),
     "settings.update": _update_settings,
     "shields.settings": _shield_settings,
     "shields.update_settings": _update_shield_settings,
