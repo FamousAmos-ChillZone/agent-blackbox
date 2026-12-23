@@ -168,3 +168,19 @@ def test_a_custom_agents_opaque_id_is_the_same_in_every_record_of_one_answer(v1,
     items = _viewer_get(v1, "/api/v1/agents/unprotected").json()["items"]
     assert len({item["agent"] for item in items}) == 1
 
+
+
+def test_an_agent_the_shield_could_not_name_keeps_blackboxs_own_words(v1, monkeypatch):
+    """Review of the AU1 change: the shields' own word for an agent they could not name ("An AI agent") is Blackbox's,
+    not a name the person chose: it stays as it is, beside a custom agent's generic label."""
+    contract = load_blackbox("shields.contract")
+    unknown = load_blackbox("kernel.agent_hosts").UNKNOWN_AGENT
+    none = contract.SessionSummary(id="", agent="", model="", start="", end="", status="", steps=0)
+    event = contract.ShieldEvent(ts=1.0, identifier="files:file-hit", title="t", severity="high", outcome="blocked",
+                                 tool="", command="", asked="", logo="", story="", session=none,
+                                 facts=(contract.EventFact("Agent", unknown, identity=True),))
+    monkeypatch.setattr(load_blackbox("shields"), "events", lambda shield_id: [event] if shield_id == "file-shield" else [])
+    as_plain_program(v1)
+    headers = {"X-Blackbox-Token": load_blackbox("engine").viewer_token(v1.token)}
+    item, = v1.client.get("/api/v1/shields/file-shield/events", headers=headers).json()["items"]
+    assert {"label": "Agent", "value": unknown, "mono": False} in item["facts"]
