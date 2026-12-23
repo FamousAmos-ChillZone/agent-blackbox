@@ -47,12 +47,20 @@ def graph_source_count(rs: Any, source: str) -> int:
     return int(rs.source_count(source) or 0)
 
 
+def community_rule_count(rs: Any) -> int:
+    """THE number of community rules the local graph holds: the community tier's reports (``rs.community``), the
+    number the community page and the sync meter's community tier show. Not ``graph_count("community")``: a
+    materialised report is one rule, not two."""
+    return len(getattr(rs, "community", {}) or {})
+
+
 def ruleset_sync_counts(rs: Any) -> dict[str, int]:
+    """The ruleset's ``total``, verified (``public``) and ``community`` rule counts, as a sync reports them."""
     public = graph_source_count(rs, "public")
     return {
         "total": max(ruleset_total(rs), public),
         "public": public,
-        "community": 0,
+        "community": community_rule_count(rs),
     }
 
 
@@ -136,8 +144,9 @@ def _seconds(value: Any) -> Optional[float]:
 
 @dataclass(frozen=True)
 class GraphStatus:
-    """The local threat graph's *state* (synced, syncing, behind, unavailable or unknown: only a finished sync is
-    synced), its verified and community rule counts, and when the last finished sync ended (None when none has)."""
+    """The local threat graph's *state* (synced, syncing, behind, unavailable or unknown: the LATEST run's; only a
+    finished sync is synced), its verified and community rule counts, and when the last finished sync ended
+    (``sync.state.finished_at``: kept while a later run fails or still runs; None when none has finished)."""
 
     state: str
     verified_rules: int
@@ -149,11 +158,11 @@ def threat_status(cfg: Any, ruleset_mod: Any) -> GraphStatus:
     """The local threat graph's state (module doc) and its rule counts (engine SDK I1: a typed record)."""
     record = state.read_for_graph(cfg.context_graph_id)
     status = str(record.get("status") or "")
-    synced_at = _seconds(record.get("updated_at")) if status == "done" else None
+    synced_at = _seconds(state.finished_at(record))   # the last FINISHED sync's, kept across a later failure
     counts = ruleset_sync_counts(ruleset_mod.peek(cfg))
     return GraphStatus(state="syncing" if LOCK.locked() else _STATES.get(status, "unknown"),
                        verified_rules=int(counts["public"]), community_rules=int(counts["community"]), last_sync=synced_at)
 
 
-__all__ = ["LOCK", "GraphStatus", "graph_source_count", "network_sync_argv", "person_sync", "ruleset_sync_counts", "run_once", "start_background",
+__all__ = ["LOCK", "GraphStatus", "community_rule_count", "graph_source_count", "network_sync_argv", "person_sync", "ruleset_sync_counts", "run_once", "start_background",
            "threat_status"]
