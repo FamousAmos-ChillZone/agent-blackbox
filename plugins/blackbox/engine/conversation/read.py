@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from .. import models
-from .setting import OFF, THIS_DASHBOARD, serving
+from .setting import allows, serving
 
 READ_EVENT = "sdk.conversation_read"
 #: Repeat reads of one occurrence by one caller within this window are one audit row.
@@ -100,6 +100,14 @@ def _audited(subject: dict[str, str], asker: Asker) -> bool:
     return written
 
 
+def page_read(route: str, count: int) -> bool:
+    """Write the audit row of Blackbox's own page reading *count* conversations on the old route *route* (kind
+    ``old-route``; review CI2), as every conversation read writes one first; False when it could not be written (then
+    the route shows nothing: a read nobody can see did not happen, DEC-290). Repeats are counted on one row."""
+    page = Asker(verified=True, dashboard_page=True, program="Blackbox's dashboard page")
+    return _audited({"route": route, "count": str(count), "kind": "old-route"}, page)
+
+
 def _turns(context: Any) -> tuple[models.ConversationTurn, ...]:
     turns = context.get("turns") if isinstance(context, dict) else None
     return tuple(models.ConversationTurn(role=str(turn.get("role")) if turn.get("role") in _ROLES else "user",
@@ -111,7 +119,7 @@ def _allowed(asker: Asker) -> Optional[Refused]:
     if not asker.verified:
         return Refused(403, "caller_unverified", "Blackbox could not tell which program asks: no conversation text")
     served = serving()
-    if served == OFF or (served == THIS_DASHBOARD and not asker.dashboard_page):
+    if not allows(dashboard_page=asker.dashboard_page, served=served):
         return Refused(403, "conversation_text_off",
                        "The person has not let this program read conversation text (their switch: " + served + ")")
     return None

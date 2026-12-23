@@ -21,7 +21,8 @@ Usage::
 
 from __future__ import annotations
 
-from .activity import ActivityRow, count_actions_since, count_audit, read_audit, read_local_activity   # ActivityRow: one row, typed (engine SDK)
+from .activity import (CONVERSATION_KEYS, QUOTING_KEYS, ActivityRow, count_actions_since, count_audit, holding, read_audit,   # ActivityRow: one row, typed (engine SDK)
+                       read_local_activity, without)
 from .finding_rows import FindingRow   # one finding row as a typed record (engine SDK I1)
 from .findings import (
     count_findings,
@@ -57,7 +58,9 @@ from .share_ledger import (
 )
 
 __all__ = [
+    "CONVERSATION_KEYS",
     "NOT_AGENTS",
+    "QUOTING_KEYS",
     "SANDBOX_RECORDER",
     "ActivityRow",
     "FindingRow",
@@ -70,6 +73,7 @@ __all__ = [
     "erase_share_records",
     "finding_by_occurrence",
     "fold_profile_logs",
+    "holding",
     "in_sandbox_run",
     "local_active_frameworks",
     "local_audit_graph",
@@ -94,5 +98,6 @@ __all__ = [
     "sandbox_run",
     "sanitize_text",
     "tamper_counts",
+    "without",
     "write_private_audit_ka",
 ]

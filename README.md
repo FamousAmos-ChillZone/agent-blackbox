@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,081 Python files, 159,964 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,081 Python files, 160,059 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,15 +936,15 @@ plugins/blackbox/
 | `detection/` | 89 | 14,723 | `██████████` |
 | `agent_hooks/` | 58 | 11,786 | `████████` |
 | `community/` | 73 | 10,986 | `███████` |
-| `engine/` | 66 | 9,341 | `██████` |
+| `engine/` | 66 | 9,361 | `██████` |
 | `ruleset/` | 47 | 8,753 | `██████` |
-| `dashboard/` | 68 | 8,144 | `█████` |
+| `dashboard/` | 68 | 8,186 | `█████` |
 | `sdk/` | 59 | 7,305 | `█████` |
 | `sync/` | 41 | 6,838 | `████` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
-| `audit/` | 14 | 2,315 | `█` |
+| `audit/` | 14 | 2,348 | `██` |
 | `approvals/` | 13 | 1,827 | `█` |
 | `notify/` | 12 | 1,621 | `█` |
 | `desktop/` | 4 | 886 | `█` |
@@ -1492,7 +1492,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 14 files · 2,315 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 14 files · 2,348 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -1514,7 +1514,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 68 files · 8,144 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 68 files · 8,186 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -2022,7 +2022,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,341 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,361 lines</summary>
 
 | File | What it does |
 |---|---|
