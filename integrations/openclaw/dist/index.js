@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:11f018811a31e77fad126e4d035d6fd97d57a960fe8797f451b3c2f19306b7c6 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:49171ef753268c0dc875147bc910e3d7d48ccb51bb343ec03b69b8f077df0b5e */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -5270,6 +5270,62 @@ var EXPOSUREVIEW_FIELDS = [
 function decodeExposureView(body) {
   return decodeWith(body, "ExposureView", EXPOSUREVIEW_FIELDS);
 }
+var POSTURECHECK_FIELDS = [
+  ["id", null],
+  ["title", () => ""],
+  ["status", () => "unknown"],
+  ["why", () => ""],
+  ["fix", () => ""],
+  ["settings", () => ""],
+  ["detail", () => ""],
+  ["weight", () => 0]
+];
+function decodePostureCheck(body) {
+  return decodeWith(body, "PostureCheck", POSTURECHECK_FIELDS);
+}
+var POSTUREVIEW_FIELDS = [
+  ["watching", () => false],
+  ["checked", () => false],
+  ["updated_at", () => null],
+  ["score", () => null],
+  ["checks", () => [], decodePostureCheck],
+  ["wanted", () => []],
+  ["applied", () => []]
+];
+function decodePostureView(body) {
+  return decodeWith(body, "PostureView", POSTUREVIEW_FIELDS);
+}
+var POSTUREFIX_FIELDS = [
+  ["fix", null],
+  ["apply", () => true]
+];
+function decodePostureFix(body) {
+  return decodeWith(body, "PostureFix", POSTUREFIX_FIELDS);
+}
+var POSTUREFIXES_FIELDS = [
+  ["wanted", () => []]
+];
+function decodePostureFixes(body) {
+  return decodeWith(body, "PostureFixes", POSTUREFIXES_FIELDS);
+}
+var POSTUREREFRESHREQUESTED_FIELDS = [
+  ["refresh", () => 0]
+];
+function decodePostureRefreshRequested(body) {
+  return decodeWith(body, "PostureRefreshRequested", POSTUREREFRESHREQUESTED_FIELDS);
+}
+var TAMPERGUARDCHANGE_FIELDS = [
+  ["on", null]
+];
+function decodeTamperGuardChange(body) {
+  return decodeWith(body, "TamperGuardChange", TAMPERGUARDCHANGE_FIELDS);
+}
+var TAMPERGUARDSTATE_FIELDS = [
+  ["on", () => false]
+];
+function decodeTamperGuardState(body) {
+  return decodeWith(body, "TamperGuardState", TAMPERGUARDSTATE_FIELDS);
+}
 var ENFORCERSTATUS_FIELDS = [
   ["installed", () => false],
   ["running", () => false],
@@ -5687,6 +5743,13 @@ var DECODERS2 = {
   StartupItem: decodeStartupItem,
   TamperStatus: decodeTamperStatus,
   ExposureView: decodeExposureView,
+  PostureCheck: decodePostureCheck,
+  PostureView: decodePostureView,
+  PostureFix: decodePostureFix,
+  PostureFixes: decodePostureFixes,
+  PostureRefreshRequested: decodePostureRefreshRequested,
+  TamperGuardChange: decodeTamperGuardChange,
+  TamperGuardState: decodeTamperGuardState,
   EnforcerStatus: decodeEnforcerStatus,
   GraphState: decodeGraphState,
   BlockedName: decodeBlockedName,
@@ -5784,6 +5847,10 @@ var ROUTES = [
   { method: "POST", path: "/api/v1/shields/network-shield/remote/settings", operation: "shields.network.remote_settings", scopes: ["owner"], changes: true, mayHold: true, response: "RemoteLock" },
   { method: "GET", path: "/api/v1/shields/network-shield/overview", operation: "shields.network.overview", scopes: ["owner"], changes: false, mayHold: false, response: "NetworkOverview" },
   { method: "GET", path: "/api/v1/shields/network-shield/exposure", operation: "shields.network.exposure", scopes: ["owner"], changes: false, mayHold: false, response: "ExposureView" },
+  { method: "GET", path: "/api/v1/shields/network-shield/posture", operation: "shields.network.posture", scopes: ["owner"], changes: false, mayHold: false, response: "PostureView" },
+  { method: "POST", path: "/api/v1/shields/network-shield/posture/fix", operation: "shields.network.posture_fix", scopes: ["owner"], changes: true, mayHold: true, response: "PostureFixes" },
+  { method: "POST", path: "/api/v1/shields/network-shield/posture/refresh", operation: "shields.network.posture_refresh", scopes: ["owner"], changes: true, mayHold: false, response: "PostureRefreshRequested" },
+  { method: "POST", path: "/api/v1/shields/network-shield/tamper-guard", operation: "shields.network.tamper_guard", scopes: ["owner"], changes: true, mayHold: true, response: "TamperGuardState" },
   { method: "GET", path: "/api/v1/shields/network-shield/blocks", operation: "shields.network.blocks", scopes: ["owner"], changes: false, mayHold: false, response: "BlockedName" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/sessions/end", operation: "shields.network.end_session", scopes: ["owner"], changes: true, mayHold: false, response: "SessionEndRequested" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/block", operation: "shields.network.block_address", scopes: ["owner"], changes: true, mayHold: false, response: "RemoteLock" },
@@ -6152,6 +6219,22 @@ var NetworkShield = class extends Namespace {
   /** What is exposed on this machine: what listens for connections, what starts by itself, the tamper look. */
   exposure() {
     return this.fetchOne(op("shields.network.exposure"));
+  }
+  /** How well this machine is set up: the score, each check and the fixes wanted and applied. */
+  posture() {
+    return this.fetchOne(op("shields.network.posture"));
+  }
+  /** Ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person). */
+  postureFix(fix, apply = true) {
+    return this.change(op("shields.network.posture_fix"), { fix, apply });
+  }
+  /** Ask the system protection helper for a fresh posture look (at once). */
+  postureRefresh() {
+    return this.change(op("shields.network.posture_refresh"), {});
+  }
+  /** Switch the tamper guard on (at once) or off (while it is on, that waits for the person). */
+  tamperGuard(on) {
+    return this.change(op("shields.network.tamper_guard"), { on });
   }
   /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
    * the shield's alerts. */

@@ -279,6 +279,45 @@ The page's top: the protections in force, the system protection helper's report,
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [NetworkOverview](records.md#networkoverview)
 
+## `shields.network.posture`
+
+`GET /api/v1/shields/network-shield/posture`
+
+How well this machine is set up: the score, each check and the fixes wanted and applied.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [PostureView](records.md#postureview)
+
+## `shields.network.posture_fix`
+
+`POST /api/v1/shields/network-shield/posture/fix`
+
+Ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [PostureFix](records.md#posturefix)
+- **Answers:** [PostureFixes](records.md#posturefixes)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
+## `shields.network.posture_refresh`
+
+`POST /api/v1/shields/network-shield/posture/refresh`
+
+Ask the system protection helper for a fresh posture look (at once).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes
+- **Answers:** [PostureRefreshRequested](records.md#posturerefreshrequested)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `shields.network.remote`
 
 `GET /api/v1/shields/network-shield/remote`
@@ -353,6 +392,21 @@ The machine now: CPU, memory, disks and uptime.
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [SystemStatus](records.md#systemstatus)
+
+## `shields.network.tamper_guard`
+
+`POST /api/v1/shields/network-shield/tamper-guard`
+
+Switch the tamper guard on (at once) or off (while it is on, that waits for the person).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [TamperGuardChange](records.md#tamperguardchange)
+- **Answers:** [TamperGuardState](records.md#tamperguardstate)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `shields.network.traffic`
 

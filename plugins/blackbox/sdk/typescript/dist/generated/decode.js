@@ -1287,6 +1287,62 @@ const EXPOSUREVIEW_FIELDS = [
 export function decodeExposureView(body) {
     return decodeWith(body, "ExposureView", EXPOSUREVIEW_FIELDS);
 }
+const POSTURECHECK_FIELDS = [
+    ["id", null],
+    ["title", () => ""],
+    ["status", () => "unknown"],
+    ["why", () => ""],
+    ["fix", () => ""],
+    ["settings", () => ""],
+    ["detail", () => ""],
+    ["weight", () => 0],
+];
+export function decodePostureCheck(body) {
+    return decodeWith(body, "PostureCheck", POSTURECHECK_FIELDS);
+}
+const POSTUREVIEW_FIELDS = [
+    ["watching", () => false],
+    ["checked", () => false],
+    ["updated_at", () => null],
+    ["score", () => null],
+    ["checks", () => [], decodePostureCheck],
+    ["wanted", () => []],
+    ["applied", () => []],
+];
+export function decodePostureView(body) {
+    return decodeWith(body, "PostureView", POSTUREVIEW_FIELDS);
+}
+const POSTUREFIX_FIELDS = [
+    ["fix", null],
+    ["apply", () => true],
+];
+export function decodePostureFix(body) {
+    return decodeWith(body, "PostureFix", POSTUREFIX_FIELDS);
+}
+const POSTUREFIXES_FIELDS = [
+    ["wanted", () => []],
+];
+export function decodePostureFixes(body) {
+    return decodeWith(body, "PostureFixes", POSTUREFIXES_FIELDS);
+}
+const POSTUREREFRESHREQUESTED_FIELDS = [
+    ["refresh", () => 0],
+];
+export function decodePostureRefreshRequested(body) {
+    return decodeWith(body, "PostureRefreshRequested", POSTUREREFRESHREQUESTED_FIELDS);
+}
+const TAMPERGUARDCHANGE_FIELDS = [
+    ["on", null],
+];
+export function decodeTamperGuardChange(body) {
+    return decodeWith(body, "TamperGuardChange", TAMPERGUARDCHANGE_FIELDS);
+}
+const TAMPERGUARDSTATE_FIELDS = [
+    ["on", () => false],
+];
+export function decodeTamperGuardState(body) {
+    return decodeWith(body, "TamperGuardState", TAMPERGUARDSTATE_FIELDS);
+}
 const ENFORCERSTATUS_FIELDS = [
     ["installed", () => false],
     ["running", () => false],
@@ -1704,6 +1760,13 @@ export const DECODERS = {
     StartupItem: decodeStartupItem,
     TamperStatus: decodeTamperStatus,
     ExposureView: decodeExposureView,
+    PostureCheck: decodePostureCheck,
+    PostureView: decodePostureView,
+    PostureFix: decodePostureFix,
+    PostureFixes: decodePostureFixes,
+    PostureRefreshRequested: decodePostureRefreshRequested,
+    TamperGuardChange: decodeTamperGuardChange,
+    TamperGuardState: decodeTamperGuardState,
     EnforcerStatus: decodeEnforcerStatus,
     GraphState: decodeGraphState,
     BlockedName: decodeBlockedName,

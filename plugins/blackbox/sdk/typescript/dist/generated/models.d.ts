@@ -1039,6 +1039,48 @@ export interface ExposureView {
     startup?: readonly StartupItem[];
     tamper?: TamperStatus | null;
 }
+/** One posture check: its id and title, its status, why, the one-click fix that would set it right ("" none), the System Settings link where the person sets it, more detail, and its weight in the score. */
+export interface PostureCheck {
+    id: string;
+    title?: string;
+    status?: "ok" | "warn" | "bad" | "unknown";
+    why?: string;
+    fix?: string;
+    settings?: string;
+    detail?: string;
+    weight?: number;
+}
+/** How well this machine is set up, from the helper's latest system report: whether it is watched and checked, when, the score out of 100 (None when no check is known), each check, the fixes the person wants and those the helper applied. */
+export interface PostureView {
+    watching?: boolean;
+    checked?: boolean;
+    updated_at?: number | null;
+    score?: number | null;
+    checks?: readonly PostureCheck[];
+    wanted?: readonly string[];
+    applied?: readonly string[];
+}
+/** Ask for a one-click fix (``apply`` true: at once) or its undo (false: undoing a fix the person wanted waits for the person); the system protection helper applies it. */
+export interface PostureFix {
+    fix: string;
+    apply?: boolean;
+}
+/** The fixes the person wants now. */
+export interface PostureFixes {
+    wanted?: readonly string[];
+}
+/** The helper was asked for a fresh posture look (``refresh``: the request's counter). */
+export interface PostureRefreshRequested {
+    refresh?: number;
+}
+/** Switch the tamper guard on (at once) or off (while it is on, that waits for the person). */
+export interface TamperGuardChange {
+    on: boolean;
+}
+/** Whether the tamper guard is on. */
+export interface TamperGuardState {
+    on?: boolean;
+}
 /** The system protection helper as it last reported (each protection ``*_active`` only while the person's settings want it AND a fresh report says it is in effect, never a saved flag): installed, running, DNS Shield, the firewall, the cut, SSH lockdown and the remote lock in force; why a protection is not applied (``errors``: protection -> the helper's words); whether pf is really enabled and the resolver answers (None: the helper did not say); connections cut in all; when it reported (None: never); and its counts: DNS queries, firewall drops and names refused in all. */
 export interface EnforcerStatus {
     installed?: boolean;

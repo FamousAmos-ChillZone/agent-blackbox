@@ -71,6 +71,10 @@ less waits for the person, and comes back as a held change (see
 | `bb.shields.network.overview()` | `bb.shields.network.overview()` | the page's top: the protections in force, the helper's report (each protection active only when wanted and freshly reported), the threat graph's state, the busiest refused names, the shield's alerts, and whether an add-on is registered |
 | `bb.shields.network.blocks(limit=100)` | `bb.shields.network.blocks(limit)` | the latest names the helper refused, newest first |
 | `bb.shields.network.exposure()` | `bb.shields.network.exposure()` | what is exposed on this machine: what listens for connections and what starts by itself (each with its program, risk, why and signer), and the tamper look |
+| `bb.shields.network.posture()` | `bb.shields.network.posture()` | how well this machine is set up: the score, each check (status, why, the fix, the System Settings link), the fixes wanted and applied |
+| `bb.shields.network.posture_fix(fix, apply=True)` | `bb.shields.network.postureFix(fix, apply)` | ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person) |
+| `bb.shields.network.posture_refresh()` | `bb.shields.network.postureRefresh()` | ask for a fresh posture look (at once) |
+| `bb.shields.network.tamper_guard(on)` | `bb.shields.network.tamperGuard(on)` | switch the tamper guard on (at once) or off (that waits for the person) |
 | `bb.shields.network.system()` | `bb.shields.network.system()` | the machine now: CPU (per core, load, cores), memory (in detail, swap), disks (sizes, read and write rates), network interfaces, processes, battery, uptime |
 | `bb.shields.network.traffic()` | `bb.shields.network.traffic()` | which programs talk to the internet now, and how fast: each program's process, bytes and rates, each connection's protocol, bytes and rates and whether it is dropped or was cut, and how many reach a listed address |
 | `bb.shields.network.ssh()` | `bb.shields.network.ssh()` | SSH access, as Network Shield sees it: the level, the keys (each with its file) and when they were read, the approvals in force (`approved`), the sessions (ports, process, start, key) |

@@ -237,6 +237,14 @@ export declare class NetworkShield extends Namespace {
     remote(): Promise<m.RemoteAccess>;
     /** What is exposed on this machine: what listens for connections, what starts by itself, the tamper look. */
     exposure(): Promise<m.ExposureView>;
+    /** How well this machine is set up: the score, each check and the fixes wanted and applied. */
+    posture(): Promise<m.PostureView>;
+    /** Ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person). */
+    postureFix(fix: string, apply?: boolean): Promise<Change<m.PostureFixes>>;
+    /** Ask the system protection helper for a fresh posture look (at once). */
+    postureRefresh(): Promise<Change<m.PostureRefreshRequested>>;
+    /** Switch the tamper guard on (at once) or off (while it is on, that waits for the person). */
+    tamperGuard(on: boolean): Promise<Change<m.TamperGuardState>>;
     /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
      * the shield's alerts. */
     overview(): Promise<m.NetworkOverview>;

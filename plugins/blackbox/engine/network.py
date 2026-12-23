@@ -51,6 +51,10 @@ def exposure() -> models.ExposureView:
     return readings.exposure_record(_read("exposure"))
 
 
+def posture() -> models.PostureView:
+    return readings.posture_record(_read("posture"))
+
+
 def traffic() -> models.NetworkTraffic:
     return readings.traffic_record(_read("connections"))
 
@@ -351,32 +355,28 @@ def block_address(change: models.AddressBlock) -> Outcome:
     return _write("block-address", {"ip": change.ip, "minutes": change.minutes}, _remote_lock)
 
 
+def posture_fix(change: models.PostureFix) -> Outcome:
+    """Ask for a one-click fix or its undo (undoing a fix the person wanted waits for the person: the shield's judge)."""
+    return _write("posture-fix", {"fix": change.fix, "apply": change.apply},
+                  lambda answer: models.PostureFixes(wanted=tuple(str(each) for each in _list(_map(answer).get("wanted")))))
+
+
+def posture_refresh() -> Outcome:
+    """Ask the system protection helper for a fresh posture look (at once)."""
+    return _write("posture-refresh", {},
+                  lambda answer: models.PostureRefreshRequested(refresh=int(_map(answer).get("refresh") or 0)))
+
+
+def tamper_guard(change: models.TamperGuardChange) -> Outcome:
+    """Switch the tamper guard on (at once) or off (while it is on, that waits for the person: the shield's judge)."""
+    return _write("tamper-guard", {"on": change.on}, lambda answer: models.TamperGuardState(on=bool(_map(answer).get("on"))))
+
+
 def unblock(change: models.AddressUnblock) -> Outcome:
     return _write("unblock-address", {"ip": change.ip}, _remote_lock)
 
 
-__all__ = [
-    "CLIENT_FREEZE_LEVEL",
-    "NETWORK_API",
-    "accept_list_size",
-    "approve_key",
-    "block_address",
-    "end_session",
-    "freeze",
-    "freeze_machine",
-    "freeze_record",
-    "lists",
-    "overview",
-    "recent_blocks",
-    "remote",
-    "remote_settings",
-    "remove_key",
-    "ssh",
-    "ssh_record",
-    "ssh_settings",
-    "system",
-    "traffic",
-    "unapprove_key",
-    "unblock",
-    "unfreeze",
-]
+__all__ = ["CLIENT_FREEZE_LEVEL", "NETWORK_API", "accept_list_size", "approve_key", "block_address", "end_session",
+           "exposure", "freeze", "freeze_machine", "freeze_record", "lists", "overview", "posture", "posture_fix",
+           "posture_refresh", "recent_blocks", "remote", "remote_settings", "remove_key", "ssh", "ssh_record",
+           "ssh_settings", "system", "tamper_guard", "traffic", "unapprove_key", "unblock", "unfreeze"]

@@ -1,5 +1,6 @@
-"""The engine SDK's records of what is exposed on this machine (Network Shield's Exposure view; a part of
-:mod:`engine.models`): what listens for connections, what starts by itself, and the tamper look. Every one is the
+"""The engine SDK's records of what is exposed on this machine and how well it is set up (Network Shield's Exposure
+and Posture views; a part of :mod:`engine.models`): what listens for connections, what starts by itself, the tamper
+look, the posture checks and the changes to them (a fix, a fresh look, the tamper guard). Every one is the
 OWNER's: program paths and process ids are the person's. Import them from ``engine.models``.
 """
 
@@ -95,4 +96,73 @@ class ExposureView:
     tamper: Optional[TamperStatus] = None
 
 
-__all__ = ["RISKS", "ExposedListener", "ExposureView", "ProgramSignature", "StartupItem", "TamperStatus"]
+@dataclass(frozen=True)
+class PostureCheck:
+    """One posture check: its id and title, its status, why, the one-click fix that would set it right ("" none), the
+    System Settings link where the person sets it, more detail, and its weight in the score."""
+
+    id: str
+    title: str = ""
+    status: str = one_of("ok", "warn", "bad", "unknown", default="unknown")
+    why: str = ""
+    fix: str = ""
+    settings: str = ""
+    detail: str = ""
+    weight: int = 0
+
+
+@dataclass(frozen=True)
+class PostureView:
+    """How well this machine is set up, from the helper's latest system report: whether it is watched and checked,
+    when, the score out of 100 (None when no check is known), each check, the fixes the person wants and those the
+    helper applied."""
+
+    watching: bool = False
+    checked: bool = False
+    updated_at: Optional[float] = None
+    score: Optional[int] = None
+    checks: tuple[PostureCheck, ...] = ()
+    wanted: tuple[str, ...] = ()
+    applied: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class PostureFix:
+    """Ask for a one-click fix (``apply`` true: at once) or its undo (false: undoing a fix the person wanted waits for
+    the person); the system protection helper applies it."""
+
+    fix: str
+    apply: bool = True
+
+
+@dataclass(frozen=True)
+class PostureFixes:
+    """The fixes the person wants now."""
+
+    wanted: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class PostureRefreshRequested:
+    """The helper was asked for a fresh posture look (``refresh``: the request's counter)."""
+
+    refresh: int = 0
+
+
+@dataclass(frozen=True)
+class TamperGuardChange:
+    """Switch the tamper guard on (at once) or off (while it is on, that waits for the person)."""
+
+    on: bool
+
+
+@dataclass(frozen=True)
+class TamperGuardState:
+    """Whether the tamper guard is on."""
+
+    on: bool = False
+
+
+__all__ = ["RISKS", "ExposedListener", "ExposureView", "PostureCheck", "PostureFix", "PostureFixes",
+           "PostureRefreshRequested", "PostureView", "ProgramSignature", "StartupItem", "TamperGuardChange",
+           "TamperGuardState", "TamperStatus"]

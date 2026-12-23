@@ -323,6 +323,16 @@ export class NetworkShield extends Namespace {
   remote(): Promise<m.RemoteAccess> { return this.fetchOne(op("shields.network.remote")); }
   /** What is exposed on this machine: what listens for connections, what starts by itself, the tamper look. */
   exposure(): Promise<m.ExposureView> { return this.fetchOne(op("shields.network.exposure")); }
+  /** How well this machine is set up: the score, each check and the fixes wanted and applied. */
+  posture(): Promise<m.PostureView> { return this.fetchOne(op("shields.network.posture")); }
+  /** Ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person). */
+  postureFix(fix: string, apply = true): Promise<Change<m.PostureFixes>> {
+    return this.change(op("shields.network.posture_fix"), { fix, apply });
+  }
+  /** Ask the system protection helper for a fresh posture look (at once). */
+  postureRefresh(): Promise<Change<m.PostureRefreshRequested>> { return this.change(op("shields.network.posture_refresh"), {}); }
+  /** Switch the tamper guard on (at once) or off (while it is on, that waits for the person). */
+  tamperGuard(on: boolean): Promise<Change<m.TamperGuardState>> { return this.change(op("shields.network.tamper_guard"), { on }); }
   /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
    * the shield's alerts. */
   overview(): Promise<m.NetworkOverview> { return this.fetchOne(op("shields.network.overview")); }

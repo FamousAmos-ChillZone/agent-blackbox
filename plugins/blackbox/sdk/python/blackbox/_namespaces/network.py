@@ -54,6 +54,22 @@ class NetworkShield(_Namespace):
         """What is exposed on this machine: what listens for connections, what starts by itself, the tamper look."""
         return self._get(_op("shields.network.exposure"), models.ExposureView)
 
+    def posture(self) -> models.PostureView:
+        """How well this machine is set up: the score, each check and the fixes wanted and applied."""
+        return self._get(_op("shields.network.posture"), models.PostureView)
+
+    def posture_fix(self, fix: str, apply: bool = True) -> Change[models.PostureFixes]:
+        """Ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person)."""
+        return self._change(_op("shields.network.posture_fix"), {"fix": fix, "apply": apply}, models.PostureFixes)
+
+    def posture_refresh(self) -> Change[models.PostureRefreshRequested]:
+        """Ask the system protection helper for a fresh posture look (at once)."""
+        return self._change(_op("shields.network.posture_refresh"), {}, models.PostureRefreshRequested)
+
+    def tamper_guard(self, on: bool) -> Change[models.TamperGuardState]:
+        """Switch the tamper guard on (at once) or off (while it is on, that waits for the person)."""
+        return self._change(_op("shields.network.tamper_guard"), {"on": on}, models.TamperGuardState)
+
     def remote(self) -> models.RemoteAccess:
         return self._get(_op("shields.network.remote"), models.RemoteAccess)
 

@@ -1043,6 +1043,60 @@ One rule for an agent and/or a project ("" = every one); ``target`` and ``ports`
 | `project_shown` | text | no |
 | `target` | text | no |
 
+## PostureCheck
+
+One posture check: its id and title, its status, why, the one-click fix that would set it right ("" none), the System Settings link where the person sets it, more detail, and its weight in the score.
+
+| Field | Type | Always there |
+|---|---|---|
+| `detail` | text | no |
+| `fix` | text | no |
+| `id` | text | yes |
+| `settings` | text | no |
+| `status` | `ok` \| `warn` \| `bad` \| `unknown` | no |
+| `title` | text | no |
+| `weight` | whole number | no |
+| `why` | text | no |
+
+## PostureFix
+
+Ask for a one-click fix (``apply`` true: at once) or its undo (false: undoing a fix the person wanted waits for the person); the system protection helper applies it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `apply` | true or false | no |
+| `fix` | text | yes |
+
+## PostureFixes
+
+The fixes the person wants now.
+
+| Field | Type | Always there |
+|---|---|---|
+| `wanted` | list of text | no |
+
+## PostureRefreshRequested
+
+The helper was asked for a fresh posture look (``refresh``: the request's counter).
+
+| Field | Type | Always there |
+|---|---|---|
+| `refresh` | whole number | no |
+
+## PostureView
+
+How well this machine is set up, from the helper's latest system report: whether it is watched and checked, when, the score out of 100 (None when no check is known), each check, the fixes the person wants and those the helper applied.
+
+| Field | Type | Always there |
+|---|---|---|
+| `applied` | list of text | no |
+| `checked` | true or false | no |
+| `checks` | list of [PostureCheck](records.md#posturecheck) | no |
+| `score` | whole number or null | no |
+| `updated_at` | number or null | no |
+| `wanted` | list of text | no |
+| `watching` | true or false | no |
+
 ## ProgramSignature
 
 Who signed a program: how (``apple``, ``app_store``, ``developer_id``, ``development``, ``invalid``, ``unsigned`` …), the signer and team, whether Apple notarised it, and its bundle id, app name and version.
@@ -1734,6 +1788,22 @@ The machine now: CPU use (percent; per core, the load averages, logical and phys
 | `processes` | whole number | no |
 | `taken_at` | number | no |
 | `uptime_seconds` | number | no |
+
+## TamperGuardChange
+
+Switch the tamper guard on (at once) or off (while it is on, that waits for the person).
+
+| Field | Type | Always there |
+|---|---|---|
+| `on` | true or false | yes |
+
+## TamperGuardState
+
+Whether the tamper guard is on.
+
+| Field | Type | Always there |
+|---|---|---|
+| `on` | true or false | no |
 
 ## TamperStatus
 

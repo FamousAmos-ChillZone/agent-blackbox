@@ -35,7 +35,10 @@ each release.
   `dropped` and `cut`; `NetworkTraffic.threats`. The page's top: `overview()` (`NetworkOverview`: the protections in
   force, `blocking`, `helper`, `addons`, `enforcer` as `EnforcerStatus`, `graph` as `GraphState`, `top_blocked` and
   `alerts`) and `blocks(limit)` (the latest refused names, `BlockedName`). Exposure: `exposure()` (`ExposureView`:
-  `ExposedListener` and `StartupItem` rows with their risk, why and `ProgramSignature`, and `TamperStatus`).
+  `ExposedListener` and `StartupItem` rows with their risk, why and `ProgramSignature`, and `TamperStatus`). Posture:
+  `posture()` (`PostureView`: score, `PostureCheck` rows, fixes wanted and applied), `posture_fix(fix, apply)` /
+  `postureFix` (undoing a wanted fix waits for the person), `posture_refresh()` / `postureRefresh`, and
+  `tamper_guard(on)` / `tamperGuard` (off waits for the person).
 - Jobs say how they are going and can be waited for: `Job.progress` (0 to 1, null when it can not tell) and
   `Job.message`; the engine's threats sync and agent rescan report what they are doing. `bb.jobs.wait(id,
   timeout=, poll_every=, max_poll=, on_progress=)` / `bb.jobs.wait(id, { timeoutMs, pollMs, maxPollMs, onProgress })`

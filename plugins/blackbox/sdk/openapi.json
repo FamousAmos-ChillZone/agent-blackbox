@@ -2679,6 +2679,131 @@
         ],
         "type": "object"
       },
+      "PostureCheck": {
+        "description": "One posture check: its id and title, its status, why, the one-click fix that would set it right (\"\" none), the System Settings link where the person sets it, more detail, and its weight in the score.",
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "fix": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "settings": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "warn",
+              "bad",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "weight": {
+            "type": "integer"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "PostureFix": {
+        "description": "Ask for a one-click fix (``apply`` true: at once) or its undo (false: undoing a fix the person wanted waits for the person); the system protection helper applies it.",
+        "properties": {
+          "apply": {
+            "type": "boolean"
+          },
+          "fix": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "fix"
+        ],
+        "type": "object"
+      },
+      "PostureFixes": {
+        "description": "The fixes the person wants now.",
+        "properties": {
+          "wanted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "PostureRefreshRequested": {
+        "description": "The helper was asked for a fresh posture look (``refresh``: the request's counter).",
+        "properties": {
+          "refresh": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "PostureView": {
+        "description": "How well this machine is set up, from the helper's latest system report: whether it is watched and checked, when, the score out of 100 (None when no check is known), each check, the fixes the person wants and those the helper applied.",
+        "properties": {
+          "applied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "checked": {
+            "type": "boolean"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/PostureCheck"
+            },
+            "type": "array"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wanted": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "watching": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "ProgramSignature": {
         "description": "Who signed a program: how (``apple``, ``app_store``, ``developer_id``, ``development``, ``invalid``, ``unsigned`` …), the signer and team, whether Apple notarised it, and its bundle id, app name and version.",
         "properties": {
@@ -4430,6 +4555,27 @@
           },
           "uptime_seconds": {
             "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "TamperGuardChange": {
+        "description": "Switch the tamper guard on (at once) or off (while it is on, that waits for the person).",
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "type": "object"
+      },
+      "TamperGuardState": {
+        "description": "Whether the tamper guard is on.",
+        "properties": {
+          "on": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -8834,6 +8980,154 @@
         ]
       }
     },
+    "/api/v1/shields/network-shield/posture": {
+      "get": {
+        "operationId": "shields.network.posture",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostureView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "How well this machine is set up: the score, each check and the fixes wanted and applied.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/posture/fix": {
+      "post": {
+        "operationId": "shields.network.posture_fix",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PostureFix"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostureFixes"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person).",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/posture/refresh": {
+      "post": {
+        "operationId": "shields.network.posture_refresh",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PostureRefreshRequested"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Ask the system protection helper for a fresh posture look (at once).",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/shields/network-shield/remote": {
       "get": {
         "operationId": "shields.network.remote",
@@ -9426,6 +9720,78 @@
           }
         ],
         "summary": "The machine now: CPU, memory, disks and uptime.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/tamper-guard": {
+      "post": {
+        "operationId": "shields.network.tamper_guard",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TamperGuardChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TamperGuardState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Switch the tamper guard on (at once) or off (while it is on, that waits for the person).",
         "tags": [
           "shields"
         ],

@@ -91,5 +91,70 @@ class ExposureView(_Record):
     tamper: Optional[TamperStatus] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
+@dataclass(frozen=True)
+class PostureCheck(_Record):
+    """One posture check: its id and title, its status, why, the one-click fix that would set it right ("" none), the System Settings link where the person sets it, more detail, and its weight in the score."""
 
-__all__ = ["ExposedListener", "ExposureView", "ProgramSignature", "StartupItem", "TamperStatus"]
+    id: str = ""
+    title: str = ''
+    status: str = 'unknown'
+    why: str = ''
+    fix: str = ''
+    settings: str = ''
+    detail: str = ''
+    weight: int = 0
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class PostureView(_Record):
+    """How well this machine is set up, from the helper's latest system report: whether it is watched and checked, when, the score out of 100 (None when no check is known), each check, the fixes the person wants and those the helper applied."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"checks": PostureCheck}
+
+    watching: bool = False
+    checked: bool = False
+    updated_at: Optional[float] = None
+    score: Optional[int] = None
+    checks: tuple[PostureCheck, ...] = ()
+    wanted: tuple[str, ...] = ()
+    applied: tuple[str, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class PostureFix(_Record):
+    """Ask for a one-click fix (``apply`` true: at once) or its undo (false: undoing a fix the person wanted waits for the person); the system protection helper applies it."""
+
+    fix: str = ""
+    apply: bool = True
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class PostureFixes(_Record):
+    """The fixes the person wants now."""
+
+    wanted: tuple[str, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class PostureRefreshRequested(_Record):
+    """The helper was asked for a fresh posture look (``refresh``: the request's counter)."""
+
+    refresh: int = 0
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class TamperGuardChange(_Record):
+    """Switch the tamper guard on (at once) or off (while it is on, that waits for the person)."""
+
+    on: bool = False
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class TamperGuardState(_Record):
+    """Whether the tamper guard is on."""
+
+    on: bool = False
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+
+__all__ = ["ExposedListener", "ExposureView", "PostureCheck", "PostureFix", "PostureFixes", "PostureRefreshRequested", "PostureView", "ProgramSignature", "StartupItem", "TamperGuardChange", "TamperGuardState", "TamperStatus"]

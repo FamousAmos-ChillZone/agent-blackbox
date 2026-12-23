@@ -345,20 +345,25 @@ def exposure_record(view: Mapping[str, Any]) -> models.ExposureView:
                                listeners=listeners, startup=startup, tamper=_tamper(view.get("tamper")))
 
 
-__all__ = [
-    "AGENT_NAMES",
-    "agent_id",
-    "agent_record",
-    "catalogue_record",
-    "change_record",
-    "custom_agent_record",
-    "exposure_record",
-    "protected_record",
-    "refusal_record",
-    "sandbox_record",
-    "shield_event_record",
-    "shield_record",
-    "system_record",
-    "threat_record",
-    "traffic_record",
-]
+#: A posture check's statuses (the records' own words); anything else reads as unknown.
+_CHECK_STATUSES = ("ok", "warn", "bad", "unknown")
+
+
+def posture_record(view: Mapping[str, Any]) -> models.PostureView:
+    """Network Shield's Posture view as the public record (the companion app's Posture screen)."""
+    score = view.get("score")
+    return models.PostureView(
+        watching=bool(view.get("watching")), checked=bool(view.get("checked")), updated_at=_when(view.get("updated_at")),
+        score=int(score) if isinstance(score, (int, float)) and not isinstance(score, bool) else None,
+        checks=tuple(models.PostureCheck(
+            id=str(row.get("id") or ""), status=row.get("status") if row.get("status") in _CHECK_STATUSES else "unknown",
+            weight=int(row.get("weight") or 0),
+            **{name: str(row.get(name) or "") for name in ("title", "why", "fix", "settings", "detail")})
+            for row in map(_map, _list(view.get("checks")))),
+        wanted=tuple(str(each) for each in _list(view.get("wanted"))),
+        applied=tuple(str(each) for each in _list(view.get("applied"))))
+
+
+__all__ = ["AGENT_NAMES", "agent_id", "agent_record", "catalogue_record", "change_record", "custom_agent_record",
+           "exposure_record", "posture_record", "protected_record", "refusal_record", "sandbox_record",
+           "shield_event_record", "shield_record", "system_record", "threat_record", "traffic_record"]

@@ -48,6 +48,15 @@ Batch 6, Exposure (owner read):
   since when), what starts by itself (its kind and that in words, its label, program, risk, why, signer and since
   when), and the tamper look (DNS servers and whether DNS Shield holds them, proxies, VPNs, the firewall, the guard);
   a machine whose helper has not reported says it is not watching, and an unchecked tamper look says so.
+
+Batch 7, Posture (owner read and three changes):
+
+* the posture view: whether it is watched and checked, when, its score (None with no check known), each check (id,
+  title, status ok|warn|bad|unknown, why, the fix, the System Settings link, detail, weight), the fixes wanted and
+  those the helper applied;
+* asking for a fix applies at once; undoing a fix the person wanted waits for the person (Network Shield's judge);
+  asking for a fresh look applies at once; switching the tamper guard on applies at once and off, while it is on,
+  waits for the person; each reaches the shield with exactly its own body; an agent is refused each.
 """
 
 from __future__ import annotations
@@ -378,3 +387,70 @@ def test_an_agent_is_refused_the_exposure_view(tmp_path, monkeypatch):
     v1 = network_v1(tmp_path, monkeypatch, reads={"exposure": EXPOSURE})
     as_agent(v1)
     assert v1.client.get(BASE + "exposure").status_code == 403
+
+
+POSTURE = {"watching": True, "checked": True, "updated_at": 80.0, "score": 72,
+           "checks": [{"id": "firewall", "title": "Firewall", "status": "bad", "why": "It is off.",
+                       "fix": "firewall-on", "settings": "x-apple.systempreferences:com.apple.Network-Settings.extension",
+                       "detail": "", "weight": 3}],
+           "wanted": ["stealth-on"], "applied": ["stealth-on"]}
+
+
+@pytest.fixture()
+def posture_v1(tmp_path, monkeypatch):
+    v1 = network_v1(tmp_path, monkeypatch, reads={"posture": POSTURE})
+    api = load_blackbox("shields.network.api").API
+
+    def writer(name, answer):
+        def write(_context, body):
+            v1.sent.append((name, dict(body)))
+            return answer
+        return write
+    for name, answer in (("posture-fix", {"wanted": ["stealth-on", "firewall-on"]}), ("posture-refresh", {"refresh": 4}),
+                         ("tamper-guard", {"on": False})):
+        monkeypatch.setitem(api.writes, name, writer(name, answer))
+    return v1
+
+
+def test_the_posture_view_carries_its_score_checks_and_fixes(posture_v1):
+    posture = _send(posture_v1, "GET", "posture").json()
+    assert posture == {"watching": True, "checked": True, "updated_at": 80.0, "score": 72,
+                       "checks": [{"id": "firewall", "title": "Firewall", "status": "bad", "why": "It is off.",
+                                   "fix": "firewall-on",
+                                   "settings": "x-apple.systempreferences:com.apple.Network-Settings.extension",
+                                   "detail": "", "weight": 3}],
+                       "wanted": ["stealth-on"], "applied": ["stealth-on"]}
+
+
+def test_a_fix_and_a_fresh_look_apply_at_once_with_the_shields_body(posture_v1):
+    fixed = _send(posture_v1, "POST", "posture/fix", {"fix": "firewall-on", "apply": True})
+    assert fixed.status_code == 200 and fixed.json() == {"wanted": ["stealth-on", "firewall-on"]}
+    refreshed = _send(posture_v1, "POST", "posture/refresh", {})
+    assert refreshed.status_code == 200 and refreshed.json() == {"refresh": 4}
+    assert posture_v1.sent == [("posture-fix", {"fix": "firewall-on", "apply": True}), ("posture-refresh", {})]
+
+
+def test_undoing_a_wanted_fix_waits_for_the_person(posture_v1, monkeypatch):
+    monkeypatch.setattr(load_blackbox("shields.network.protect.posture_fix"), "wanted", lambda: ["stealth-on"])
+    held = _send(posture_v1, "POST", "posture/fix", {"fix": "stealth-on", "apply": False})
+    assert held.status_code == 428 and posture_v1.sent == []
+    assert load_blackbox("approvals").STORE.approve_confirmed(held.json()["approval"]["id"])
+    assert _send(posture_v1, "POST", "posture/fix", {"fix": "stealth-on", "apply": False}).status_code == 200
+    assert posture_v1.sent == [("posture-fix", {"fix": "stealth-on", "apply": False})]
+
+
+def test_the_tamper_guard_goes_on_at_once_and_off_only_with_the_persons_yes(posture_v1, monkeypatch):
+    assert _send(posture_v1, "POST", "tamper-guard", {"on": True}).status_code == 200
+    monkeypatch.setattr(load_blackbox("shields.network.protect.tamper_guard"), "is_on", lambda: True)
+    held = _send(posture_v1, "POST", "tamper-guard", {"on": False})
+    assert held.status_code == 428
+    assert posture_v1.sent == [("tamper-guard", {"on": True})]
+
+
+def test_an_agent_is_refused_the_posture_view_and_its_changes(posture_v1):
+    for method, path, body in (("GET", "posture", None), ("POST", "posture/fix", {"fix": "firewall-on", "apply": True}),
+                               ("POST", "posture/refresh", {}), ("POST", "tamper-guard", {"on": True})):
+        as_agent(posture_v1)
+        answer = posture_v1.client.get(BASE + path) if method == "GET" else posture_v1.client.post(BASE + path, json=body)
+        assert answer.status_code == 403, path
+    assert posture_v1.sent == []

@@ -1513,6 +1513,76 @@ export function decodeExposureView(body: unknown): m.ExposureView {
   return decodeWith(body, "ExposureView", EXPOSUREVIEW_FIELDS) as unknown as m.ExposureView;
 }
 
+const POSTURECHECK_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["title", () => ""],
+  ["status", () => "unknown"],
+  ["why", () => ""],
+  ["fix", () => ""],
+  ["settings", () => ""],
+  ["detail", () => ""],
+  ["weight", () => 0],
+];
+
+export function decodePostureCheck(body: unknown): m.PostureCheck {
+  return decodeWith(body, "PostureCheck", POSTURECHECK_FIELDS) as unknown as m.PostureCheck;
+}
+
+const POSTUREVIEW_FIELDS: readonly Field[] = [
+  ["watching", () => false],
+  ["checked", () => false],
+  ["updated_at", () => null],
+  ["score", () => null],
+  ["checks", () => [], decodePostureCheck],
+  ["wanted", () => []],
+  ["applied", () => []],
+];
+
+export function decodePostureView(body: unknown): m.PostureView {
+  return decodeWith(body, "PostureView", POSTUREVIEW_FIELDS) as unknown as m.PostureView;
+}
+
+const POSTUREFIX_FIELDS: readonly Field[] = [
+  ["fix", null],
+  ["apply", () => true],
+];
+
+export function decodePostureFix(body: unknown): m.PostureFix {
+  return decodeWith(body, "PostureFix", POSTUREFIX_FIELDS) as unknown as m.PostureFix;
+}
+
+const POSTUREFIXES_FIELDS: readonly Field[] = [
+  ["wanted", () => []],
+];
+
+export function decodePostureFixes(body: unknown): m.PostureFixes {
+  return decodeWith(body, "PostureFixes", POSTUREFIXES_FIELDS) as unknown as m.PostureFixes;
+}
+
+const POSTUREREFRESHREQUESTED_FIELDS: readonly Field[] = [
+  ["refresh", () => 0],
+];
+
+export function decodePostureRefreshRequested(body: unknown): m.PostureRefreshRequested {
+  return decodeWith(body, "PostureRefreshRequested", POSTUREREFRESHREQUESTED_FIELDS) as unknown as m.PostureRefreshRequested;
+}
+
+const TAMPERGUARDCHANGE_FIELDS: readonly Field[] = [
+  ["on", null],
+];
+
+export function decodeTamperGuardChange(body: unknown): m.TamperGuardChange {
+  return decodeWith(body, "TamperGuardChange", TAMPERGUARDCHANGE_FIELDS) as unknown as m.TamperGuardChange;
+}
+
+const TAMPERGUARDSTATE_FIELDS: readonly Field[] = [
+  ["on", () => false],
+];
+
+export function decodeTamperGuardState(body: unknown): m.TamperGuardState {
+  return decodeWith(body, "TamperGuardState", TAMPERGUARDSTATE_FIELDS) as unknown as m.TamperGuardState;
+}
+
 const ENFORCERSTATUS_FIELDS: readonly Field[] = [
   ["installed", () => false],
   ["running", () => false],
@@ -1994,6 +2064,13 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   StartupItem: decodeStartupItem,
   TamperStatus: decodeTamperStatus,
   ExposureView: decodeExposureView,
+  PostureCheck: decodePostureCheck,
+  PostureView: decodePostureView,
+  PostureFix: decodePostureFix,
+  PostureFixes: decodePostureFixes,
+  PostureRefreshRequested: decodePostureRefreshRequested,
+  TamperGuardChange: decodeTamperGuardChange,
+  TamperGuardState: decodeTamperGuardState,
   EnforcerStatus: decodeEnforcerStatus,
   GraphState: decodeGraphState,
   BlockedName: decodeBlockedName,

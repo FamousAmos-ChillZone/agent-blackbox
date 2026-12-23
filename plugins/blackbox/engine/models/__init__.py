@@ -41,6 +41,13 @@ from .conversation_records import (
     WatchSuggestion,
 )
 from .exposure_records import (
+    PostureCheck,
+    PostureFix,
+    PostureFixes,
+    PostureRefreshRequested,
+    PostureView,
+    TamperGuardChange,
+    TamperGuardState,
     RISKS,
     ExposedListener,
     ExposureView,
@@ -195,7 +202,7 @@ MODELS.update({model.__name__: model for model in (   # the permissions card's r
     CataloguePermission, PermissionRule, FolderRule, UnreadRule, OpenPlace, RestartNeeded, NamedRule, ScopeAgent,
     PermissionCatalogue, PermissionClear, FolderClear, OpenPlaceChange, AgentStop)})
 MODELS.update({model.__name__: model for model in (   # the Network Shield page's records (A4, §20)
-    DiskUse, MemoryUse, NetworkInterface, Battery, SystemStatus, AppConnection, AppTraffic, NetworkTraffic, PublicList, BruteForce, AutoBlock, BlockedAddress, FailedLogin, ProgramSignature, ExposedListener, StartupItem, TamperStatus, ExposureView, EnforcerStatus, GraphState, BlockedName, NetworkAlert, NetworkOverview, RemoteWho, RemoteProcess, RemoteSession, RemoteAlert, RemoteService, RemoteTool, RemoteAccess, RemoteLock, SessionEnd, SessionEndRequested, AddressBlock, SshSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval, SshKeyRemovalRequested, ListSizeAcceptance, RemoteSettingsChange, AddressUnblock, Freeze, Unfreeze)})
+    DiskUse, MemoryUse, NetworkInterface, Battery, SystemStatus, AppConnection, AppTraffic, NetworkTraffic, PublicList, BruteForce, AutoBlock, BlockedAddress, FailedLogin, ProgramSignature, ExposedListener, StartupItem, TamperStatus, ExposureView, PostureCheck, PostureView, PostureFix, PostureFixes, PostureRefreshRequested, TamperGuardChange, TamperGuardState, EnforcerStatus, GraphState, BlockedName, NetworkAlert, NetworkOverview, RemoteWho, RemoteProcess, RemoteSession, RemoteAlert, RemoteService, RemoteTool, RemoteAccess, RemoteLock, SessionEnd, SessionEndRequested, AddressBlock, SshSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval, SshKeyRemovalRequested, ListSizeAcceptance, RemoteSettingsChange, AddressUnblock, Freeze, Unfreeze)})
 MODELS.update({model.__name__: model for model in (   # a shield's settings form (the companion-app gaps)
     ShieldSettingOption, ShieldSettingField, ShieldSettingValues, ShieldSettingUnread, ShieldSettingsForm,
     ShieldSettingsChange)})
@@ -282,6 +289,11 @@ __all__ = [
     "PermissionChange",
     "PermissionClear",
     "PermissionRule",
+    "PostureCheck",
+    "PostureFix",
+    "PostureFixes",
+    "PostureRefreshRequested",
+    "PostureView",
     "ProgramSignature",
     "ProtectRequest",
     "ProtectedItem",
@@ -338,6 +350,8 @@ __all__ = [
     "SshUnreadable",
     "StartupItem",
     "SystemStatus",
+    "TamperGuardChange",
+    "TamperGuardState",
     "TamperStatus",
     "ThreatMatch",
     "ThreatRule",
