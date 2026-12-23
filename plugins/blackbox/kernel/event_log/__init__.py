@@ -49,12 +49,42 @@ def folder() -> Path:
     return constants.blackbox_home() / "events"
 
 
-def _head() -> tuple[str, int]:
-    """(epoch, seq) of the log; a log with no head starts a new epoch at 0."""
+def _saved_head() -> Optional[tuple[str, int]]:
+    """(epoch, seq) as head.json holds it, or None when there is no readable head."""
     head = read_json_object(folder() / "head.json") or {}
     epoch, seq = head.get("epoch"), head.get("seq")
     if isinstance(epoch, str) and epoch and isinstance(seq, int) and seq >= 0:
         return epoch, seq
+    return None
+
+
+def _head() -> tuple[str, int]:
+    """(epoch, seq) of the log. Call it under the lock. A log with no head starts a new epoch at 0 and SAVES it:
+    WHY — an epoch that was only returned would differ on the next read, and every cursor handed out from an
+    empty log would come back as a gap (the review)."""
+    saved = _saved_head()
+    if saved is not None:
+        return saved
+    epoch = "e" + secrets.token_hex(4)
+    atomic_write(folder() / "head.json", json.dumps({"epoch": epoch, "seq": 0}), mode=0o600)
+    return epoch, 0
+
+
+def _read_head() -> tuple[str, int]:
+    """(epoch, seq) for a reader: the saved head, or — none yet — the one started (and saved) under the lock. When
+    the folder can not be written or the lock stays held, an unsaved epoch is answered (fail-open) with a warning."""
+    saved = _saved_head()
+    if saved is not None:
+        return saved
+    try:
+        folder().mkdir(parents=True, exist_ok=True)
+        with file_lock(folder() / "lock", timeout_s=LOCK_SECONDS) as held:
+            if held:
+                return _head()
+        reason = "the event log stayed locked"
+    except OSError as failure:
+        reason = str(failure)
+    logger.warning("blackbox: the event log's head could not be saved: %s", reason)
     return "e" + secrets.token_hex(4), 0
 
 
@@ -96,7 +126,7 @@ def after(cursor: str, *, kinds: Iterable[str] = (), limit: int = 500, agent: Op
     """The events after *cursor* (``""``: the oldest kept; ``"now"``: none, and the head), at most *limit*; a gap
     first when *cursor*'s place was trimmed or its epoch is gone. *agent*: only that agent's events; *instance*: only
     that instance's (an event with no instance is no instance's)."""
-    epoch, head = _head()
+    epoch, head = _read_head()
     if cursor == "now":
         return Page([], f"{epoch}.{head}")
     rows = [row for row in read_jsonl(folder() / "log.jsonl") if row.get("epoch") == epoch]
