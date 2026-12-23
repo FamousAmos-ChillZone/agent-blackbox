@@ -50,12 +50,15 @@ low (custom): Shell history read
 
 A short page does not mean the end: stop only when `next_cursor` (`nextCursor`) is empty.
 
+Or let the client follow the cursors for you: `for finding in bb.findings.recent().iter_all():` in Python, and
+`for await (const finding of (await bb.findings.recent()).iterAll())` in TypeScript. Every list page has it.
+
 ## What a finding holds
 
 | Field | What it holds |
 |---|---|
 | `severity` | `info`, `low`, `medium`, `high` or `critical` |
-| `tier` | `verified` (from Umanitek's checked threat graph; only these may block), `community` (from the open community graph; these only flag) or `custom` (a rule on this machine) |
+| `tier` | where the rule comes from: `verified` (Umanitek's checked threat graph), `community` (the open community graph: these only flag), `heuristic` (Blackbox's built-in pattern checks), `local` (Blackbox's own protections on this machine, such as protected files and its own settings) or `custom` (a rule added on this machine). Of the two graphs, only verified findings may block |
 | `title` and `advice` | what was found, and what to do, for the person |
 | `decision` | what Blackbox did: allowed, flagged or blocked |
 | `agent`, `project`, `session` | which agent, in which project and session |

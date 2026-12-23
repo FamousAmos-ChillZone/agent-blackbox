@@ -14,8 +14,11 @@ They describe the SDK as it ships with Blackbox.
   connection: only a value derived from it does.
 - **The engine decides who is asking.** On every request it decides whether the caller is the
   person's own program (owner), code an agent runs (agent), or another local program. A name a
-  caller gives about itself does not count. A program it cannot place may read, but not change
-  anything ([`caller_unverified`](errors/caller_unverified.md)).
+  caller gives about itself does not count.
+  - An owner program whose process Blackbox cannot place (its parents can not be read) may read, but not change
+    anything ([`caller_unverified`](errors/caller_unverified.md)).
+  - Another local program, with no owner key and not an agent's, may only ask whether Blackbox is running, read the
+    threat graph's status and ask for a check ([`scope_refused`](errors/scope_refused.md) for the rest).
 - **Agents cannot loosen their own rules.** Code an agent runs may check, ask and read about
   itself. It can never change Blackbox ([`agent_cannot_change`](errors/agent_cannot_change.md)).
 - **The dashboard's read-only view changes nothing.** A view that shows the dashboard to people who

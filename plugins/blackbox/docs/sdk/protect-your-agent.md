@@ -61,7 +61,7 @@ What the guard does with each decision:
 |---|---|
 | `allow` or `flag` | runs |
 | `block` | does not run; you get a `Blocked` error, with the verdict on it |
-| `ask` | waits up to `ask_timeout` seconds (`askTimeoutMs` in TypeScript) for the person, and runs only if they say yes. The default is 0: do not wait, so no answer means no |
+| `ask` | waits up to `ask_timeout` seconds for the person, and runs only if they say yes. Pass it to `bb.agent("my-bot", ask_timeout=30)` (`bb.agent("my-bot", { askTimeoutMs: 30000 })` in TypeScript). The default is 0: do not wait, so no answer means no |
 
 In TypeScript, `describe` turns the function's arguments into what Blackbox reads. In Python,
 the guard uses the argument names (`command` above) for you.

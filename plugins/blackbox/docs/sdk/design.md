@@ -101,7 +101,7 @@ The Python client uses only the standard library, and the TypeScript client only
 | How the engine is trusted | not checked | partly, on some Macs | TLS certificate | TLS certificate | not checked | signed challenge on every connection |
 | Versions | in the path, negotiated | unstable by design | follows the cluster version | dated versions | stable, informal | in the path, additive only, minimum checked |
 | Errors | status and message | a few typed errors | status and body | stable codes, help links | status and message | stable codes, help links, retryable flag |
-| Long lists | no paging | no paging | cursor pages | cursor pages, automatic paging | no paging | cursor pages |
+| Long lists | no paging | no paging | cursor pages | cursor pages, automatic paging | no paging | cursor pages, automatic paging |
 | Events | a stream, no resume | a stream | watch, restart when too old | webhooks | streamed replies | resumable, gaps always said |
 | Test engine | none | none | none | a mock server | none | a fake engine in both languages |
 
@@ -118,22 +118,25 @@ The guides show each of these in code: [Connect](connect.md), [Check an action](
 - **Choose your fail mode on purpose.** Allow-when-absent suits most tools. A program that must never act unprotected should pass `on_unavailable="block"`.
 - **Keep your cursor.** If you follow events, save the last cursor you handled. Treat a `gap` as "refresh what you show".
 - **Branch on `code`, show `message`, log `request_id`.** Codes are stable across versions; messages are for people.
-- **Test against the FakeEngine.** It needs no Blackbox install, and it behaves like the real engine.
+- **Test against the FakeEngine.** It needs no Blackbox install, and it speaks the real contract and caller rules. Read [what it does not do](testing.md#what-the-test-engine-does-not-do) before you rely on it for more.
 
 ---
 
-## 6. What is still coming
+## 6. What came after the comparison
 
-We compared ourselves honestly, and some things the best SDKs have are not here yet:
+The first comparison found six things the best SDKs have that this one did not. All six are in it now:
 
-- automatic paging helpers;
-- honouring the engine's "try again in N seconds" hint;
-- a helper that waits for long jobs, with progress;
-- an optional idempotency key, so a change that may or may not have applied can be retried safely;
-- the name of the bad field in an error;
-- a client version header.
+- automatic paging: `page.iter_all()` (`page.iterAll()`) reads every page for you;
+- the engine's "try again in N seconds" hint (`Retry-After`) is honoured, within the read's retry budget
+  ([Connect](connect.md#options));
+- `bb.jobs.wait()` follows a long job to its end, with its progress
+  ([The threat graph](settings.md#the-threat-graph));
+- an idempotency key, so a change that may or may not have applied can be sent again safely
+  ([Sending a change again](permissions.md#sending-a-change-again));
+- an error names the field it is about (`param`);
+- every request names its client and version (the `Blackbox-Client` header, [Connect](connect.md)).
 
-The changelog will list each one as it lands.
+The changelog lists each change as it lands.
 
 ---
 

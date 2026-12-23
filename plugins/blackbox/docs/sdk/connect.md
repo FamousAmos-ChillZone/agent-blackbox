@@ -41,6 +41,10 @@ until the person says yes.
 If your program runs inside an agent's sandbox, Blackbox refuses it the key file. You then get
 agent scope, even from `connect()`.
 
+On Windows, owner scope is not supported yet: the client can not check that the key file is readable by you alone,
+so it never reads it. `connect()` gives agent scope there, and `bb.owner_unavailable` (`ownerUnavailable` in
+TypeScript) says why. It is `""` wherever owner scope works.
+
 ## Code an agent runs
 
 <!-- sample: python/basics/connect_agent.py -->

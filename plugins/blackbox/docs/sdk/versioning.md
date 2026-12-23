@@ -17,8 +17,8 @@
   patch for fixes.
 - Each release says the oldest Blackbox it works with. `connect()` checks it and tells you in
   plain words when Blackbox is too old ([`engine_too_old`](errors/engine_too_old.md)).
-- Neither package is published to PyPI or npm yet. Install them from the Blackbox repository
-  (see the [Quickstart](quickstart.md)).
+- Neither package is published to PyPI or npm yet. Install them from the folder Blackbox installs, or from the
+  Blackbox repository (see the [Quickstart](quickstart.md#1-install)).
 
 ## Deprecation
 

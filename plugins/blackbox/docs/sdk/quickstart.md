@@ -10,8 +10,13 @@ In five minutes you will ask Blackbox about a risky command and read its answer.
 
 ## 1. Install
 
-The SDK comes with Blackbox, in the folder `plugins/blackbox/sdk` of the Blackbox repository.
-It is not on PyPI or npm yet, so install it from that folder.
+The SDK comes with Blackbox. It is not on PyPI or npm yet, so install it from the folder it comes in:
+
+- on a computer where Blackbox is installed: `~/.hermes/plugins/blackbox/sdk` (`<HERMES_HOME>/plugins/blackbox/sdk`
+  when you use another Hermes home);
+- in a checkout of the Blackbox repository: `plugins/blackbox/sdk`.
+
+The commands below use the repository's path; use the installed one in its place.
 
 **Python** (the package is called `agent-blackbox`; you import it as `blackbox`):
 

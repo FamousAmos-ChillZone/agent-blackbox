@@ -21,12 +21,12 @@ Every `check()` returns a verdict. These are the fields you will use most:
 | `ask` | The person must decide first | Wait. Do not run it now |
 | `block` | Blackbox refuses this action | Do not run it. Show the `message` |
 
-Handle `ask` in your code now. The engine will start sending it from `check()` in a later
-release.
+Handle `ask` in your code now. Blackbox does not answer `ask` from `check()` yet, but a newer Blackbox may, and
+code that treats an unknown decision as "do not run it" stays safe.
 
-Each finding has a `tier`. A `verified` finding comes from Umanitek's checked threat graph, and
-only verified rules may block. A `community` finding comes from the open community graph and
-can only flag.
+Each finding has a `tier`, which says where its rule comes from (all five are in [Read findings](findings.md)).
+Of the two threat graphs, only Umanitek's checked graph (`verified`) may block; a finding from the open community
+graph (`community`) can only flag. Blackbox's own protections on this machine (`local`) may block too.
 
 ## When Blackbox cannot judge
 

@@ -4,16 +4,27 @@
 > releases send none. Everything on this page also works against the
 > [test engine](testing.md#run-these-pages-against-the-test-engine).
 
-`bb.events` tells your program what happens in Blackbox, in order: a new finding, an agent
-asking for a permission, a change waiting for the person. Each event has:
+`bb.events` tells your program what happens in Blackbox, in order. Each event has:
 
 | Field | What it holds |
 |---|---|
-| `kind` | what happened, such as `finding` or `ask` |
+| `kind` | what happened (below) |
 | `summary` | one line for the person |
-| `ref` | the id of what it is about (a finding, an ask) |
+| `ref` | the id of what it is about (for a finding, the finding's id) |
 | `at` | when, in seconds since 1970 |
 | `cursor` | the event's place in the log: keep it to carry on from there later |
+
+## Which events Blackbox sends
+
+Today Blackbox sends two kinds:
+
+- `finding`: each new finding, as it is written;
+- `gap`: events were missed (see [below](#gaps-when-events-were-missed)).
+
+The API also names `verdict.blocked`, `ask.waiting`, `ask.answered`, `approval.waiting`, `approval.done`,
+`shield.changed`, `protection.changed` and `health.changed`. Blackbox does not send these yet, so do not wait for
+them. To see asks and held changes, read `bb.permissions.requests()` and `bb.approvals.waiting()`. Write your code
+so it ignores a kind it does not know: a newer Blackbox may send more.
 
 ## Stream events, and carry on where you stopped
 
@@ -72,7 +83,7 @@ This run started from a cursor saved long ago:
 ```text
 Some events were missed while this program was away.
 finding: Risky install script
-ask: Codex asks to reach github.com
+finding: Package published yesterday
 ```
 
 `stream.close()` ends the stream. Without it, the loop waits for new events for as long as your
@@ -153,4 +164,4 @@ from now, prints each new finding, and says when events were missed.
 ## Who sees what
 
 The person's own programs see every event. Code an agent runs sees only what
-concerns that agent, such as its own asks.
+concerns that agent: the findings about its own actions.

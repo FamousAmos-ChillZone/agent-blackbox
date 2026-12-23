@@ -133,6 +133,11 @@ read, retried once: audit
 | `answer(operation, record)` | `answer(operation, record)` | what any other operation answers (a record; a list of them for a list operation). Until you script one it answers the spec's example: every field, empty values |
 | `example(operation)` | `example(operation)` | that example, to change one field and script it back |
 | `changes` | `changes` | every change answered that way, as `(operation, body)` in order, so you can check what your code sent |
+| `add_finding(finding)` | `addFinding(finding)` | add a finding: the finding lists show it, and it is sent as a `finding` event |
+| `emit(kind, ref, summary)` | `emit(kind, ref, summary)` | add one event to the log. A real Blackbox sends only `finding` (and `gap`) today, so emit another kind only to test that your code ignores it |
+| `max_events`, `reset_events()` | `maxEvents`, `resetEvents()` | how many events are kept; lose the log, so a saved cursor reads a `gap` first |
+| `approve(id)`, `deny(id)` | `approve(id)`, `deny(id)` | answer a held change as the person would |
+| `swap_in_impostor()` | (Python only) | stop, and let another program take the port: tests that your client never sends a credential to it |
 | `stop()` | `await stop()` | stop answering, as if Blackbox went away |
 
 ## What the test engine does not do
@@ -140,7 +145,10 @@ read, retried once: audit
 It answers checks with the verdict you script; it does not judge actions. Test your own logic
 with it, not Blackbox's rules.
 
-It serves every operation of the API, but one without a behaviour of its own (listed in `OWN`) answers an empty
-example until you script it, never real data. It does not answer an approval itself (`approvals.answer`,
-`approvals.challenge`, `approvals.confirm` answer 501, each with its reason in `NOT_SERVED`): call `approve(id)` or
-`deny(id)` as the person would.
+It serves every operation of the API but three. The ones with a behaviour of their own are listed in `OWN`; every
+other one answers the spec's example (every field, empty values) until you script it with `answer()`, never real
+data. So `approvals.pair` answers "paired" for any key: pairing's real rules are only in Blackbox.
+
+The three it does not serve are the person's own yes: `approvals.answer`, `approvals.challenge` and
+`approvals.confirm` answer 501, each with its reason in `NOT_SERVED`. Call `approve(id)` or `deny(id)` as the person
+would.

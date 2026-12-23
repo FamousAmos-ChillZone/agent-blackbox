@@ -105,9 +105,9 @@ SCENARIOS: dict[str, Scenario] = {
     "fake_engine": Scenario(standalone=True),
     "run_with_test_engine": Scenario(standalone=True, runs="quickstart"),
     # A cursor saved before the engine's log was reset: the stream must say events were missed, then go on.
-    "events_stream": Scenario(events=(("finding", "Risky install script"), ("ask", "Codex asks to reach github.com")),
+    "events_stream": Scenario(events=(("finding", "Risky install script"), ("finding", "Package published yesterday")),
                               files=(("events.cursor", "e000000.4"),)),
-    "events_on": Scenario(events=(("ask", "Codex asks to reach github.com"), ("finding", "Risky install script"))),
+    "events_on": Scenario(events=(("finding", "Risky install script"),)),
     "connection_lost": Scenario(trouble="dropped"),
     "findings_recent": Scenario(findings=(("high", "verified", "Install script from a known malware host"),
                                           ("medium", "community", "Package published yesterday"),

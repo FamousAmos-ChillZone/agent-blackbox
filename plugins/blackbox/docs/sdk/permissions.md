@@ -55,7 +55,7 @@ These are the person's own programs' calls.
 | `bb.permissions.list(agent)` | `bb.permissions.list(agent)` | each permission's setting for an agent (an agent may read its own) |
 | `bb.permissions.set(capability, mode, agents=...)` | `bb.permissions.set(capability, mode, ...)` | set allow, ask or block; making it stricter applies at once, loosening waits for the person |
 | `bb.permissions.requests()` | `bb.permissions.requests()` | the asks agents made (an agent sees only its own) |
-| `bb.permissions.answer(ask_id, answer)` | `bb.permissions.answer(askId, answer)` | answer an ask: once, always or deny; allowing may wait for the person |
+| `bb.permissions.answer(ask_id, answer, project=False)` | `bb.permissions.answer(askId, answer, project)` | answer an ask with one of its `answers`: `once`, `agent` (this kind of agent), `all` (every agent) or `deny`. `project` keeps an `agent` or `all` allow to the ask's project. Every allow waits for the person; a deny applies at once |
 | `bb.permissions.held_back()` | `bb.permissions.heldBack()` | permissions Blackbox stopped asking about after the person said no several times |
 | `bb.permissions.catalogue()` | `bb.permissions.catalogue()` | the permissions card: every permission, explained, with where each is set |
 | `bb.permissions.clear(...)` | `bb.permissions.clear(...)` | remove one rule (removing a block or an ask waits for the person) |
@@ -154,3 +154,5 @@ they can take. A companion app the person paired answers in their name with its 
   change's own fields;
 - Blackbox checks the process that sends a pairing or an answer: a process an agent started or drives is
   never the app.
+
+The exact signatures, with test vectors, are in [Native clients](native-clients.md#4-a-companion-apps-signatures).
