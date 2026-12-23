@@ -20,7 +20,12 @@ They describe the SDK as it ships with Blackbox.
     not tell that program from one an agent started.
   - Code an agent starts and detaches (a double fork, `nohup`, a system launcher) still counts as that agent when it
     runs inside the agent's sandbox (Linux) or under the agent's app (macOS), and the owner key used from it is
-    recorded as a HIGH finding.
+    recorded as a HIGH finding. A line of parents too deep to read to its top counts as unread.
+  - Two cases this can not tell, so the sandbox is the real boundary for them: on Linux, an agent running WITHOUT
+    Blackbox's sandbox that starts a program and detaches it (nothing is left that ties the program to the agent);
+    on macOS, a program the system's launcher or Terminal starts for an agent that was itself started from a
+    terminal (the app the system holds responsible is the terminal, not the agent). Run agents in Blackbox's
+    sandbox, where these programs stay the agent's.
   - Another local program, with no owner key and not an agent's, may only ask whether Blackbox is running, read the
     threat graph's status and ask for a check ([`scope_refused`](errors/scope_refused.md) for the rest).
 - **Agents cannot loosen their own rules.** Code an agent runs may check, ask and read about
