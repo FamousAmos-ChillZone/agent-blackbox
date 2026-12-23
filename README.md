@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,013 Python files, 151,124 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,013 Python files, 151,124 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,16 +936,16 @@ plugins/blackbox/
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,717 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 67 | 8,762 | `██████` |
+| `dashboard/` | 67 | 8,766 | `██████` |
 | `ruleset/` | 46 | 8,410 | `██████` |
-| `engine/` | 38 | 5,865 | `████` |
+| `engine/` | 38 | 5,864 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `sdk/` | 32 | 4,349 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
 | `audit/` | 14 | 2,246 | `█` |
-| `approvals/` | 12 | 1,738 | `█` |
+| `approvals/` | 12 | 1,735 | `█` |
 | `notify/` | 12 | 1,614 | `█` |
 | `desktop/` | 4 | 886 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -1504,7 +1504,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 67 files · 8,762 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 67 files · 8,766 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1941,7 +1941,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 12 files · 1,738 lines</summary>
+<summary><b><code>approvals/</code></b> · 12 files · 1,735 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2009,7 +2009,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 38 files · 5,865 lines</summary>
+<summary><b><code>engine/</code></b> · 38 files · 5,864 lines</summary>
 
 | File | What it does |
 |---|---|

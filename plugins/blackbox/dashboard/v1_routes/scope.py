@@ -42,6 +42,9 @@ class Caller:
     #: name binds to (``engine.custom_agents``).
     program: str = ""
     signer: str = ""
+    #: The whole process lookup this caller was decided from (None: none was made), for a check that needs more of it
+    #: than the scope — the companion app's (``approval_routes.companion_caller``).
+    asker: Optional[Any] = None
 
 
 def record_high(*, agent: str, pid: int) -> None:
@@ -64,13 +67,13 @@ def resolve(request: Any, change_token: str) -> Caller:
     read = bool(asker.pid and asker.read)
     if owner and agent:
         record_high(agent=agent, pid=asker.pid)
-        return Caller(AGENT, agent, asker.pid, program=program, signer=asker.signer)
+        return Caller(AGENT, agent, asker.pid, program=program, signer=asker.signer, asker=asker)
     if owner:   # P1: S1 could not look at an unread ancestry, so such an owner reads but never changes
-        return Caller(OWNER, "", asker.pid, verified=read, program=program, signer=asker.signer)
+        return Caller(OWNER, "", asker.pid, verified=read, program=program, signer=asker.signer, asker=asker)
     if agent:
-        return Caller(AGENT, agent, asker.pid, program=program, signer=asker.signer)
+        return Caller(AGENT, agent, asker.pid, program=program, signer=asker.signer, asker=asker)
     # T2: an unidentified caller's ancestry is recorded too — it may use a bound name only when it was read.
-    return Caller(UNIDENTIFIED, "", asker.pid, verified=read, program=program, signer=asker.signer)
+    return Caller(UNIDENTIFIED, "", asker.pid, verified=read, program=program, signer=asker.signer, asker=asker)
 
 
 def admit(route: engine.contract.Route, caller: Caller) -> Optional[tuple[int, str, str]]:

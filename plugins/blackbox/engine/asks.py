@@ -22,7 +22,7 @@ from . import models
 from .changes import Outcome, approval_record, through_approvals
 
 if TYPE_CHECKING:   # imported lazily inside the functions
-    from .. import shields
+    from .. import approvals, shields
 
 FILES = "file-shield"
 PERMISSION_SET_ROUTE = f"/api/shields/{FILES}/api/permission-set"
@@ -144,15 +144,14 @@ def challenge(approval_id: str) -> models.ApprovalChallenge:
     return models.ApprovalChallenge(nonce=step.nonce, folder=step.folder)
 
 
-def answer_approval(approval_id: str, answer: models.ApprovalAnswer, program: str, pid: int = 0,
-                    started: Optional[float] = None) -> Optional[models.Approval]:
-    """A companion app's signed answer to *approval_id* (``approvals.GATE.answer``), sent by process *pid* (started at
-    *started*) running *program* ("" when it could not be told, or is an agent's): the change as it now stands —
-    approved, or denied — or None when the answer was refused (no such waiting change, a proof that does not fit
-    the paired key, or a process that is not the pinned companion app, which is recorded HIGH)."""
-    from .. import agent_hooks, approvals
-    if not approvals.GATE.answer(approval_id, answer.approve, answer.proof, program, pid, started,
-                                 agent_hooks.process_started):
+def answer_approval(approval_id: str, answer: models.ApprovalAnswer,
+                    caller: approvals.Caller) -> Optional[models.Approval]:
+    """A companion app's signed answer to *approval_id* (``approvals.GATE.answer``) from *caller*, its process as the
+    pairing route checks it (an ``approvals.Caller``): the change as it now stands — approved, or denied — or None
+    when the answer was refused (no such waiting change, a proof that does not fit the paired key, or a process that
+    is not the pinned companion app, which is recorded HIGH)."""
+    from .. import approvals
+    if not approvals.GATE.answer(approval_id, answer.approve, answer.proof, caller):
         return None
     return approval(approval_id)
 

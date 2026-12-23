@@ -16,7 +16,8 @@ from __future__ import annotations
 import json
 from typing import Any, Callable
 
-from ... import engine, shields
+from ... import approvals, engine, shields
+from ..approval_routes import companion_caller   # the ONE check of the app's process, shared with pairing
 from . import answers
 from .handlers import Call, own_instance
 from .scope import AGENT
@@ -116,21 +117,15 @@ def _confirm(call: Call) -> Any:
 
 
 def _answer_approval(call: Call) -> Any:
-    """A companion app's signed answer. The process checked against the pinned app is the caller's own, by its pid and
-    start time, and only when its process was read and is no agent's (DEC-314): otherwise none, which a pinned system
-    refuses."""
-    from ... import agent_hooks
-    from ...kernel import code_signing
+    """A companion app's signed answer. The caller's process is checked as the pairing route checks it, through the
+    one :func:`companion_caller` (an agent's, automated or agent-scoped process is no app; DEC-314, AO1)."""
     answer = record(call, engine.models.ApprovalAnswer)
     held = call.front.asks.approval(call.ident)
     if held is None or held.state in ("denied", "expired"):
         return answers.error(call.request, 404, "not_found", "no such held change")
     if held.state != "waiting":
         return answers.error(call.request, 409, "invalid_request", "this change was already answered")
-    own = bool(call.caller.verified and not call.caller.agent and call.caller.program and call.caller.pid)
-    program, pid = (code_signing.bundle_of(call.caller.program), call.caller.pid) if own else ("", 0)
-    result = call.front.asks.answer_approval(call.ident, answer, program, pid,
-                                             agent_hooks.process_started(pid) if own else None)
+    result = call.front.asks.answer_approval(call.ident, answer, companion_caller(call.caller.asker, approvals.STORE))
     return answers.ok(result) if result else answers.error(
         call.request, 403, "not_authorized", "the answer's proof does not fit the paired companion app, or it was not "
                                              "sent by that app", param="proof")

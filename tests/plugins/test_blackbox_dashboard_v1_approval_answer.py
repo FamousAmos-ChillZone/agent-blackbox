@@ -89,6 +89,26 @@ def test_the_answer_is_checked_by_the_asking_process_its_pid_and_start_time(v1):
     assert v1.asked == [(APP, 4243, STARTED, STARTED)]
 
 
+@pytest.mark.parametrize("driven", [{"automated": "--remote-debugging-port"}, {"scope": "agent-claude-code.scope"},
+                                    {"agent": "claude-code"}, {"read": False}])
+def test_an_app_process_an_agent_drives_or_runs_can_not_answer(v1, driven):
+    """The engine owner's review of S4 piece 4: the answer route judged the app's process more loosely than the pairing
+    route (an automated app, or one in an agent's scope, passed). Both now use ONE check of the app's process."""
+    record = _held(v1)
+    fields = {"pid": 4243, "program": APP + "/Contents/MacOS/Companion", "signer": "", "agent": "", "read": True, **driven}
+    v1.caller["asker"] = v1.asker(**fields)
+    answered = v1.client.post(f"/api/v1/approvals/{record['id']}/answer", headers={"X-Blackbox-Token": v1.bearer},
+                              json={"approve": True, "proof": _proof(record)})
+    assert answered.status_code == 403
+    assert load_blackbox("approvals").STORE.state(record["id"]) == "waiting"
+
+
+def test_the_answer_and_the_pairing_route_check_the_app_through_one_function():
+    from plugins.blackbox.dashboard import approval_routes
+    from plugins.blackbox.dashboard.v1_routes import change_handlers
+    assert change_handlers.companion_caller is approval_routes.companion_caller
+
+
 def test_the_pinned_apps_no_denies_it(v1):
     record = _held(v1)
     answered = v1.client.post(f"/api/v1/approvals/{record['id']}/answer", headers=_from(v1, APP + "/Contents/MacOS/Companion"),
