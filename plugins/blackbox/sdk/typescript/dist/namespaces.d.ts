@@ -73,6 +73,10 @@ export declare class Change<T> {
 declare class Namespace {
     protected readonly c: Requester;
     constructor(c: Requester);
+    /** One read. WHY the longer timeout: a read that waits (a long-poll: `wait` seconds in its query) is answered only once
+     * something changes or the wait is up, so its own timeout is that wait plus the client's (as the event stream's read
+     * is), for every such read at once. */
+    private read;
     protected fetchOne<T>(target: Target, values?: Record<string, string | number | null | undefined>): Promise<T>;
     protected fetchPage<T>(target: Target, values?: Record<string, string | number | null | undefined>): Promise<Page<T>>;
     protected post<T>(target: Target, body: unknown): Promise<T>;
@@ -106,6 +110,7 @@ export declare class Permissions extends AgentPermissions {
     set(capability: string, mode: "allow" | "ask" | "block", options?: {
         agents?: string[];
         project?: string | null;
+        ports?: number[];
     }): Promise<Change<Page<m.Permission>>>;
     /** Answer with one of the ask's `answers` (`always` still answers, as an older client's); `project` keeps an
      * `agent` or `all` allow to the ask's `project_choice`. Every allow waits for the person; deny applies at once. */
@@ -139,7 +144,10 @@ export declare class Permissions extends AgentPermissions {
         row?: string;
     }): Promise<Change<m.PermissionCatalogue>>;
     /** Accept a place this machine could not close to agents as open (that waits for the person). */
-    acceptOpenPlace(path: string): Promise<Change<m.PermissionCatalogue>>;
+    acceptOpenPlace(place: string | {
+        path?: string;
+        row?: string;
+    }): Promise<Change<m.PermissionCatalogue>>;
     clearOpenPlace(place: {
         path?: string;
         row?: string;

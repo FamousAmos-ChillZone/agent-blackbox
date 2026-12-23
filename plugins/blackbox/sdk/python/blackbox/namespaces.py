@@ -59,14 +59,24 @@ class _Namespace:
     def _send(self, target: _Target, **request: object):   # one request to *target* (``_op``)
         return self._c.request(target.method, target.path, **request)
 
+    def _read(self, target: _Target, query: dict[str, object]):
+        """One read. WHY the longer timeout: a read that waits (a long-poll: ``wait`` seconds in its query) is answered
+        only once something changes or the wait is up, so its own timeout is that wait plus the client's (as the event
+        stream's read is), for every such read at once."""
+        wait = float(query.get("wait") or 0)
+        options = getattr(self._c, "options", None)
+        if wait > 0 and options is not None:
+            return self._send(target, query=_query(**query), timeout=wait + options.timeout)
+        return self._send(target, query=_query(**query))
+
     def _get(self, target: _Target, record: type, **query: object):
-        return record.from_json(self._send(target, query=_query(**query)).body)
+        return record.from_json(self._read(target, query).body)
 
     def _list(self, target: _Target, record: type, **query: object) -> Page:
         """One page of the list at *target*; its ``iter_all`` asks the same list from each next cursor."""
         def fetch(cursor: str) -> Page:
             return self._list(target, record, **{**query, "cursor": cursor})
-        return _page(self._send(target, query=_query(**query)), record, fetch)
+        return _page(self._read(target, query), record, fetch)
 
     def _change(self, target: _Target, body: dict, record: type, *, many: bool = False) -> Change:
         answer = self._send(target, body=body)
