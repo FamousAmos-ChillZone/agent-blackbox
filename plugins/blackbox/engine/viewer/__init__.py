@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import hmac
 import re
 
 from .. import models
@@ -52,8 +53,11 @@ PUBLIC_TIERS = ("verified", "community")
 
 
 def opaque(identifier: str) -> str:
-    """*identifier* as the view reads a rule the person made: a stable token that names nothing ("local:" + 16 hex)."""
-    return "local:" + hashlib.sha256(identifier.encode("utf-8")).hexdigest()[:16]
+    """*identifier* as the view reads a rule the person made: a stable token that names nothing ("local:" + 16 hex),
+    keyed by this Blackbox's own secret (``kernel.session_token.opaque_secret``) so a guest can not test candidates."""
+    from ...kernel import session_token
+    keyed = hmac.new(session_token.opaque_secret(), identifier.encode("utf-8"), hashlib.sha256)
+    return "local:" + keyed.hexdigest()[:16]
 
 
 def finding(found: models.Finding) -> models.Finding:

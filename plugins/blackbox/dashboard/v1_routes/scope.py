@@ -57,7 +57,7 @@ def record_high(*, agent: str, pid: int) -> None:
     """S1's HIGH finding: Blackbox's owner key was used from an agent's process (its bearer, or the read-only view's
     key derived from it: either means the agent read a key file it is refused)."""
     finding = {"identifier": "blackbox-owner-key-from-agent", "category": "escalation", "severity": "high",
-               "title": "An agent's process used Blackbox's owner key", "tool_name": "blackbox-api",
+               "title": "An agent's process used Blackbox's owner key or its read-only key", "tool_name": "blackbox-api",
                "confirmed": True, "source": "custom"}
     audit.record(event="sdk.owner_key_from_agent", findings=[finding], detail={"agent": agent, "pid": pid})
     logger.warning("blackbox: the owner key was used from agent %s (pid %s); treated as that agent", agent, pid)

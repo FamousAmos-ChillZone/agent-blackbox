@@ -20,6 +20,8 @@ Usage::
 
 from __future__ import annotations
 
+import os
+import secrets
 from pathlib import Path
 
 from .. import constants
@@ -49,4 +51,31 @@ def read() -> str:
         return ""
 
 
-__all__ = ["FILE", "VIEWER_FILE", "path", "read", "write", "write_viewer"]
+#: The secret that keys the read-only view's opaque ids (``engine.viewer.opaque``), in Blackbox's home.
+OPAQUE_FILE = "viewer-opaque.key"
+
+
+def opaque_secret() -> bytes:
+    """The read-only view's opaque-id secret: made once (32 random bytes, hex, owner-only) and the same ever after, so
+    an opaque id is stable across restarts. WHY a secret: a plain hash of a local rule's id (``watch:host:<host>``)
+    lets a guest test candidate hosts; keyed, it names nothing. It is a ``*.key`` file in Blackbox's home, refused to
+    agents as every key file is. Made with an exclusive create, so two processes starting at once never keep two."""
+    secret_path = constants.blackbox_home() / OPAQUE_FILE
+    for _attempt in range(2):
+        try:
+            kept = secret_path.read_text(encoding="utf-8").strip()
+        except FileNotFoundError:
+            kept = ""
+        if kept:
+            return kept.encode("utf-8")
+        secret_path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            handle = os.open(secret_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            continue   # another process made it first: read theirs
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.write(secrets.token_hex(32) + "\n")
+    return secret_path.read_text(encoding="utf-8").strip().encode("utf-8")
+
+
+__all__ = ["FILE", "OPAQUE_FILE", "VIEWER_FILE", "opaque_secret", "path", "read", "write", "write_viewer"]
