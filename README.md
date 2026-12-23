@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,048 Python files, 157,650 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,049 Python files, 157,668 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -937,7 +937,7 @@ plugins/blackbox/
 | `agent_hooks/` | 58 | 11,754 | `████████` |
 | `community/` | 73 | 10,986 | `███████` |
 | `ruleset/` | 47 | 8,660 | `██████` |
-| `engine/` | 49 | 8,504 | `██████` |
+| `engine/` | 50 | 8,522 | `██████` |
 | `dashboard/` | 66 | 7,924 | `█████` |
 | `sync/` | 41 | 6,806 | `████` |
 | `sdk/` | 47 | 6,651 | `████` |
@@ -2018,7 +2018,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 49 files · 8,504 lines</summary>
+<summary><b><code>engine/</code></b> · 50 files · 8,522 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2065,7 +2065,8 @@ Click a module to open its file list.
 | `network.py` | The engine's Network Shield page entries: the page's reads as the public |
 | `notifications/__init__.py` | The engine's notifications entries: the ONE |
 | `proof.py` | The engine's side of the connection proof and the credential (the client's ``blackbox/proof.py``) |
-| `readings.py` | How the engine's reads map each package's own answer onto a public record (``engine.models``): the agents, the |
+| `readings/__init__.py` | How the engine's reads map each package's own answer onto a public record (``engine.models``): the agents, the |
+| `readings/network.py` | Network Shield's machine and traffic readings as public records (``engine.network`` reads them through |
 | `threat_rules.py` | What the verified threat graph says about one rule, by its identifier |
 | `verdicts.py` | Today's guard and audit answers as the public records: a ``ToolCallVerdict`` as a ``Verdict``, a |
 | `viewer/__init__.py` | The records the dashboard's read-only view reads: one reduction per record kind, the ONE place each is |
