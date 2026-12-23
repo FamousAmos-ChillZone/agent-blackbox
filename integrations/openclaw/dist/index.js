@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9fae80cda9315ce7cd710675e4219d8af31eccabb52636549943fbe3f019dda8 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:5fc142f2fa3a6ecf66566bf43061bb36b4f58a7a2b3564970acc1d702a17e69c */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4135,8 +4135,7 @@ var FINDING_FIELDS = [
   ["project", () => ""],
   ["matched", () => ""],
   ["evidence", () => ""],
-  ["fields", () => {
-  }],
+  ["fields", () => ({})],
   ["key", () => ""],
   ["blocking", () => false],
   ["rank", () => 0],
@@ -4169,8 +4168,7 @@ function decodeVerdict(body) {
 }
 var CHECKREQUEST_FIELDS = [
   ["tool", null],
-  ["args", () => {
-  }],
+  ["args", () => ({})],
   ["cwd", () => ""],
   ["agent", () => null]
 ];
@@ -4502,8 +4500,7 @@ var ERRORBODY_FIELDS = [
   ["doc_url", () => ""],
   ["request_id", () => ""],
   ["retryable", () => false],
-  ["details", () => {
-  }],
+  ["details", () => ({})],
   ["param", () => ""]
 ];
 function decodeErrorBody(body) {
@@ -4535,8 +4532,7 @@ var SETTINGS_FIELDS = [
   ["record_prompt_text", () => false],
   ["history_days", () => 30],
   ["categories", () => [], decodeCategorySetting],
-  ["category_labels", () => {
-  }],
+  ["category_labels", () => ({})],
   ["protected_paths", () => []],
   ["default_protected_paths", () => []],
   ["discover", () => true],
@@ -5898,8 +5894,7 @@ var ENFORCERSTATUS_FIELDS = [
   ["cut_active", () => false],
   ["ssh_lockdown_active", () => false],
   ["remote_lock_active", () => false],
-  ["errors", () => {
-  }],
+  ["errors", () => ({})],
   ["pf_enabled", () => null],
   ["resolver_ok", () => null],
   ["cut_total", () => 0],
