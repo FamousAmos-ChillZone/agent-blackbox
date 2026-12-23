@@ -1,4 +1,4 @@
-// Draws shields.js's cards, banners and events window in Node with a small DOM stand-in (no browser, no server), the
+// Draws shields.js's cards, banners, events window and Settings groups in Node with a small DOM stand-in (no browser, no server), the
 // page's v1 client answered LIVE by the test: every request the page sends is written to stdout as one line
 //   REQ {"method", "path", "headers", "body"}  (path with its query; body: the parsed JSON, or null)
 // and its answer read back from stdin as one line {"status", "body"}. /api/session is a request like any other.
@@ -6,13 +6,19 @@
 //   node tests/plugins/shield_cards_render.mjs <shields.js> <index.html> <steps.json>
 //   steps: [{"click": [attribute, value]}            a click on the drawn element with that attribute (value "" = any)
 //           {"call": [name, ...args]}                 shieldsUI[name](...args), its answer kept in "calls"
-//           {"refresh": true}]                        shieldsUI.refresh()
+//           {"refresh": true}                         shieldsUI.refresh()
+//           {"edit": [shield, field, text]}           text typed into that shield's lines box (an input event)
+//           {"tick": [shield, field, option, on]}     that checkbox (option null: the field's own) ticked or not
+//           {"dialog": button text}]                  that button of the dialog approvals.js opened, pressed
+//   "call" takes a dotted name ("settings.save"); an answer that is a promise is kept as what it resolves to
+//   ({"rejected": message} when it fails; still a promise when it never settled).
 //   each step runs once every request before it has its answer.
-//   -> last line: OUT {"banners": html, "cards": html, "overlay": html, "text": {banners, cards, overlay},
-//                      "calls": [...], "toasts": [[text, kind], ...], "posted": [[url, body], ...] (deps.postJSON),
-//                      "errors": [...]}
+//   -> last line: OUT {"banners": html, "cards": html, "overlay": html, "settings": html (#set-shields),
+//                      "text": {banners, cards, overlay, settings, dialog}, "calls": [...], "toasts": [[text, kind], ...],
+//                      "posted": [[url, body], ...] (deps.postJSON), "errors": [...]}
 // The v1 loader is index.html's own `var v1Promise` and `function v1()`, run in the page's context: shields.js is
-// mounted as index.html mounts it, with that v1 and index.html's esc and shortWhen.
+// mounted as index.html mounts it, with that v1 and index.html's esc and shortWhen. The page's /approvals.js runs
+// first, as index.html loads it: it wraps fetch, so a held change (428) opens its dialog.
 import { readFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 import vm from "node:vm";
@@ -53,11 +59,13 @@ const encode = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;
 class Text { constructor(raw) { this.raw = raw; this.parentNode = null; } get textContent() { return decode(this.raw); } html() { return this.raw; } }
 class Element {
   constructor(tag) { this.tagName = tag.toUpperCase(); this.attributes = {}; this.children = []; this.parentNode = null;
-                     this.hidden = false; this.className = ""; this.disabled = false; this.title = "";
+                     this.hidden = false; this.className = ""; this.disabled = false; this.title = ""; this.checked = false; this.value = "";
                      const props = {}; this.style = { setProperty: (name, value) => { props[name] = value; }, props }; }
   setAttribute(name, value) { if (name === "class") this.className = String(value); else this.attributes[name] = String(value); }
   getAttribute(name) { return name === "class" ? this.className : name in this.attributes ? this.attributes[name] : null; }
   appendChild(child) { child.parentNode = this; this.children.push(child); return child; }
+  append(...nodes) { nodes.forEach((node) => this.appendChild(node)); }
+  remove() { if (this.parentNode) this.parentNode.children = this.parentNode.children.filter((child) => child !== this); }
   get textContent() { return this.children.map((child) => child.textContent).join(""); }
   set textContent(value) { this.children = []; this.appendChild(new Text(encode(value))); }
   get innerHTML() { return this.children.map((child) => child.html()).join(""); }
@@ -65,7 +73,7 @@ class Element {
   insertAdjacentHTML(_where, markup) { parse(String(markup)).forEach((node) => this.appendChild(node)); }   // "beforeend" only
   html() {
     const attrs = Object.entries(this.attributes).map(([k, v]) => ` ${k}="${encode(v)}"`).join("") +
-      (this.className ? ` class="${encode(this.className)}"` : "") + (this.hidden ? " hidden" : "") + (this.disabled ? " disabled" : "");
+      (this.className ? ` class="${encode(this.className)}"` : "") + (this.hidden ? " hidden" : "") + (this.disabled ? " disabled" : "") + (this.checked ? " checked" : "");
     const tag = this.tagName.toLowerCase();
     return VOID.has(tag) ? `<${tag}${attrs} />` : `<${tag}${attrs}>${this.innerHTML}</${tag}>`;
   }
@@ -98,7 +106,8 @@ function parse(markup) {
       const el = new Element(m[2]);
       for (const a of (m[3] || "").matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'))?/g)) {
         const value = decode(a[2] !== undefined ? a[2] : a[3] !== undefined ? a[3] : "");
-        if (a[1] === "hidden") el.hidden = true; else if (a[1] === "disabled") el.disabled = true; else el.setAttribute(a[1], value);
+        if (a[1] === "hidden") el.hidden = true; else if (a[1] === "disabled") el.disabled = true;
+        else if (a[1] === "checked") el.checked = true; else el.setAttribute(a[1], value);
       }
       at.appendChild(el);
       if (!m[4] && !VOID.has(m[2].toLowerCase())) at = el;
@@ -140,9 +149,13 @@ const context = {
   setTimeout: (run) => setTimeout(run, 0), clearTimeout() {}, setInterval() {}, clearInterval() {}, fetch,
 };
 context.window = context;
-globalThis.fetch = fetch;   // the v1 client runs in Node's own realm (v1_page_loader.mjs)
+// The v1 client runs in Node's own realm (v1_page_loader.mjs): it sends through the page's fetch as it is at each call,
+// so approvals.js's wrapper sees its requests too.
+globalThis.fetch = (...request) => context.fetch(...request);
 globalThis.location = { origin: "http://127.0.0.1:9712", hash: "", pathname: "/", search: "" };
 vm.createContext(context);
+vm.runInContext(readFileSync(new URL("../../plugins/blackbox/dashboard/static/approvals.js", import.meta.url), "utf8"), context,
+                { filename: "approvals.js", ...DYNAMIC });
 const page = readFileSync(indexPath, "utf8");
 const prelude = ["var v1Promise = null;", "function v1() {", "function esc(s) {", "function shortWhen(ts) {"].map((start) => block(page, start)).join("\n");
 context.__posted = posted;
@@ -163,6 +176,20 @@ async function settle() {
   for (let quiet = 0; quiet < 15;) { await new Promise((resolve) => setTimeout(resolve, 2)); quiet = inflight ? 0 : quiet + 1; }
 }
 await settle();
+// The settings input an edit step names: [data-shield-id] + [data-field] (+ [data-option]).
+function settingsInput(shield, field, option) {
+  return body.querySelectorAll(`[data-shield-id="${shield}"]`).find((el) => el.getAttribute("data-field") === field &&
+    (option == null ? el.getAttribute("data-option") === null : el.getAttribute("data-option") === option)) || null;
+}
+function fire(type, target) { (listeners[type] || []).forEach((handler) => handler({ target, stopPropagation() {} })); }
+function keep(answer) {   // a promise is kept as what it resolves to, in its place in "calls"
+  const at = calls.length;
+  calls.push(answer);
+  if (answer && typeof answer.then === "function") {
+    answer.then((value) => { calls[at] = value === undefined ? null : value; },
+                (error) => { calls[at] = { rejected: String(error && error.message) }; });
+  }
+}
 for (const step of steps) {
   try {
     if (step.click) {
@@ -172,18 +199,35 @@ for (const step of steps) {
       else (listeners.click || []).forEach((handler) => handler({ target, stopPropagation() {} }));
     } else if (step.call) {
       const [name, ...args] = step.call;
-      calls.push(context.shieldsUI[name](...args));
+      const path = name.split("."), method = path.pop();
+      const owner = path.reduce((at, key) => at[key], context.shieldsUI);
+      keep(owner[method](...args));
+    } else if (step.edit || step.tick) {
+      const [shield, field, ...rest] = step.edit || step.tick;
+      const input = settingsInput(shield, field, step.tick ? rest[0] : null);
+      if (!input) errors.push("no such settings input: " + JSON.stringify(step.edit || step.tick));
+      else if (step.edit) { input.value = rest[0]; fire("input", input); }
+      else { input.checked = rest[1] === true; fire("change", input); }
+    } else if (step.dialog) {
+      const button = body.querySelectorAll("[role]").filter((el) => el.getAttribute("role") === "dialog").flatMap(walkAll)
+        .find((el) => el.tagName === "BUTTON" && el.textContent === step.dialog);
+      if (!button || typeof button.onclick !== "function") errors.push("no dialog button: " + step.dialog);
+      else await button.onclick();
     } else if (step.refresh) {
       context.shieldsUI.refresh();
     }
   } catch (error) { errors.push(String(error && error.stack)); }
   await settle();
 }
+function walkAll(node) { return node.children.filter((c) => c instanceof Element).flatMap((c) => [c, ...walkAll(c)]); }
 const overlay = body.children.find((node) => node.className === "wev-overlay") || null;
+const flat = (text) => text.replace(/\s+/g, " ").trim();
+const dialogs = body.children.filter((node) => node instanceof Element && node.getAttribute("role") === "dialog");
 const out = { banners: hosts["shield-banners"].innerHTML, cards: hosts["shield-cards"].innerHTML, overlay: overlay ? overlay.html() : "",
-              text: { banners: hosts["shield-banners"].visibleText().replace(/\s+/g, " ").trim(),
-                      cards: hosts["shield-cards"].visibleText().replace(/\s+/g, " ").trim(),
-                      overlay: overlay ? overlay.visibleText().replace(/\s+/g, " ").trim() : "" },
+              settings: hosts["set-shields"].innerHTML,
+              text: { banners: flat(hosts["shield-banners"].visibleText()), cards: flat(hosts["shield-cards"].visibleText()),
+                      overlay: overlay ? flat(overlay.visibleText()) : "", settings: flat(hosts["set-shields"].visibleText()),
+                      dialog: flat(dialogs.map((dialog) => dialog.visibleText()).join(" ")) },
               calls, toasts, posted, errors };
 // WHY exit once written: the v1 client's abort timers stay pending in Node's own realm.
 process.stdout.write("OUT " + JSON.stringify(out) + "\n", () => process.exit(0));
