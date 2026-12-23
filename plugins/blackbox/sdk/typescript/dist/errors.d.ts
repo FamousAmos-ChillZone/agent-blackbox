@@ -27,6 +27,8 @@ export interface ErrorFacts {
     param?: string;
     /** The seconds the engine asked the caller to wait before asking again (its `Retry-After`). */
     retryAfter?: number | null;
+    /** The engine's answer carried the v1 error envelope (`{"error": {code, …}}`). */
+    enveloped?: boolean;
 }
 export declare class BlackboxError extends Error {
     static defaultCode: string;
@@ -40,6 +42,10 @@ export declare class BlackboxError extends Error {
     /** The seconds the engine asked the caller to wait before asking again (its `Retry-After`; null: it named no
      * wait). A read the client retries waits exactly this long, when it fits the client's retry budget. */
     readonly retryAfter: number | null;
+    /** True when the engine's answer carried the v1 error envelope; false for a bare answer (an engine older than v1: the
+     * released 1.9 gate refuses every /api/v1 path with a bare 403) and for an error no engine answered. A caller that
+     * falls back for an older engine keys on this, never on the status alone: a current engine's refusal is enveloped. */
+    readonly enveloped: boolean;
     /** The Idempotency-Key of the change this error is about ("" for any other call): send the SAME change again
      * inside `bb.withIdempotencyKey(..., this)` and it is applied once, whether or not the first reached the engine. */
     idempotencyKey: string;

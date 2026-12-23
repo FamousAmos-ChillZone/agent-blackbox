@@ -42,7 +42,7 @@ class BlackboxError(Exception):
 
     def __init__(self, message: str, *, code: str = "", doc_url: str = "", request_id: str = "",
                  retryable: bool = False, details: Optional[Mapping[str, object]] = None, status: int = 0,
-                 base_url: str = "", param: str = "", retry_after: Optional[float] = None):
+                 base_url: str = "", param: str = "", retry_after: Optional[float] = None, enveloped: bool = False):
         super().__init__(message)
         self.message = message
         self.code = code or self.default_code
@@ -58,6 +58,10 @@ class BlackboxError(Exception):
         #: The seconds the engine asked the caller to wait before asking again (its ``Retry-After``; None: it named
         #: no wait). A read the client retries waits exactly this long, when it fits the client's retry budget.
         self.retry_after = retry_after
+        #: True when the engine's answer carried the v1 error envelope; False for a bare answer (an engine older than
+        #: v1: the released 1.9 gate refuses every /api/v1 path with a bare 403) and for an error no engine answered.
+        #: A caller that falls back for an older engine keys on this, never on the status alone.
+        self.enveloped = enveloped
         #: The Idempotency-Key of the change this error is about ("" for any other call): send the SAME change again
         #: inside ``bb.idempotency_key(this)`` and it is applied once, whether or not the first one reached the engine.
         self.idempotency_key = ""
@@ -207,7 +211,8 @@ def from_answer(status: int, body: object, *, base_url: str, request_id: str = "
         message, doc_url, retryable, details, param = f"the engine answered {status}", "", status >= 500, {}, ""
     cls = BY_CODE.get(code) or BY_CODE.get(BY_STATUS.get(status, "internal"), EngineError)
     return cls(message, code=code, doc_url=doc_url or base_url + DOC_PATH + code, request_id=request_id,
-               retryable=retryable, details=details, status=status, param=param, retry_after=retry_after)
+               retryable=retryable, details=details, status=status, param=param, retry_after=retry_after,
+               enveloped=isinstance(envelope, dict))
 
 
 #: The longest computed pause between two read attempts (seconds); the engine's own Retry-After is not capped.

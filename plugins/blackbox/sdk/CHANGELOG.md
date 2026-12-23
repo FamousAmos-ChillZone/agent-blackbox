@@ -18,6 +18,9 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- Every client error says whether the engine's answer carried the v1 error envelope (`enveloped`, Python and
+  TypeScript; false when no engine answered). A program that falls back for an engine older than v1 keys on it: the
+  1.9 engines refuse every `/api/v1` path with a bare 403, while a current engine's refusal is enveloped.
 - `GET /api/v1/agents/map` (`agents.map` -> `AgentMap`): Python `bb.agents.map()`, TypeScript `bb.agents.map()` —
   "What Blackbox protects", per coding agent, as the dashboard's Docs page reads it: every agent's sources,
   profiles, scopes, launch modes, hook events and coverage rows (each OS, launch mode and layer, its status and the

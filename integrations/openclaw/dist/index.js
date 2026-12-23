@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:a573057e7a846455e3a0da97203d9f4e066357106abac922692db7611611aec7 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:f0435fa01de50bf3c96cedf3608e98673d9f36875ffa493b803bed5481170ead */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3698,6 +3698,10 @@ var BlackboxError = class extends Error {
   /** The seconds the engine asked the caller to wait before asking again (its `Retry-After`; null: it named no
    * wait). A read the client retries waits exactly this long, when it fits the client's retry budget. */
   retryAfter;
+  /** True when the engine's answer carried the v1 error envelope; false for a bare answer (an engine older than v1: the
+   * released 1.9 gate refuses every /api/v1 path with a bare 403) and for an error no engine answered. A caller that
+   * falls back for an older engine keys on this, never on the status alone: a current engine's refusal is enveloped. */
+  enveloped;
   /** The Idempotency-Key of the change this error is about ("" for any other call): send the SAME change again
    * inside `bb.withIdempotencyKey(..., this)` and it is applied once, whether or not the first reached the engine. */
   idempotencyKey = "";
@@ -3712,6 +3716,7 @@ var BlackboxError = class extends Error {
     this.status = facts.status ?? 0;
     this.param = facts.param ?? "";
     this.retryAfter = facts.retryAfter ?? null;
+    this.enveloped = facts.enveloped ?? false;
   }
 };
 var EngineUnavailable = class extends BlackboxError {
@@ -3822,6 +3827,7 @@ function fromAnswer(status, body, baseUrl, requestId = "", retryAfter = null) {
     status,
     param: text(envelope, "param", ""),
     retryAfter,
+    enveloped: envelope !== null,
     docUrl: text(envelope, "doc_url", baseUrl + DOC_PATH + code),
     requestId: text(envelope, "request_id", requestId),
     retryable: envelope ? envelope.retryable === true : status >= 500
@@ -8063,7 +8069,7 @@ var VerdictClient = class {
       const answer = await (await this.link()).request("POST", "/api/v1/check", { body: { tool: toolName, args }, timeoutMs: this.left(deadline) });
       return fromV1(answer.body) ?? await this.afterFailure(deadline);
     } catch (error) {
-      if (error instanceof NotFound || error instanceof EngineTooOld || error instanceof EngineNotRunning || error instanceof BlackboxError && error.status === 403) return this.legacy.ask(toolName, args);
+      if (error instanceof NotFound || error instanceof EngineTooOld || error instanceof EngineNotRunning || error instanceof BlackboxError && error.status === 403 && !error.enveloped) return this.legacy.ask(toolName, args);
       if (error instanceof EngineTimeout || Date.now() >= deadline) return LATE;
       if (error instanceof BlackboxError && NOT_READ.has(error.status)) return UNREAD;
       return this.afterFailure(deadline);
