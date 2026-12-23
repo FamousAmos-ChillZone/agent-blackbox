@@ -8,7 +8,8 @@ protection failed open, silently. Contracts, on a REAL shield (Network Shield) w
 * with no good read yet, it enforces its protective default: on, with no optional choice;
 * each failure is ONE HIGH finding until the shield reads well again (then a new failure is a new one), also across
   processes: every hook call is a process of its own, so a failure that lasts is one finding per hour (its repeats
-  counted on the next), never one per hook call (the review's AK1); a mark that can not be kept never drops one;
+  counted on the next), never one per hook call (the review's AK1); a mark that can not be kept never drops one,
+  and a finding the audit log did not keep is never marked told, so the next process tells it (the review's fix);
 * an absent section is still the shield's defaults (no finding), and a readable one reads as written;
 * while it can not be read, the dashboard's Save holds a change to it (switching it off) for the person.
 """
@@ -34,7 +35,14 @@ def entry(monkeypatch, tmp_path):
     monkeypatch.setattr(modes, "_LAST_GOOD", {}, raising=False)   # raising=False: the parent had no such memory
     monkeypatch.setattr(modes, "_FAILING", set(), raising=False)
     recorded = []
-    monkeypatch.setattr(load_blackbox("audit"), "record", lambda **row: recorded.append(row))
+    written = {"ok": True}   # what the audit log answers: whether the row was kept
+
+    def record(**row):
+        if written["ok"]:
+            recorded.append(row)
+        return written["ok"]
+    monkeypatch.setattr(load_blackbox("audit"), "record", record)
+    current["written"] = written
     current["recorded"] = recorded
     return current
 
@@ -136,3 +144,15 @@ def test_a_mark_that_can_not_be_kept_never_drops_a_finding(entry, monkeypatch, t
     _new_process(monkeypatch)
     _mode()
     assert len(_findings(entry)) == 2
+
+
+def test_a_finding_the_log_did_not_keep_is_told_by_the_next_process(entry, monkeypatch):
+    """The mark says "told" only once the finding was written: a failed write must not hide the next one."""
+    entry["entry"] = CORRUPT[0]
+    entry["written"]["ok"] = False   # this process's finding is not kept (a full disk, a locked log)
+    _mode()
+    assert _findings(entry) == []
+    entry["written"]["ok"] = True
+    _new_process(monkeypatch)
+    _mode()
+    assert len(_findings(entry)) == 1
