@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,089 Python files, 161,489 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,091 Python files, 161,762 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -934,14 +934,14 @@ plugins/blackbox/
 | `kernel/` | 143 | 18,728 | `████████████` |
 | `detection/` | 89 | 14,862 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
-| `agent_hooks/` | 58 | 11,786 | `████████` |
+| `agent_hooks/` | 58 | 11,792 | `████████` |
 | `community/` | 73 | 10,998 | `███████` |
 | `engine/` | 66 | 9,361 | `██████` |
 | `ruleset/` | 48 | 8,923 | `██████` |
 | `dashboard/` | 68 | 8,212 | `█████` |
 | `sdk/` | 59 | 7,329 | `█████` |
 | `sync/` | 41 | 7,106 | `█████` |
-| `setup/` | 20 | 2,811 | `██` |
+| `setup/` | 22 | 3,078 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
 | `audit/` | 15 | 2,364 | `██` |
@@ -1894,7 +1894,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 58 files · 11,786 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 58 files · 11,792 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2227,7 +2227,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>setup/</code></b> · 20 files · 2,811 lines</summary>
+<summary><b><code>setup/</code></b> · 22 files · 3,078 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2237,6 +2237,8 @@ Click a module to open its file list.
 | `blackbox-dkg-runtime-fingerprint.py` | Compute and atomically record the DKG runtime loaded by Blackbox |
 | `checkout_layout.py` | What the installer's checkout of the repository holds on this machine: Hermes (the host) and the |
 | `command_files.py` | Hermes's commands in the person's ``~/.local/bin``: which of them are this install's, and the person's own |
+| `elevate/__init__.py` | The installer's one root step, asked through the system's own password dialog when nobody is at a terminal |
+| `elevate/__main__.py` | ``python -m plugins.blackbox.setup.elevate install\|uninstall``: the installer's root step through the system's |
 | `host_removal.py` | Which parts of the Hermes host an install set up may go, and which stay because the person has |
 | `install_manifest.py` | What Blackbox's installer put on this machine besides Blackbox itself — the install manifest — and |
 | `notifier.py` | ``blackbox notifications`` — the plugin's own native notifier, from the command line |

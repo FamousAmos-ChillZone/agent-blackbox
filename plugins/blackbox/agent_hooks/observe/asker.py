@@ -203,6 +203,12 @@ def automation_of(pids: list[int], commands: list[str]) -> str:
 def who_asks(client_port: int, server_port: int) -> Asker:
     """The process holding the client end of the connection from *client_port* to *server_port*."""
     pid = platform.connection_owner(int(client_port), int(server_port)) if client_port and server_port else None
+    return process_asker(int(pid or 0))
+
+
+def process_asker(pid: int) -> Asker:
+    """*pid* judged as :func:`who_asks` judges a connection's owner: its program, signer, the agent among its parents,
+    whether they could be read, its automation and its agent sandbox scope (``Asker(0, …)`` for no process)."""
     if not pid:
         return Asker(0, "", "", "")
     # WHY at once: a check that pins this process by its start time (the companion app's, AO3) must hold the start

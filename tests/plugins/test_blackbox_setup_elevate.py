@@ -210,3 +210,8 @@ def test_the_release_is_the_manifests_for_this_machine():
     release = elevate.release()
     manifest = (Path(elevate.__file__).resolve().parents[2] / "helper" / "release-manifest.txt").read_text(encoding="utf-8")
     assert f"version {release.version}" in manifest and f"{release.sha256}  {release.asset}" in manifest
+
+
+def test_the_program_asks_nothing_without_one_action(capsys):
+    from plugins.blackbox.setup.elevate.__main__ import main
+    assert main([]) == elevate.REFUSED and main(["install", "extra"]) == elevate.REFUSED
