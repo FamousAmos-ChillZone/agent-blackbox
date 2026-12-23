@@ -109,11 +109,11 @@ def instance(found: models.AgentInstance) -> models.AgentInstance:
     (each can name a folder or quote a command). Its id, parent and sub-agents are :func:`opaque`: each is an unkeyed
     hash of the session id or of the folder and the day (``kernel.agent_hosts.session_keys``), so a guest could hash
     guessed folders and match an instance to them; keyed alike, a sub-agent's parent still equals its session's id.
-    Its end and wait only in the tracker's own words (an agent's own end word is its hook's), no type (a sub-agent's
+    No process id (the owner's only). Its end and wait only in the tracker's own words (an agent's own end word is its hook's), no type (a sub-agent's
     type or an --agent name can be one the person defined, and no catalogue of types exists), and a custom agent
     by an opaque id and a generic name."""
     return dataclasses.replace(found, id=opaque(found.id), parent=_opaque_or_empty(found.parent),
-                               sub_agents=tuple(map(opaque, found.sub_agents)), cwd="", profile="", project="", task="",
+                               sub_agents=tuple(map(opaque, found.sub_agents)), cwd="", profile="", pid=0, project="", task="",
                                launch="", root_note="", last_action="", latest_action=None, type="",
                                end_reason=names.end_reason(found.end_reason), waiting_for=names.waiting_for(found.waiting_for),
                                agent=_agent_id(found.agent), agent_name=names.agent_name(found.agent_name))
@@ -134,7 +134,10 @@ def unprotected(run: models.AgentUnprotectedRun) -> models.AgentUnprotectedRun:
 
 
 def coverage(row: models.AgentCoverage) -> models.AgentCoverage:
-    return dataclasses.replace(row, detail=place_free(row.detail), agent=_agent_id(row.agent), name=names.agent_name(row.name))
+    """No hook config file (a path in the person's home) and no recent sessions (each keyed by an unkeyed hash of its
+    session id, which a guest could match); the trust step and the detail only when they name no place."""
+    return dataclasses.replace(row, detail=place_free(row.detail), agent=_agent_id(row.agent), name=names.agent_name(row.name),
+                               config="", sessions=(), trust_note=place_free(row.trust_note))
 
 
 def connected(card: models.ConnectedAgent) -> models.ConnectedAgent:

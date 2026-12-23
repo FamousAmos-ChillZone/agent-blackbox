@@ -18,6 +18,32 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- `GET /api/v1/agents/map` (`agents.map` -> `AgentMap`): Python `bb.agents.map()`, TypeScript `bb.agents.map()` —
+  "What Blackbox protects", per coding agent, as the dashboard's Docs page reads it: every agent's sources,
+  profiles, scopes, launch modes, hook events and coverage rows (each OS, launch mode and layer, its status and the
+  words the page shows), what is not covered, what is installed here and the newer-than-tested notice, the
+  layers' and statuses' words, the engine's version and the prompt-text statement. Owner only.
+- The history of sessions and their sub-agents in one list: `agents.instances` with `state=ended` takes
+  `kind=all` — the ended sessions page by page as `kind=session` (the same cursor, filters and 200-a-page bound),
+  each followed by its sub-agents as full records, oldest first, as the dashboard's history nests them.
+- `GET /api/v1/agents/instances/{id}/kept-prompts?entries=<id>,<id>` (`agents.kept_prompts`, a page of
+  `KeptPrompt`): Python `bb.agents.kept_prompts(id, entries)`, TypeScript `bb.agents.keptPrompts(id, entries)` —
+  several kept prompts of one instance in one read, up to 500 entry ids (the old with-text timeline read's bound),
+  each that holds kept text in the order asked; the one-entry read's rules (owner only, the conversation-text
+  switch, recording on) and one audit row before any text.
+- `GET /api/v1/agents/prompt-text` (`agents.prompt_text` -> `PromptTextState {recording, days, stored, since,
+  statement}`): Python `bb.agents.prompt_text()`, TypeScript `bb.agents.promptText()` — whether the person's prompt
+  text is kept, for how long, since when and how many timeline entries still hold some, as the dashboard's
+  prompt-text read answers; never a prompt's text. Owner only.
+- `AgentInstance` carries `pid` (its agent process, the owner's only: 0 for an agent reading its own instance),
+  `root` (a program it started runs as root now), `events` (its hook events) and `waiting` (idle, permission or
+  attention), as the dashboard's instance answer does; `root` and `waiting` stay false and "" once it ended.
+- The agents screen's coverage list and hooks switch: `AgentCoverage` carries each coding agent's hook `config`
+  file, its recent `sessions` (`AgentHookSession`: hashed id, first and last seen, events, tools, blocked, too
+  late, folder, ended, sandboxed), its `trust_note` and whether File Shield's sandbox still starts it
+  (`sandboxed`), as the dashboard's coverage answer does. `POST /api/v1/agents/coverage/{agent}/hooks`
+  (`agents.set_hooks`, `{on}` -> `AgentHooksChanged`): Python `bb.agents.set_hooks(agent, on)`, TypeScript
+  `bb.agents.setHooks(agent, on)`; installing applies at once, removing waits for the person. Owner only.
 - Both clients set a folder's sandbox access (`permissions.folders_set`): Python
   `bb.permissions.set_folder(path, access, agent=..., project=...)`, TypeScript
   `bb.permissions.setFolder(path, access, { agent, project })`. A `Change` like every permissions write: a new rule or

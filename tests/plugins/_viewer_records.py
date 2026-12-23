@@ -11,7 +11,7 @@ from typing import Any
 
 from _blackbox_loader import load_blackbox
 
-CHOICES = load_blackbox("engine.models.records").CHOICES
+CHOICES = load_blackbox("engine.models.choices").CHOICES
 MARK = "MARKER-viewer-drift"
 viewer = load_blackbox("engine.viewer")
 HOSTS, READINGS = load_blackbox("kernel.agent_hosts"), load_blackbox("engine.readings")

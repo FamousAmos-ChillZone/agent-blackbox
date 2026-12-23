@@ -6,6 +6,7 @@ Usage::
     settings()                                          # -> models.Settings (raises NotRead while "starting")
     update_settings(models.SettingsChange(mode="audit"))  # -> changes.Outcome (value: models.Settings)
     protect_agent("hermes-1a2b3c4d5e6f", models.AgentProtection(on=False))   # -> Outcome | None (no such agent)
+    set_agent_hooks("claude-code", models.AgentProtection(on=False))  # -> Outcome | None (no such coding agent)
     shield_settings("network-shield")                   # -> models.ShieldSettingsForm | None (no such shield)
     update_shield_settings("network-shield", models.ShieldSettingsChange(enabled=True))   # -> Outcome | None
 
@@ -29,6 +30,8 @@ from .changes import Outcome, through_approvals
 
 SETTINGS_ROUTE = "/api/settings"
 AGENTS_ROUTE = "/api/agents/protection"
+#: The dashboard's switch of a coding agent's hooks, whose judge a v1 hooks change goes through.
+HOOKS_ROUTE = "/api/agent-hooks/protection"
 #: The notification policy's fields, as ``models.NotificationPolicy`` and ``notify.Policy`` both name them.
 NOTIFICATION_FIELDS = ("enabled", "security", "lifecycle", "digest", "watched", "details", "quiet_hours", "per_minute",
                        "muted_agents", "digest_minutes")
@@ -213,6 +216,24 @@ def forget_custom(agent_id: str) -> Optional[Outcome]:
     return through_approvals(approvals.CUSTOM_FORGET_ROUTE, payload, apply)
 
 
+def set_agent_hooks(agent: str, change: models.AgentProtection) -> Optional[Outcome]:
+    """Install coding agent *agent*'s hooks (``agent_hooks.set_protection``) or remove them, judged as the dashboard's
+    ``/api/agent-hooks/protection``: removing waits for the person, installing applies at once. None for an agent
+    Blackbox's hooks do not know; :class:`NotApplied` with the editor's words when the config could not be written."""
+    from .. import agent_hooks
+    if agent not in agent_hooks.KINDS:
+        return None
+    payload = {"kind": agent, "enabled": bool(change.on)}
+
+    def apply() -> models.AgentHooksChanged:
+        done = agent_hooks.set_protection(agent, bool(change.on))
+        if not done.get("ok"):
+            raise NotApplied(str(done.get("note") or done.get("error") or "the agent's hooks could not be changed"))
+        return models.AgentHooksChanged(agent=agent, enabled=bool(change.on), target=str(done.get("target") or ""),
+                                        note=str(done.get("note") or ""), trust_required=done.get("trust_required") is True)
+    return through_approvals(HOOKS_ROUTE, payload, apply)
+
+
 STOP_ROUTE, ACCEPT_LISTING_ROUTE = "/api/protection/stop", "/api/verified/accept-listing"
 
 
@@ -249,6 +270,7 @@ def accept_listing() -> Outcome:
 __all__ = [
     "ACCEPT_LISTING_ROUTE",
     "AGENTS_ROUTE",
+    "HOOKS_ROUTE",
     "NOTIFICATION_FIELDS",
     "SETTINGS_ROUTE",
     "STOP_ROUTE",
@@ -258,6 +280,7 @@ __all__ = [
     "forget_custom",
     "protect_agent",
     "protection_state",
+    "set_agent_hooks",
     "set_protection",
     "settings",
     "update_settings",

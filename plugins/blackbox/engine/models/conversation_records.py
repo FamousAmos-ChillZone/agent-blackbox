@@ -60,4 +60,18 @@ class KeptPrompt:
     text: str = ""
 
 
-__all__ = ["ConversationTurn", "FindingConversation", "KeptPrompt"]
+@dataclass(frozen=True)
+class PromptTextState:
+    """Whether the text of the person's prompts is kept (``agent_hooks.prompt_text.status``): ``recording`` (their
+    switch, ``agent_activity.record_prompt_text``), ``days`` (how long history, and so kept text, is kept), ``stored``
+    (timeline entries that hold text now), ``since`` (when the switch last changed; 0 = never) and the state in one
+    plain ``statement``. Never a prompt's text."""
+
+    recording: bool = False
+    days: int = 0
+    stored: int = 0
+    since: float = 0.0
+    statement: str = ""
+
+
+__all__ = ["ConversationTurn", "FindingConversation", "KeptPrompt", "PromptTextState"]

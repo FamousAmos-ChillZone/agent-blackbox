@@ -262,9 +262,19 @@ export class Agents extends Namespace {
     /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
     coverage() { return this.fetchPage(op("agents.coverage")); }
     /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
+    /** Install a coding agent's hooks (`agent` as `coverage()` names it), or remove them: removing waits for the person. */
+    setHooks(agent, on = true) {
+        return this.change(op("agents.set_hooks", agent), { on });
+    }
+    /** What Blackbox protects, per coding agent: the platform map and test registry, what is installed here and the
+     * newer-than-tested notice. */
+    map() { return this.fetchOne(op("agents.map")); }
     unprotected() { return this.fetchPage(op("agents.unprotected")); }
     protect(id, on = true) { return this.change(op("agents.protect", id), { on }); }
     /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
+    /** Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold
+     * some; never a prompt's text (the switch itself is in the settings). */
+    promptText() { return this.fetchOne(op("agents.prompt_text")); }
     forget(id) { return this.change(op("agents.forget", id), {}); }
     /** The Connected agents strip: one card per protected agent, whether it is active and its findings. */
     connected() { return this.fetchPage(op("agents.connected")); }
@@ -277,6 +287,11 @@ export class Agents extends Namespace {
     /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
      * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */
     keptPrompt(id, entry) { return this.fetchOne(op("agents.kept_prompt", id), { entry }); }
+    /** Several kept prompts of one instance in one read (up to 500 `AgentAction.entry_id` values): each that holds kept
+     * text, in the order asked, under `keptPrompt`'s rules. */
+    keptPrompts(id, entries) {
+        return this.fetchPage(op("agents.kept_prompts", id), { entries: entries.join(",") });
+    }
 }
 /** Network Shield: the machine, its internet traffic, SSH access and the freeze, the public lists, remote access.
  * Every call is the owner's. What turns protection down (approving a key, lowering SSH access, lifting a freeze,

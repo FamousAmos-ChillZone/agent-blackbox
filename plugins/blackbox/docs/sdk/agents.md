@@ -55,18 +55,23 @@ Claude Code hooks: hooked
 | `bb.agents.instance(id)` | `bb.agents.instance(id)` | one session |
 | `bb.agents.actions(id)` | `bb.agents.actions(id)` | a session's timeline, a page at a time |
 | `bb.agents.coverage()` | `bb.agents.coverage()` | whether Blackbox's hooks are in each agent |
+| `bb.agents.set_hooks(agent, on)` | `bb.agents.setHooks(agent, on)` | install a coding agent's hooks, or remove them (removing waits for the person) |
+| `bb.agents.map()` | `bb.agents.map()` | what Blackbox protects in each coding agent: each OS, launch mode and layer, and whether it was tested |
 | `bb.agents.profiles()` | `bb.agents.profiles()` | each agent's settings folders, and what keeps the hooks from running there |
 | `bb.agents.process(pid)` | `bb.agents.process(pid)` | which session a running process belongs to |
 | `bb.agents.protect(id, on)` | `bb.agents.protect(id, on)` | protect an agent, or stop (stopping waits for the person) |
 | `bb.agents.rescan()` | `bb.agents.rescan()` | look for agents again |
 | `bb.agents.forget(id)` | `bb.agents.forget(id)` | re-trust one of your own agents (`custom:<name>`), held for the person |
+| `bb.agents.kept_prompts(id, entries)` | `bb.agents.keptPrompts(id, entries)` | several kept prompts of one session in one read (up to 500), under the same setting |
+| `bb.agents.prompt_text()` | `bb.agents.promptText()` | whether prompt text is kept, since when, and how many entries still hold some |
 | `bb.agents.kept_prompt(id, entry)` | `bb.agents.keptPrompt(id, entry)` | a prompt the person chose to keep, under the [conversation-text setting](settings.md#conversation-text) |
 
 A timeline never holds a prompt's text. Only `kept_prompt` reads one, only from the person's own
 program, only when the person allows it, and every read is audited first.
 
 For the past sessions, `instances()` also takes `agent`, `project`, `since`, `until` and
-`outcome` to narrow the list. For the live view, pass `wait` with the page's cursor to wait up to
+`outcome` to narrow the list, and `kind`: `session` (the default), `sub-agent`, or `all` for each
+session followed by its sub-agents. For the live view, pass `wait` with the page's cursor to wait up to
 25 seconds for the next change. Every argument is in the [reference](reference/agents.md).
 
 ## Code an agent runs

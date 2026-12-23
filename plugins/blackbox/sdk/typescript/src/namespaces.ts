@@ -272,7 +272,7 @@ export class Agents extends Namespace {
   /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
   instances(options: { state?: "live" | "ended"; limit?: number; cursor?: string | null; wait?: number; agent?: string;
     project?: string; since?: number; until?: number; outcome?: "refused" | "too-late" | "stopped";
-    kind?: "session" | "sub-agent" } = {}): Promise<Page<m.AgentInstance>> {
+    kind?: "session" | "sub-agent" | "all" } = {}): Promise<Page<m.AgentInstance>> {
     return this.fetchPage(op("agents.instances"), { state: options.state ?? "live", limit: options.limit ?? 20,
       cursor: options.cursor, wait: options.wait, agent: options.agent, project: options.project, since: options.since,
       until: options.until, outcome: options.outcome, kind: options.kind });
@@ -297,9 +297,19 @@ export class Agents extends Namespace {
   /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
   coverage(): Promise<Page<m.AgentCoverage>> { return this.fetchPage(op("agents.coverage")); }
   /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
+  /** Install a coding agent's hooks (`agent` as `coverage()` names it), or remove them: removing waits for the person. */
+  setHooks(agent: string, on = true): Promise<Change<m.AgentHooksChanged>> {
+    return this.change(op("agents.set_hooks", agent), { on });
+  }
+  /** What Blackbox protects, per coding agent: the platform map and test registry, what is installed here and the
+   * newer-than-tested notice. */
+  map(): Promise<m.AgentMap> { return this.fetchOne(op("agents.map")); }
   unprotected(): Promise<Page<m.AgentUnprotectedRun>> { return this.fetchPage(op("agents.unprotected")); }
   protect(id: string, on = true): Promise<Change<m.Agent>> { return this.change(op("agents.protect", id), { on }); }
   /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
+  /** Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold
+   * some; never a prompt's text (the switch itself is in the settings). */
+  promptText(): Promise<m.PromptTextState> { return this.fetchOne(op("agents.prompt_text")); }
   forget(id: string): Promise<Change<m.Agent>> { return this.change(op("agents.forget", id), {}); }
   /** The Connected agents strip: one card per protected agent, whether it is active and its findings. */
   connected(): Promise<Page<m.ConnectedAgent>> { return this.fetchPage(op("agents.connected")); }
@@ -312,6 +322,11 @@ export class Agents extends Namespace {
   /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
    * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */
   keptPrompt(id: string, entry: string): Promise<m.KeptPrompt> { return this.fetchOne(op("agents.kept_prompt", id), { entry }); }
+  /** Several kept prompts of one instance in one read (up to 500 `AgentAction.entry_id` values): each that holds kept
+   * text, in the order asked, under `keptPrompt`'s rules. */
+  keptPrompts(id: string, entries: string[]): Promise<Page<m.KeptPrompt>> {
+    return this.fetchPage(op("agents.kept_prompts", id), { entries: entries.join(",") });
+  }
 }
 
 

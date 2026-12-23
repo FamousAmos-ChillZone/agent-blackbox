@@ -3,10 +3,11 @@
 * ``Agent`` / ``AgentProtection`` — an agent on this machine and whether Blackbox protects it, and the switch that
   turns that on or off (moved here from ``records``: they are the agents screen's).
 * ``AgentInstance`` — one running or ended agent session or sub-agent, as ``agent_hooks.tracking`` keeps it
-  (``agent_hooks.instances``): what the agents screen shows of it. Never a prompt's text, a process id, a full path or
-  a sandbox profile: the project is the folder's NAME, the last action its redacted summary.
+  (``agent_hooks.instances``): what the agents screen shows of it. Never a prompt's text or a sandbox profile, and a
+  process id or a full path only for the owner: the project is the folder's NAME, the last action its redacted summary.
 * ``AgentCoverage`` — one coding agent kind and whether Blackbox's hooks are in it (``agent_hooks.rows``), with how
-  many of its processes run with no Blackbox session now.
+  many of its processes run with no Blackbox session now, its hook config, its recent sessions and its trust step;
+  ``AgentHooksChanged`` what turning its hooks on or off did.
 
 An agent reads only its OWN instance (security review U1: ``agent_hooks.instance_of``); the coverage is the owner's.
 Standard library only, like ``records``; registered in ``models.MODELS`` by the package entry.
@@ -71,7 +72,10 @@ class AgentInstance:
     too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type
     (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest
     timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the
-    config home it ran with, "" = the default) are the owner's only: "" for any other caller."""
+    config home it ran with, "" = the default) are the owner's only: "" for any other caller; so is ``pid``, its agent
+    process (0 when it could not be found, and for any other caller). ``root``: a program it started runs as root now
+    (false once it ended); ``events`` its hook events so far; ``waiting`` what it waits for (``idle``: the person's next
+    message, ``permission``: an answer, ``attention``; "" once it ended), said in words in ``waiting_for``."""
 
     id: str
     agent: str
@@ -102,6 +106,10 @@ class AgentInstance:
     cwd: str = ""
     profile: str = ""
     agent_name: str = ""   # the product's name, as the person reads it ("Claude Code", "Hermes")
+    pid: int = 0
+    root: bool = False
+    events: int = 0
+    waiting: str = one_of("", "idle", "permission", "attention", default="")
 
 
 @dataclass(frozen=True)
@@ -121,10 +129,30 @@ class AgentUnprotectedRun:
 
 
 @dataclass(frozen=True)
+class AgentHookSession:
+    """One recent session of a coding agent, as its hooks reported it (``agent_hooks.AgentRow.sessions``): its hashed
+    ``id``, when it was ``first`` and ``last`` seen, its hook ``events``, ``tools`` judged, ``blocked`` and ``too_late``
+    actions, its project ``folder``'s name, whether it ``ended``, and whether it ran in File Shield's sandbox."""
+
+    id: str
+    first: float = 0.0
+    last: float = 0.0
+    events: int = 0
+    tools: int = 0
+    blocked: int = 0
+    too_late: int = 0
+    folder: str = ""
+    ended: bool = False
+    sandboxed: bool = False
+
+
+@dataclass(frozen=True)
 class AgentCoverage:
     """One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in
     ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox
-    session (``unprotected_runs``)."""
+    session (``unprotected_runs``). ``config`` is its hook config file, ``sessions`` its recent sessions (newest first,
+    at most 20), ``trust_note`` the step the agent asks its person for before hooks run ("" when none), and
+    ``sandboxed`` whether File Shield's sandbox still starts it (a switch of its own, beside the hooks)."""
 
     agent: str
     name: str = ""
@@ -133,6 +161,23 @@ class AgentCoverage:
     last_event: Optional[float] = None
     events: int = 0
     unprotected_runs: int = 0
+    config: str = ""
+    sessions: tuple[AgentHookSession, ...] = ()
+    trust_note: str = ""
+    sandboxed: bool = False
+
+
+@dataclass(frozen=True)
+class AgentHooksChanged:
+    """What turning a coding agent's hooks on or off did (``agents.set_hooks``): the ``agent``, whether its hooks are
+    now ``enabled``, the config file written (``target``), a ``note`` (an install's words, or the trust step the agent
+    still asks for) and whether that trust step is still needed (``trust_required``: hooks written are not hooks run)."""
+
+    agent: str
+    enabled: bool = False
+    target: str = ""
+    note: str = ""
+    trust_required: bool = False
 
 
 @dataclass(frozen=True)
@@ -326,4 +371,4 @@ class ConnectedAgent:
     dashboard_managed: bool = False
 
 
-__all__ = ["Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AttachedAgent", "ConnectedAgent"]
+__all__ = ["Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentHookSession", "AgentHooksChanged", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AttachedAgent", "ConnectedAgent"]

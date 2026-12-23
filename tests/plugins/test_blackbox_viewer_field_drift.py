@@ -147,7 +147,7 @@ TABLES: dict[str, dict[str, Treatment | ReducedBy]] = {
         "model": KEPT, "launch": EMPTIED, "protection": KEPT, "protection_label": KEPT, "waiting_for": WAITING_WORDS,
         "checked": KEPT, "refused": KEPT, "flagged": KEPT, "too_late": KEPT, "last_action": EMPTIED, "root_note": EMPTIED,
         "type": EMPTIED, "prompts": KEPT, "latest_action": EMPTIED, "cwd": EMPTIED, "profile": EMPTIED,
-        "agent_name": AGENT_NAME,
+        "agent_name": AGENT_NAME, "pid": EMPTIED, "root": KEPT, "events": KEPT, "waiting": KEPT,
     },
     "Agent": {
         "id": AGENT_ID, "name": AGENT_NAME, "installed": KEPT, "protected": KEPT, "custom": KEPT, "kind": KEPT,
@@ -159,7 +159,7 @@ TABLES: dict[str, dict[str, Treatment | ReducedBy]] = {
     },
     "AgentCoverage": {
         "agent": AGENT_ID, "name": AGENT_NAME, "state": KEPT, "detail": PLACE_FREE, "last_event": KEPT, "events": KEPT,
-        "unprotected_runs": KEPT,
+        "unprotected_runs": KEPT, "config": EMPTIED, "sessions": EMPTIED, "trust_note": PLACE_FREE, "sandboxed": KEPT,
     },
     "ConnectedAgent": {
         "kind": AGENT_ID, "folder": EMPTIED, "label": AGENT_LABEL, "active": KEPT, "findings": KEPT, "local": KEPT,

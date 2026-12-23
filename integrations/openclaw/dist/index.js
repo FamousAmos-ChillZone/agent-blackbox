@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:d2b1dc83cc3d88417b65769d0bc830e72da5c91643aee37ab631da9ab4293a94 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:eabad8af96d552e8309b6e003a086252708e9c7675e9ee588256297ca2f55773 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4503,10 +4503,29 @@ var AGENTINSTANCE_FIELDS = [
   ["latest_action", () => null, decodeAgentAction],
   ["cwd", () => ""],
   ["profile", () => ""],
-  ["agent_name", () => ""]
+  ["agent_name", () => ""],
+  ["pid", () => 0],
+  ["root", () => false],
+  ["events", () => 0],
+  ["waiting", () => ""]
 ];
 function decodeAgentInstance(body) {
   return decodeWith(body, "AgentInstance", AGENTINSTANCE_FIELDS);
+}
+var AGENTHOOKSESSION_FIELDS = [
+  ["id", null],
+  ["first", () => 0],
+  ["last", () => 0],
+  ["events", () => 0],
+  ["tools", () => 0],
+  ["blocked", () => 0],
+  ["too_late", () => 0],
+  ["folder", () => ""],
+  ["ended", () => false],
+  ["sandboxed", () => false]
+];
+function decodeAgentHookSession(body) {
+  return decodeWith(body, "AgentHookSession", AGENTHOOKSESSION_FIELDS);
 }
 var AGENTCOVERAGE_FIELDS = [
   ["agent", null],
@@ -4515,10 +4534,24 @@ var AGENTCOVERAGE_FIELDS = [
   ["detail", () => ""],
   ["last_event", () => null],
   ["events", () => 0],
-  ["unprotected_runs", () => 0]
+  ["unprotected_runs", () => 0],
+  ["config", () => ""],
+  ["sessions", () => [], decodeAgentHookSession],
+  ["trust_note", () => ""],
+  ["sandboxed", () => false]
 ];
 function decodeAgentCoverage(body) {
   return decodeWith(body, "AgentCoverage", AGENTCOVERAGE_FIELDS);
+}
+var AGENTHOOKSCHANGED_FIELDS = [
+  ["agent", null],
+  ["enabled", () => false],
+  ["target", () => ""],
+  ["note", () => ""],
+  ["trust_required", () => false]
+];
+function decodeAgentHooksChanged(body) {
+  return decodeWith(body, "AgentHooksChanged", AGENTHOOKSCHANGED_FIELDS);
 }
 var AGENTPROBLEM_FIELDS = [
   ["kind", null],
@@ -4687,6 +4720,111 @@ var AGENTUNPROTECTEDRUN_FIELDS = [
 function decodeAgentUnprotectedRun(body) {
   return decodeWith(body, "AgentUnprotectedRun", AGENTUNPROTECTEDRUN_FIELDS);
 }
+var AGENTMAPTERM_FIELDS = [
+  ["id", null],
+  ["words", () => ""]
+];
+function decodeAgentMapTerm(body) {
+  return decodeWith(body, "AgentMapTerm", AGENTMAPTERM_FIELDS);
+}
+var AGENTMAPSOURCE_FIELDS = [
+  ["url", null],
+  ["read", () => ""]
+];
+function decodeAgentMapSource(body) {
+  return decodeWith(body, "AgentMapSource", AGENTMAPSOURCE_FIELDS);
+}
+var AGENTMAPPROFILES_FIELDS = [
+  ["macos", () => ""],
+  ["linux", () => ""],
+  ["windows", () => ""]
+];
+function decodeAgentMapProfiles(body) {
+  return decodeWith(body, "AgentMapProfiles", AGENTMAPPROFILES_FIELDS);
+}
+var AGENTMAPSCOPE_FIELDS = [
+  ["scope", null],
+  ["where", () => ""],
+  ["hooked", () => false],
+  ["note", () => ""]
+];
+function decodeAgentMapScope(body) {
+  return decodeWith(body, "AgentMapScope", AGENTMAPSCOPE_FIELDS);
+}
+var AGENTMAPLAUNCH_FIELDS = [
+  ["mode", null],
+  ["how", () => ""],
+  ["hooks_run", () => false],
+  ["note", () => ""]
+];
+function decodeAgentMapLaunch(body) {
+  return decodeWith(body, "AgentMapLaunch", AGENTMAPLAUNCH_FIELDS);
+}
+var AGENTMAPEVENT_FIELDS = [
+  ["event", null],
+  ["kind", () => ""],
+  ["hooked", () => false],
+  ["why", () => ""]
+];
+function decodeAgentMapEvent(body) {
+  return decodeWith(body, "AgentMapEvent", AGENTMAPEVENT_FIELDS);
+}
+var AGENTMAPCOVERAGE_FIELDS = [
+  ["os", null],
+  ["launch", null],
+  ["layer", null],
+  ["status", null],
+  ["status_label", () => ""],
+  ["result", () => ""],
+  ["agent_version", () => ""],
+  ["os_version", () => ""],
+  ["date", () => ""],
+  ["blackbox", () => ""],
+  ["how", () => ""],
+  ["why", () => ""]
+];
+function decodeAgentMapCoverage(body) {
+  return decodeWith(body, "AgentMapCoverage", AGENTMAPCOVERAGE_FIELDS);
+}
+var AGENTMAPINSTALLED_FIELDS = [
+  ["path", null],
+  ["version", () => ""]
+];
+function decodeAgentMapInstalled(body) {
+  return decodeWith(body, "AgentMapInstalled", AGENTMAPINSTALLED_FIELDS);
+}
+var AGENTMAPENTRY_FIELDS = [
+  ["id", null],
+  ["name", () => ""],
+  ["processes", () => ""],
+  ["home_env", () => ""],
+  ["profiles", () => decodeAgentMapProfiles({}), decodeAgentMapProfiles],
+  ["sub_agents", () => ""],
+  ["not_covered", () => []],
+  ["sources", () => [], decodeAgentMapSource],
+  ["scopes", () => [], decodeAgentMapScope],
+  ["launch_modes", () => [], decodeAgentMapLaunch],
+  ["events", () => [], decodeAgentMapEvent],
+  ["coverage", () => [], decodeAgentMapCoverage],
+  ["installed", () => null, decodeAgentMapInstalled],
+  ["version_notice", () => ""]
+];
+function decodeAgentMapEntry(body) {
+  return decodeWith(body, "AgentMapEntry", AGENTMAPENTRY_FIELDS);
+}
+var AGENTMAP_FIELDS = [
+  ["schema", () => 0],
+  ["updated", () => ""],
+  ["blackbox", () => ""],
+  ["engine_version", () => ""],
+  ["prompt_text", () => ""],
+  ["layers", () => [], decodeAgentMapTerm],
+  ["statuses", () => [], decodeAgentMapTerm],
+  ["agents", () => [], decodeAgentMapEntry]
+];
+function decodeAgentMap(body) {
+  return decodeWith(body, "AgentMap", AGENTMAP_FIELDS);
+}
 var CONVERSATIONTURN_FIELDS = [
   ["role", () => "user"],
   ["text", () => ""]
@@ -4713,6 +4851,16 @@ var KEPTPROMPT_FIELDS = [
 ];
 function decodeKeptPrompt(body) {
   return decodeWith(body, "KeptPrompt", KEPTPROMPT_FIELDS);
+}
+var PROMPTTEXTSTATE_FIELDS = [
+  ["recording", () => false],
+  ["days", () => 0],
+  ["stored", () => 0],
+  ["since", () => 0],
+  ["statement", () => ""]
+];
+function decodePromptTextState(body) {
+  return decodeWith(body, "PromptTextState", PROMPTTEXTSTATE_FIELDS);
 }
 var WATCHSUGGESTION_FIELDS = [
   ["suggested", () => false],
@@ -5806,7 +5954,9 @@ var DECODERS2 = {
   AgentProtection: decodeAgentProtection,
   AgentAction: decodeAgentAction,
   AgentInstance: decodeAgentInstance,
+  AgentHookSession: decodeAgentHookSession,
   AgentCoverage: decodeAgentCoverage,
+  AgentHooksChanged: decodeAgentHooksChanged,
   AgentProblem: decodeAgentProblem,
   AgentProfile: decodeAgentProfile,
   AgentProcess: decodeAgentProcess,
@@ -5821,9 +5971,20 @@ var DECODERS2 = {
   AgentProtectAll: decodeAgentProtectAll,
   ConnectedAgent: decodeConnectedAgent,
   AgentUnprotectedRun: decodeAgentUnprotectedRun,
+  AgentMapTerm: decodeAgentMapTerm,
+  AgentMapSource: decodeAgentMapSource,
+  AgentMapProfiles: decodeAgentMapProfiles,
+  AgentMapScope: decodeAgentMapScope,
+  AgentMapLaunch: decodeAgentMapLaunch,
+  AgentMapEvent: decodeAgentMapEvent,
+  AgentMapCoverage: decodeAgentMapCoverage,
+  AgentMapInstalled: decodeAgentMapInstalled,
+  AgentMapEntry: decodeAgentMapEntry,
+  AgentMap: decodeAgentMap,
   ConversationTurn: decodeConversationTurn,
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,
+  PromptTextState: decodePromptTextState,
   WatchSuggestion: decodeWatchSuggestion,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,
@@ -5957,14 +6118,18 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/agents/history/facets", operation: "agents.history_facets", scopes: ["owner"], changes: false, mayHold: false, response: "AgentHistoryFacets" },
   { method: "GET", path: "/api/v1/agents/instances/{id}", operation: "agents.instance", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "AgentInstance" },
   { method: "GET", path: "/api/v1/agents/instances/{id}/prompts", operation: "agents.kept_prompt", scopes: ["owner"], changes: false, mayHold: false, response: "KeptPrompt" },
+  { method: "GET", path: "/api/v1/agents/instances/{id}/kept-prompts", operation: "agents.kept_prompts", scopes: ["owner"], changes: false, mayHold: false, response: "KeptPrompt" },
+  { method: "GET", path: "/api/v1/agents/prompt-text", operation: "agents.prompt_text", scopes: ["owner"], changes: false, mayHold: false, response: "PromptTextState" },
   { method: "GET", path: "/api/v1/agents/instances/{id}/actions", operation: "agents.instance_actions", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "AgentAction" },
   { method: "GET", path: "/api/v1/agents/profiles", operation: "agents.profiles", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProfile" },
   { method: "GET", path: "/api/v1/agents/profiles/detail", operation: "agents.profile", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProfileDetail" },
   { method: "GET", path: "/api/v1/agents/processes/{id}", operation: "agents.process", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProcess" },
   { method: "GET", path: "/api/v1/agents/coverage", operation: "agents.coverage", scopes: ["owner", "viewer"], changes: false, mayHold: false, response: "AgentCoverage" },
+  { method: "POST", path: "/api/v1/agents/coverage/{id}/hooks", operation: "agents.set_hooks", scopes: ["owner"], changes: true, mayHold: true, response: "AgentHooksChanged" },
   { method: "GET", path: "/api/v1/agents/unprotected", operation: "agents.unprotected", scopes: ["owner", "viewer"], changes: false, mayHold: false, response: "AgentUnprotectedRun" },
   { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true, response: "Agent" },
   { method: "POST", path: "/api/v1/agents/{id}/forget", operation: "agents.forget", scopes: ["owner"], changes: true, mayHold: true, response: "Agent" },
+  { method: "GET", path: "/api/v1/agents/map", operation: "agents.map", scopes: ["owner"], changes: false, mayHold: false, response: "AgentMap" },
   { method: "GET", path: "/api/v1/agents/connected", operation: "agents.connected", scopes: ["owner", "viewer"], changes: false, mayHold: false, response: "ConnectedAgent" },
   { method: "GET", path: "/api/v1/agents/attach-coverage", operation: "agents.attach_coverage", scopes: ["owner", "viewer"], changes: false, mayHold: false, response: "AgentAttachCoverage" },
   { method: "POST", path: "/api/v1/agents/protect-all", operation: "agents.protect_all", scopes: ["owner"], changes: true, mayHold: false, response: "AgentProtectAll" },
@@ -6318,6 +6483,15 @@ var Agents = class extends Namespace {
     return this.fetchPage(op("agents.coverage"));
   }
   /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
+  /** Install a coding agent's hooks (`agent` as `coverage()` names it), or remove them: removing waits for the person. */
+  setHooks(agent, on = true) {
+    return this.change(op("agents.set_hooks", agent), { on });
+  }
+  /** What Blackbox protects, per coding agent: the platform map and test registry, what is installed here and the
+   * newer-than-tested notice. */
+  map() {
+    return this.fetchOne(op("agents.map"));
+  }
   unprotected() {
     return this.fetchPage(op("agents.unprotected"));
   }
@@ -6325,6 +6499,11 @@ var Agents = class extends Namespace {
     return this.change(op("agents.protect", id), { on });
   }
   /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
+  /** Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold
+   * some; never a prompt's text (the switch itself is in the settings). */
+  promptText() {
+    return this.fetchOne(op("agents.prompt_text"));
+  }
   forget(id) {
     return this.change(op("agents.forget", id), {});
   }
@@ -6348,6 +6527,11 @@ var Agents = class extends Namespace {
    * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */
   keptPrompt(id, entry) {
     return this.fetchOne(op("agents.kept_prompt", id), { entry });
+  }
+  /** Several kept prompts of one instance in one read (up to 500 `AgentAction.entry_id` values): each that holds kept
+   * text, in the order asked, under `keptPrompt`'s rules. */
+  keptPrompts(id, entries) {
+    return this.fetchPage(op("agents.kept_prompts", id), { entries: entries.join(",") });
   }
 };
 var NetworkShield = class extends Namespace {

@@ -9,7 +9,7 @@ Contracts:
 * ``GET /api/v1/agents/instances/{id}`` — one instance; another instance's id answers 404 to an agent;
 * ``GET /api/v1/agents/coverage`` — the owner's: each coding agent kind and its processes running with no session;
   an agent is refused;
-* no record carries a prompt's text, a pid or a sandbox profile; the working folder is the owner's only.
+* no record carries a prompt's text or a sandbox profile; the working folder and the pid are the owner's only.
 """
 
 from __future__ import annotations
@@ -59,7 +59,8 @@ def test_the_owner_reads_every_running_instance_each_session_followed_by_its_sub
     assert (first["kind"], first["status"], first["project"], first["sub_agents"]) == ("session", "live", "project-a", [SUB])
     assert items[1]["parent"] == A
     shown = repr(items)
-    assert "x.sb" not in shown and "pid" not in items[0]
+    assert "x.sb" not in shown
+    assert items[0]["pid"] == os.getppid()   # the owner's, as the old instance row (a companion app's screen, DEC-298)
     assert items[0]["cwd"] == "/Users/me/project-a"   # the owner's own screen shows the working folder (§17, decided)
 
 
@@ -91,7 +92,8 @@ def test_the_coverage_is_the_owners_and_counts_each_kind(v1, monkeypatch):
     monkeypatch.setattr(agent_hooks.tracking, "live", lambda: {"unprotected": [{"agent": "claude-code"}, {"agent": "codex"}]})
     [item] = _owner(v1, "/api/v1/agents/coverage").json()["items"]
     assert item == {"agent": "claude-code", "name": "Claude Code", "state": "hooked",
-                    "detail": "Blackbox's hooks are in its settings", "last_event": 12.0, "events": 3, "unprotected_runs": 1}
+                    "detail": "Blackbox's hooks are in its settings", "last_event": 12.0, "events": 3, "unprotected_runs": 1,
+                    "config": "/x", "sessions": [], "trust_note": "", "sandboxed": False}
     v1.caller["asker"] = v1.asker(pid=os.getpid(), program="/usr/bin/claude", signer="", agent="claude-code", read=True)
     assert v1.client.get("/api/v1/agents/coverage").status_code == 403
 

@@ -607,10 +607,31 @@ const AGENTINSTANCE_FIELDS: readonly Field[] = [
   ["cwd", () => ""],
   ["profile", () => ""],
   ["agent_name", () => ""],
+  ["pid", () => 0],
+  ["root", () => false],
+  ["events", () => 0],
+  ["waiting", () => ""],
 ];
 
 export function decodeAgentInstance(body: unknown): m.AgentInstance {
   return decodeWith(body, "AgentInstance", AGENTINSTANCE_FIELDS) as unknown as m.AgentInstance;
+}
+
+const AGENTHOOKSESSION_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["first", () => 0.0],
+  ["last", () => 0.0],
+  ["events", () => 0],
+  ["tools", () => 0],
+  ["blocked", () => 0],
+  ["too_late", () => 0],
+  ["folder", () => ""],
+  ["ended", () => false],
+  ["sandboxed", () => false],
+];
+
+export function decodeAgentHookSession(body: unknown): m.AgentHookSession {
+  return decodeWith(body, "AgentHookSession", AGENTHOOKSESSION_FIELDS) as unknown as m.AgentHookSession;
 }
 
 const AGENTCOVERAGE_FIELDS: readonly Field[] = [
@@ -621,10 +642,26 @@ const AGENTCOVERAGE_FIELDS: readonly Field[] = [
   ["last_event", () => null],
   ["events", () => 0],
   ["unprotected_runs", () => 0],
+  ["config", () => ""],
+  ["sessions", () => [], decodeAgentHookSession],
+  ["trust_note", () => ""],
+  ["sandboxed", () => false],
 ];
 
 export function decodeAgentCoverage(body: unknown): m.AgentCoverage {
   return decodeWith(body, "AgentCoverage", AGENTCOVERAGE_FIELDS) as unknown as m.AgentCoverage;
+}
+
+const AGENTHOOKSCHANGED_FIELDS: readonly Field[] = [
+  ["agent", null],
+  ["enabled", () => false],
+  ["target", () => ""],
+  ["note", () => ""],
+  ["trust_required", () => false],
+];
+
+export function decodeAgentHooksChanged(body: unknown): m.AgentHooksChanged {
+  return decodeWith(body, "AgentHooksChanged", AGENTHOOKSCHANGED_FIELDS) as unknown as m.AgentHooksChanged;
 }
 
 const AGENTPROBLEM_FIELDS: readonly Field[] = [
@@ -822,6 +859,131 @@ export function decodeAgentUnprotectedRun(body: unknown): m.AgentUnprotectedRun 
   return decodeWith(body, "AgentUnprotectedRun", AGENTUNPROTECTEDRUN_FIELDS) as unknown as m.AgentUnprotectedRun;
 }
 
+const AGENTMAPTERM_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["words", () => ""],
+];
+
+export function decodeAgentMapTerm(body: unknown): m.AgentMapTerm {
+  return decodeWith(body, "AgentMapTerm", AGENTMAPTERM_FIELDS) as unknown as m.AgentMapTerm;
+}
+
+const AGENTMAPSOURCE_FIELDS: readonly Field[] = [
+  ["url", null],
+  ["read", () => ""],
+];
+
+export function decodeAgentMapSource(body: unknown): m.AgentMapSource {
+  return decodeWith(body, "AgentMapSource", AGENTMAPSOURCE_FIELDS) as unknown as m.AgentMapSource;
+}
+
+const AGENTMAPPROFILES_FIELDS: readonly Field[] = [
+  ["macos", () => ""],
+  ["linux", () => ""],
+  ["windows", () => ""],
+];
+
+export function decodeAgentMapProfiles(body: unknown): m.AgentMapProfiles {
+  return decodeWith(body, "AgentMapProfiles", AGENTMAPPROFILES_FIELDS) as unknown as m.AgentMapProfiles;
+}
+
+const AGENTMAPSCOPE_FIELDS: readonly Field[] = [
+  ["scope", null],
+  ["where", () => ""],
+  ["hooked", () => false],
+  ["note", () => ""],
+];
+
+export function decodeAgentMapScope(body: unknown): m.AgentMapScope {
+  return decodeWith(body, "AgentMapScope", AGENTMAPSCOPE_FIELDS) as unknown as m.AgentMapScope;
+}
+
+const AGENTMAPLAUNCH_FIELDS: readonly Field[] = [
+  ["mode", null],
+  ["how", () => ""],
+  ["hooks_run", () => false],
+  ["note", () => ""],
+];
+
+export function decodeAgentMapLaunch(body: unknown): m.AgentMapLaunch {
+  return decodeWith(body, "AgentMapLaunch", AGENTMAPLAUNCH_FIELDS) as unknown as m.AgentMapLaunch;
+}
+
+const AGENTMAPEVENT_FIELDS: readonly Field[] = [
+  ["event", null],
+  ["kind", () => ""],
+  ["hooked", () => false],
+  ["why", () => ""],
+];
+
+export function decodeAgentMapEvent(body: unknown): m.AgentMapEvent {
+  return decodeWith(body, "AgentMapEvent", AGENTMAPEVENT_FIELDS) as unknown as m.AgentMapEvent;
+}
+
+const AGENTMAPCOVERAGE_FIELDS: readonly Field[] = [
+  ["os", null],
+  ["launch", null],
+  ["layer", null],
+  ["status", null],
+  ["status_label", () => ""],
+  ["result", () => ""],
+  ["agent_version", () => ""],
+  ["os_version", () => ""],
+  ["date", () => ""],
+  ["blackbox", () => ""],
+  ["how", () => ""],
+  ["why", () => ""],
+];
+
+export function decodeAgentMapCoverage(body: unknown): m.AgentMapCoverage {
+  return decodeWith(body, "AgentMapCoverage", AGENTMAPCOVERAGE_FIELDS) as unknown as m.AgentMapCoverage;
+}
+
+const AGENTMAPINSTALLED_FIELDS: readonly Field[] = [
+  ["path", null],
+  ["version", () => ""],
+];
+
+export function decodeAgentMapInstalled(body: unknown): m.AgentMapInstalled {
+  return decodeWith(body, "AgentMapInstalled", AGENTMAPINSTALLED_FIELDS) as unknown as m.AgentMapInstalled;
+}
+
+const AGENTMAPENTRY_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["name", () => ""],
+  ["processes", () => ""],
+  ["home_env", () => ""],
+  ["profiles", () => decodeAgentMapProfiles({}), decodeAgentMapProfiles],
+  ["sub_agents", () => ""],
+  ["not_covered", () => []],
+  ["sources", () => [], decodeAgentMapSource],
+  ["scopes", () => [], decodeAgentMapScope],
+  ["launch_modes", () => [], decodeAgentMapLaunch],
+  ["events", () => [], decodeAgentMapEvent],
+  ["coverage", () => [], decodeAgentMapCoverage],
+  ["installed", () => null, decodeAgentMapInstalled],
+  ["version_notice", () => ""],
+];
+
+export function decodeAgentMapEntry(body: unknown): m.AgentMapEntry {
+  return decodeWith(body, "AgentMapEntry", AGENTMAPENTRY_FIELDS) as unknown as m.AgentMapEntry;
+}
+
+const AGENTMAP_FIELDS: readonly Field[] = [
+  ["schema", () => 0],
+  ["updated", () => ""],
+  ["blackbox", () => ""],
+  ["engine_version", () => ""],
+  ["prompt_text", () => ""],
+  ["layers", () => [], decodeAgentMapTerm],
+  ["statuses", () => [], decodeAgentMapTerm],
+  ["agents", () => [], decodeAgentMapEntry],
+];
+
+export function decodeAgentMap(body: unknown): m.AgentMap {
+  return decodeWith(body, "AgentMap", AGENTMAP_FIELDS) as unknown as m.AgentMap;
+}
+
 const CONVERSATIONTURN_FIELDS: readonly Field[] = [
   ["role", () => "user"],
   ["text", () => ""],
@@ -853,6 +1015,18 @@ const KEPTPROMPT_FIELDS: readonly Field[] = [
 
 export function decodeKeptPrompt(body: unknown): m.KeptPrompt {
   return decodeWith(body, "KeptPrompt", KEPTPROMPT_FIELDS) as unknown as m.KeptPrompt;
+}
+
+const PROMPTTEXTSTATE_FIELDS: readonly Field[] = [
+  ["recording", () => false],
+  ["days", () => 0],
+  ["stored", () => 0],
+  ["since", () => 0.0],
+  ["statement", () => ""],
+];
+
+export function decodePromptTextState(body: unknown): m.PromptTextState {
+  return decodeWith(body, "PromptTextState", PROMPTTEXTSTATE_FIELDS) as unknown as m.PromptTextState;
 }
 
 const WATCHSUGGESTION_FIELDS: readonly Field[] = [
@@ -2145,7 +2319,9 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   AgentProtection: decodeAgentProtection,
   AgentAction: decodeAgentAction,
   AgentInstance: decodeAgentInstance,
+  AgentHookSession: decodeAgentHookSession,
   AgentCoverage: decodeAgentCoverage,
+  AgentHooksChanged: decodeAgentHooksChanged,
   AgentProblem: decodeAgentProblem,
   AgentProfile: decodeAgentProfile,
   AgentProcess: decodeAgentProcess,
@@ -2160,9 +2336,20 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   AgentProtectAll: decodeAgentProtectAll,
   ConnectedAgent: decodeConnectedAgent,
   AgentUnprotectedRun: decodeAgentUnprotectedRun,
+  AgentMapTerm: decodeAgentMapTerm,
+  AgentMapSource: decodeAgentMapSource,
+  AgentMapProfiles: decodeAgentMapProfiles,
+  AgentMapScope: decodeAgentMapScope,
+  AgentMapLaunch: decodeAgentMapLaunch,
+  AgentMapEvent: decodeAgentMapEvent,
+  AgentMapCoverage: decodeAgentMapCoverage,
+  AgentMapInstalled: decodeAgentMapInstalled,
+  AgentMapEntry: decodeAgentMapEntry,
+  AgentMap: decodeAgentMap,
   ConversationTurn: decodeConversationTurn,
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,
+  PromptTextState: decodePromptTextState,
   WatchSuggestion: decodeWatchSuggestion,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,

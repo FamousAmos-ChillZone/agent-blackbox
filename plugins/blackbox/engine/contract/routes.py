@@ -219,7 +219,8 @@ ROUTES: tuple[Route, ...] = (
                   Param("until", "ended only: ended before this time (unix seconds).", kind="number"),
                   Param("outcome", "ended only: refused (Blackbox stopped an action), too-late, or stopped (either).",
                         choices=("refused", "too-late", "stopped")),
-                  Param("kind", "ended only: session (the default) or sub-agent.", choices=("session", "sub-agent")))),
+                  Param("kind", "ended only: session (the default), sub-agent, or all (each session followed by its "
+                                "sub-agents).", choices=("session", "sub-agent", "all")))),
     Route("GET", "/api/v1/agents/history/facets", "agents.history_facets", "agents",
           "The agents and project folders a history view of one kind offers to narrow by.", _OWNER,
           "AgentHistoryFacets", params=(Param("kind", "session (the default) or sub-agent.", choices=("session", "sub-agent")),)),
@@ -230,6 +231,14 @@ ROUTES: tuple[Route, ...] = (
           "person's conversation-text switch allows this caller and prompt-text recording is on (owner only, every "
           "read audited first, never cached).", _OWNER, "KeptPrompt",
           params=(Param("entry", "The timeline entry's entry_id.", required=True),)),
+    Route("GET", "/api/v1/agents/instances/{id}/kept-prompts", "agents.kept_prompts", "agents",
+          "Several kept prompts of one instance in one read (entries: up to 500 timeline entry_ids, comma-separated; "
+          "each that holds kept text, in the order asked), under the one-entry read's rules and one audit row.", _OWNER,
+          "KeptPrompt", many=True,
+          params=(Param("entries", "The timeline entries' entry_ids, comma-separated.", required=True),)),
+    Route("GET", "/api/v1/agents/prompt-text", "agents.prompt_text", "agents",
+          "Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold "
+          "some (never a prompt's text; the switch is in the settings).", _OWNER, "PromptTextState"),
     Route("GET", "/api/v1/agents/instances/{id}/actions", "agents.instance_actions", "agents",
           "An instance's timeline, oldest first, a page at a time: what it did and Blackbox's verdict, never a "
           "prompt's text (an agent: only its own instance).", _OWNER_AGENT, "AgentAction", many=True,
@@ -249,7 +258,10 @@ ROUTES: tuple[Route, ...] = (
           _OWNER, "AgentProcess"),
     Route("GET", "/api/v1/agents/coverage", "agents.coverage", "agents",
           "Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no Blackbox "
-          "session now.", _OWNER_VIEWER, "AgentCoverage", many=True),
+          "session now, its hook config, recent sessions and trust step.", _OWNER_VIEWER, "AgentCoverage", many=True),
+    Route("POST", "/api/v1/agents/coverage/{id}/hooks", "agents.set_hooks", "agents",
+          "Install a coding agent's hooks (at once), or remove them (that waits for the person).", _OWNER,
+          "AgentHooksChanged", "AgentProtection", changes=True, may_hold=True),
     Route("GET", "/api/v1/agents/unprotected", "agents.unprotected", "agents",
           "Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why.",
           _OWNER_VIEWER, "AgentUnprotectedRun", many=True),
@@ -260,6 +272,9 @@ ROUTES: tuple[Route, ...] = (
           "Re-trust a developer's own agent (custom:<name>): forget which program its name is bound to, so the next "
           "use from the person's own program binds it again (that waits for the person).", _OWNER, "Agent",
           changes=True, may_hold=True),
+    Route("GET", "/api/v1/agents/map", "agents.map", "agents",
+          "What Blackbox protects, per coding agent: the platform map and test registry, what is installed here and "
+          "the newer-than-tested notice.", _OWNER, "AgentMap"),
     Route("GET", "/api/v1/agents/connected", "agents.connected", "agents",
           "The Connected agents strip: one card per protected agent — whether it is active, its findings, whether it is "
           "the Hermes home Blackbox runs in.", _OWNER_VIEWER, "ConnectedAgent", many=True),

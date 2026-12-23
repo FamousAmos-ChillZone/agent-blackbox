@@ -75,7 +75,7 @@ Example answer:
 
 `GET /api/v1/agents/coverage`
 
-Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no Blackbox session now.
+Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no Blackbox session now, its hook config, recent sessions and trust step.
 
 - **Who may call it:** the person's own programs (owner), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
@@ -88,11 +88,28 @@ Example answer:
   "items": [
     {
       "agent": "",
+      "config": "",
       "detail": "",
       "events": 0,
       "last_event": 0,
       "name": "",
+      "sandboxed": false,
+      "sessions": [
+        {
+          "blocked": 0,
+          "ended": false,
+          "events": 0,
+          "first": 0,
+          "folder": "",
+          "id": "",
+          "last": 0,
+          "sandboxed": false,
+          "too_late": 0,
+          "tools": 0
+        }
+      ],
       "state": "",
+      "trust_note": "",
       "unprotected_runs": 0
     }
   ],
@@ -185,6 +202,7 @@ Example answer:
   "cwd": "",
   "end_reason": "",
   "ended": 0,
+  "events": 0,
   "flagged": 0,
   "id": "",
   "kind": "session",
@@ -203,12 +221,14 @@ Example answer:
   "launch": "",
   "model": "",
   "parent": "",
+  "pid": 0,
   "profile": "",
   "project": "",
   "prompts": 0,
   "protection": "sandboxed",
   "protection_label": "",
   "refused": 0,
+  "root": false,
   "root_note": "",
   "started": 0,
   "status": "live",
@@ -218,6 +238,7 @@ Example answer:
   "task": "",
   "too_late": 0,
   "type": "",
+  "waiting": "",
   "waiting_for": ""
 }
 ```
@@ -280,7 +301,7 @@ The agent sessions running now (state=live, the default) or ended (state=ended, 
 | `since` | query | no | number | ended only: ended at or after this time (unix seconds). |
 | `until` | query | no | number | ended only: ended before this time (unix seconds). |
 | `outcome` | query | no | `refused` \| `too-late` \| `stopped` | ended only: refused (Blackbox stopped an action), too-late, or stopped (either). |
-| `kind` | query | no | `session` \| `sub-agent` | ended only: session (the default) or sub-agent. |
+| `kind` | query | no | `session` \| `sub-agent` \| `all` | ended only: session (the default), sub-agent, or all (each session followed by its sub-agents). |
 
 Example answer:
 
@@ -294,6 +315,7 @@ Example answer:
       "cwd": "",
       "end_reason": "",
       "ended": 0,
+      "events": 0,
       "flagged": 0,
       "id": "",
       "kind": "session",
@@ -312,12 +334,14 @@ Example answer:
       "launch": "",
       "model": "",
       "parent": "",
+      "pid": 0,
       "profile": "",
       "project": "",
       "prompts": 0,
       "protection": "sandboxed",
       "protection_label": "",
       "refused": 0,
+      "root": false,
       "root_note": "",
       "started": 0,
       "status": "live",
@@ -327,6 +351,7 @@ Example answer:
       "task": "",
       "too_late": 0,
       "type": "",
+      "waiting": "",
       "waiting_for": ""
     }
   ],
@@ -361,6 +386,38 @@ Example answer:
 }
 ```
 
+## `agents.kept_prompts`
+
+`GET /api/v1/agents/instances/{id}/kept-prompts`
+
+Several kept prompts of one instance in one read (entries: up to 500 timeline entry_ids, comma-separated; each that holds kept text, in the order asked), under the one-entry read's rules and one audit row.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+| `entries` | query | yes | text | The timeline entries' entry_ids, comma-separated. |
+
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "at": 0,
+      "entry": "",
+      "instance": "",
+      "text": ""
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
+
 ## `agents.list`
 
 `GET /api/v1/agents`
@@ -389,6 +446,108 @@ Example answer:
   ],
   "next_cursor": "",
   "total": 0
+}
+```
+
+## `agents.map`
+
+`GET /api/v1/agents/map`
+
+What Blackbox protects, per coding agent: the platform map and test registry, what is installed here and the newer-than-tested notice.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [AgentMap](records.md#agentmap)
+
+Example answer:
+
+```json
+{
+  "agents": [
+    {
+      "coverage": [
+        {
+          "agent_version": "",
+          "blackbox": "",
+          "date": "",
+          "how": "",
+          "launch": "",
+          "layer": "hooks",
+          "os": "",
+          "os_version": "",
+          "result": "",
+          "status": "tested",
+          "status_label": "",
+          "why": ""
+        }
+      ],
+      "events": [
+        {
+          "event": "",
+          "hooked": false,
+          "kind": "",
+          "why": ""
+        }
+      ],
+      "home_env": "",
+      "id": "",
+      "installed": {
+        "path": "",
+        "version": ""
+      },
+      "launch_modes": [
+        {
+          "hooks_run": false,
+          "how": "",
+          "mode": "",
+          "note": ""
+        }
+      ],
+      "name": "",
+      "not_covered": [
+        ""
+      ],
+      "processes": "",
+      "profiles": {
+        "linux": "",
+        "macos": "",
+        "windows": ""
+      },
+      "scopes": [
+        {
+          "hooked": false,
+          "note": "",
+          "scope": "",
+          "where": ""
+        }
+      ],
+      "sources": [
+        {
+          "read": "",
+          "url": ""
+        }
+      ],
+      "sub_agents": "",
+      "version_notice": ""
+    }
+  ],
+  "blackbox": "",
+  "engine_version": "",
+  "layers": [
+    {
+      "id": "",
+      "words": ""
+    }
+  ],
+  "prompt_text": "",
+  "schema": 0,
+  "statuses": [
+    {
+      "id": "",
+      "words": ""
+    }
+  ],
+  "updated": ""
 }
 ```
 
@@ -554,6 +713,28 @@ Example answer:
 }
 ```
 
+## `agents.prompt_text`
+
+`GET /api/v1/agents/prompt-text`
+
+Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold some (never a prompt's text; the switch is in the settings).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [PromptTextState](records.md#prompttextstate)
+
+Example answer:
+
+```json
+{
+  "days": 0,
+  "recording": false,
+  "since": 0,
+  "statement": "",
+  "stored": 0
+}
+```
+
 ## `agents.protect`
 
 `POST /api/v1/agents/{id}/protection`
@@ -636,6 +817,34 @@ Example answer:
   "progress": 0,
   "started_at": 0,
   "state": "running"
+}
+```
+
+## `agents.set_hooks`
+
+`POST /api/v1/agents/coverage/{id}/hooks`
+
+Install a coding agent's hooks (at once), or remove them (that waits for the person).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [AgentProtection](records.md#agentprotection)
+- **Answers:** [AgentHooksChanged](records.md#agenthookschanged)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
+Example answer:
+
+```json
+{
+  "agent": "",
+  "enabled": false,
+  "note": "",
+  "target": "",
+  "trust_required": false
 }
 ```
 

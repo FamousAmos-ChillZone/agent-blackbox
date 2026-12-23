@@ -38,6 +38,13 @@ REPEAT_SECONDS = 60 * 60
 MAX_ARGUMENTS = 400
 #: An occurrence's id: 128 random bits as hex (``audit.FindingRow.occurrence``); anything else names none.
 OCCURRENCE = re.compile(r"[0-9a-f]{32}")
+#: A timeline entry's id: 16 hex characters (``agent_hooks.instances.ENTRY_ID_CHARS``); anything else names none.
+ENTRY = re.compile(r"[0-9a-f]{16}")
+#: The most entries one kept-prompts read names: the old with-text timeline read's own bound (500 entries a page).
+MAX_KEPT_PROMPTS = 500
+#: The most entries one audit row names. WHY: an id and its comma are 17 characters and the audit keeps 2000 of a
+#: text, so one row for a whole batch named about 117 of 500 (review BB1): each row names at most this many.
+ENTRIES_PER_ROW = 100
 _ROLES = ("user", "assistant", "system", "tool")
 _seen: dict[tuple[tuple[tuple[str, str], ...], str, str], tuple[float, int]] = {}
 _seen_lock = threading.Lock()
@@ -148,6 +155,38 @@ def kept_prompt(instance: str, entry: str, *, asker: Asker) -> models.KeptPrompt
     return models.KeptPrompt(instance=instance, entry=entry, at=at, text=text)
 
 
+def kept_prompts(instance: str, entries: tuple[str, ...], *, asker: Asker) -> tuple[models.KeptPrompt, ...]:
+    """Each of *entries* (timeline ids, at most :data:`MAX_KEPT_PROMPTS`) of agent *instance* that holds kept text, in
+    the order asked, each once, through the one-entry read's order: the caller, the switch, then the audit rows (kind
+    ``kept-prompts``: the instance and up to :data:`ENTRIES_PER_ROW` of the entries served each, together every one),
+    ALL written before any text: one that can not be written is 503. Recording off is 404, as for one entry;
+    an entry with no kept text, or none by that id, is left out (no row when nothing is served)."""
+    from ... import agent_hooks
+    refused = _allowed(asker)
+    if refused is not None:
+        raise refused
+    wanted = tuple(dict.fromkeys(entry for entry in entries if ENTRY.fullmatch(entry)))[:MAX_KEPT_PROMPTS]
+    found = agent_hooks.tracking.kept_prompts(instance, wanted) if instance else None
+    if found is None:
+        raise Refused(404, "not_found", "prompt-text recording is off: no kept prompt is served")
+    served = tuple(entry for entry in wanted if entry in found)
+    parts = [served[at:at + ENTRIES_PER_ROW] for at in range(0, len(served), ENTRIES_PER_ROW)]
+    if not all(_audited({"instance": instance, "entries": ",".join(part), "kind": "kept-prompts"}, asker) for part in parts):
+        raise Refused(503, "engine_unavailable", _UNRECORDED_WORDS)
+    return tuple(models.KeptPrompt(instance=instance, entry=entry, at=found[entry][0], text=found[entry][1])
+                 for entry in served)
+
+
+def prompt_text_state() -> models.PromptTextState:
+    """Whether the person's prompt text is kept, since when and how many entries still hold some
+    (``agent_hooks.prompt_text.status``, what the dashboard's ``GET /api/agent-instances/prompt-text`` answers); never
+    a prompt's text, so no switch gates it."""
+    from ... import agent_hooks
+    found = agent_hooks.prompt_text.status()
+    return models.PromptTextState(recording=bool(found.recording), days=int(found.days), stored=int(found.stored),
+                                  since=float(found.since), statement=str(found.statement))
+
+
 def shield_event(shield_id: str, event: str, *, asker: Asker, playground: bool = False) -> models.ShieldEvent:
     """One event of *shield_id*'s report by its ``event_id`` (``shields.event_id``), WHOLE: the person's request
     (``asked``) and the story that quotes it, which a list never serves. Through the same order as a finding's
@@ -180,5 +219,5 @@ def _event_by_id(shield_id: str, event: str) -> Any:
                  if shields.event_id(shield_id, each) == event), None)
 
 
-__all__ = ["MAX_ARGUMENTS", "READ_EVENT", "REPEAT_SECONDS", "Asker", "Refused", "finding_conversation", "kept_prompt",
-           "shield_event"]
+__all__ = ["ENTRY", "MAX_ARGUMENTS", "MAX_KEPT_PROMPTS", "READ_EVENT", "REPEAT_SECONDS", "Asker", "Refused",
+           "finding_conversation", "kept_prompt", "kept_prompts", "prompt_text_state", "shield_event"]

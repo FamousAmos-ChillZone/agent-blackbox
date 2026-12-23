@@ -421,7 +421,7 @@ export interface AgentAction {
   entry_id?: string;
 }
 
-/** One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the config home it ran with, "" = the default) are the owner's only: "" for any other caller. */
+/** One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the config home it ran with, "" = the default) are the owner's only: "" for any other caller; so is ``pid``, its agent process (0 when it could not be found, and for any other caller). ``root``: a program it started runs as root now (false once it ended); ``events`` its hook events so far; ``waiting`` what it waits for (``idle``: the person's next message, ``permission``: an answer, ``attention``; "" once it ended), said in words in ``waiting_for``. */
 export interface AgentInstance {
   id: string;
   agent: string;
@@ -452,9 +452,27 @@ export interface AgentInstance {
   cwd?: string;
   profile?: string;
   agent_name?: string;
+  pid?: number;
+  root?: boolean;
+  events?: number;
+  waiting?: "" | "idle" | "permission" | "attention" | (string & {});
 }
 
-/** One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``). */
+/** One recent session of a coding agent, as its hooks reported it (``agent_hooks.AgentRow.sessions``): its hashed ``id``, when it was ``first`` and ``last`` seen, its hook ``events``, ``tools`` judged, ``blocked`` and ``too_late`` actions, its project ``folder``'s name, whether it ``ended``, and whether it ran in File Shield's sandbox. */
+export interface AgentHookSession {
+  id: string;
+  first?: number;
+  last?: number;
+  events?: number;
+  tools?: number;
+  blocked?: number;
+  too_late?: number;
+  folder?: string;
+  ended?: boolean;
+  sandboxed?: boolean;
+}
+
+/** One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``). ``config`` is its hook config file, ``sessions`` its recent sessions (newest first, at most 20), ``trust_note`` the step the agent asks its person for before hooks run ("" when none), and ``sandboxed`` whether File Shield's sandbox still starts it (a switch of its own, beside the hooks). */
 export interface AgentCoverage {
   agent: string;
   name?: string;
@@ -463,6 +481,19 @@ export interface AgentCoverage {
   last_event?: number | null;
   events?: number;
   unprotected_runs?: number;
+  config?: string;
+  sessions?: readonly AgentHookSession[];
+  trust_note?: string;
+  sandboxed?: boolean;
+}
+
+/** What turning a coding agent's hooks on or off did (``agents.set_hooks``): the ``agent``, whether its hooks are now ``enabled``, the config file written (``target``), a ``note`` (an install's words, or the trust step the agent still asks for) and whether that trust step is still needed (``trust_required``: hooks written are not hooks run). */
+export interface AgentHooksChanged {
+  agent: string;
+  enabled?: boolean;
+  target?: string;
+  note?: string;
+  trust_required?: boolean;
 }
 
 /** What keeps Blackbox's hooks from running in one agent home: its ``kind`` (hooks-off, managed-only, hooks-missing, hook-invalid, unreadable), the ``file`` it is in, in words (``detail``), and whether Blackbox can fix it. */
@@ -618,6 +649,101 @@ export interface AgentUnprotectedRun {
   reason?: string;
 }
 
+/** One protection layer (hooks, sandbox, os) or coverage status (tested, covered-untested, not-covered) and the words that explain it. */
+export interface AgentMapTerm {
+  id: string;
+  words?: string;
+}
+
+/** A vendor page the agent's row was written from, and when it was read (YYYY-MM-DD). */
+export interface AgentMapSource {
+  url: string;
+  read?: string;
+}
+
+/** Where the agent's profiles live on each operating system. */
+export interface AgentMapProfiles {
+  macos?: string;
+  linux?: string;
+  windows?: string;
+}
+
+/** One config scope of the agent (user, project, managed…): where it is, whether Blackbox's hooks go there, a note. */
+export interface AgentMapScope {
+  scope: string;
+  where?: string;
+  hooked?: boolean;
+  note?: string;
+}
+
+/** One way the agent is started (interactive, headless, sdk…): how, whether hooks run there, a note. */
+export interface AgentMapLaunch {
+  mode: string;
+  how?: string;
+  hooks_run?: boolean;
+  note?: string;
+}
+
+/** One hook event of the agent: the Blackbox event ``kind`` it maps to ("" none), whether it is hooked and why not. */
+export interface AgentMapEvent {
+  event: string;
+  kind?: string;
+  hooked?: boolean;
+  why?: string;
+}
+
+/** One OS × launch mode × protection layer: its ``status`` (in ``status_label`` the words the page shows), and for a tested row the run's ``result``, the agent's and the OS's versions, the date, the Blackbox it ran with and how; ``why`` says why a row is not covered. */
+export interface AgentMapCoverage {
+  os: string;
+  launch: string;
+  layer: "hooks" | "sandbox" | "os" | (string & {});
+  status: "tested" | "covered-untested" | "not-covered" | (string & {});
+  status_label?: string;
+  result?: "" | "pass" | "partial" | "fail" | (string & {});
+  agent_version?: string;
+  os_version?: string;
+  date?: string;
+  blackbox?: string;
+  how?: string;
+  why?: string;
+}
+
+/** The agent's program found on this machine and its version ("" when it gave none). */
+export interface AgentMapInstalled {
+  path: string;
+  version?: string;
+}
+
+/** One coding agent of the map: its id and name, how it starts processes, the environment variable that moves its home, its profiles, how its sub-agents are tracked, what is not covered, its sources, scopes, launch modes, hook events and coverage rows, what is installed here (None: not found) and the "newer than tested" notice. */
+export interface AgentMapEntry {
+  id: string;
+  name?: string;
+  processes?: string;
+  home_env?: string;
+  profiles?: AgentMapProfiles;
+  sub_agents?: string;
+  not_covered?: readonly string[];
+  sources?: readonly AgentMapSource[];
+  scopes?: readonly AgentMapScope[];
+  launch_modes?: readonly AgentMapLaunch[];
+  events?: readonly AgentMapEvent[];
+  coverage?: readonly AgentMapCoverage[];
+  installed?: AgentMapInstalled | null;
+  version_notice?: string;
+}
+
+/** The agents map (module doc): the registry's ``schema``, when its last test was recorded (``updated``) and with which Blackbox (``blackbox``), the engine running here (``engine_version``), the prompt-text statement, the layers' and statuses' words, and every agent in the registry's order. */
+export interface AgentMap {
+  schema?: number;
+  updated?: string;
+  blackbox?: string;
+  engine_version?: string;
+  prompt_text?: string;
+  layers?: readonly AgentMapTerm[];
+  statuses?: readonly AgentMapTerm[];
+  agents?: readonly AgentMapEntry[];
+}
+
 /** One turn of the conversation around a finding. */
 export interface ConversationTurn {
   role?: "user" | "assistant" | "system" | "tool" | (string & {});
@@ -640,6 +766,15 @@ export interface KeptPrompt {
   entry: string;
   at?: number;
   text?: string;
+}
+
+/** Whether the text of the person's prompts is kept (``agent_hooks.prompt_text.status``): ``recording`` (their switch, ``agent_activity.record_prompt_text``), ``days`` (how long history, and so kept text, is kept), ``stored`` (timeline entries that hold text now), ``since`` (when the switch last changed; 0 = never) and the state in one plain ``statement``. Never a prompt's text. */
+export interface PromptTextState {
+  recording?: boolean;
+  days?: number;
+  stored?: number;
+  since?: number;
+  statement?: string;
 }
 
 /** A watch rule pre-filled from one stored finding (``watch``: a host or a package to watch before blocking): ``suggested`` False when the finding names neither, or is a watch rule's own finding; else its ``kind`` ("host" or "package"), the normalised ``value`` and a ``note`` naming the finding. */
@@ -1634,14 +1769,18 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/agents/history/facets", operation: "agents.history_facets", scopes: ["owner"], changes: false, mayHold: false, response: "AgentHistoryFacets" },
   { method: "GET", path: "/api/v1/agents/instances/{id}", operation: "agents.instance", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "AgentInstance" },
   { method: "GET", path: "/api/v1/agents/instances/{id}/prompts", operation: "agents.kept_prompt", scopes: ["owner"], changes: false, mayHold: false, response: "KeptPrompt" },
+  { method: "GET", path: "/api/v1/agents/instances/{id}/kept-prompts", operation: "agents.kept_prompts", scopes: ["owner"], changes: false, mayHold: false, response: "KeptPrompt" },
+  { method: "GET", path: "/api/v1/agents/prompt-text", operation: "agents.prompt_text", scopes: ["owner"], changes: false, mayHold: false, response: "PromptTextState" },
   { method: "GET", path: "/api/v1/agents/instances/{id}/actions", operation: "agents.instance_actions", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "AgentAction" },
   { method: "GET", path: "/api/v1/agents/profiles", operation: "agents.profiles", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProfile" },
   { method: "GET", path: "/api/v1/agents/profiles/detail", operation: "agents.profile", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProfileDetail" },
   { method: "GET", path: "/api/v1/agents/processes/{id}", operation: "agents.process", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProcess" },
   { method: "GET", path: "/api/v1/agents/coverage", operation: "agents.coverage", scopes: ["owner", "viewer"], changes: false, mayHold: false, response: "AgentCoverage" },
+  { method: "POST", path: "/api/v1/agents/coverage/{id}/hooks", operation: "agents.set_hooks", scopes: ["owner"], changes: true, mayHold: true, response: "AgentHooksChanged" },
   { method: "GET", path: "/api/v1/agents/unprotected", operation: "agents.unprotected", scopes: ["owner", "viewer"], changes: false, mayHold: false, response: "AgentUnprotectedRun" },
   { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true, response: "Agent" },
   { method: "POST", path: "/api/v1/agents/{id}/forget", operation: "agents.forget", scopes: ["owner"], changes: true, mayHold: true, response: "Agent" },
+  { method: "GET", path: "/api/v1/agents/map", operation: "agents.map", scopes: ["owner"], changes: false, mayHold: false, response: "AgentMap" },
   { method: "GET", path: "/api/v1/agents/connected", operation: "agents.connected", scopes: ["owner", "viewer"], changes: false, mayHold: false, response: "ConnectedAgent" },
   { method: "GET", path: "/api/v1/agents/attach-coverage", operation: "agents.attach_coverage", scopes: ["owner", "viewer"], changes: false, mayHold: false, response: "AgentAttachCoverage" },
   { method: "POST", path: "/api/v1/agents/protect-all", operation: "agents.protect_all", scopes: ["owner"], changes: true, mayHold: false, response: "AgentProtectAll" },

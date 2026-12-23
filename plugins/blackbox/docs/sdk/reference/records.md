@@ -65,16 +65,20 @@ The coverage bar (the owner's): whether new agents are protected automatically (
 
 ## AgentCoverage
 
-One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``).
+One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``). ``config`` is its hook config file, ``sessions`` its recent sessions (newest first, at most 20), ``trust_note`` the step the agent asks its person for before hooks run ("" when none), and ``sandboxed`` whether File Shield's sandbox still starts it (a switch of its own, beside the hooks).
 
 | Field | Type | Always there |
 |---|---|---|
 | `agent` | text | yes |
+| `config` | text | no |
 | `detail` | text | no |
 | `events` | whole number | no |
 | `last_event` | number or null | no |
 | `name` | text | no |
+| `sandboxed` | true or false | no |
+| `sessions` | list of [AgentHookSession](records.md#agenthooksession) | no |
 | `state` | text | no |
+| `trust_note` | text | no |
 | `unprotected_runs` | whole number | no |
 
 ## AgentFacet
@@ -95,9 +99,38 @@ What a history view offers to narrow by (``agents.history_facets``): the agents 
 | `agents` | list of [AgentFacet](records.md#agentfacet) | no |
 | `projects` | list of text | no |
 
+## AgentHookSession
+
+One recent session of a coding agent, as its hooks reported it (``agent_hooks.AgentRow.sessions``): its hashed ``id``, when it was ``first`` and ``last`` seen, its hook ``events``, ``tools`` judged, ``blocked`` and ``too_late`` actions, its project ``folder``'s name, whether it ``ended``, and whether it ran in File Shield's sandbox.
+
+| Field | Type | Always there |
+|---|---|---|
+| `blocked` | whole number | no |
+| `ended` | true or false | no |
+| `events` | whole number | no |
+| `first` | number | no |
+| `folder` | text | no |
+| `id` | text | yes |
+| `last` | number | no |
+| `sandboxed` | true or false | no |
+| `too_late` | whole number | no |
+| `tools` | whole number | no |
+
+## AgentHooksChanged
+
+What turning a coding agent's hooks on or off did (``agents.set_hooks``): the ``agent``, whether its hooks are now ``enabled``, the config file written (``target``), a ``note`` (an install's words, or the trust step the agent still asks for) and whether that trust step is still needed (``trust_required``: hooks written are not hooks run).
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | yes |
+| `enabled` | true or false | no |
+| `note` | text | no |
+| `target` | text | no |
+| `trust_required` | true or false | no |
+
 ## AgentInstance
 
-One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the config home it ran with, "" = the default) are the owner's only: "" for any other caller.
+One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the config home it ran with, "" = the default) are the owner's only: "" for any other caller; so is ``pid``, its agent process (0 when it could not be found, and for any other caller). ``root``: a program it started runs as root now (false once it ended); ``events`` its hook events so far; ``waiting`` what it waits for (``idle``: the person's next message, ``permission``: an answer, ``attention``; "" once it ended), said in words in ``waiting_for``.
 
 | Field | Type | Always there |
 |---|---|---|
@@ -107,6 +140,7 @@ One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", i
 | `cwd` | text | no |
 | `end_reason` | text | no |
 | `ended` | number or null | no |
+| `events` | whole number | no |
 | `flagged` | whole number | no |
 | `id` | text | yes |
 | `kind` | `session` \| `sub-agent` | yes |
@@ -116,12 +150,14 @@ One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", i
 | `launch` | text | no |
 | `model` | text | no |
 | `parent` | text | no |
+| `pid` | whole number | no |
 | `profile` | text | no |
 | `project` | text | no |
 | `prompts` | whole number | no |
 | `protection` | `sandboxed` \| `shells` \| `hooks` | no |
 | `protection_label` | text | no |
 | `refused` | whole number | no |
+| `root` | true or false | no |
 | `root_note` | text | no |
 | `started` | number | no |
 | `status` | `live` \| `waiting` \| `ended` | yes |
@@ -129,6 +165,7 @@ One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", i
 | `task` | text | no |
 | `too_late` | whole number | no |
 | `type` | text | no |
+| `waiting` | `` \| `idle` \| `permission` \| `attention` | no |
 | `waiting_for` | text | no |
 
 ## AgentInstructionFile
@@ -143,6 +180,131 @@ One instruction file in effect for a profile (CLAUDE.md, AGENTS.md, a rules file
 | `size` | whole number | no |
 | `text` | text | no |
 | `truncated` | true or false | no |
+
+## AgentMap
+
+The agents map (module doc): the registry's ``schema``, when its last test was recorded (``updated``) and with which Blackbox (``blackbox``), the engine running here (``engine_version``), the prompt-text statement, the layers' and statuses' words, and every agent in the registry's order.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agents` | list of [AgentMapEntry](records.md#agentmapentry) | no |
+| `blackbox` | text | no |
+| `engine_version` | text | no |
+| `layers` | list of [AgentMapTerm](records.md#agentmapterm) | no |
+| `prompt_text` | text | no |
+| `schema` | whole number | no |
+| `statuses` | list of [AgentMapTerm](records.md#agentmapterm) | no |
+| `updated` | text | no |
+
+## AgentMapCoverage
+
+One OS × launch mode × protection layer: its ``status`` (in ``status_label`` the words the page shows), and for a tested row the run's ``result``, the agent's and the OS's versions, the date, the Blackbox it ran with and how; ``why`` says why a row is not covered.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent_version` | text | no |
+| `blackbox` | text | no |
+| `date` | text | no |
+| `how` | text | no |
+| `launch` | text | yes |
+| `layer` | `hooks` \| `sandbox` \| `os` | yes |
+| `os` | text | yes |
+| `os_version` | text | no |
+| `result` | `` \| `pass` \| `partial` \| `fail` | no |
+| `status` | `tested` \| `covered-untested` \| `not-covered` | yes |
+| `status_label` | text | no |
+| `why` | text | no |
+
+## AgentMapEntry
+
+One coding agent of the map: its id and name, how it starts processes, the environment variable that moves its home, its profiles, how its sub-agents are tracked, what is not covered, its sources, scopes, launch modes, hook events and coverage rows, what is installed here (None: not found) and the "newer than tested" notice.
+
+| Field | Type | Always there |
+|---|---|---|
+| `coverage` | list of [AgentMapCoverage](records.md#agentmapcoverage) | no |
+| `events` | list of [AgentMapEvent](records.md#agentmapevent) | no |
+| `home_env` | text | no |
+| `id` | text | yes |
+| `installed` | [AgentMapInstalled](records.md#agentmapinstalled) or null | no |
+| `launch_modes` | list of [AgentMapLaunch](records.md#agentmaplaunch) | no |
+| `name` | text | no |
+| `not_covered` | list of text | no |
+| `processes` | text | no |
+| `profiles` | [AgentMapProfiles](records.md#agentmapprofiles) | no |
+| `scopes` | list of [AgentMapScope](records.md#agentmapscope) | no |
+| `sources` | list of [AgentMapSource](records.md#agentmapsource) | no |
+| `sub_agents` | text | no |
+| `version_notice` | text | no |
+
+## AgentMapEvent
+
+One hook event of the agent: the Blackbox event ``kind`` it maps to ("" none), whether it is hooked and why not.
+
+| Field | Type | Always there |
+|---|---|---|
+| `event` | text | yes |
+| `hooked` | true or false | no |
+| `kind` | text | no |
+| `why` | text | no |
+
+## AgentMapInstalled
+
+The agent's program found on this machine and its version ("" when it gave none).
+
+| Field | Type | Always there |
+|---|---|---|
+| `path` | text | yes |
+| `version` | text | no |
+
+## AgentMapLaunch
+
+One way the agent is started (interactive, headless, sdk…): how, whether hooks run there, a note.
+
+| Field | Type | Always there |
+|---|---|---|
+| `hooks_run` | true or false | no |
+| `how` | text | no |
+| `mode` | text | yes |
+| `note` | text | no |
+
+## AgentMapProfiles
+
+Where the agent's profiles live on each operating system.
+
+| Field | Type | Always there |
+|---|---|---|
+| `linux` | text | no |
+| `macos` | text | no |
+| `windows` | text | no |
+
+## AgentMapScope
+
+One config scope of the agent (user, project, managed…): where it is, whether Blackbox's hooks go there, a note.
+
+| Field | Type | Always there |
+|---|---|---|
+| `hooked` | true or false | no |
+| `note` | text | no |
+| `scope` | text | yes |
+| `where` | text | no |
+
+## AgentMapSource
+
+A vendor page the agent's row was written from, and when it was read (YYYY-MM-DD).
+
+| Field | Type | Always there |
+|---|---|---|
+| `read` | text | no |
+| `url` | text | yes |
+
+## AgentMapTerm
+
+One protection layer (hooks, sandbox, os) or coverage status (tested, covered-untested, not-covered) and the words that explain it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `id` | text | yes |
+| `words` | text | no |
 
 ## AgentMcpServer
 
@@ -1256,6 +1418,18 @@ Who signed a program: how (``apple``, ``app_store``, ``developer_id``, ``develop
 | `signer` | text | no |
 | `team` | text | no |
 | `version` | text | no |
+
+## PromptTextState
+
+Whether the text of the person's prompts is kept (``agent_hooks.prompt_text.status``): ``recording`` (their switch, ``agent_activity.record_prompt_text``), ``days`` (how long history, and so kept text, is kept), ``stored`` (timeline entries that hold text now), ``since`` (when the switch last changed; 0 = never) and the state in one plain ``statement``. Never a prompt's text.
+
+| Field | Type | Always there |
+|---|---|---|
+| `days` | whole number | no |
+| `recording` | true or false | no |
+| `since` | number | no |
+| `statement` | text | no |
+| `stored` | whole number | no |
 
 ## ProtectRequest
 

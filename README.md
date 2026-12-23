@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,041 Python files, 156,091 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,044 Python files, 156,802 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -934,12 +934,12 @@ plugins/blackbox/
 | `kernel/` | 135 | 17,579 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
-| `agent_hooks/` | 58 | 11,744 | `████████` |
+| `agent_hooks/` | 58 | 11,754 | `████████` |
 | `community/` | 72 | 10,808 | `███████` |
-| `dashboard/` | 71 | 9,431 | `██████` |
+| `dashboard/` | 72 | 9,540 | `██████` |
 | `ruleset/` | 46 | 8,413 | `█████` |
-| `engine/` | 48 | 7,777 | `█████` |
-| `sdk/` | 45 | 6,294 | `████` |
+| `engine/` | 49 | 8,155 | `█████` |
+| `sdk/` | 46 | 6,508 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
@@ -1504,7 +1504,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 71 files · 9,431 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 72 files · 9,540 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1527,6 +1527,7 @@ Click a module to open its file list.
 | `direct_reads/__init__.py` | Response shaping for the direct graph backend |
 | `docs_routes/__init__.py` | The dashboard's Docs page: everything Blackbox does, explained where every install can read it |
 | `docs_routes/agent_registry.py` | The platform map and test registry of the coding agents Blackbox protects — one data file |
+| `docs_routes/agents_map.py` | The agents map behind "What Blackbox protects" as the engine's public record (``engine.models.AgentMap``), for v1's |
 | `docs_routes/payload.py` | What the dashboard's Docs page shows that comes from the product itself |
 | `docs_routes/record_test.py` | Record one test run in the agent registry — the command a VM test run ends with |
 | `frame_guard/__init__.py` | No other page may show the dashboard inside a frame |
@@ -1879,7 +1880,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 58 files · 11,744 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 58 files · 11,754 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2014,7 +2015,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 48 files · 7,777 lines</summary>
+<summary><b><code>engine/</code></b> · 49 files · 8,155 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2041,6 +2042,7 @@ Click a module to open its file list.
 | `instances.py` | The agents screen's instances and coverage, read from ``agent_hooks`` and mapped to the public records |
 | `jobs.py` | The engine's long calls (a graph sync, an agent rescan): each runs on a daemon thread of its own and is asked |
 | `models/__init__.py` | The engine SDK's public records (``records``) and the facts the generators read from them (``schema``) |
+| `models/agent_map_records.py` | The public records of the agents map behind "What Blackbox protects" |
 | `models/agent_records.py` | The public records of the agents screen's instances and coverage |
 | `models/choices.py` | A public record field that takes only some values (``one_of``), and the metadata key that names them (``CHOICES``) |
 | `models/conversation_records.py` | The public records of conversation text through v1: served only to the owner, only while |
@@ -2114,7 +2116,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 45 files · 6,294 lines</summary>
+<summary><b><code>sdk/</code></b> · 46 files · 6,508 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2123,6 +2125,7 @@ Click a module to open its file list.
 | `python/blackbox/__init__.py` | The Blackbox engine client for Python: the standard way an application uses the local Blackbox engine |
 | `python/blackbox/_models/__init__.py` | The generated parts of ``blackbox.models`` (one per engine records module). Import the records from |
 | `python/blackbox/_models/agent.py` | The engine SDK's agent screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
+| `python/blackbox/_models/agent_map.py` | The engine SDK's agent_map screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_models/conversation.py` | The engine SDK's conversation screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_models/exposure.py` | The engine SDK's exposure screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_models/file.py` | The engine SDK's file screen's records, as the client receives them: a part of ``models.py``, which re-exports them |

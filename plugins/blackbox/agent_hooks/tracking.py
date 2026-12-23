@@ -20,7 +20,7 @@ import threading
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Mapping, Optional
+from typing import Any, Iterable, Mapping, Optional
 
 from ..kernel.agent_hosts import BY_ID, HERMES_ID, HOSTS
 from . import hermes_load, hermes_sessions, observe, profiles, prompt_text, root_watch, state_secrets, unguarded
@@ -32,7 +32,7 @@ from .protect.events import session_key as key_of_session
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["HISTORY_OUTCOMES", "OWN_END_REASONS", "WAITING_FOR", "Captured", "capture", "detail", "export", "history", "kept_prompt", "live", "new_profiles", "observe_now", "process_table", "profile", "profile_rows", "prompt_text", "track", "wait"]
+__all__ = ["HISTORY_OUTCOMES", "OWN_END_REASONS", "WAITING_FOR", "Captured", "capture", "detail", "export", "history", "kept_prompt", "kept_prompts", "live", "new_profiles", "observe_now", "process_table", "profile", "profile_rows", "prompt_text", "track", "wait"]
 
 #: How long one reading of the process list is reused.
 TABLE_SECONDS = 1.5
@@ -292,14 +292,24 @@ def kept_prompt(key: str, entry: str) -> Optional[tuple[float, str]]:
     recording is on; None otherwise — recording off, no such entry, an entry with no kept text, or one older than the
     history's retention (DEC-290: the switch never serves what the person stopped keeping; the engine owner's review: the hourly
     expiry may not have run yet). The timeline is read once, whole: an unreadable line can not end the search."""
+    found = kept_prompts(key, (entry,))
+    return found.get(entry) if found else None
+
+
+def kept_prompts(key: str, entries: Iterable[str]) -> Optional[dict[str, tuple[float, str]]]:
+    """``{entry: (when, text)}`` for each of *entries* of instance *key* that holds kept text, under the rules of
+    :func:`kept_prompt` (an entry with none, or no such entry, is left out); None while recording is off. One read of
+    the timeline, whole, for all of them."""
     from .instances import entry_id
     if not prompt_text.recording():
         return None
-    cutoff = prompt_text.retention_cutoff()
+    wanted, cutoff, found = set(entries), prompt_text.retention_cutoff(), {}
     for action in store.timeline(key):
-        if action.text and action.ts >= cutoff and entry_id(key, action) == entry:
-            return action.ts, action.text
-    return None
+        if action.text and action.ts >= cutoff:
+            entry = entry_id(key, action)
+            if entry in wanted:
+                found.setdefault(entry, (action.ts, action.text))
+    return found
 
 
 def export() -> dict[str, Any]:

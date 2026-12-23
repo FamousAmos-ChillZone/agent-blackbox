@@ -169,7 +169,8 @@ class Agents(_Namespace):
         """The agent sessions running now (``state="live"``; pass the page's ``next_cursor`` back with ``wait`` seconds,
         at most 25, to wait for the next change) or ended (``"ended"``, newest first, a page at a time, narrowed by
         ``agent``, ``project``, ``since`` / ``until``, ``outcome`` (refused, too-late or stopped) and ``kind``: session,
-        the default, or sub-agent). An agent's own client sees only its own instance."""
+        the default, sub-agent, or all: each session followed by its sub-agents). An agent's own client sees only its
+        own instance."""
         return self._list(_op("agents.instances"), models.AgentInstance, state=state, limit=limit, cursor=cursor,
                           wait=wait or None, agent=agent or None, project=project or None, since=since or None,
                           until=until or None, outcome=outcome or None, kind=kind or None)
@@ -203,6 +204,16 @@ class Agents(_Namespace):
         """Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session."""
         return self._list(_op("agents.coverage"), models.AgentCoverage)
 
+    def set_hooks(self, agent: str, on: bool = True) -> Change[models.AgentHooksChanged]:
+        """Install a coding agent's hooks (``agent`` as ``coverage()`` names it), or remove them: removing waits for
+        the person (``Change.wait``)."""
+        return self._change(_op("agents.set_hooks", agent), {"on": on}, models.AgentHooksChanged)
+
+    def map(self) -> models.AgentMap:
+        """What Blackbox protects, per coding agent: the platform map and test registry (each OS, launch mode and
+        layer, and whether it was tested), what is installed here and the newer-than-tested notice."""
+        return self._get(_op("agents.map"), models.AgentMap)
+
     def unprotected(self) -> Page[models.AgentUnprotectedRun]:
         """Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why."""
         return self._list(_op("agents.unprotected"), models.AgentUnprotectedRun)
@@ -230,6 +241,16 @@ class Agents(_Namespace):
         """A prompt the person chose to keep, as one timeline entry (``AgentAction.entry_id``), while the person's
         conversation-text switch allows this program (else ``ScopeRefused``) and recording is on (else ``NotFound``)."""
         return self._get(_op("agents.kept_prompt", instance_id), models.KeptPrompt, entry=entry)
+
+    def kept_prompts(self, instance_id: str, entries: Sequence[str]) -> Page[models.KeptPrompt]:
+        """Several kept prompts of one instance in one read (up to 500 ``AgentAction.entry_id`` values): each that
+        holds kept text, in the order asked, under ``kept_prompt``'s rules (the switch, recording on)."""
+        return self._list(_op("agents.kept_prompts", instance_id), models.KeptPrompt, entries=",".join(entries))
+
+    def prompt_text(self) -> models.PromptTextState:
+        """Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold
+        some; never a prompt's text (the switch itself is ``settings.update(record_prompt_text=...)``)."""
+        return self._get(_op("agents.prompt_text"), models.PromptTextState)
 
     def forget(self, agent_id: str) -> Change[models.Agent]:
         """Re-trust a developer's own agent (``custom:<name>``): the next use from your own program binds its name

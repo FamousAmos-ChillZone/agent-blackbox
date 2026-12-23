@@ -194,7 +194,7 @@ export declare class Agents extends Namespace {
         since?: number;
         until?: number;
         outcome?: "refused" | "too-late" | "stopped";
-        kind?: "session" | "sub-agent";
+        kind?: "session" | "sub-agent" | "all";
     }): Promise<Page<m.AgentInstance>>;
     /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
     profile(agent: string, home: string, project?: string): Promise<m.AgentProfileDetail>;
@@ -213,9 +213,17 @@ export declare class Agents extends Namespace {
     /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
     coverage(): Promise<Page<m.AgentCoverage>>;
     /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
+    /** Install a coding agent's hooks (`agent` as `coverage()` names it), or remove them: removing waits for the person. */
+    setHooks(agent: string, on?: boolean): Promise<Change<m.AgentHooksChanged>>;
+    /** What Blackbox protects, per coding agent: the platform map and test registry, what is installed here and the
+     * newer-than-tested notice. */
+    map(): Promise<m.AgentMap>;
     unprotected(): Promise<Page<m.AgentUnprotectedRun>>;
     protect(id: string, on?: boolean): Promise<Change<m.Agent>>;
     /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
+    /** Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold
+     * some; never a prompt's text (the switch itself is in the settings). */
+    promptText(): Promise<m.PromptTextState>;
     forget(id: string): Promise<Change<m.Agent>>;
     /** The Connected agents strip: one card per protected agent, whether it is active and its findings. */
     connected(): Promise<Page<m.ConnectedAgent>>;
@@ -228,6 +236,9 @@ export declare class Agents extends Namespace {
     /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
      * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */
     keptPrompt(id: string, entry: string): Promise<m.KeptPrompt>;
+    /** Several kept prompts of one instance in one read (up to 500 `AgentAction.entry_id` values): each that holds kept
+     * text, in the order asked, under `keptPrompt`'s rules. */
+    keptPrompts(id: string, entries: string[]): Promise<Page<m.KeptPrompt>>;
 }
 /** Network Shield: the machine, its internet traffic, SSH access and the freeze, the public lists, remote access.
  * Every call is the owner's. What turns protection down (approving a key, lowering SSH access, lifting a freeze,

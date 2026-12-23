@@ -150,9 +150,12 @@
         "type": "object"
       },
       "AgentCoverage": {
-        "description": "One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``).",
+        "description": "One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``). ``config`` is its hook config file, ``sessions`` its recent sessions (newest first, at most 20), ``trust_note`` the step the agent asks its person for before hooks run (\"\" when none), and ``sandboxed`` whether File Shield's sandbox still starts it (a switch of its own, beside the hooks).",
         "properties": {
           "agent": {
+            "type": "string"
+          },
+          "config": {
             "type": "string"
           },
           "detail": {
@@ -174,7 +177,19 @@
           "name": {
             "type": "string"
           },
+          "sandboxed": {
+            "type": "boolean"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/AgentHookSession"
+            },
+            "type": "array"
+          },
           "state": {
+            "type": "string"
+          },
+          "trust_note": {
             "type": "string"
           },
           "unprotected_runs": {
@@ -219,8 +234,71 @@
         },
         "type": "object"
       },
+      "AgentHookSession": {
+        "description": "One recent session of a coding agent, as its hooks reported it (``agent_hooks.AgentRow.sessions``): its hashed ``id``, when it was ``first`` and ``last`` seen, its hook ``events``, ``tools`` judged, ``blocked`` and ``too_late`` actions, its project ``folder``'s name, whether it ``ended``, and whether it ran in File Shield's sandbox.",
+        "properties": {
+          "blocked": {
+            "type": "integer"
+          },
+          "ended": {
+            "type": "boolean"
+          },
+          "events": {
+            "type": "integer"
+          },
+          "first": {
+            "type": "number"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "last": {
+            "type": "number"
+          },
+          "sandboxed": {
+            "type": "boolean"
+          },
+          "too_late": {
+            "type": "integer"
+          },
+          "tools": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "AgentHooksChanged": {
+        "description": "What turning a coding agent's hooks on or off did (``agents.set_hooks``): the ``agent``, whether its hooks are now ``enabled``, the config file written (``target``), a ``note`` (an install's words, or the trust step the agent still asks for) and whether that trust step is still needed (``trust_required``: hooks written are not hooks run).",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "trust_required": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "agent"
+        ],
+        "type": "object"
+      },
       "AgentInstance": {
-        "description": "One agent session (``kind`` \"session\") or a sub-agent it started (\"sub-agent\", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the config home it ran with, \"\" = the default) are the owner's only: \"\" for any other caller.",
+        "description": "One agent session (``kind`` \"session\") or a sub-agent it started (\"sub-agent\", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the config home it ran with, \"\" = the default) are the owner's only: \"\" for any other caller; so is ``pid``, its agent process (0 when it could not be found, and for any other caller). ``root``: a program it started runs as root now (false once it ended); ``events`` its hook events so far; ``waiting`` what it waits for (``idle``: the person's next message, ``permission``: an answer, ``attention``; \"\" once it ended), said in words in ``waiting_for``.",
         "properties": {
           "agent": {
             "type": "string"
@@ -246,6 +324,9 @@
                 "type": "null"
               }
             ]
+          },
+          "events": {
+            "type": "integer"
           },
           "flagged": {
             "type": "integer"
@@ -285,6 +366,9 @@
           "parent": {
             "type": "string"
           },
+          "pid": {
+            "type": "integer"
+          },
           "profile": {
             "type": "string"
           },
@@ -307,6 +391,9 @@
           },
           "refused": {
             "type": "integer"
+          },
+          "root": {
+            "type": "boolean"
           },
           "root_note": {
             "type": "string"
@@ -335,6 +422,15 @@
             "type": "integer"
           },
           "type": {
+            "type": "string"
+          },
+          "waiting": {
+            "enum": [
+              "",
+              "idle",
+              "permission",
+              "attention"
+            ],
             "type": "string"
           },
           "waiting_for": {
@@ -373,6 +469,308 @@
         },
         "required": [
           "path"
+        ],
+        "type": "object"
+      },
+      "AgentMap": {
+        "description": "The agents map (module doc): the registry's ``schema``, when its last test was recorded (``updated``) and with which Blackbox (``blackbox``), the engine running here (``engine_version``), the prompt-text statement, the layers' and statuses' words, and every agent in the registry's order.",
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapEntry"
+            },
+            "type": "array"
+          },
+          "blackbox": {
+            "type": "string"
+          },
+          "engine_version": {
+            "type": "string"
+          },
+          "layers": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapTerm"
+            },
+            "type": "array"
+          },
+          "prompt_text": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "integer"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapTerm"
+            },
+            "type": "array"
+          },
+          "updated": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AgentMapCoverage": {
+        "description": "One OS × launch mode × protection layer: its ``status`` (in ``status_label`` the words the page shows), and for a tested row the run's ``result``, the agent's and the OS's versions, the date, the Blackbox it ran with and how; ``why`` says why a row is not covered.",
+        "properties": {
+          "agent_version": {
+            "type": "string"
+          },
+          "blackbox": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "how": {
+            "type": "string"
+          },
+          "launch": {
+            "type": "string"
+          },
+          "layer": {
+            "enum": [
+              "hooks",
+              "sandbox",
+              "os"
+            ],
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "os_version": {
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "",
+              "pass",
+              "partial",
+              "fail"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "tested",
+              "covered-untested",
+              "not-covered"
+            ],
+            "type": "string"
+          },
+          "status_label": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "os",
+          "launch",
+          "layer",
+          "status"
+        ],
+        "type": "object"
+      },
+      "AgentMapEntry": {
+        "description": "One coding agent of the map: its id and name, how it starts processes, the environment variable that moves its home, its profiles, how its sub-agents are tracked, what is not covered, its sources, scopes, launch modes, hook events and coverage rows, what is installed here (None: not found) and the \"newer than tested\" notice.",
+        "properties": {
+          "coverage": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapCoverage"
+            },
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapEvent"
+            },
+            "type": "array"
+          },
+          "home_env": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "installed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentMapInstalled"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "launch_modes": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapLaunch"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "not_covered": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "processes": {
+            "type": "string"
+          },
+          "profiles": {
+            "$ref": "#/components/schemas/AgentMapProfiles"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapScope"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapSource"
+            },
+            "type": "array"
+          },
+          "sub_agents": {
+            "type": "string"
+          },
+          "version_notice": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "AgentMapEvent": {
+        "description": "One hook event of the agent: the Blackbox event ``kind`` it maps to (\"\" none), whether it is hooked and why not.",
+        "properties": {
+          "event": {
+            "type": "string"
+          },
+          "hooked": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "type": "object"
+      },
+      "AgentMapInstalled": {
+        "description": "The agent's program found on this machine and its version (\"\" when it gave none).",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "AgentMapLaunch": {
+        "description": "One way the agent is started (interactive, headless, sdk…): how, whether hooks run there, a note.",
+        "properties": {
+          "hooks_run": {
+            "type": "boolean"
+          },
+          "how": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "AgentMapProfiles": {
+        "description": "Where the agent's profiles live on each operating system.",
+        "properties": {
+          "linux": {
+            "type": "string"
+          },
+          "macos": {
+            "type": "string"
+          },
+          "windows": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AgentMapScope": {
+        "description": "One config scope of the agent (user, project, managed…): where it is, whether Blackbox's hooks go there, a note.",
+        "properties": {
+          "hooked": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "where": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "type": "object"
+      },
+      "AgentMapSource": {
+        "description": "A vendor page the agent's row was written from, and when it was read (YYYY-MM-DD).",
+        "properties": {
+          "read": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "AgentMapTerm": {
+        "description": "One protection layer (hooks, sandbox, os) or coverage status (tested, covered-untested, not-covered) and the words that explain it.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
         ],
         "type": "object"
       },
@@ -3235,6 +3633,27 @@
         ],
         "type": "object"
       },
+      "PromptTextState": {
+        "description": "Whether the text of the person's prompts is kept (``agent_hooks.prompt_text.status``): ``recording`` (their switch, ``agent_activity.record_prompt_text``), ``days`` (how long history, and so kept text, is kept), ``stored`` (timeline entries that hold text now), ``since`` (when the switch last changed; 0 = never) and the state in one plain ``statement``. Never a prompt's text.",
+        "properties": {
+          "days": {
+            "type": "integer"
+          },
+          "recording": {
+            "type": "boolean"
+          },
+          "since": {
+            "type": "number"
+          },
+          "statement": {
+            "type": "string"
+          },
+          "stored": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "ProtectRequest": {
         "description": "One file or folder, written from ``~/`` or ``/`` (never the whole disk, the home folder or a system folder).",
         "properties": {
@@ -5578,11 +5997,28 @@
                   "items": [
                     {
                       "agent": "",
+                      "config": "",
                       "detail": "",
                       "events": 0,
                       "last_event": 0,
                       "name": "",
+                      "sandboxed": false,
+                      "sessions": [
+                        {
+                          "blocked": 0,
+                          "ended": false,
+                          "events": 0,
+                          "first": 0,
+                          "folder": "",
+                          "id": "",
+                          "last": 0,
+                          "sandboxed": false,
+                          "too_late": 0,
+                          "tools": 0
+                        }
+                      ],
                       "state": "",
+                      "trust_note": "",
                       "unprotected_runs": 0
                     }
                   ],
@@ -5630,13 +6066,100 @@
             "ownerKey": []
           }
         ],
-        "summary": "Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no Blackbox session now.",
+        "summary": "Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no Blackbox session now, its hook config, recent sessions and trust step.",
         "tags": [
           "agents"
         ],
         "x-blackbox-scopes": [
           "owner",
           "viewer"
+        ]
+      }
+    },
+    "/api/v1/agents/coverage/{id}/hooks": {
+      "post": {
+        "operationId": "agents.set_hooks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentProtection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "agent": "",
+                  "enabled": false,
+                  "note": "",
+                  "target": "",
+                  "trust_required": false
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AgentHooksChanged"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Install a coding agent's hooks (at once), or remove them (that waits for the person).",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
         ]
       }
     },
@@ -5793,14 +6316,15 @@
             }
           },
           {
-            "description": "ended only: session (the default) or sub-agent.",
+            "description": "ended only: session (the default), sub-agent, or all (each session followed by its sub-agents).",
             "in": "query",
             "name": "kind",
             "required": false,
             "schema": {
               "enum": [
                 "session",
-                "sub-agent"
+                "sub-agent",
+                "all"
               ],
               "type": "string"
             }
@@ -5819,6 +6343,7 @@
                       "cwd": "",
                       "end_reason": "",
                       "ended": 0,
+                      "events": 0,
                       "flagged": 0,
                       "id": "",
                       "kind": "session",
@@ -5837,12 +6362,14 @@
                       "launch": "",
                       "model": "",
                       "parent": "",
+                      "pid": 0,
                       "profile": "",
                       "project": "",
                       "prompts": 0,
                       "protection": "sandboxed",
                       "protection_label": "",
                       "refused": 0,
+                      "root": false,
                       "root_note": "",
                       "started": 0,
                       "status": "live",
@@ -5852,6 +6379,7 @@
                       "task": "",
                       "too_late": 0,
                       "type": "",
+                      "waiting": "",
                       "waiting_for": ""
                     }
                   ],
@@ -5935,6 +6463,7 @@
                   "cwd": "",
                   "end_reason": "",
                   "ended": 0,
+                  "events": 0,
                   "flagged": 0,
                   "id": "",
                   "kind": "session",
@@ -5953,12 +6482,14 @@
                   "launch": "",
                   "model": "",
                   "parent": "",
+                  "pid": 0,
                   "profile": "",
                   "project": "",
                   "prompts": 0,
                   "protection": "sandboxed",
                   "protection_label": "",
                   "refused": 0,
+                  "root": false,
                   "root_note": "",
                   "started": 0,
                   "status": "live",
@@ -5968,6 +6499,7 @@
                   "task": "",
                   "too_late": 0,
                   "type": "",
+                  "waiting": "",
                   "waiting_for": ""
                 },
                 "schema": {
@@ -6100,6 +6632,94 @@
         ]
       }
     },
+    "/api/v1/agents/instances/{id}/kept-prompts": {
+      "get": {
+        "operationId": "agents.kept_prompts",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The timeline entries' entry_ids, comma-separated.",
+            "in": "query",
+            "name": "entries",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "at": 0,
+                      "entry": "",
+                      "instance": "",
+                      "text": ""
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/KeptPrompt"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Several kept prompts of one instance in one read (entries: up to 500 timeline entry_ids, comma-separated; each that holds kept text, in the order asked), under the one-entry read's rules and one audit row.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/agents/instances/{id}/prompts": {
       "get": {
         "operationId": "agents.kept_prompt",
@@ -6149,6 +6769,125 @@
           }
         ],
         "summary": "A prompt the person chose to keep, as one entry of the instance's timeline (entry: its entry_id), while the person's conversation-text switch allows this caller and prompt-text recording is on (owner only, every read audited first, never cached).",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/agents/map": {
+      "get": {
+        "operationId": "agents.map",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "agents": [
+                    {
+                      "coverage": [
+                        {
+                          "agent_version": "",
+                          "blackbox": "",
+                          "date": "",
+                          "how": "",
+                          "launch": "",
+                          "layer": "hooks",
+                          "os": "",
+                          "os_version": "",
+                          "result": "",
+                          "status": "tested",
+                          "status_label": "",
+                          "why": ""
+                        }
+                      ],
+                      "events": [
+                        {
+                          "event": "",
+                          "hooked": false,
+                          "kind": "",
+                          "why": ""
+                        }
+                      ],
+                      "home_env": "",
+                      "id": "",
+                      "installed": {
+                        "path": "",
+                        "version": ""
+                      },
+                      "launch_modes": [
+                        {
+                          "hooks_run": false,
+                          "how": "",
+                          "mode": "",
+                          "note": ""
+                        }
+                      ],
+                      "name": "",
+                      "not_covered": [
+                        ""
+                      ],
+                      "processes": "",
+                      "profiles": {
+                        "linux": "",
+                        "macos": "",
+                        "windows": ""
+                      },
+                      "scopes": [
+                        {
+                          "hooked": false,
+                          "note": "",
+                          "scope": "",
+                          "where": ""
+                        }
+                      ],
+                      "sources": [
+                        {
+                          "read": "",
+                          "url": ""
+                        }
+                      ],
+                      "sub_agents": "",
+                      "version_notice": ""
+                    }
+                  ],
+                  "blackbox": "",
+                  "engine_version": "",
+                  "layers": [
+                    {
+                      "id": "",
+                      "words": ""
+                    }
+                  ],
+                  "prompt_text": "",
+                  "schema": 0,
+                  "statuses": [
+                    {
+                      "id": "",
+                      "words": ""
+                    }
+                  ],
+                  "updated": ""
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMap"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "What Blackbox protects, per coding agent: the platform map and test registry, what is installed here and the newer-than-tested notice.",
         "tags": [
           "agents"
         ],
@@ -6416,6 +7155,45 @@
           }
         ],
         "summary": "What one agent profile runs under, read from the real files: its program and signer, instruction files (redacted), settings, MCP servers, definitions and the risks they make. Only a config home Blackbox knows.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/agents/prompt-text": {
+      "get": {
+        "operationId": "agents.prompt_text",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "days": 0,
+                  "recording": false,
+                  "since": 0,
+                  "statement": "",
+                  "stored": 0
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PromptTextState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold some (never a prompt's text; the switch is in the settings).",
         "tags": [
           "agents"
         ],

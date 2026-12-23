@@ -248,7 +248,9 @@ def test_agent_coverage_and_attach_coverage_reach_the_view_without_a_place(v1, m
     hooks = load_blackbox("agent_hooks")
     monkeypatch.setattr(hooks, "rows", lambda: [SimpleNamespace(id="claude-code", name="Claude Code", state="hooked",
                                                                 detail=f"hooks in /Users/me/{MARK}/settings.json",
-                                                                last_event=1.0, events=3)])
+                                                                last_event=1.0, events=3,
+                                                                config=f"/Users/me/{MARK}/settings.json", sessions=(),
+                                                                trust_note=f"trust the folder /Users/me/{MARK}")])
     monkeypatch.setattr(hooks.tracking, "live", lambda *_a, **_k: {"unprotected": []})
     row = {"kind": "claude-code", "target": f"/Users/me/{MARK}", "label": f"~/{MARK}", "seq": 1, "at": 1.0}
     monkeypatch.setattr(load_blackbox("attach"), "coverage",

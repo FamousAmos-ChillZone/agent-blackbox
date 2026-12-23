@@ -60,6 +60,23 @@ def _kept_prompt(call: Call) -> Any:
     return _served(lambda: engine.conversation.kept_prompt(call.ident, entry, asker=_asker(call)), call)
 
 
+def _kept_prompts(call: Call) -> Any:
+    """Several kept prompts of one instance: ``entries`` is required, timeline ids separated by commas, at most
+    ``engine.conversation.MAX_KEPT_PROMPTS`` — anything else is 400 naming it, before the switch is asked."""
+    raw = call.query.get("entries") or ""
+    if not raw:
+        return _missing(call, "entries")
+    entries = tuple(raw.split(","))
+    if len(entries) > engine.conversation.MAX_KEPT_PROMPTS or not all(map(engine.conversation.ENTRY.fullmatch, entries)):
+        return answers.error(call.request, 400, "invalid_request", "entries is at most "
+                             f"{engine.conversation.MAX_KEPT_PROMPTS} timeline entry ids, separated by commas",
+                             param="entries")
+    try:
+        return answers.page(engine.conversation.kept_prompts(call.ident, entries, asker=_asker(call)), None)
+    except engine.conversation.Refused as refused:
+        return answers.error(call.request, refused.status, refused.code, refused.words)
+
+
 def _shield_event(call: Call) -> Any:
     event = call.query.get("event") or ""
     if not event:
@@ -72,4 +89,6 @@ def _shield_event(call: Call) -> Any:
 
 CONVERSATION_HANDLERS: dict[str, Callable[[Call], Any]] = {name: served_to(OWNER)(work) for name, work in {
     "findings.occurrence": _occurrence, "findings.watch": _watch, "agents.kept_prompt": _kept_prompt,
+    "agents.kept_prompts": _kept_prompts,
+    "agents.prompt_text": lambda call: answers.ok(engine.conversation.prompt_text_state()),
     "shields.event": _shield_event}.items()}
