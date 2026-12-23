@@ -24,6 +24,7 @@ from plugins.blackbox.dashboard.sync_meter import (
     SyncProgressWatch,
     sync_phase,
 )
+from plugins.blackbox import ruleset
 from plugins.blackbox.kernel import health
 from plugins.blackbox.kernel.health.inputs import HealthInputs
 
@@ -195,3 +196,21 @@ def test_without_live_lookups_the_same_unmoving_count_is_still_a_stall(monkeypat
     body = client.get("/api/verified-sync").json()
 
     assert body["phase"] == "stalled" and sync_meter.WATCH.first_sync() == "stalled"
+
+
+# Review of 6cfc8bf401: a read from another year was named without its year, a date in the future read as an ordinary
+# one, and a corrupt record time ("at": NaN or 1e20) raised out of the meter and status. Pure: a fixed NOW is handed in.
+NOW = datetime(2026, 12, 22, 12, tzinfo=UTC).timestamp()
+
+
+@pytest.mark.parametrize("read_at, words", [
+    (datetime(2026, 12, 20, tzinfo=UTC).timestamp(), "281 of 2,815 assets, last full read Dec 20"),
+    (datetime(2025, 12, 20, tzinfo=UTC).timestamp(), "281 of 2,815 assets, last full read Dec 20 2025"),
+    (datetime(2027, 1, 5, tzinfo=UTC).timestamp(), "281 of 2,815 assets, from a full read dated Jan 5 2027, in the future"),
+    (float("nan"), "281 of 2,815 assets, from an older full read"),
+    (float("inf"), "281 of 2,815 assets, from an older full read"),
+    (1e20, "281 of 2,815 assets, from an older full read"),
+    (-5.0, "281 of 2,815 assets, from an older full read"),
+])
+def test_an_older_full_reads_date_says_its_year_flags_the_future_and_never_raises(read_at, words):
+    assert ruleset.verified_older_full_read(281, 2815, read_at, lookups_live=True, now=NOW) == words
