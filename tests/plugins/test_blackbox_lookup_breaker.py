@@ -179,3 +179,24 @@ def test_the_pulse_beat_re_measures_paused_lookups(monkeypatch):
     monkeypatch.setattr(pulse_beat, "DkgClient", SimpleNamespace(for_config=lambda _cfg: (_ for _ in ()).throw(RuntimeError("no node"))))
     pulse_beat._background_pulse(BlackboxConfig(context_graph_id="0x" + "a" * 40 + "/g"))
     assert len(measured) == 1, "the beat did not re-measure the paused lookups"
+
+
+def test_a_second_blip_another_process_recorded_is_re_measured_too(tmp_path, clock):
+    """Review of 982a1d205e: the dashboard's health kept the "ok" it recorded at the first recovery and never re-read
+    the file, so a second pause (recorded by an agent's process) was never re-measured."""
+    path = tmp_path / "state.json"
+    dashboard = _paused(tmp_path, clock)
+    assert live_lookup.remeasure(_scope(), store=_Store([StoreAnswer([{"g": ASSET}])]), health=dashboard) is True
+    LookupHealth(path).record(False, "timeout")          # the store blips again, as an agent's lookup saw it
+    clock[0] += live_lookup.RETRY_AFTER_SECONDS + 1
+    assert live_lookup.remeasure(_scope(), store=_Store([StoreAnswer([{"g": ASSET}])]), health=dashboard) is True
+    assert not LookupHealth(path).read().degraded, "the second pause stayed"
+
+
+def test_a_store_that_answers_without_the_verified_assets_stays_paused(tmp_path, clock):
+    """Review of 982a1d205e (LES-159): a store that came back empty answered the presence read with no rows, and the
+    pause ended as healthy. Only the asset's presence proves the store holds the graph."""
+    health = _paused(tmp_path, clock)
+    assert live_lookup.remeasure(_scope(), store=_Store([StoreAnswer([])]), health=health) is False
+    state = LookupHealth(tmp_path / "state.json").read()
+    assert state.degraded and "holds none" in state.reason
