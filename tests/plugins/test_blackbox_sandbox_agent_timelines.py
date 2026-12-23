@@ -1,0 +1,81 @@
+"""Agent timelines and the prompt text the person kept are closed to READS too, in every layer (security sweep of the
+1.10 line, finding 10).
+
+``$BLACKBOX_HOME/agent-hooks/instances/actions/*.jsonl`` holds every agent's timeline and, when the person kept it,
+their prompts' text. The sandbox closed Blackbox's home to writes only, and the hooks refused a read only when the
+person's own list named it (Block mode), so a sandboxed agent read other agents' timelines and kept prompts with no
+audit row. The folder is now one of Blackbox's built-in protected places (``detection.blackbox_key_patterns``, one
+list both layers read, LES-137): the hooks refuse a read in every mode and the sandbox denies it. The rest of
+Blackbox's home stays readable.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+
+import pytest
+
+from plugins.blackbox.detection.paths import guard_secrets
+from plugins.blackbox.kernel import protected_defaults
+from plugins.blackbox.shields.files import changes, mode as files_mode, sandbox
+
+REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK),
+                          reason="a real Seatbelt sandbox needs macOS")
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    real = tmp_path.resolve()
+    monkeypatch.setenv("HOME", str(real))
+    monkeypatch.setenv("BLACKBOX_HOME", str(real / "bb"))
+    timelines = real / "bb" / "agent-hooks" / "instances" / "actions"
+    timelines.mkdir(parents=True)
+    (timelines / "0123456789abcdef01234567.jsonl").write_text('{"text": "KEPT PROMPT"}\n', encoding="utf-8")
+    (real / "bb" / "audit.jsonl").write_text("AUDIT\n", encoding="utf-8")
+    changes.reset()
+    yield real
+    changes.reset()
+
+
+def _timeline(home) -> str:
+    return str(home / "bb" / "agent-hooks" / "instances" / "actions" / "0123456789abcdef01234567.jsonl")
+
+
+def test_the_timelines_folder_is_one_kernel_place_the_store_writes_to(home):
+    from plugins.blackbox.agent_hooks.instances import store
+    assert home / "bb" / os.path.join(*protected_defaults.AGENT_TIMELINES) == store.timelines_folder()
+
+
+@pytest.mark.parametrize("args", [
+    lambda path: ("terminal", {"command": f"cat {path}"}),
+    lambda path: ("terminal", {"command": f"grep -h text {os.path.dirname(path)}/*.jsonl"}),
+    lambda path: ("read_file", {"path": path}),
+])
+def test_the_hooks_refuse_a_read_of_a_timeline_in_every_mode(home, args):
+    tool, call = args(_timeline(home))
+    assert guard_secrets.reads_a_secret(tool, call) == guard_secrets.EVIDENCE
+
+
+def test_the_rest_of_blackboxs_home_stays_readable_to_the_hooks(home):
+    assert guard_secrets.reads_a_secret("terminal", {"command": f"cat {home / 'bb' / 'audit.jsonl'}"}) == ""
+
+
+def test_every_sandbox_profile_denies_the_timelines_folder(home):
+    places = sandbox.policy(files_mode.build(enabled=True, protected=(), sandboxed=("codex",)))
+    assert os.path.dirname(_timeline(home)) in places.denied_folders
+
+
+@REAL
+def test_a_sandboxed_program_can_not_read_a_timeline_but_reads_the_rest_of_blackboxs_home(home):
+    sandbox.sync(files_mode.build(enabled=True, protected=(), sandboxed=("codex",)))
+    fake = home / "real-bin"
+    fake.mkdir()
+    (fake / "codex").write_text("#!/bin/sh\nfor f in \"$@\"; do cat \"$f\" 2>/dev/null || echo REFUSED; done\n", encoding="utf-8")
+    (fake / "codex").chmod(0o755)
+    done = subprocess.run([str(sandbox.launcher_dir() / "codex"), _timeline(home), str(home / "bb" / "audit.jsonl")],
+                          capture_output=True, text=True, timeout=30, check=False,
+                          env={"PATH": f"{sandbox.launcher_dir()}:{fake}:/usr/bin:/bin", "HOME": str(home),
+                               "BLACKBOX_HOME": str(home / "bb")})
+    assert done.stdout.split() == ["REFUSED", "AUDIT"], done.stderr
