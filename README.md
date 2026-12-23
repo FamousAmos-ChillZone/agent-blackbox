@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,018 Python files, 152,387 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,019 Python files, 152,506 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -935,9 +935,9 @@ plugins/blackbox/
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,721 | `████████` |
-| `community/` | 72 | 10,805 | `███████` |
+| `community/` | 73 | 10,977 | `███████` |
 | `ruleset/` | 46 | 8,410 | `█████` |
-| `dashboard/` | 62 | 7,605 | `█████` |
+| `dashboard/` | 62 | 7,552 | `█████` |
 | `sync/` | 41 | 6,804 | `████` |
 | `engine/` | 38 | 6,163 | `████` |
 | `sdk/` | 35 | 4,762 | `███` |
@@ -1360,7 +1360,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>community/</code></b> · 72 files · 10,805 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
+<summary><b><code>community/</code></b> · 73 files · 10,977 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
 
 | File | What it does |
 |---|---|
@@ -1380,6 +1380,7 @@ Click a module to open its file list.
 | `membership/__init__.py` | Community membership — the verified graph's subscription WITH shared memory, on the node's word |
 | `membership/join_status.py` | Where this node stands with the community's graph, as the node's own listing says |
 | `membership/readiness.py` | Whether this node already added the verified graph's shared memory |
+| `page.py` | The community page: its counts, and the two reads behind them (moved from the dashboard as is) |
 | `pool/__init__.py` | Pool — the confirmed pool and how it is handed on |
 | `pool/bundle.py` | The export bundle — the confirmed pool as one file a stranger can check |
 | `pool/confirmed.py` | The confirmed pool — a VIEW over signed statements |
@@ -1511,7 +1512,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 62 files · 7,605 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 62 files · 7,552 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|

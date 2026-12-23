@@ -16,7 +16,7 @@
     "sync/meter/graph_health.py::_blackbox_sync_health": 110,
     "dashboard/agents_routes/profiles.py::_profile_activity_state": 61,
     "sync/meter/activity.py::_sync_activity": 271,
-    "dashboard/server.py::create_app": 86,
+    "dashboard/server.py::create_app": 73,
     "dashboard/background/runtime.py::BlackboxRuntime.loop": 87,
     "dashboard/agents_routes/__init__.py::agents_payload": 166,
     "dashboard/graph_routes/__init__.py::graph_payload": 65,
