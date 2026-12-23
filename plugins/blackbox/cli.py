@@ -215,7 +215,7 @@ def _print_engine() -> Any:
     if not bb.running:
         print("  engine:            not running — start it with `blackbox dashboard` (the checks below read this install)")
         return None
-    if not isinstance(bb, sdk.Client):
+    if bb.scope != "owner":   # a Client without a key this program may use: its owner calls would be refused
         print("  engine:            running (this program does not hold Blackbox's owner key: its state is not shown)")
         return None
     try:

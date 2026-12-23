@@ -21,7 +21,8 @@ How a connection is made, in order:
    Every request it makes opens a connection, asks the engine to sign a fresh nonce for the recorded port
    and instance ON that connection, and only then sends the bearer derived from the key (never the key
    itself) on it (``transport``, J13). A key it may not use (missing, refused by an agent's sandbox,
-   readable by others) gives agent scope: no secret is sent at all.
+   readable by others) gives agent scope — still a :class:`Client`, whose owner calls raise ``NotAuthorized``
+   saying why: no secret is sent at all.
 4. **Version.** An engine older than :data:`MIN_ENGINE_VERSION` is :class:`EngineTooOld`.
 
 When no engine answers (nothing listens, or it does not answer in time), or it is still starting
@@ -108,6 +109,7 @@ class _Link:
                  environ: Mapping[str, str] = os.environ):
         self.home, self.port, self.as_agent, self.options, self.environ = home, port, as_agent, options, environ
         self.owner_unavailable = ""
+        self.owner_expected = False   # not connected yet, but a key this program may use waits in the home
         self.record: Optional[discovery.EngineRecord] = None
         self.transport: Optional[Transport] = None
         self.token = ""
@@ -194,7 +196,9 @@ class AgentClient:
 
     @property
     def scope(self) -> str:
-        return OWNER if self._link.token or isinstance(self, Client) else AGENT
+        """"owner" while this client holds the owner key (or, not connected yet, one waits for it), else "agent"."""
+        link = self._link
+        return OWNER if link.token or (link.transport is None and link.owner_expected) else AGENT
 
     def __repr__(self) -> str:
         state = f"port={self._link.record.port}" if self._link.record else "not running"
@@ -297,10 +301,14 @@ class AgentClient:
             waited += wait
         raise AssertionError("unreachable")   # the loop returns or raises
 
+    def _admit(self, method: str, path: str) -> None:
+        """Refuse here what this client may not send (nothing: the engine answers an agent client for itself)."""
+
     def _send_once(self, method: str, path: str, query, body, timeout, extra=None) -> Answer:
         link = self._link
         if link.transport is None:
             link.establish()
+        self._admit(method, path)
         try:
             return link.transport.send(method, path, query=query, body=body, owner=link.owner(), timeout=timeout,
                                        extra=extra)
@@ -319,7 +327,9 @@ class AgentClient:
 
 
 class Client(AgentClient):
-    """The person's own program, holding the owner key: every namespace. Build it with :func:`connect`."""
+    """The person's own program: every namespace. Build it with :func:`connect`. Without an owner key it may use
+    (a sandbox refused the key file, Windows, a key others can read, none) its ``scope`` is "agent": an agent's calls
+    still go, and an owner call raises :class:`errors.NotAuthorized` saying why (``owner_unavailable``)."""
 
     def __init__(self, link: _Link):
         super().__init__(link)
@@ -332,6 +342,11 @@ class Client(AgentClient):
         self.notifications = namespaces.Notifications(self)
         self.activity = namespaces.Activity(self)
         self.overview = namespaces.Overview(self)
+
+    def _admit(self, method: str, path: str) -> None:
+        if not self._link.token and namespaces._owner_only(method, path):
+            why = self.owner_unavailable or f"no owner key this program may use in {self.home}"
+            raise errors.NotAuthorized(f"{method} {path} needs Blackbox's owner key: {why}", base_url=self._engine_url)
 
     def _permissions(self) -> namespaces.Permissions:
         return namespaces.Permissions(self)
@@ -346,9 +361,8 @@ def _unchecked(decision: str, reason: str) -> Verdict:
 
 
 # WHY overloads: the owner's calls (``bb.settings``, ``bb.approvals``) must type-check from the plain ``connect()``
-# the docs show; ``as_agent=True`` is typed as the agent client it always is, and a plain bool as either. Without
-# the owner key, ``connect()`` still answers an AgentClient at run time, whose owner namespaces do not exist (the
-# code-quality review, M3).
+# the docs show, and they do at run time too: it always answers a Client (agent scope without a usable key, its owner
+# calls NotAuthorized). ``as_agent=True`` is typed as the agent client it always is, and a plain bool as either.
 @overload
 def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, as_agent: Literal[True],
             timeout: float = ..., read_retries: int = ..., retry_backoff: float = ..., on_unavailable: str = ...,
@@ -365,8 +379,9 @@ def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, a
             timeout: float = ClientOptions.timeout, read_retries: int = ClientOptions.read_retries,
             retry_backoff: float = ClientOptions.retry_backoff, on_unavailable: str = ClientOptions.on_unavailable,
             retry_budget: float = ClientOptions.retry_budget, environ: Mapping[str, str] = os.environ) -> AgentClient:
-    """Connect to the local engine (module doc). A :class:`Client` when this program holds the owner key,
-    else an :class:`AgentClient` that holds no secret. Never raises because no engine answers."""
+    """Connect to the local engine (module doc): a :class:`Client` (``scope`` "owner" when this program holds the
+    owner key), or with ``as_agent`` an :class:`AgentClient` that never reads it. Never raises because no engine
+    answers."""
     options = ClientOptions(timeout=timeout, read_retries=read_retries, retry_backoff=retry_backoff,
                             retry_budget=retry_budget, on_unavailable=on_unavailable)
     link = _Link(discovery.home_from(home, environ), discovery.port_from(port, environ), as_agent=as_agent,
@@ -375,9 +390,8 @@ def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, a
         link.establish()
     # Down, not answering, or still starting (its start window): a client anyway, which connects on its next call.
     except (errors.EngineNotRunning, errors.EngineTimeout, errors.EngineConnectionLost, errors.EngineStarting):
-        owner = not as_agent and link.home is not None and bool(discovery.read_owner_key(link.home))
-        return (Client if owner else AgentClient)(link)
-    return (Client if link.token else AgentClient)(link)
+        link.owner_expected = not as_agent and link.home is not None and bool(discovery.read_owner_key(link.home))
+    return AgentClient(link) if as_agent else Client(link)
 
 
 __all__ = ["API", "MAX_BACKOFF", "MIN_ENGINE_VERSION", "AgentClient", "Client", "ClientOptions", "connect",

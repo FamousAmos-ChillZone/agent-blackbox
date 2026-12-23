@@ -290,7 +290,7 @@ def test_blackbox_approve_says_so_when_the_engine_is_not_running_or_the_key_is_n
     from plugins.blackbox.kernel import bundled_sdk
     sdk = bundled_sdk.client()
     command = approvals.approve_command
-    agent_only = type("AgentOnly", (sdk.AgentClient,), {"__init__": lambda self: None, "running": True})()
+    agent_only = type("NoKey", (sdk.Client,), {"__init__": lambda self: None, "running": True, "scope": "agent"})()
     for client, words in ((type("Down", (), {"running": False})(), "Blackbox is not running"),
                           (agent_only, "needs Blackbox's owner key")):
         monkeypatch.setattr(sdk, "connect", lambda client=client, **_: client)

@@ -27,6 +27,7 @@ def _args(**given):
 
 
 class _Owner(sdk.Client):
+    scope = "owner"
     def __init__(self, states):
         self.states, self.asked = list(states), []
         self.threats, self.jobs = self, self

@@ -22,7 +22,7 @@ for shield in bb.shields.list().items:
 ```ts
 import * as blackbox from "@umanitek/blackbox";
 
-const bb = (await blackbox.connect()) as blackbox.Client;
+const bb = await blackbox.connect();
 
 for (const shield of (await bb.shields.list()).items) {
   const state = shield.enabled ? "on" : "off";

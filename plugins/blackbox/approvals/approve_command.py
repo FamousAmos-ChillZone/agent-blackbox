@@ -164,7 +164,7 @@ def _owner_client(tty: TextIO, not_running: str = NOT_RUNNING) -> Any:
     if not bb.running:
         print(not_running, file=tty)
         return None
-    if not isinstance(bb, sdk.Client):
+    if bb.scope != "owner":   # a Client without a key this program may use: its owner calls would be refused
         print("blackbox approve needs Blackbox's owner key: run it as the person Blackbox protects, from your own terminal.", file=tty)
         return None
     return bb

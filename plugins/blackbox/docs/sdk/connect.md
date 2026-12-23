@@ -45,6 +45,12 @@ On Windows, owner scope is not supported yet: the client can not check that the 
 so it never reads it. `connect()` gives agent scope there, and `bb.owner_unavailable` (`ownerUnavailable` in
 TypeScript) says why. It is `""` wherever owner scope works.
 
+Without a key it may use (a sandbox refused it, Windows, a key file others can read, or none), `connect()` still
+gives you a `Client`, and `bb.scope` is `"agent"`. What an agent may do still works (`check`, its own findings and
+events, asking for a permission). An owner call, such as `bb.settings.get()`, raises `NotAuthorized` at once, and its
+message says why (`bb.owner_unavailable`, or "no owner key this program may use"). So check `bb.scope == "owner"`
+before you rely on owner calls.
+
 ## Code an agent runs
 
 <!-- sample: python/basics/connect_agent.py -->

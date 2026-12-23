@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:2126f153dd4fb5abe53dda08d26a5fefbc18a1cddaa7e051ac470834649302e4 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:e9cd3fce6726f158b492d8e2869f9099fad91dab1b0c3d5324c08686fd2eadd2 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -6636,6 +6636,14 @@ function op(operation, id) {
     response: route.response
   };
 }
+var PATTERNS = ROUTES.map((route) => ({
+  route,
+  pattern: new RegExp("^" + route.path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace("\\{id\\}", "[^/]+") + "$")
+}));
+function ownerOnly(method, path6) {
+  const scopes = PATTERNS.filter(({ route, pattern }) => route.method === method && pattern.test(path6)).map(({ route }) => route.scopes);
+  return scopes.length > 0 && scopes.every((each) => !each.includes("agent"));
+}
 function decoded(target, body) {
   const decode = DECODERS2[target.response];
   if (!decode)
@@ -7690,6 +7698,8 @@ var Link = class {
   transport = null;
   token = "";
   ownerUnavailable = "";
+  /** Not connected yet, but a key this program may use waits in the home. */
+  ownerExpected = false;
   constructor(home, port, asAgent, options2, env) {
     this.home = home;
     this.port = port;
@@ -7779,8 +7789,9 @@ var AgentClient = class {
   get engineUrl() {
     return this.#link.transport?.baseUrl ?? "";
   }
+  /** "owner" while this client holds the owner key (or, not connected yet, one waits for it), else "agent". */
   get scope() {
-    return this.#link.token || this instanceof Client ? "owner" : "agent";
+    return this.#link.token || !this.#link.transport && this.#link.ownerExpected ? "owner" : "agent";
   }
   toString() {
     const state = this.#link.record ? `port=${this.#link.record.port}` : "not running";
@@ -7875,10 +7886,14 @@ var AgentClient = class {
       waited += wait;
     }
   }
+  /** Refuse here what this client may not send (nothing: the engine answers an agent client for itself). */
+  admit(_method, _path) {
+  }
   async sendOnce(method, path6, options2) {
     const link = this.#link;
     if (!link.transport)
       await link.establish();
+    this.admit(method, path6);
     try {
       return await link.transport.send(method, path6, { ...options2, owner: link.owner() });
     } catch (error) {
@@ -7919,6 +7934,12 @@ var Client = class extends AgentClient {
     this.activity = new Activity(this);
     this.overview = new Overview(this);
   }
+  admit(method, path6) {
+    if (this.scope === "owner" || !ownerOnly(method, path6))
+      return;
+    const why = this.ownerUnavailable || `no owner key this program may use in ${this.home}`;
+    throw new NotAuthorized(`${method} ${path6} needs Blackbox's owner key: ${why}`, { baseUrl: this.engineUrl });
+  }
   makePermissions() {
     return new Permissions(this);
   }
@@ -7934,10 +7955,9 @@ async function connect(options2 = {}) {
   } catch (error) {
     if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost) && !(error instanceof EngineStarting))
       throw error;
-    const owner = !link.asAgent && link.home !== null && readOwnerKey(link.home) !== "";
-    return owner ? new Client(link) : new AgentClient(link);
+    link.ownerExpected = !link.asAgent && link.home !== null && readOwnerKey(link.home) !== "";
   }
-  return link.token ? new Client(link) : new AgentClient(link);
+  return link.asAgent ? new AgentClient(link) : new Client(link);
 }
 
 // ../../plugins/blackbox/sdk/typescript/dist/listener.js

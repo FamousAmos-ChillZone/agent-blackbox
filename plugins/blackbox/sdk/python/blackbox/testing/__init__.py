@@ -37,7 +37,7 @@ import threading
 import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional, overload
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .. import client, discovery, errors, models, proof
@@ -114,8 +114,14 @@ class FakeEngine:
         self._thread = threading.Thread(target=self._server.serve_forever, name="blackbox-fake-engine", daemon=True)   # health: allow HX012 -- the client imports nothing of Hermes; a test server's thread carries no profile scope
 
     # -- the test's controls -------------------------------------------------------------------------------
-    def connect(self, *, as_agent: bool = False) -> client.Client:
-        """A client connected to this fake (owner unless *as_agent*)."""
+    @overload
+    def connect(self, *, as_agent: Literal[True]) -> client.AgentClient: ...
+    @overload
+    def connect(self, *, as_agent: Literal[False] = False) -> client.Client: ...
+    @overload
+    def connect(self, *, as_agent: bool = False) -> client.Client | client.AgentClient: ...
+    def connect(self, *, as_agent: bool = False) -> client.AgentClient:
+        """A client connected to this fake (owner unless *as_agent*), typed as :func:`blackbox.connect` is."""
         return client.connect(home=self.home, as_agent=as_agent)
 
     def script_check(self, verdict: models.Verdict) -> None:

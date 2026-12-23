@@ -61,7 +61,7 @@ def _through_engine(args: argparse.Namespace) -> Optional[int]:
         bb = bundled_sdk.connect()
     except sdk.errors.EngineTooOld:   # an engine older than this command: sync here, as with no engine
         return None
-    if not bb.running or not isinstance(bb, sdk.Client):
+    if not bb.running or bb.scope != "owner":
         return None
     try:
         job = bb.threats.sync()

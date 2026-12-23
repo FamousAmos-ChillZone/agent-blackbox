@@ -149,6 +149,8 @@ class Link {
   token = "";
 
   ownerUnavailable = "";
+  /** Not connected yet, but a key this program may use waits in the home. */
+  ownerExpected = false;
 
   constructor(public home: string | null, readonly port: number, readonly asAgent: boolean, readonly options: Settled,
               readonly env: NodeJS.ProcessEnv) {}
@@ -220,7 +222,10 @@ export class AgentClient implements ns.Requester {
   get running(): boolean { return this.#link.transport !== null; }
   /** The proven engine's address ("" before it answered): the help link of an error raised on its verdict. */
   get engineUrl(): string { return this.#link.transport?.baseUrl ?? ""; }
-  get scope(): "owner" | "agent" { return this.#link.token || this instanceof Client ? "owner" : "agent"; }
+  /** "owner" while this client holds the owner key (or, not connected yet, one waits for it), else "agent". */
+  get scope(): "owner" | "agent" {
+    return this.#link.token || (!this.#link.transport && this.#link.ownerExpected) ? "owner" : "agent";
+  }
   toString(): string {
     const state = this.#link.record ? `port=${this.#link.record.port}` : "not running";
     return `<blackbox ${this.constructor.name} ${this.scope} ${state} home=${this.home}>`;
@@ -307,9 +312,13 @@ export class AgentClient implements ns.Requester {
     }
   }
 
+  /** Refuse here what this client may not send (nothing: the engine answers an agent client for itself). */
+  protected admit(_method: string, _path: string): void {}
+
   private async sendOnce(method: string, path: string, options: { query?: Record<string, string>; body?: unknown; timeoutMs?: number; headers?: Record<string, string> }): Promise<Answer> {
     const link = this.#link;
     if (!link.transport) await link.establish();
+    this.admit(method, path);
     try {
       return await link.transport!.send(method, path, { ...options, owner: link.owner() });
     } catch (error) {
@@ -323,7 +332,9 @@ export class AgentClient implements ns.Requester {
   }
 }
 
-/** The person's own program, holding the owner key: every namespace. */
+/** The person's own program: every namespace. Build it with `connect()`. Without an owner key it may use (a sandbox
+ * refused the key file, Windows, a key others can read, none) its `scope` is "agent": an agent's calls still go, and an
+ * owner call throws `NotAuthorized` saying why (`ownerUnavailable`). */
 export class Client extends AgentClient {
   readonly settings: ns.Settings;
   readonly approvals: ns.Approvals;
@@ -351,20 +362,26 @@ export class Client extends AgentClient {
     this.overview = new ns.Overview(this);
   }
 
+  protected override admit(method: string, path: string): void {
+    if (this.scope === "owner" || !ns.ownerOnly(method, path)) return;
+    const why = this.ownerUnavailable || `no owner key this program may use in ${this.home}`;
+    throw new NotAuthorized(`${method} ${path} needs Blackbox's owner key: ${why}`, { baseUrl: this.engineUrl });
+  }
+
   protected override makePermissions(): ns.Permissions { return new ns.Permissions(this); }
   protected override makeThreats(): ns.OwnerThreats { return new ns.OwnerThreats(this); }
 }
 
 /**
- * Connect to the local engine: a `Client` when this program holds the owner key, else an `AgentClient`.
+ * Connect to the local engine: a `Client` (`scope` "owner" when this program holds the owner key), or with `asAgent` an
+ * `AgentClient` that never reads it.
  * Never throws because no engine answers, or because it is still starting: the client's `running` is false, `health()` says
  * "off", `check()` follows `onUnavailable`, and any other call connects then or throws `EngineNotRunning`.
  * An engine that answers but can not prove itself, or is too old, IS an error here.
  */
 // WHY overloads: the owner's calls (`bb.settings`, `bb.approvals`) must type-check from the plain `connect()` the
-// docs show; `asAgent: true` is typed as the agent client it always is, and a plain boolean as either. Without the
-// owner key, `connect()` still resolves to an AgentClient at run time, whose owner namespaces do not exist (the
-// code-quality review, M3).
+// docs show, and they do at run time too: it always resolves to a Client (agent scope without a usable key, its owner
+// calls NotAuthorized). `asAgent: true` is typed as the agent client it always is, and a plain boolean as either.
 export async function connect(options: ConnectOptions & { asAgent: true }): Promise<AgentClient>;
 export async function connect(options?: ConnectOptions & { asAgent?: false }): Promise<Client>;
 export async function connect(options?: ConnectOptions): Promise<Client | AgentClient>;
@@ -378,8 +395,7 @@ export async function connect(options: ConnectOptions = {}): Promise<AgentClient
     // Down, not answering, or still starting (its start window): a client anyway, which connects on its next call.
     if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost)
         && !(error instanceof EngineStarting)) throw error;
-    const owner = !link.asAgent && link.home !== null && discovery.readOwnerKey(link.home) !== "";
-    return owner ? new Client(link) : new AgentClient(link);
+    link.ownerExpected = !link.asAgent && link.home !== null && discovery.readOwnerKey(link.home) !== "";
   }
-  return link.token ? new Client(link) : new AgentClient(link);
+  return link.asAgent ? new AgentClient(link) : new Client(link);
 }

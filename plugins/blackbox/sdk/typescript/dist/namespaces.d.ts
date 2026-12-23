@@ -22,6 +22,9 @@ export interface Target {
 /** The method and path of `operation` (the generated `ROUTES`), its `{id}` filled with `id` as one encoded segment.
  * An operation the table does not have, an id missing, or one given to a route without one, throws. */
 export declare function op(operation: string, id?: string | number): Target;
+/** True when the call `method` `path` is a route only the owner may use (no route it matches lets an agent in). A path
+ * no route matches is the engine's to answer, so it is not owner-only here (the Python client's `_owner_only`). */
+export declare function ownerOnly(method: string, path: string): boolean;
 /** What a namespace needs from its client. */
 export interface Requester {
     request(method: string, path: string, options?: {

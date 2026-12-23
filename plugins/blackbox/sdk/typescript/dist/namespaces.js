@@ -28,6 +28,16 @@ export function op(operation, id) {
     return { method: route.method, path: id === undefined ? route.path : route.path.replace("{id}", encodeURIComponent(String(id))),
         response: route.response };
 }
+/** Each route with the pattern its filled-in path matches (an id is one segment): for telling which calls need the owner. */
+const PATTERNS = ROUTES.map((route) => ({
+    route, pattern: new RegExp("^" + route.path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace("\\{id\\}", "[^/]+") + "$"),
+}));
+/** True when the call `method` `path` is a route only the owner may use (no route it matches lets an agent in). A path
+ * no route matches is the engine's to answer, so it is not owner-only here (the Python client's `_owner_only`). */
+export function ownerOnly(method, path) {
+    const scopes = PATTERNS.filter(({ route, pattern }) => route.method === method && pattern.test(path)).map(({ route }) => route.scopes);
+    return scopes.length > 0 && scopes.every((each) => !each.includes("agent"));
+}
 /** *body* decoded as the record *target* answers with (`decode.ts`): defaults filled, nested records decoded, a newer
  * engine's extra fields kept, a missing required field an `EngineError` (S2: the answer is decoded, never cast). */
 function decoded(target, body) {

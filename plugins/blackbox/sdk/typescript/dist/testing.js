@@ -161,7 +161,6 @@ export class FakeEngine {
         fs.writeFileSync(path.join(home, KEY_FILE), fake.key + "\n", { encoding: "utf8", mode: 0o600 });
         return fake;
     }
-    /** A client connected to this fake (owner unless `asAgent`). */
     connect(options = {}) { return connect({ ...options, home: this.home }); }
     scriptCheck(verdict) { this.#verdict = verdict; }
     addFinding(finding) { this.#findings.push(finding); this.emit("finding", finding.id, finding.title ?? ""); }

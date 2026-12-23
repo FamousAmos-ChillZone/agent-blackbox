@@ -15,7 +15,7 @@ sdk = load_blackbox("kernel.bundled_sdk").client()
 
 
 class _Owner(sdk.Client):
-    running = True
+    running, scope = True, "owner"
 
     def __init__(self, *, stopped=False, waiting=0, refuse=False):
         self.stopped, self.count, self.refuse = stopped, waiting, refuse
@@ -42,7 +42,7 @@ def _shown(monkeypatch, capsys, client):
 def test_no_engine_and_no_owner_key_are_said_plainly(monkeypatch, capsys):
     answer, out = _shown(monkeypatch, capsys, type("Down", (), {"running": False})())
     assert answer is None and "not running" in out and "blackbox dashboard" in out
-    agent_only = type("AgentOnly", (sdk.AgentClient,), {"__init__": lambda self: None, "running": True})()
+    agent_only = type("NoKey", (sdk.Client,), {"__init__": lambda self: None, "running": True, "scope": "agent"})()
     answer, out = _shown(monkeypatch, capsys, agent_only)
     assert answer is None and "owner key" in out
 

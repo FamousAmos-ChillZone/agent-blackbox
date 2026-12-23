@@ -56,7 +56,7 @@ def start(bb: Any = None) -> int:
     started = False
     try:
         bb = bb if bb is not None else bundled_sdk.connect()
-        if bb.running and isinstance(bb, sdk.Client):
+        if bb.running and bb.scope == "owner":
             started = bb.protection.set(stopped=False).value.stopped is False
     except sdk.errors.BlackboxError:
         started = False

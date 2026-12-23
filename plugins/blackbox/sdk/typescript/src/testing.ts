@@ -25,7 +25,7 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
-import { API, MIN_ENGINE_VERSION, connect, type AgentClient, type ConnectOptions } from "./client.ts";
+import { API, MIN_ENGINE_VERSION, connect, type AgentClient, type Client, type ConnectOptions } from "./client.ts";
 import { KEY_FILE, RECORD_FILE } from "./discovery.ts";
 import * as m from "./generated/models.ts";
 import { BY_STATUS } from "./errors.ts";
@@ -160,8 +160,11 @@ export class FakeEngine {
     return fake;
   }
 
-  /** A client connected to this fake (owner unless `asAgent`). */
-  connect(options: ConnectOptions = {}): Promise<AgentClient> { return connect({ ...options, home: this.home }); }
+  /** A client connected to this fake (owner unless `asAgent`), typed as `connect()` is. */
+  connect(options: ConnectOptions & { asAgent: true }): Promise<AgentClient>;
+  connect(options?: ConnectOptions & { asAgent?: false }): Promise<Client>;
+  connect(options?: ConnectOptions): Promise<Client | AgentClient>;
+  connect(options: ConnectOptions = {}): Promise<Client | AgentClient> { return connect({ ...options, home: this.home }); }
 
   scriptCheck(verdict: m.Verdict): void { this.#verdict = verdict; }
   addFinding(finding: m.Finding): void { this.#findings.push(finding); this.emit("finding", finding.id, finding.title ?? ""); }

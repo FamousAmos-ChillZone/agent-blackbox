@@ -19,7 +19,7 @@
  * held with `holdChanges`. The few it can not stand in for (`NOT_SERVED`, each with its reason, the Python fake's)
  * answer 501, never a made-up success.
  */
-import { type AgentClient, type ConnectOptions } from "./client.ts";
+import { type AgentClient, type Client, type ConnectOptions } from "./client.ts";
 import * as m from "./generated/models.ts";
 /** The operations it has a behaviour of its own for; every other one it serves answers its scripted answer or example. */
 export declare const OWN: readonly ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request", "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage", "agents.instance_actions", "agents.profiles", "agents.process", "jobs.get"];
@@ -67,8 +67,14 @@ export declare class FakeEngine {
     static start(options?: {
         engineVersion?: string;
     }): Promise<FakeEngine>;
-    /** A client connected to this fake (owner unless `asAgent`). */
-    connect(options?: ConnectOptions): Promise<AgentClient>;
+    /** A client connected to this fake (owner unless `asAgent`), typed as `connect()` is. */
+    connect(options: ConnectOptions & {
+        asAgent: true;
+    }): Promise<AgentClient>;
+    connect(options?: ConnectOptions & {
+        asAgent?: false;
+    }): Promise<Client>;
+    connect(options?: ConnectOptions): Promise<Client | AgentClient>;
     scriptCheck(verdict: m.Verdict): void;
     addFinding(finding: m.Finding): void;
     /** Append one event to the log (the oldest beyond `maxEvents` are dropped) and wake long-polls. */

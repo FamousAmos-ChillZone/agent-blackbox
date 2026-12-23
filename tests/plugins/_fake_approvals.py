@@ -54,7 +54,7 @@ class FakeOwner:
         self.change, self.refusal, self.sent = change, refusal, []
         self.approvals = approvals or FakeApprovals([])
         self.protection = self.threats = self
-        self.running = True
+        self.running, self.scope = True, "owner"
 
     def _answer(self, what):
         self.sent.append(what)

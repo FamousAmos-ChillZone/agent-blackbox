@@ -73,6 +73,7 @@ export declare class AgentClient implements ns.Requester {
     get running(): boolean;
     /** The proven engine's address ("" before it answered): the help link of an error raised on its verdict. */
     get engineUrl(): string;
+    /** "owner" while this client holds the owner key (or, not connected yet, one waits for it), else "agent". */
     get scope(): "owner" | "agent";
     toString(): string;
     toJSON(): string;
@@ -108,9 +109,13 @@ export declare class AgentClient implements ns.Requester {
         body?: unknown;
         timeoutMs?: number;
     }): Promise<Answer>;
+    /** Refuse here what this client may not send (nothing: the engine answers an agent client for itself). */
+    protected admit(_method: string, _path: string): void;
     private sendOnce;
 }
-/** The person's own program, holding the owner key: every namespace. */
+/** The person's own program: every namespace. Build it with `connect()`. Without an owner key it may use (a sandbox
+ * refused the key file, Windows, a key others can read, none) its `scope` is "agent": an agent's calls still go, and an
+ * owner call throws `NotAuthorized` saying why (`ownerUnavailable`). */
 export declare class Client extends AgentClient {
     readonly settings: ns.Settings;
     readonly approvals: ns.Approvals;
@@ -125,11 +130,13 @@ export declare class Client extends AgentClient {
     readonly threats: ns.OwnerThreats;
     /** @internal Build it with `connect()`. */
     constructor(link: unknown);
+    protected admit(method: string, path: string): void;
     protected makePermissions(): ns.Permissions;
     protected makeThreats(): ns.OwnerThreats;
 }
 /**
- * Connect to the local engine: a `Client` when this program holds the owner key, else an `AgentClient`.
+ * Connect to the local engine: a `Client` (`scope` "owner" when this program holds the owner key), or with `asAgent` an
+ * `AgentClient` that never reads it.
  * Never throws because no engine answers, or because it is still starting: the client's `running` is false, `health()` says
  * "off", `check()` follows `onUnavailable`, and any other call connects then or throws `EngineNotRunning`.
  * An engine that answers but can not prove itself, or is too old, IS an error here.

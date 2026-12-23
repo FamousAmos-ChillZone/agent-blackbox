@@ -119,6 +119,8 @@ class Link {
     transport = null;
     token = "";
     ownerUnavailable = "";
+    /** Not connected yet, but a key this program may use waits in the home. */
+    ownerExpected = false;
     constructor(home, port, asAgent, options, env) {
         this.home = home;
         this.port = port;
@@ -192,7 +194,10 @@ export class AgentClient {
     get running() { return this.#link.transport !== null; }
     /** The proven engine's address ("" before it answered): the help link of an error raised on its verdict. */
     get engineUrl() { return this.#link.transport?.baseUrl ?? ""; }
-    get scope() { return this.#link.token || this instanceof Client ? "owner" : "agent"; }
+    /** "owner" while this client holds the owner key (or, not connected yet, one waits for it), else "agent". */
+    get scope() {
+        return this.#link.token || (!this.#link.transport && this.#link.ownerExpected) ? "owner" : "agent";
+    }
     toString() {
         const state = this.#link.record ? `port=${this.#link.record.port}` : "not running";
         return `<blackbox ${this.constructor.name} ${this.scope} ${state} home=${this.home}>`;
@@ -289,10 +294,13 @@ export class AgentClient {
             waited += wait;
         }
     }
+    /** Refuse here what this client may not send (nothing: the engine answers an agent client for itself). */
+    admit(_method, _path) { }
     async sendOnce(method, path, options) {
         const link = this.#link;
         if (!link.transport)
             await link.establish();
+        this.admit(method, path);
         try {
             return await link.transport.send(method, path, { ...options, owner: link.owner() });
         }
@@ -311,7 +319,9 @@ export class AgentClient {
         }
     }
 }
-/** The person's own program, holding the owner key: every namespace. */
+/** The person's own program: every namespace. Build it with `connect()`. Without an owner key it may use (a sandbox
+ * refused the key file, Windows, a key others can read, none) its `scope` is "agent": an agent's calls still go, and an
+ * owner call throws `NotAuthorized` saying why (`ownerUnavailable`). */
 export class Client extends AgentClient {
     settings;
     approvals;
@@ -335,6 +345,12 @@ export class Client extends AgentClient {
         this.activity = new ns.Activity(this);
         this.overview = new ns.Overview(this);
     }
+    admit(method, path) {
+        if (this.scope === "owner" || !ns.ownerOnly(method, path))
+            return;
+        const why = this.ownerUnavailable || `no owner key this program may use in ${this.home}`;
+        throw new NotAuthorized(`${method} ${path} needs Blackbox's owner key: ${why}`, { baseUrl: this.engineUrl });
+    }
     makePermissions() { return new ns.Permissions(this); }
     makeThreats() { return new ns.OwnerThreats(this); }
 }
@@ -349,8 +365,7 @@ export async function connect(options = {}) {
         if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost)
             && !(error instanceof EngineStarting))
             throw error;
-        const owner = !link.asAgent && link.home !== null && discovery.readOwnerKey(link.home) !== "";
-        return owner ? new Client(link) : new AgentClient(link);
+        link.ownerExpected = !link.asAgent && link.home !== null && discovery.readOwnerKey(link.home) !== "";
     }
-    return link.token ? new Client(link) : new AgentClient(link);
+    return link.asAgent ? new AgentClient(link) : new Client(link);
 }

@@ -89,12 +89,11 @@ with FakeEngine() as engine:
 <!-- sample: typescript/testing/fake_engine.ts -->
 ```ts
 import { FakeEngine } from "@umanitek/blackbox/testing";
-import type { Client } from "@umanitek/blackbox";
 
 const engine = await FakeEngine.start();
 try {
   engine.scriptCheck({ decision: "block", checked: true, message: "Blocked by the test engine." });
-  const bb = (await engine.connect()) as Client;
+  const bb = await engine.connect();
   console.log("check:", (await bb.check("bash", { command: "ls" })).decision);
 
   engine.holdChanges = true;
