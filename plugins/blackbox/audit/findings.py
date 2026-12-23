@@ -269,15 +269,16 @@ def record(
     event: str,
     findings: Optional[list[dict[str, Any]]] = None,
     detail: Optional[dict[str, Any]] = None,
-) -> None:
-    """Append an audit record; on findings also append to findings.jsonl.
+) -> bool:
+    """Append an audit record; on findings also append to findings.jsonl. Answers whether the rows were kept
+    (False: the log could not be written); it never raises, so the hook path stays fail-open.
 
     *findings* are Finding dicts (evidence already redacted). *detail* is extra
     context (tool name, ids, args) and is redacted again here before writing.
     """
     # Profile-level identity is local-only and lets the dashboard keep
     # separate Hermes homes from inheriting each other's activity.
-    _record(event, findings, detail, framework="", workspace=str(constants.hermes_home()))
+    return _record(event, findings, detail, framework="", workspace=str(constants.hermes_home()))
 
 
 def record_for(framework: str, *, event: str, workspace: str = "",
@@ -312,7 +313,8 @@ def _row(event: str, detail: Optional[dict[str, Any]], *, framework: str, worksp
 
 
 def _record(event: str, findings: Optional[list[dict[str, Any]]], detail: Optional[dict[str, Any]],
-            *, framework: str, workspace: str) -> None:
+            *, framework: str, workspace: str) -> bool:
+    """The rows written; whether they were kept (the tamper count after them is bookkeeping: its failure is logged)."""
     try:
         base = _row(event, detail, framework=framework, workspace=workspace)
         summaries = [_finding_summary(f) for f in findings or []]   # one each: both logs carry its occurrence id
@@ -322,9 +324,14 @@ def _record(event: str, findings: Optional[list[dict[str, Any]]], detail: Option
         log_store._append_jsonl(log_store._home() / f"audit{suffix}.jsonl", base)
         for summary in summaries:
             log_store.append_finding(log_store._home() / f"findings{suffix}.jsonl", {**base, "finding": summary}, framework)
-        tamper.note(event, findings, detail, tamper.acting_agent(framework, detail, NOT_AGENTS))   # every refusal passes here, whoever made it
     except Exception as exc:  # pragma: no cover - fail open  # health: allow BLE001 -- recording never stops the hook (moved from record)
         logger.debug("blackbox: audit record failed: %s", exc)
+        return False
+    try:
+        tamper.note(event, findings, detail, tamper.acting_agent(framework, detail, NOT_AGENTS))   # every refusal passes here, whoever made it
+    except Exception as exc:  # pragma: no cover - fail open  # health: allow BLE001 -- the rows are kept; a count never stops the hook
+        logger.debug("blackbox: audit tamper count failed: %s", exc)
+    return True
 
 
 def record_file_access(tool: str, path: str, mode: str) -> None:

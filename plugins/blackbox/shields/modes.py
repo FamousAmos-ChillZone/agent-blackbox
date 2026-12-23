@@ -13,11 +13,12 @@ so every change to it waits for the person (``approvals.weakening``), and each f
 finding until the shield reads well again (LES-159: unknown takes the protective branch; LES-166: what is in force
 is said, never a saved flag).
 
-Once ACROSS PROCESSES too (the review's AK1): every hook call is a process of its own, so "once per process" would be
-one HIGH finding per hook call while the section stays corrupt. A small mark under the Blackbox home
+Once ACROSS PROCESSES too (the review's AK1): every hook call is a process of its own, so "once per process" would
+be one HIGH finding per hook call while the section stays corrupt. A small mark under the Blackbox home
 (:data:`MARK_NAME`: shield id -> when its last finding was recorded and how many repeats were combined since) keeps
 a failure that lasts to ONE finding per :data:`REPEAT_WINDOW_SECONDS`; the next one after the window says how many
-repeats it stands for (``detail.repeats``), as the conversation-read audit combines repeat reads. A good read in a
+repeats it stands for (``detail.repeats``), as the conversation-read audit combines repeat reads. The mark is
+written only once the finding was kept (a failed write must not hide the next process's finding). A good read in a
 process that saw the failure clears the shield's mark, so a new failure after a repair is told at once. The mark is
 bookkeeping: when it can not be read or written, the finding is recorded anyway (a failed bookkeeping step never
 drops a finding). It is read and written only on the failure path, never on a good read's.
@@ -92,9 +93,9 @@ def _unreadable(shield_id: str, exc: Exception) -> ShieldMode:
         logger.error("blackbox: shield %s settings could not be read (%s); it keeps protecting with %s",
                      shield_id, type(exc).__name__, "its last good settings" if last else "its protective default")
         repeats = _repeats_to_tell(shield_id)
-        if repeats is not None:
-            _record(shield_id, "its last good settings" if last else "its protective default (on, no optional choice)",
-                    repeats)
+        if repeats is not None and _record(shield_id, "its last good settings" if last else
+                                           "its protective default (on, no optional choice)", repeats):
+            _mark_told(shield_id)   # WHY only now: a mark for a finding the log did not keep hides the next one
     return kept
 
 
@@ -121,7 +122,8 @@ def _write_mark(rows: dict[str, dict[str, float]]) -> None:
 
 def _repeats_to_tell(shield_id: str) -> Optional[int]:
     """None when another process told this failure within the window (its repeat is counted in the mark); else the
-    repeats the finding to record now stands for, with the mark restarted at now."""
+    repeats the finding to record now stands for. The mark is restarted only once that finding is kept
+    (:func:`_mark_told`)."""
     rows, now = _read_mark(), _now()
     row = rows.get(shield_id) or {}
     told, repeats = row.get("told"), row.get("repeats")
@@ -129,9 +131,14 @@ def _repeats_to_tell(shield_id: str) -> Optional[int]:
         rows[shield_id] = {"told": told, "repeats": repeats + 1}
         _write_mark(rows)
         return None
-    rows[shield_id] = {"told": now, "repeats": 0}
-    _write_mark(rows)
     return repeats if isinstance(repeats, int) and repeats > 0 else 0
+
+
+def _mark_told(shield_id: str) -> None:
+    """The shield's finding was kept now: the window restarts, with no repeats yet."""
+    rows = _read_mark()
+    rows[shield_id] = {"told": _now(), "repeats": 0}
+    _write_mark(rows)
 
 
 def _clear_mark(shield_id: str) -> None:
@@ -140,18 +147,22 @@ def _clear_mark(shield_id: str) -> None:
         _write_mark(rows)
 
 
-def _record(shield_id: str, kept: str, repeats: int) -> None:
+def _record(shield_id: str, kept: str, repeats: int) -> bool:
     """The HIGH finding of one shield's settings that can not be read (best effort: a hook's path is fail-open);
-    *repeats* is how many combined repeats it also stands for (module doc)."""
+    *repeats* is how many combined repeats it also stands for (module doc). Answers whether the log kept it."""
     from .. import audit
     finding = {"identifier": "blackbox-shield-settings-unreadable", "category": "self-protection", "severity": "high",
                "title": f"{shield_id}'s saved settings could not be read; it keeps protecting with {kept}",
                "tool_name": "blackbox-settings", "confirmed": True, "source": "custom"}
     try:
-        audit.record(event="shields.settings_unreadable", findings=[finding],
-                     detail={"shield": shield_id, "kept": kept, "repeats": repeats})
+        if audit.record(event="shields.settings_unreadable", findings=[finding],
+                        detail={"shield": shield_id, "kept": kept, "repeats": repeats}):
+            return True
     except Exception:   # health: allow BLE001 -- the error line above stays; the protection itself is not affected
         logger.warning("blackbox: the unreadable-settings finding for %s was not recorded", shield_id, exc_info=True)
+        return False
+    logger.warning("blackbox: the unreadable-settings finding for %s was not kept by the audit log", shield_id)
+    return False
 
 
 __all__ = ["MARK_NAME", "PROTECTIVE_DEFAULT", "REPEAT_WINDOW_SECONDS", "guarded", "mode_of"]
