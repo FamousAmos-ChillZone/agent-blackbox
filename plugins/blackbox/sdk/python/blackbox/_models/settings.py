@@ -56,6 +56,8 @@ class Settings(_Record):
     history_days: int = 30
     categories: tuple[CategorySetting, ...] = ()
     category_labels: Mapping[str, str] = field(default_factory=dict)
+    protected_paths: tuple[str, ...] = ()
+    default_protected_paths: tuple[str, ...] = ()
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -72,6 +74,7 @@ class SettingsChange(_Record):
     record_prompt_text: Optional[bool] = None
     history_days: Optional[int] = None
     categories: tuple[CategoryChange, ...] = ()
+    protected_paths: Optional[tuple[str, ...]] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 

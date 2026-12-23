@@ -1,5 +1,5 @@
 """The protection settings the companion app's Settings screen changes through v1, owner only (engine SDK): the
-detection categories, the protected paths and the switches beside them.
+detection categories and the protected paths.
 
 The Settings screen reads ``GET /api/settings`` and saves through ``POST /api/settings``; v1 had only the mode, the
 block severity and the notifications. Contracts of ``settings.get`` / ``settings.update``, through the real app and the
@@ -9,6 +9,9 @@ real approvals judge:
 - turning a category on, or lowering the severity it flags from, applies at once; turning one off or raising that
   severity waits for the person, in the judge's words, and applies only once they said yes;
 - a category there is none of, or one named twice, is refused naming the field;
+- the read carries the protected paths and the defaults a reset restores (read only); a change sends the WHOLE list,
+  which replaces the saved one: a list that only adds applies at once, one that drops any entry (an empty list
+  included) waits for the person; more than 100 entries are refused;
 - an agent, and any program without the owner key, can neither read nor change them.
 Red on 7efaf40396 (the move of the settings records): the read had no ``categories``.
 """
@@ -119,6 +122,44 @@ def test_an_agent_and_a_program_without_the_owner_key_can_neither_read_nor_chang
     assert _categories(_settings(v1))["ioc"]["enabled"] is True
 
 
+
+def test_the_read_carries_the_protected_paths_and_the_defaults_a_reset_restores(v1):
+    _saved(protected_paths=["~/.ssh/*", "~/notes/secret.txt"])
+    view, dashboard = _settings(v1), load_blackbox("kernel.settings").read_settings()
+    assert view["protected_paths"] == dashboard["protected_paths"] == ["~/.ssh/*", "~/notes/secret.txt"]
+    assert view["default_protected_paths"] == dashboard["default_protected_paths"] and view["default_protected_paths"]
+
+
+def test_a_list_that_only_adds_paths_applies_at_once(v1):
+    now = _settings(v1)["protected_paths"]
+    answer = _set(v1, protected_paths=[*now, "~/tax/*.pdf"])
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["protected_paths"] == [*now, "~/tax/*.pdf"] == _settings(v1)["protected_paths"]
+
+
+def test_a_list_that_drops_a_path_waits_for_the_person_then_replaces_it_once(v1):
+    approvals = load_blackbox("approvals")
+    _saved(protected_paths=["~/.ssh/*", "~/tax/*.pdf"])
+    held = _set(v1, protected_paths=["~/.ssh/*", "~/photos/*"])     # adds one, drops one: the drop is a weakening
+    assert held.status_code == 428, held.text
+    assert any("Stop protecting 1 file path" in reason and "tax" in reason for reason in held.json()["approval"]["reasons"])
+    assert _settings(v1)["protected_paths"] == ["~/.ssh/*", "~/tax/*.pdf"]   # nothing replaced before the yes
+    assert approvals.STORE.approve_confirmed(held.json()["approval"]["id"])
+    applied = _set(v1, protected_paths=["~/.ssh/*", "~/photos/*"])
+    assert applied.status_code == 200 and applied.json()["protected_paths"] == ["~/.ssh/*", "~/photos/*"]
+    emptied = _set(v1, protected_paths=[])                           # an empty list drops every entry: held too
+    assert emptied.status_code == 428 and _settings(v1)["protected_paths"] == ["~/.ssh/*", "~/photos/*"]
+
+
+def test_too_many_paths_or_the_read_only_defaults_are_refused_and_nothing_applies(v1):
+    now = _settings(v1)["protected_paths"]
+    too_many = _set(v1, protected_paths=[*now, *(f"~/p{index}" for index in range(101))])
+    assert too_many.status_code == 400 and "up to 100" in too_many.json()["error"]["message"]
+    defaults = _set(v1, default_protected_paths=["~/x"])
+    assert defaults.status_code == 400 and defaults.json()["error"]["param"] == "default_protected_paths"
+    assert _settings(v1)["protected_paths"] == now
+
+
 _SETTINGS = {"mode": "block", "categories": [{"key": "ioc", "enabled": False, "min_severity": "high"}],
              "category_labels": {"ioc": "Malicious indicators"}}
 
@@ -161,3 +202,12 @@ def test_the_typescript_client_reads_and_sends_the_categories():
                                       text=True, timeout=60, check=True).stdout)
     assert shown["categories"] == _SETTINGS["categories"] and shown["labels"] == _SETTINGS["category_labels"]
     assert shown["asked"][-1] == ["POST", "/api/v1/settings", {"categories": [{"key": "ioc", "enabled": True}]}]
+
+
+def test_the_python_client_sends_the_whole_protected_paths_list():
+    from blackbox import namespaces
+    stub = _Stub({**_SETTINGS, "protected_paths": ["~/.ssh/*"], "default_protected_paths": ["~/.ssh/*", "*.pem"]})
+    read = namespaces.Settings(stub).get()
+    assert (read.protected_paths, read.default_protected_paths) == (("~/.ssh/*",), ("~/.ssh/*", "*.pem"))
+    namespaces.Settings(stub).update(protected_paths=[])
+    assert stub.asked[-1] == ("POST", "/api/v1/settings", {"protected_paths": []})   # an empty list is a list, sent

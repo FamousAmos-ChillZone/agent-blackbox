@@ -426,6 +426,8 @@ const SETTINGS_FIELDS = [
     ["history_days", () => 30],
     ["categories", () => [], decodeCategorySetting],
     ["category_labels", () => { }],
+    ["protected_paths", () => []],
+    ["default_protected_paths", () => []],
 ];
 export function decodeSettings(body) {
     return decodeWith(body, "Settings", SETTINGS_FIELDS);
@@ -439,6 +441,7 @@ const SETTINGSCHANGE_FIELDS = [
     ["record_prompt_text", () => null],
     ["history_days", () => null],
     ["categories", () => [], decodeCategoryChange],
+    ["protected_paths", () => null],
 ];
 export function decodeSettingsChange(body) {
     return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS);

@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- The protected file paths in the settings (owner only): `Settings.protected_paths` and
+  `Settings.default_protected_paths` (what a reset restores; read only). `settings.update` takes `protected_paths`, the
+  WHOLE list (at most 100), which replaces the saved one: a list that only adds applies at once, one that drops any
+  entry (an empty list included) waits for the person. `bb.settings.update(protected_paths=[...])` in Python.
 - The detection categories in the settings (owner only): `Settings.categories` (each a `CategorySetting`: `key`,
   `enabled`, `min_severity`) and `Settings.category_labels` (each category's name on the screen, by key);
   `settings.update` takes `categories` (each a `CategoryChange`: `key` and the fields to change). Turning a category

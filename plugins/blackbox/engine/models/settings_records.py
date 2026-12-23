@@ -67,6 +67,9 @@ class Settings:
     history_days: int = 30   # how long the agent history, and any kept text, is kept (1-365 days)
     categories: tuple[CategorySetting, ...] = ()   # every detection category's policy, in the engine's order
     category_labels: Mapping[str, str] = field(default_factory=dict)   # each category's name on the screen, by key
+    #: The file paths File Access protection guards (patterns, e.g. ``~/.ssh/*``), and what a reset restores (read only).
+    protected_paths: tuple[str, ...] = ()
+    default_protected_paths: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -82,6 +85,9 @@ class SettingsChange:
     record_prompt_text: Optional[bool] = None   # keep prompts' text: on waits for the person (a privacy change), off at once
     history_days: Optional[int] = None   # the history's retention, 1-365 days
     categories: tuple[CategoryChange, ...] = ()   # the detection categories to change (none: they stay)
+    #: The WHOLE list of protected paths (at most 100): it replaces the saved one. Removing any entry waits for the person;
+    #: only adding applies at once.
+    protected_paths: Optional[tuple[str, ...]] = None
 
 
 __all__ = ["CategoryChange", "CategorySetting", "NotificationPolicy", "Settings", "SettingsChange"]

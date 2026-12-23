@@ -1,11 +1,13 @@
 """The protection settings the companion app's Settings screen reads and changes through v1 beyond the mode, the block
 severity and the notifications (``engine.configuration`` holds those): each detection category's policy and its
-screen name.
+screen name, and the protected file paths (with the defaults a reset restores, read only).
 
 Every value is read from the dashboard's own settings view (``kernel.settings.read_settings``, what
 ``GET /api/settings`` serves), and every change is a part of the same ``/api/settings`` payload the dashboard's Save
 sends, so the kernel's validators check it and ``approvals.weakening`` judges it — never a second copy of either.
-Turning a category off or raising the severity it flags from waits for the person (the judge's ``_categories``).
+Turning a category off or raising the severity it flags from waits for the person (the judge's ``_categories``), and
+so does a protected-paths list that drops any saved entry (it REPLACES the list: there is no partial edit, so what it
+removes is exactly what the saved list holds and it does not).
 
 Usage::
 
@@ -29,7 +31,13 @@ def read(view: Mapping[str, Any]) -> dict[str, Any]:
     saved = view.get("categories") if isinstance(view.get("categories"), Mapping) else {}
     labels = view.get("category_labels") if isinstance(view.get("category_labels"), Mapping) else {}
     return {"categories": tuple(_category(key, saved.get(key)) for key in DETECTION_CATEGORIES),
-            "category_labels": {str(key): str(label) for key, label in labels.items()}}
+            "category_labels": {str(key): str(label) for key, label in labels.items()},
+            "protected_paths": _texts(view.get("protected_paths")),
+            "default_protected_paths": _texts(view.get("default_protected_paths"))}
+
+
+def _texts(values: Any) -> tuple[str, ...]:
+    return tuple(str(value) for value in values) if isinstance(values, (list, tuple)) else ()
 
 
 def _category(key: str, policy: Any) -> models.CategorySetting:
@@ -42,7 +50,10 @@ def _category(key: str, policy: Any) -> models.CategorySetting:
 
 def payload(change: models.SettingsChange) -> dict[str, Any]:
     """The ``/api/settings`` payload parts of *change* this module owns (empty: it names none of them)."""
-    return {"categories": _categories(change.categories)} if change.categories else {}
+    out: dict[str, Any] = {"categories": _categories(change.categories)} if change.categories else {}
+    if change.protected_paths is not None:   # the kernel's own check: a list of at most MAX_PROTECTED_PATHS, trimmed
+        out["protected_paths"] = list(change.protected_paths)
+    return out
 
 
 def _categories(changes: tuple[models.CategoryChange, ...]) -> dict[str, dict[str, Any]]:

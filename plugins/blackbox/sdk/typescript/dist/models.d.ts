@@ -323,6 +323,8 @@ export interface Settings {
     history_days?: number;
     categories?: readonly CategorySetting[];
     category_labels?: Record<string, string>;
+    protected_paths?: readonly string[];
+    default_protected_paths?: readonly string[];
 }
 /** The settings to change; a field left out stays as it is. Lowering protection waits for the person. */
 export interface SettingsChange {
@@ -334,6 +336,7 @@ export interface SettingsChange {
     record_prompt_text?: boolean | null;
     history_days?: number | null;
     categories?: readonly CategoryChange[];
+    protected_paths?: readonly string[] | null;
 }
 /** An agent on this machine: whether it is installed and whether Blackbox protects it. */
 export interface Agent {

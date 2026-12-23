@@ -2777,6 +2777,12 @@
               }
             ]
           },
+          "default_protected_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "history_days": {
             "type": "integer"
           },
@@ -2789,6 +2795,12 @@
           },
           "notifications": {
             "$ref": "#/components/schemas/NotificationPolicy"
+          },
+          "protected_paths": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "record_prompt_text": {
             "type": "boolean"
@@ -2862,6 +2874,19 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/NotificationPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "protected_paths": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
               },
               {
                 "type": "null"

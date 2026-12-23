@@ -508,6 +508,8 @@ const SETTINGS_FIELDS: readonly Field[] = [
   ["history_days", () => 30],
   ["categories", () => [], decodeCategorySetting],
   ["category_labels", () => {}],
+  ["protected_paths", () => []],
+  ["default_protected_paths", () => []],
 ];
 
 export function decodeSettings(body: unknown): m.Settings {
@@ -523,6 +525,7 @@ const SETTINGSCHANGE_FIELDS: readonly Field[] = [
   ["record_prompt_text", () => null],
   ["history_days", () => null],
   ["categories", () => [], decodeCategoryChange],
+  ["protected_paths", () => null],
 ];
 
 export function decodeSettingsChange(body: unknown): m.SettingsChange {
