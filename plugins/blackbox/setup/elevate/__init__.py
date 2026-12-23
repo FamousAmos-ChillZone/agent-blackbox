@@ -36,7 +36,7 @@ import contextlib
 import hashlib
 import os
 from pathlib import Path
-from typing import Callable, Iterator, Mapping
+from typing import Callable, Iterator, Mapping, Optional
 
 from ...kernel import admin_prompt, constants, root_ticket, system_helper
 from ...kernel.root_ticket import ACTIONS, HELPER_NAME, Release
@@ -79,12 +79,29 @@ def download_folder() -> Path:
     return _folder() / "helper-download"
 
 
+def _account_key_folder() -> Optional[Path]:
+    """The folder root writes the plan key to: below the account's home as the password database names it, and only
+    when ``$HOME`` names the same one (None otherwise, or on an OS with no such reader yet). WHY (the security review,
+    finding 3): ``$HOME`` is the caller's to set, and root would hand the key that signs the helper's plans to it."""
+    reader = system_helper.account_key_folder
+    found = reader() if reader is not None else None
+    if not isinstance(found, Path) or os.path.realpath(found) != os.path.realpath(system_helper.user_key_folder()):
+        return None
+    return found
+
+
+def _key_folder_refusal(action: str) -> str:
+    if action != "install" or _account_key_folder() is not None:
+        return ""
+    return "the key folder is not this account's own (its home in the system's account list, and $HOME, must agree)"
+
+
 def _words(action: str, helper: Release) -> list[str]:
     """The words after ``ROOT_SCRIPT`` for *action*: ``$0`` .. ``$n`` of the root script (its download, the manifest's
-    sha, the action; for install the key folder and this person's uid)."""
+    sha, the action; for install the account's own key folder and this person's uid)."""
     words = [HELPER_NAME, str(download_folder() / HELPER_NAME), helper.sha256, action]
     if action == "install":
-        words += ["--key-for", str(system_helper.user_key_folder()), "--owner", str(os.getuid())]   # windows-footgun: ok -- macOS and Linux only
+        words += ["--key-for", str(_account_key_folder()), "--owner", str(os.getuid())]   # windows-footgun: ok -- macOS and Linux only
     return words
 
 
@@ -168,7 +185,7 @@ def run(action: str, *, parents: Callable[[], object], env: Mapping[str, str], s
             return REFUSED, "A password window for Blackbox's system protection is already open."
         helper = root_ticket.release()
         why = ("" if action in ACTIONS else f"not an action: {action}") or _parents_refusal(parents) \
-            or root_ticket.take(action, helper, secret) \
+            or _key_folder_refusal(action) or root_ticket.take(action, helper, secret) \
             or next((f"{name} names another helper; it is honoured only at a terminal" for name in REFUSED_VARIABLES
                      if env.get(name)), "") \
             or _download_refusal(helper) \
