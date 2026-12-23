@@ -52,8 +52,9 @@ class BadFilter(ValueError):
 
 
 def to_instance(row: Mapping[str, Any], *, owner: bool = False) -> models.AgentInstance:
-    """One tracker row (``agent_hooks.instances.views``) as the public record: never a prompt's text, a pid or a sandbox
-    profile; its working folder and config home only for the *owner* (the person's own screen shows them, §17)."""
+    """One tracker row (``agent_hooks.instances.views``) as the public record: never a prompt's text or a sandbox
+    profile; its working folder, config home and agent process id only for the *owner* (the person's own screen shows
+    them, §17)."""
     action = row.get("last_action") or {}
     last_action = " ".join(part for part in (str(action.get("tool") or ""), str(action.get("what") or "")) if part)
     return models.AgentInstance(
@@ -70,7 +71,18 @@ def to_instance(row: Mapping[str, Any], *, owner: bool = False) -> models.AgentI
         type=str(row.get("type") or "")[:120], prompts=int(row.get("prompts") or 0),
         latest_action=_action(str(row["key"]), action) if action else None,
         cwd=str(row.get("cwd") or "")[:4096] if owner else "", profile=str(row.get("profile") or "")[:4096] if owner else "",
-        agent_name=product_name(str(row.get("agent") or "")))
+        agent_name=product_name(str(row.get("agent") or "")), pid=_pid(row.get("pid")) if owner else 0,
+        root=row.get("root") is True, events=int(row.get("events") or 0), waiting=_waiting(row.get("waiting")))
+
+
+def _pid(value: Any) -> int:
+    """A tracker row's agent process id: a positive whole number, else 0 (none found)."""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else 0
+
+
+def _waiting(value: Any) -> str:
+    """What a row waits for, when it is one the record names (the tracker's ``WAITING``), else ""."""
+    return value if isinstance(value, str) and value in models.choices(models.AgentInstance, "waiting") else ""
 
 
 def _action(instance_id: str, row: Mapping[str, Any]) -> models.AgentAction:

@@ -18,6 +18,9 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- `AgentInstance` carries `pid` (its agent process, the owner's only: 0 for an agent reading its own instance),
+  `root` (a program it started runs as root now), `events` (its hook events) and `waiting` (idle, permission or
+  attention), as the dashboard's instance answer does; `root` and `waiting` stay false and "" once it ended.
 - The agents screen's coverage list and hooks switch: `AgentCoverage` carries each coding agent's hook `config`
   file, its recent `sessions` (`AgentHookSession`: hashed id, first and last seen, events, tools, blocked, too
   late, folder, ended, sandboxed), its `trust_note` and whether File Shield's sandbox still starts it

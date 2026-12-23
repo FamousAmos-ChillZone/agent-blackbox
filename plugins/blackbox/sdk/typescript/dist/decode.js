@@ -497,6 +497,10 @@ const AGENTINSTANCE_FIELDS = [
     ["cwd", () => ""],
     ["profile", () => ""],
     ["agent_name", () => ""],
+    ["pid", () => 0],
+    ["root", () => false],
+    ["events", () => 0],
+    ["waiting", () => ""],
 ];
 export function decodeAgentInstance(body) {
     return decodeWith(body, "AgentInstance", AGENTINSTANCE_FIELDS);

@@ -585,6 +585,10 @@ const AGENTINSTANCE_FIELDS: readonly Field[] = [
   ["cwd", () => ""],
   ["profile", () => ""],
   ["agent_name", () => ""],
+  ["pid", () => 0],
+  ["root", () => false],
+  ["events", () => 0],
+  ["waiting", () => ""],
 ];
 
 export function decodeAgentInstance(body: unknown): m.AgentInstance {

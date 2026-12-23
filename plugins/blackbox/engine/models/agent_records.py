@@ -3,8 +3,8 @@
 * ``Agent`` / ``AgentProtection`` — an agent on this machine and whether Blackbox protects it, and the switch that
   turns that on or off (moved here from ``records``: they are the agents screen's).
 * ``AgentInstance`` — one running or ended agent session or sub-agent, as ``agent_hooks.tracking`` keeps it
-  (``agent_hooks.instances``): what the agents screen shows of it. Never a prompt's text, a process id, a full path or
-  a sandbox profile: the project is the folder's NAME, the last action its redacted summary.
+  (``agent_hooks.instances``): what the agents screen shows of it. Never a prompt's text or a sandbox profile, and a
+  process id or a full path only for the owner: the project is the folder's NAME, the last action its redacted summary.
 * ``AgentCoverage`` — one coding agent kind and whether Blackbox's hooks are in it (``agent_hooks.rows``), with how
   many of its processes run with no Blackbox session now, its hook config, its recent sessions and its trust step;
   ``AgentHooksChanged`` what turning its hooks on or off did.
@@ -72,7 +72,10 @@ class AgentInstance:
     too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type
     (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest
     timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the
-    config home it ran with, "" = the default) are the owner's only: "" for any other caller."""
+    config home it ran with, "" = the default) are the owner's only: "" for any other caller; so is ``pid``, its agent
+    process (0 when it could not be found, and for any other caller). ``root``: a program it started runs as root now
+    (false once it ended); ``events`` its hook events so far; ``waiting`` what it waits for (``idle``: the person's next
+    message, ``permission``: an answer, ``attention``; "" once it ended), said in words in ``waiting_for``."""
 
     id: str
     agent: str
@@ -103,6 +106,10 @@ class AgentInstance:
     cwd: str = ""
     profile: str = ""
     agent_name: str = ""   # the product's name, as the person reads it ("Claude Code", "Hermes")
+    pid: int = 0
+    root: bool = False
+    events: int = 0
+    waiting: str = one_of("", "idle", "permission", "attention", default="")
 
 
 @dataclass(frozen=True)

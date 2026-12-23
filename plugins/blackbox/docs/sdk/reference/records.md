@@ -121,7 +121,7 @@ What turning a coding agent's hooks on or off did (``agents.set_hooks``): the ``
 
 ## AgentInstance
 
-One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the config home it ran with, "" = the default) are the owner's only: "" for any other caller.
+One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the config home it ran with, "" = the default) are the owner's only: "" for any other caller; so is ``pid``, its agent process (0 when it could not be found, and for any other caller). ``root``: a program it started runs as root now (false once it ended); ``events`` its hook events so far; ``waiting`` what it waits for (``idle``: the person's next message, ``permission``: an answer, ``attention``; "" once it ended), said in words in ``waiting_for``.
 
 | Field | Type | Always there |
 |---|---|---|
@@ -131,6 +131,7 @@ One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", i
 | `cwd` | text | no |
 | `end_reason` | text | no |
 | `ended` | number or null | no |
+| `events` | whole number | no |
 | `flagged` | whole number | no |
 | `id` | text | yes |
 | `kind` | `session` \| `sub-agent` | yes |
@@ -140,12 +141,14 @@ One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", i
 | `launch` | text | no |
 | `model` | text | no |
 | `parent` | text | no |
+| `pid` | whole number | no |
 | `profile` | text | no |
 | `project` | text | no |
 | `prompts` | whole number | no |
 | `protection` | `sandboxed` \| `shells` \| `hooks` | no |
 | `protection_label` | text | no |
 | `refused` | whole number | no |
+| `root` | true or false | no |
 | `root_note` | text | no |
 | `started` | number | no |
 | `status` | `live` \| `waiting` \| `ended` | yes |
@@ -153,6 +156,7 @@ One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", i
 | `task` | text | no |
 | `too_late` | whole number | no |
 | `type` | text | no |
+| `waiting` | `` \| `idle` \| `permission` \| `attention` | no |
 | `waiting_for` | text | no |
 
 ## AgentInstructionFile

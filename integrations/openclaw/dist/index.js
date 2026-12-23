@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:0f66ef7ddb518fd35f906cca596bce8f1f4cc6a9c8deff42b93718b717724f04 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:cd9aa92b8171a3341d5b46bc66bffe202d9d3509f4c8fd828bd8806ef22d32c1 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4482,7 +4482,11 @@ var AGENTINSTANCE_FIELDS = [
   ["latest_action", () => null, decodeAgentAction],
   ["cwd", () => ""],
   ["profile", () => ""],
-  ["agent_name", () => ""]
+  ["agent_name", () => ""],
+  ["pid", () => 0],
+  ["root", () => false],
+  ["events", () => 0],
+  ["waiting", () => ""]
 ];
 function decodeAgentInstance(body) {
   return decodeWith(body, "AgentInstance", AGENTINSTANCE_FIELDS);
