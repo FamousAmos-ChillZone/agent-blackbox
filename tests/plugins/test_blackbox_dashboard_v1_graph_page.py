@@ -7,7 +7,9 @@ The Graph page draws how much of the verified graph this node holds from the das
   (``state``, ``label``, ``text``: where a verified check's answer comes from right now);
 - an agent and an unidentified caller read none of them (null): they say what this machine holds;
 - v1 and the dashboard's own route show the SAME reading (``sync.meter``'s process reader): one node count per
-  process, never two.
+  process, never two;
+- the owner reads each tier's sync progress (``sync_progress.public`` / ``.community``: ``count``, ``state``,
+  ``label``) and ``community_version``, from the code the dashboard's ``/api/graph-status`` reads; no one else does.
 Red on the branch before ``ThreatStatus`` carried the meter.
 """
 
@@ -86,3 +88,42 @@ def test_v1_and_the_dashboards_route_show_the_same_reading(tmp_path, monkeypatch
     status = _status(found, owner=True).json()
     assert meter.shared_reader() is shared, "the dashboard registered its reader as the process's"
     assert (status["downloaded_assets"], status["graph_assets"]) == (route["downloaded_assets"], route["graph_assets"])
+
+
+# ---------------------------------------------- each tier's sync progress (the Graph page, the Overview)
+#
+# The Graph page and the Overview draw each tier's count, state and label and reload the community tab when the
+# community version moves, from the old GET /api/graph-status. v1 reads the same code (sync.meter.graph_progress).
+
+def _progress(*_args, **_kwargs):
+    return {"public": 2_616_240, "community": 97, "connection": {}, "community_version": "c4f1e2",
+            "total_rules": 2_616_337,
+            "sync_progress": {"public": {"count": 2_616_240, "state": "syncing", "label": "Downloading"},
+                              "community": {"count": 97, "state": "ready", "label": "Community live · 97 corroborated threats"},
+                              "catchup": {"status": "idle"}, "activity": {"status": "idle"}}}
+
+
+@pytest.fixture()
+def with_progress(v1, monkeypatch):
+    asked = []
+    monkeypatch.setattr(load_blackbox("sync.meter"), "graph_progress", lambda *a, **k: asked.append(a) or _progress())
+    monkeypatch.setattr(load_blackbox("kernel.node_probe"), "node_sync_probe",
+                        lambda cfg, reachable: {"node_reachable": True, "catchup": {}, "subscribed": True})
+    v1.asked = asked
+    return v1
+
+
+def test_the_owner_reads_each_tiers_sync_progress_and_the_community_version(with_progress):
+    status = _status(with_progress, owner=True).json()
+    assert status["sync_progress"] == {"public": {"count": 2_616_240, "state": "syncing", "label": "Downloading"},
+                                       "community": {"count": 97, "state": "ready",
+                                                     "label": "Community live · 97 corroborated threats"}}
+    assert status["community_version"] == "c4f1e2"
+
+
+def test_no_one_else_reads_the_tiers_progress(with_progress):
+    as_agent(with_progress)
+    for answer in (with_progress.client.get("/api/v1/threats"), _status(with_progress, owner=False)):
+        status = answer.json()
+        assert status.get("sync_progress") is None and status.get("community_version") is None
+    assert with_progress.asked == []
