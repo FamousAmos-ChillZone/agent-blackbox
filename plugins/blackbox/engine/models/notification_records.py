@@ -134,6 +134,25 @@ class NotificationTest:
 
 
 @dataclass(frozen=True)
+class NotificationPolicy:
+    """The notification policy, whole: all notices, security (on by default), an agent starting and ending, a session
+    summary (also every ``digest_minutes`` while it runs), a new file in a watched folder, the finding's own title
+    (``details``), quiet hours ("HH:MM-HH:MM": only critical security notices), the most a minute from each source,
+    the agents never shown. Set by ``NotificationPolicyChange``: notices off or an agent muted waits for the person."""
+
+    enabled: bool = True
+    security: bool = True
+    lifecycle: bool = False
+    digest: bool = False
+    watched: bool = True
+    details: bool = False
+    quiet_hours: str = ""
+    per_minute: int = 6
+    muted_agents: tuple[str, ...] = ()
+    digest_minutes: int = 0
+
+
+@dataclass(frozen=True)
 class NotificationPolicyChange:
     """A change of the notification policy: each field left out stays as it is. Turning ``enabled`` or ``security``
     off, or muting an agent, tells the person less about threats: that waits for the person. ``muted_agents`` is the

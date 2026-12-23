@@ -13,6 +13,22 @@ from .._record import _Record
 
 
 @dataclass(frozen=True)
+class NotificationPolicy(_Record):
+    """The notification policy, whole: all notices, security (on by default), an agent starting and ending, a session summary (also every ``digest_minutes`` while it runs), a new file in a watched folder, the finding's own title (``details``), quiet hours ("HH:MM-HH:MM": only critical security notices), the most a minute from each source, the agents never shown. Set by ``NotificationPolicyChange``: notices off or an agent muted waits for the person."""
+
+    enabled: bool = True
+    security: bool = True
+    lifecycle: bool = False
+    digest: bool = False
+    watched: bool = True
+    details: bool = False
+    quiet_hours: str = ''
+    per_minute: int = 6
+    muted_agents: tuple[str, ...] = ()
+    digest_minutes: int = 0
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
 class NotificationPolicyChange(_Record):
     """A change of the notification policy: each field left out stays as it is. Turning ``enabled`` or ``security`` off, or muting an agent, tells the person less about threats: that waits for the person. ``muted_agents`` is the whole list of agent ids never shown; ``quiet_hours`` "HH:MM-HH:MM" (local time, "" none: only critical security notices are shown then); ``per_minute`` 1 to 60 from each source; ``digest_minutes`` 0 to 720."""
 
@@ -128,4 +144,4 @@ class NotificationTest(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["DeliveredCursor", "DeliveredMark", "LeaseRequest", "Notice", "NotificationDelivery", "NotificationFeed", "NotificationLease", "NotificationPolicyChange", "NotificationTest", "NotifierState"]
+__all__ = ["DeliveredCursor", "DeliveredMark", "LeaseRequest", "Notice", "NotificationDelivery", "NotificationFeed", "NotificationLease", "NotificationPolicy", "NotificationPolicyChange", "NotificationTest", "NotifierState"]

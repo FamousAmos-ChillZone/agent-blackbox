@@ -34,8 +34,8 @@ from ._models.network import (
 )
 from ._models.notification import (
     DeliveredCursor, DeliveredMark, LeaseRequest, Notice, NotificationDelivery,
-    NotificationFeed, NotificationLease, NotificationPolicyChange, NotificationTest,
-    NotifierState,
+    NotificationFeed, NotificationLease, NotificationPolicy, NotificationPolicyChange,
+    NotificationTest, NotifierState,
 )
 from ._models.permission import (
     AgentStop, AskHeldBack, CataloguePermission, FolderClear, FolderRule, NamedRule,
@@ -262,22 +262,6 @@ class ThreatMatch(_Record):
     category: Optional[str] = None
     severity: Optional[str] = None
     title: Optional[str] = None
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class NotificationPolicy(_Record):
-    """The notification policy, whole: all notices, security (on by default), an agent starting and ending, a session summary (also every ``digest_minutes`` while it runs), a new file in a watched folder, the finding's own title (``details``), quiet hours ("HH:MM-HH:MM": only critical security notices), the most a minute from each source, the agents never shown. Set by ``NotificationPolicyChange``: notices off or an agent muted waits for the person."""
-
-    enabled: bool = True
-    security: bool = True
-    lifecycle: bool = False
-    digest: bool = False
-    watched: bool = True
-    details: bool = False
-    quiet_hours: str = ''
-    per_minute: int = 6
-    muted_agents: tuple[str, ...] = ()
-    digest_minutes: int = 0
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
