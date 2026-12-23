@@ -109,7 +109,9 @@ class LookupHealth:
             if current.degraded:
                 self._state = replace(current, reason=reason or current.reason, failures=current.failures + 1, last_at=now,
                                       store_answers=store_answers)
-                self._write(now, force=store_answers != current.store_answers)   # every surface reads which it is
+                # every surface reads which kind it is, and why: a new reason is written at once (BB-098: an emptied
+                # store's reason replaced "timeout"); the same reason again stays throttled (the hot path)
+                self._write(now, force=store_answers != current.store_answers or bool(reason and reason != current.reason))
             else:
                 self._state = replace(current, state=DEGRADED, reason=reason, since=now, failures=1, last_at=now,
                                       store_answers=store_answers)
@@ -120,6 +122,14 @@ class LookupHealth:
                 else:
                     logger.warning("blackbox: verified lookups degraded — %s; actions pass unchecked by the "
                                    "verified graph until the store answers again", reason or "store did not answer")
+
+    def reload(self) -> LookupState:
+        """Re-read the state every process shares (the file) into this process's view, and return it. A process that
+        recorded "ok" keeps that view and so never sees a pause another process wrote: a reader that must see every
+        process's lookups (the dashboard's re-measure, BB-098) reloads first."""
+        with self._lock:
+            self._state = self._read_file()
+            return self._state
 
     def read(self) -> LookupState:
         """The recorded state (this process's copy when it has one, else the file)."""
