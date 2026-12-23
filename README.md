@@ -926,14 +926,14 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,028 Python files, 153,793 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,028 Python files, 153,817 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 211 | 30,659 | `████████████████████` |
 | `kernel/` | 135 | 17,579 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
-| `detection/` | 89 | 14,699 | `██████████` |
+| `detection/` | 89 | 14,723 | `██████████` |
 | `agent_hooks/` | 58 | 11,744 | `████████` |
 | `community/` | 72 | 10,808 | `███████` |
 | `dashboard/` | 70 | 9,337 | `██████` |
@@ -990,7 +990,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 89 files · 14,699 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 89 files · 14,723 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
