@@ -101,7 +101,10 @@ class _Sweeper:
             try:
                 agent_hooks.install_runner()
                 self.runner_installed = True
-            except OSError:   # tried again next look; never at the cost of the hook watch below
+            # WHY every exception (security review AX1): any failure here — a full disk, a damaged judge-here.json
+            # that does not decode — must never end the round before the hook watch below, or the tamper watch,
+            # present() and the alarms would stop for as long as the engine runs; it is tried again next look.
+            except Exception:   # health: allow BLE001 -- the hook watch below must run whatever went wrong here
                 logger.warning("blackbox dashboard: the hook runner's files could not be written", exc_info=True)
         agent_hooks.tracking.observe_now()
         present = agent_hooks.present()
