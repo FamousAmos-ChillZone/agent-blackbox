@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..kernel import settings
-from . import deliver, feed, platform, policy
+from . import feed, platform, policy
 from .deliver import Pump, claim, holder
 from .model import CATEGORIES, Delivery, Notice, NotifierStatus
 from .policy import Policy
