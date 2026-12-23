@@ -11,8 +11,9 @@ These are protected paths like the person's own list, judged by the same one mec
 tools' arguments, and every spelling resolved to the canonical path) — with two differences:
 they are built in (the person cannot drop them from a list) and a finding refuses in every mode.
 
-* :func:`builtin_patterns` — the helper's key folder (``kernel.system_helper.user_key_folder``)
-  and the key files in Blackbox's data folders (:data:`KEY_FILES`). Blackbox's records beside
+* :func:`builtin_patterns` — the helper's key folder (``kernel.system_helper.user_key_folder``),
+  the key files in Blackbox's data folders (:data:`KEY_FILES`) and the Set up click's single-use ticket
+  for setup's root step (``kernel.root_ticket``, DEC-355). Blackbox's records beside
   them (findings, audit) stay readable.
 * :func:`reads_a_secret` — the evidence when a call reaches one, else ``""``.
 
@@ -32,7 +33,7 @@ import re
 from typing import Any
 
 from ..command_line import heredocs
-from ...kernel import config, constants, system_helper
+from ...kernel import config, constants, root_ticket, system_helper
 from . import guard_places, protected
 
 EVIDENCE = "a read of Blackbox's keys"
@@ -67,7 +68,8 @@ def _read_patterns() -> tuple[str, ...]:
     ``Application Support`` must not be refused for a key that is not there."""
     key_folders = [str(folder) for folder in system_helper.user_key_folders()]
     folders = (str(constants.blackbox_home()), *config.node_homes())
-    return (*(folder for folder in key_folders if os.path.isdir(folder)),
+    ticket = root_ticket.ticket_file()   # the Set up click's (DEC-355): holding it is the click; taken, it is renamed
+    return (*(folder for folder in key_folders if os.path.isdir(folder)), str(ticket), str(ticket.with_name("root-ticket.taken-*.json")),
             *(os.path.join(folder, name) for folder in dict.fromkeys(folders) if os.path.isdir(folder) for name in KEY_FILES))
 
 
