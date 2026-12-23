@@ -183,7 +183,10 @@ def test_a_shared_copys_name_comes_from_the_record_of_its_authors_seal(report):
 
 def test_the_sealed_names_query_asks_for_kept_seals_of_the_copies_assets_only(report):
     sparql = statement.sealed_names_sparql(VM_GRAPH, [_copy(report), _copy(report, "9")], 16)
-    assert sparql.count(json.dumps(f"urn:dkg:assertion:{VM_GRAPH.lower()}:{SUB_GRAPH}:{EDGE.address}:")) == 1
+    start = json.dumps(f"urn:dkg:assertion:{VM_GRAPH.lower()}:{SUB_GRAPH}:{EDGE.address}:")
+    integer = "^^<http://www.w3.org/2001/XMLSchema#integer>"
+    # each copy is looked up by its asset number and its record's beginning (LES-334: no cross join)
+    assert f'("7"{integer} {start})' in sparql and f'("9"{integer} {start})' in sparql
     assert f"GRAPH <did:dkg:context-graph:{VM_GRAPH}/_meta>" in sparql and "swmShareComplete" in sparql
     assert sparql.endswith("LIMIT 16")
     assert statement.sealed_names_sparql(VM_GRAPH, [], 16) == ""

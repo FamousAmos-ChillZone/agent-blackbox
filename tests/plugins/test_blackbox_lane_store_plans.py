@@ -202,3 +202,26 @@ def test_a_store_query_costs_linearly_in_the_store(sized_stores, name):
     growth = took_large / max(took_small, 1e-6)
     assert growth <= GROWTH_BOUND, (f"{name}: x4 subjects took x{growth:.1f} ({took_small:.3f} s -> {took_large:.3f} s); "
                                     "a GRAPH group joined without keys? (LES-334)")
+
+
+def _sealed_assets(count: int):
+    """One author's *count* sealed lifecycle records in ``_meta`` (a curator node holding many)."""
+    for n in range(count):
+        lifecycle = f"urn:dkg:assertion:{CG}:reports:{AUTHOR}:asset-{n:04d}"
+        yield lifecycle, f"{DKG}kaId", ("int", str(n)), META
+        yield lifecycle, f"{DKG}assertionName", ("str", f"asset-{n:04d}"), META
+        yield lifecycle, f"{DKG}swmShareComplete", ("str", "true"), META
+
+
+@pytest.mark.parametrize("engine", ["oxigraph", "rdflib"])
+def test_a_sealed_name_is_found_however_many_assets_its_author_sealed(engine):
+    """The curator publishes a member's shared report by the name its seal record carries. Read by
+    the record's beginning alone, the LIMIT filled with the author's OTHER sealed assets, so on a
+    node holding many the wanted record was cut off and the report could not be published as itself."""
+    quads = list(_sealed_assets(200))
+    copy = statement.ReportCopy(subject=f"urn:guardian:report:{AUTHOR}:{1:016d}", text="", layer="_shared_memory",
+                                sub_graph="reports", author=AUTHOR, number="150")
+    query = statement.sealed_names_sparql(CG, [copy], 16)
+    rows = _ox_rows(_oxigraph(quads), query) if engine == "oxigraph" else _rdflib_rows(_rdflib(quads), query)
+    names = [statement.sealed_name(CG, copy, dict(row)) for row in rows]
+    assert "asset-0150" in names, f"the sealed record of asset 150 was not read ({len(rows)} rows)"
