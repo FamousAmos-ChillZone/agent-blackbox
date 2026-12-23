@@ -1208,6 +1208,27 @@
         },
         "type": "object"
       },
+      "DeliveredCursor": {
+        "description": "Where the delivered cursor is now: it moves forward only, and never past the feed's top.",
+        "properties": {
+          "delivered": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "DeliveredMark": {
+        "description": "The feed is shown up to *seq*.",
+        "properties": {
+          "seq": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq"
+        ],
+        "type": "object"
+      },
       "DiskUse": {
         "description": "One mounted disk: where it is mounted and how full it is (percent).",
         "properties": {
@@ -1821,6 +1842,21 @@
         ],
         "type": "object"
       },
+      "LeaseRequest": {
+        "description": "*holder* (the app's name, at most 40 characters) shows the notifications for the next *seconds* (at most 120; renew before it runs out; 0 gives the lease up). The plugin's own notifier is silent meanwhile.",
+        "properties": {
+          "holder": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "holder"
+        ],
+        "type": "object"
+      },
       "ListSizeAcceptance": {
         "description": "Accept a public list's new size (that waits for the person); answers every list.",
         "properties": {
@@ -1896,11 +1932,132 @@
         },
         "type": "object"
       },
-      "NotificationPolicy": {
-        "description": "What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page.",
+      "Notice": {
+        "description": "One notification, as Blackbox words it. ``title`` and ``body`` are lock-screen safe (which agent, what it did, Blackbox's verdict — never a path, a command, a prompt or an address); ``detail`` is the finding's own redacted title, for inside an app or when the person turned details on. ``at``: when it happened (unix seconds). ``category``: security, lifecycle, digest or watched; ``level``: info, warning or critical. ``deliver`` is false when the policy holds it back from the screen, ``held`` says why (quiet-hours, muted, rate; \"\" when it is shown); ``delivery`` is what the plugin's own notifier made of it (delivered, fallback, not-shown; \"\" when it did not take it).",
         "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "agent_name": {
+            "type": "string"
+          },
+          "at": {
+            "type": "number"
+          },
+          "body": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "deliver": {
+            "type": "boolean"
+          },
+          "delivery": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "held": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "NotificationDelivery": {
+        "description": "What became of one notification: ``outcome`` delivered (the system's notification centre took it), fallback (through the system's script notifier) or not-shown; ``detail`` says it in one plain sentence.",
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "NotificationFeed": {
+        "description": "The feed after a cursor, oldest first: ``top`` is the newest notice's ``seq``, ``delivered`` the cursor up to which a deliverer showed it, ``holder`` who holds the delivery lease (\"\" when the plugin's own notifier delivers).",
+        "properties": {
+          "delivered": {
+            "type": "integer"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/Notice"
+            },
+            "type": "array"
+          },
+          "top": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "NotificationLease": {
+        "description": "The lease after a claim: who holds it (\"\" when given up), the seconds granted, when it runs out (unix seconds; none when given up) and the feed's delivered cursor, where the holder starts showing.",
+        "properties": {
+          "delivered": {
+            "type": "integer"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "NotificationPolicy": {
+        "description": "The notification policy, whole: all notices, security (on by default), an agent starting and ending, a session summary (also every ``digest_minutes`` while it runs), a new file in a watched folder, the finding's own title (``details``), quiet hours (\"HH:MM-HH:MM\": only critical security notices), the most a minute from each source, the agents never shown. Set by ``NotificationPolicyChange``: notices off or an agent muted waits for the person.",
+        "properties": {
+          "details": {
+            "type": "boolean"
+          },
           "digest": {
             "type": "boolean"
+          },
+          "digest_minutes": {
+            "type": "integer"
           },
           "enabled": {
             "type": "boolean"
@@ -1908,8 +2065,177 @@
           "lifecycle": {
             "type": "boolean"
           },
+          "muted_agents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "per_minute": {
+            "type": "integer"
+          },
+          "quiet_hours": {
+            "type": "string"
+          },
           "security": {
             "type": "boolean"
+          },
+          "watched": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "NotificationPolicyChange": {
+        "description": "A change of the notification policy: each field left out stays as it is. Turning ``enabled`` or ``security`` off, or muting an agent, tells the person less about threats: that waits for the person. ``muted_agents`` is the whole list of agent ids never shown; ``quiet_hours`` \"HH:MM-HH:MM\" (local time, \"\" none: only critical security notices are shown then); ``per_minute`` 1 to 60 from each source; ``digest_minutes`` 0 to 720.",
+        "properties": {
+          "details": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "digest_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lifecycle": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "muted_agents": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "per_minute": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quiet_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "security": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "watched": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "NotificationTest": {
+        "description": "One harmless notification handed to the system now: ``sent`` only when the system took it, what became of it and the notifier's state after.",
+        "properties": {
+          "delivery": {
+            "$ref": "#/components/schemas/NotificationDelivery"
+          },
+          "notifier": {
+            "$ref": "#/components/schemas/NotifierState"
+          },
+          "sent": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "NotifierState": {
+        "description": "The plugin's own notifier on this machine. ``kind``: app (Blackbox's notifier app), fallback (the system's script notifier) or none; ``available``: a notice reaches the screen from it; ``permission``: authorized, denied, not-determined or unknown; ``detail``: one plain sentence for the person. ``settings`` / ``settings_label``: the link that opens the system's notification settings for Blackbox and its button's words (\"\" when there is nothing to change there). ``can_ask``: the system has not asked the person yet and Blackbox may ask now (``allow``, from the person's click). ``screen_hidden``: the screen is shared or mirrored, so a notification waits in the notification centre.",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "can_ask": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "permission": {
+            "type": "string"
+          },
+          "screen_hidden": {
+            "type": "boolean"
+          },
+          "settings": {
+            "type": "string"
+          },
+          "settings_label": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -2675,7 +3001,7 @@
           "notifications": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/NotificationPolicy"
+                "$ref": "#/components/schemas/NotificationPolicyChange"
               },
               {
                 "type": "null"
@@ -6059,6 +6385,295 @@
         "summary": "How a long call is going.",
         "tags": [
           "jobs"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/notifications/allow": {
+      "post": {
+        "operationId": "notifications.allow",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotifierState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The person asks to be notified: the system asks them once, from their click (never again when it asked before).",
+        "tags": [
+          "notifications"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/notifications/delivered": {
+      "post": {
+        "operationId": "notifications.delivered",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveredMark"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveredCursor"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The feed is shown up to seq: the delivered cursor moves forward only, never past the feed's top.",
+        "tags": [
+          "notifications"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/notifications/feed": {
+      "get": {
+        "operationId": "notifications.feed",
+        "parameters": [
+          {
+            "description": "Only notices after this seq.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The most notices (at most 500; 100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Seconds (at most 25) to wait for a notice after since when there is none yet.",
+            "in": "query",
+            "name": "wait",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationFeed"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The notifications after a cursor, oldest first (after the delivered cursor when since is not given), the feed's top, its delivered cursor and who holds the delivery lease.",
+        "tags": [
+          "notifications"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/notifications/lease": {
+      "post": {
+        "operationId": "notifications.lease",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationLease"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Show the notifications for some seconds (at most 120; renew before it runs out, 0 gives it up): the plugin's own notifier is silent meanwhile, and a later claim takes the lease over.",
+        "tags": [
+          "notifications"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/notifications/notifier": {
+      "get": {
+        "operationId": "notifications.notifier",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotifierState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The plugin's own notifier on this machine: what it is, whether the person allowed it, and the way to the system's notification settings.",
+        "tags": [
+          "notifications"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/notifications/test": {
+      "post": {
+        "operationId": "notifications.test",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationTest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Hand one harmless notification to the system now and say what became of it (only an installed Blackbox sends one).",
+        "tags": [
+          "notifications"
         ],
         "x-blackbox-scopes": [
           "owner"

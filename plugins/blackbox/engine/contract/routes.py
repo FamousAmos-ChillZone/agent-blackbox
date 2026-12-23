@@ -122,6 +122,35 @@ _NETWORK_ROUTES: tuple[Route, ...] = (
           "AddressUnblock", changes=True, may_hold=True),
 )
 
+_NOTIFY = "/api/v1/notifications/"
+#: Notifications (a companion app's move onto v1, DEC-298): the ONE feed both deliverers read, the lease by which a
+#: companion app shows it instead of the plugin's own notifier, the delivered cursor, the notifier. Every one the owner's
+#: (a notice names the person's agents and projects). The policy is read and changed through ``settings``.
+_NOTIFICATION_ROUTES: tuple[Route, ...] = (
+    Route("GET", _NOTIFY + "feed", "notifications.feed", "notifications",
+          "The notifications after a cursor, oldest first (after the delivered cursor when since is not given), the "
+          "feed's top, its delivered cursor and who holds the delivery lease.", _OWNER, "NotificationFeed",
+          params=(Param("since", "Only notices after this seq."), Param("limit", "The most notices (at most 500; 100)."),
+                  Param("wait", "Seconds (at most 25) to wait for a notice after since when there is none yet."))),
+    Route("POST", _NOTIFY + "lease", "notifications.lease", "notifications",
+          "Show the notifications for some seconds (at most 120; renew before it runs out, 0 gives it up): the plugin's "
+          "own notifier is silent meanwhile, and a later claim takes the lease over.", _OWNER, "NotificationLease",
+          "LeaseRequest", changes=True),
+    Route("POST", _NOTIFY + "delivered", "notifications.delivered", "notifications",
+          "The feed is shown up to seq: the delivered cursor moves forward only, never past the feed's top.", _OWNER,
+          "DeliveredCursor", "DeliveredMark", changes=True),
+    Route("GET", _NOTIFY + "notifier", "notifications.notifier", "notifications",
+          "The plugin's own notifier on this machine: what it is, whether the person allowed it, and the way to the "
+          "system's notification settings.", _OWNER, "NotifierState"),
+    Route("POST", _NOTIFY + "test", "notifications.test", "notifications",
+          "Hand one harmless notification to the system now and say what became of it (only an installed Blackbox "
+          "sends one).", _OWNER, "NotificationTest", changes=True),
+    Route("POST", _NOTIFY + "allow", "notifications.allow", "notifications",
+          "The person asks to be notified: the system asks them once, from their click (never again when it asked "
+          "before).", _OWNER, "NotifierState", changes=True),
+)
+
+
 ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/health", "health.get", "health",
           "Whether the engine is on, what it serves and where its home is.", _ANYONE, "Health",
@@ -338,6 +367,7 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", "/api/v1/settings", "settings.update", "settings",
           "Change protection settings (lowering protection waits for the person).", _OWNER, "Settings",
           "SettingsChange", changes=True, may_hold=True),
+    *_NOTIFICATION_ROUTES,
 )
 
 __all__ = ["AGENT", "IDEMPOTENCY_KEY", "IDEMPOTENCY_KEY_FORM", "OWNER", "RAW", "ROUTES", "UNIDENTIFIED", "Param", "Route"]

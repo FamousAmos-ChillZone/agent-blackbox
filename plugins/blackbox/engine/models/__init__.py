@@ -72,6 +72,18 @@ from .network_records import (
     SystemStatus,
     Unfreeze,
 )
+from .notification_records import (
+    DeliveredCursor,
+    DeliveredMark,
+    LeaseRequest,
+    Notice,
+    NotificationDelivery,
+    NotificationFeed,
+    NotificationLease,
+    NotificationPolicyChange,
+    NotificationTest,
+    NotifierState,
+)
 from .permission_records import (
     AgentStop,
     AskHeldBack,
@@ -166,6 +178,9 @@ MODELS.update({model.__name__: model for model in (   # the Network Shield page'
 MODELS.update({model.__name__: model for model in (   # a shield's settings form (the companion-app gaps)
     ShieldSettingOption, ShieldSettingField, ShieldSettingValues, ShieldSettingUnread, ShieldSettingsForm,
     ShieldSettingsChange)})
+MODELS.update({model.__name__: model for model in (   # notifications (a companion app's move onto v1, DEC-298)
+    NotificationPolicyChange, Notice, NotificationFeed, LeaseRequest, NotificationLease, DeliveredMark, DeliveredCursor,
+    NotifierState, NotificationDelivery, NotificationTest)})
 
 __all__ = [
     "MODELS",
@@ -207,6 +222,8 @@ __all__ = [
     "CheckRequest",
     "ConnectedAgent",
     "ConversationTurn",
+    "DeliveredCursor",
+    "DeliveredMark",
     "DiskUse",
     "ErrorBody",
     "Event",
@@ -224,11 +241,19 @@ __all__ = [
     "HookAnswer",
     "Job",
     "KeptPrompt",
+    "LeaseRequest",
     "ListSizeAcceptance",
     "ListingAccepted",
     "NamedRule",
     "NetworkTraffic",
+    "Notice",
+    "NotificationDelivery",
+    "NotificationFeed",
+    "NotificationLease",
     "NotificationPolicy",
+    "NotificationPolicyChange",
+    "NotificationTest",
+    "NotifierState",
     "OpenInSandbox",
     "OpenPlace",
     "OpenPlaceChange",

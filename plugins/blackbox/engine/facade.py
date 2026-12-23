@@ -10,6 +10,7 @@ Usage::
     engine.agents(); engine.start_rescan(); engine.shields(); engine.shield("file-shield")
     engine.ssh_access(); engine.freeze(); engine.job(job_id)
     engine.asks / engine.configuration: the permissions, asks and held changes; the settings and each agent's protection
+    engine.network / engine.notifications: the Network Shield page; the notifications feed, lease and notifier
 
 Pattern: Facade. Each method calls ONE existing package entry (``guard``, ``audit``) and returns the
 public records, so a handler never sees an internal shape. It keeps no copy of the settings (they change
@@ -29,7 +30,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Generic, Optional, TypeVar
 
 from ..kernel import agent_hosts
-from . import asks, configuration, instances, models, network, readings, threat_rules
+from . import asks, configuration, instances, models, network, notifications, readings, threat_rules
 from .changes import Outcome, through_approvals
 from .jobs import JobBook
 from .proof import sign_proof
@@ -88,6 +89,8 @@ class Engine:
     asks = asks
     #: The Network Shield page's reads and writes (``engine/network.py``, A4): ``engine.network.traffic()`` and the rest.
     network = network
+    #: The notifications feed, the delivery lease, the delivered cursor and the notifier (``engine/notifications``).
+    notifications = notifications
     #: The protection settings and each agent's protection (``engine/configuration.py``).
     configuration = configuration
 

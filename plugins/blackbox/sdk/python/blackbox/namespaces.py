@@ -197,14 +197,13 @@ class Settings(_Namespace):
         return self._get(_op("settings.get"), models.Settings)
 
     def update(self, *, mode: Optional[str] = None, block_severity: Optional[str] = None,
-               notifications: Optional[models.NotificationPolicy] = None,
+               notifications: Optional[models.NotificationPolicyChange] = None,
                conversation_text: Optional[str] = None) -> Change[models.Settings]:
-        """*conversation_text*: who may read the conversation text Blackbox keeps — "off", "this-dashboard" or "on"
-        (24 hours). Each step up waits for the person."""
+        """*notifications*: only the policy fields it names change. *conversation_text*: who may read the conversation
+        text Blackbox keeps — "off", "this-dashboard" or "on" (24 hours). Each step up waits for the person."""
         body: dict[str, object] = {"mode": mode, "block_severity": block_severity, "conversation_text": conversation_text}
         if notifications is not None:
-            body["notifications"] = {"enabled": notifications.enabled, "security": notifications.security,
-                                     "lifecycle": notifications.lifecycle, "digest": notifications.digest}
+            body["notifications"] = policy_body(notifications)
         return self._change(_op("settings.update"), {k: v for k, v in body.items() if v is not None}, models.Settings)
 
 
@@ -322,6 +321,7 @@ class FileShield(_Namespace):
 # WHY here, not at the top: each builds on _Namespace, Change and Page above.
 from ._namespaces.approvals import Approvals
 from ._namespaces.network import NetworkShield
+from ._namespaces.notifications import Notifications, policy_body
 
 
 class Shields(_Namespace):
@@ -389,6 +389,7 @@ __all__ = [
     "Findings",
     "Jobs",
     "NetworkShield",
+    "Notifications",
     "OwnerThreats",
     "Page",
     "Permissions",

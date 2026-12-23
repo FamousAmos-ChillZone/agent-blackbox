@@ -106,6 +106,12 @@ ROUTES: tuple[Route, ...] = (
     Route('GET', '/api/v1/shields/{id}/settings', 'shields.settings', ('owner',), 'ShieldSettingsForm', many=False, changes=False, may_hold=False),
     Route('POST', '/api/v1/shields/{id}/settings', 'shields.update_settings', ('owner',), 'ShieldSettingsForm', many=False, changes=True, may_hold=True),
     Route('POST', '/api/v1/settings', 'settings.update', ('owner',), 'Settings', many=False, changes=True, may_hold=True),
+    Route('GET', '/api/v1/notifications/feed', 'notifications.feed', ('owner',), 'NotificationFeed', many=False, changes=False, may_hold=False),
+    Route('POST', '/api/v1/notifications/lease', 'notifications.lease', ('owner',), 'NotificationLease', many=False, changes=True, may_hold=False),
+    Route('POST', '/api/v1/notifications/delivered', 'notifications.delivered', ('owner',), 'DeliveredCursor', many=False, changes=True, may_hold=False),
+    Route('GET', '/api/v1/notifications/notifier', 'notifications.notifier', ('owner',), 'NotifierState', many=False, changes=False, may_hold=False),
+    Route('POST', '/api/v1/notifications/test', 'notifications.test', ('owner',), 'NotificationTest', many=False, changes=True, may_hold=False),
+    Route('POST', '/api/v1/notifications/allow', 'notifications.allow', ('owner',), 'NotifierState', many=False, changes=True, may_hold=False),
 )
 
 __all__ = ["ROUTES", "Route"]

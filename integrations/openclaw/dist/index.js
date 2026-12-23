@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:65ef7df56d1a03c3931329ee34f200a3bf533d0608dba34ad916ca8493fde059 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:a006035af4d7350f3bf53c3a6a14a57b9c1949e9203de241dfa0b113cc2d2aea */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4332,7 +4332,13 @@ var NOTIFICATIONPOLICY_FIELDS = [
   ["enabled", () => true],
   ["security", () => true],
   ["lifecycle", () => false],
-  ["digest", () => false]
+  ["digest", () => false],
+  ["watched", () => true],
+  ["details", () => false],
+  ["quiet_hours", () => ""],
+  ["per_minute", () => 6],
+  ["muted_agents", () => []],
+  ["digest_minutes", () => 0]
 ];
 function decodeNotificationPolicy(body) {
   return decodeWith(body, "NotificationPolicy", NOTIFICATIONPOLICY_FIELDS);
@@ -4353,7 +4359,7 @@ function decodeSettings(body) {
 var SETTINGSCHANGE_FIELDS = [
   ["mode", () => null],
   ["block_severity", () => null],
-  ["notifications", () => null, decodeNotificationPolicy],
+  ["notifications", () => null, decodeNotificationPolicyChange],
   ["conversation_text", () => null],
   ["auto_attach", () => null],
   ["record_prompt_text", () => null],
@@ -5262,6 +5268,107 @@ var SHIELDSETTINGSCHANGE_FIELDS = [
 function decodeShieldSettingsChange(body) {
   return decodeWith(body, "ShieldSettingsChange", SHIELDSETTINGSCHANGE_FIELDS);
 }
+var NOTIFICATIONPOLICYCHANGE_FIELDS = [
+  ["enabled", () => null],
+  ["security", () => null],
+  ["lifecycle", () => null],
+  ["digest", () => null],
+  ["watched", () => null],
+  ["details", () => null],
+  ["quiet_hours", () => null],
+  ["per_minute", () => null],
+  ["muted_agents", () => null],
+  ["digest_minutes", () => null]
+];
+function decodeNotificationPolicyChange(body) {
+  return decodeWith(body, "NotificationPolicyChange", NOTIFICATIONPOLICYCHANGE_FIELDS);
+}
+var NOTICE_FIELDS = [
+  ["id", null],
+  ["seq", () => 0],
+  ["at", () => 0],
+  ["category", () => ""],
+  ["kind", () => ""],
+  ["level", () => ""],
+  ["title", () => ""],
+  ["body", () => ""],
+  ["detail", () => ""],
+  ["agent", () => ""],
+  ["agent_name", () => ""],
+  ["instance", () => ""],
+  ["project", () => ""],
+  ["deliver", () => true],
+  ["held", () => ""],
+  ["delivery", () => ""]
+];
+function decodeNotice(body) {
+  return decodeWith(body, "Notice", NOTICE_FIELDS);
+}
+var NOTIFICATIONFEED_FIELDS = [
+  ["top", () => 0],
+  ["delivered", () => 0],
+  ["holder", () => ""],
+  ["notices", () => [], decodeNotice]
+];
+function decodeNotificationFeed(body) {
+  return decodeWith(body, "NotificationFeed", NOTIFICATIONFEED_FIELDS);
+}
+var LEASEREQUEST_FIELDS = [
+  ["holder", null],
+  ["seconds", () => 0]
+];
+function decodeLeaseRequest(body) {
+  return decodeWith(body, "LeaseRequest", LEASEREQUEST_FIELDS);
+}
+var NOTIFICATIONLEASE_FIELDS = [
+  ["holder", () => ""],
+  ["seconds", () => 0],
+  ["until", () => null],
+  ["delivered", () => 0]
+];
+function decodeNotificationLease(body) {
+  return decodeWith(body, "NotificationLease", NOTIFICATIONLEASE_FIELDS);
+}
+var DELIVEREDMARK_FIELDS = [
+  ["seq", null]
+];
+function decodeDeliveredMark(body) {
+  return decodeWith(body, "DeliveredMark", DELIVEREDMARK_FIELDS);
+}
+var DELIVEREDCURSOR_FIELDS = [
+  ["delivered", () => 0]
+];
+function decodeDeliveredCursor(body) {
+  return decodeWith(body, "DeliveredCursor", DELIVEREDCURSOR_FIELDS);
+}
+var NOTIFIERSTATE_FIELDS = [
+  ["kind", () => "none"],
+  ["available", () => false],
+  ["permission", () => "unknown"],
+  ["detail", () => ""],
+  ["settings", () => ""],
+  ["settings_label", () => ""],
+  ["can_ask", () => false],
+  ["screen_hidden", () => false]
+];
+function decodeNotifierState(body) {
+  return decodeWith(body, "NotifierState", NOTIFIERSTATE_FIELDS);
+}
+var NOTIFICATIONDELIVERY_FIELDS = [
+  ["outcome", () => "not-shown"],
+  ["detail", () => ""]
+];
+function decodeNotificationDelivery(body) {
+  return decodeWith(body, "NotificationDelivery", NOTIFICATIONDELIVERY_FIELDS);
+}
+var NOTIFICATIONTEST_FIELDS = [
+  ["sent", () => false],
+  ["delivery", () => decodeNotificationDelivery({}), decodeNotificationDelivery],
+  ["notifier", () => decodeNotifierState({}), decodeNotifierState]
+];
+function decodeNotificationTest(body) {
+  return decodeWith(body, "NotificationTest", NOTIFICATIONTEST_FIELDS);
+}
 var DECODERS2 = {
   Health: decodeHealth,
   Finding: decodeFinding,
@@ -5380,7 +5487,17 @@ var DECODERS2 = {
   ShieldSettingValues: decodeShieldSettingValues,
   ShieldSettingUnread: decodeShieldSettingUnread,
   ShieldSettingsForm: decodeShieldSettingsForm,
-  ShieldSettingsChange: decodeShieldSettingsChange
+  ShieldSettingsChange: decodeShieldSettingsChange,
+  NotificationPolicyChange: decodeNotificationPolicyChange,
+  Notice: decodeNotice,
+  NotificationFeed: decodeNotificationFeed,
+  LeaseRequest: decodeLeaseRequest,
+  NotificationLease: decodeNotificationLease,
+  DeliveredMark: decodeDeliveredMark,
+  DeliveredCursor: decodeDeliveredCursor,
+  NotifierState: decodeNotifierState,
+  NotificationDelivery: decodeNotificationDelivery,
+  NotificationTest: decodeNotificationTest
 };
 
 // ../../plugins/blackbox/sdk/typescript/dist/models.js
@@ -5464,7 +5581,13 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/settings", operation: "settings.get", scopes: ["owner"], changes: false, mayHold: false, response: "Settings" },
   { method: "GET", path: "/api/v1/shields/{id}/settings", operation: "shields.settings", scopes: ["owner"], changes: false, mayHold: false, response: "ShieldSettingsForm" },
   { method: "POST", path: "/api/v1/shields/{id}/settings", operation: "shields.update_settings", scopes: ["owner"], changes: true, mayHold: true, response: "ShieldSettingsForm" },
-  { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true, response: "Settings" }
+  { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true, response: "Settings" },
+  { method: "GET", path: "/api/v1/notifications/feed", operation: "notifications.feed", scopes: ["owner"], changes: false, mayHold: false, response: "NotificationFeed" },
+  { method: "POST", path: "/api/v1/notifications/lease", operation: "notifications.lease", scopes: ["owner"], changes: true, mayHold: false, response: "NotificationLease" },
+  { method: "POST", path: "/api/v1/notifications/delivered", operation: "notifications.delivered", scopes: ["owner"], changes: true, mayHold: false, response: "DeliveredCursor" },
+  { method: "GET", path: "/api/v1/notifications/notifier", operation: "notifications.notifier", scopes: ["owner"], changes: false, mayHold: false, response: "NotifierState" },
+  { method: "POST", path: "/api/v1/notifications/test", operation: "notifications.test", scopes: ["owner"], changes: true, mayHold: false, response: "NotificationTest" },
+  { method: "POST", path: "/api/v1/notifications/allow", operation: "notifications.allow", scopes: ["owner"], changes: true, mayHold: false, response: "NotifierState" }
 ];
 
 // ../../plugins/blackbox/sdk/typescript/dist/wire.js
@@ -5923,6 +6046,33 @@ var Shields = class extends Namespace {
       remove_unreadable: pairs(options2.removeUnreadable),
       ...options2.enabled !== void 0 ? { enabled: options2.enabled } : {}
     });
+  }
+};
+var Notifications = class extends Namespace {
+  /** The notices after `since` (default: after the delivered cursor, what nobody has shown yet), oldest first, at most
+   * `limit`; with `waitSeconds` (at most 25), the engine answers once one arrives or the time is up. */
+  feed(options2 = {}) {
+    return this.fetchOne(op("notifications.feed"), { since: options2.since, limit: options2.limit ?? 100, wait: options2.waitSeconds || void 0 });
+  }
+  /** `holder` (this app's name) shows the notifications for `seconds` (at most 120; 0 gives the lease up): the plugin's
+   * own notifier is silent meanwhile. A later claim by another app takes the lease over. */
+  lease(holder, seconds) {
+    return this.post(op("notifications.lease"), { holder, seconds });
+  }
+  /** The feed is shown up to `seq`; the cursor moves forward only, never past the feed's top. */
+  markDelivered(seq) {
+    return this.post(op("notifications.delivered"), { seq });
+  }
+  notifier() {
+    return this.fetchOne(op("notifications.notifier"));
+  }
+  /** Hand one harmless notification to the system now; `sent` only when the system took it. */
+  test() {
+    return this.post(op("notifications.test"), {});
+  }
+  /** The person asked to be notified (call it from their click): the system asks them once. */
+  allow() {
+    return this.post(op("notifications.allow"), {});
   }
 };
 var Protection = class extends Namespace {
@@ -6564,6 +6714,7 @@ var Client = class extends AgentClient {
   shields;
   jobs;
   protection;
+  notifications;
   /** @internal Build it with `connect()`. */
   constructor(link) {
     super(link);
@@ -6573,6 +6724,7 @@ var Client = class extends AgentClient {
     this.shields = new Shields(this);
     this.jobs = new Jobs(this);
     this.protection = new Protection(this);
+    this.notifications = new Notifications(this);
   }
   makePermissions() {
     return new Permissions(this);

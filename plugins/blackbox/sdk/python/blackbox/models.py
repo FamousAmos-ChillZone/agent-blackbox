@@ -32,6 +32,11 @@ from ._models.network import (
     RemoteAccess, RemoteLock, RemoteSettingsChange, SshKeyApproval, SshKeyChoice,
     SshKeyRemoval, SshKeyRemovalRequested, SshSettingsChange, SystemStatus, Unfreeze,
 )
+from ._models.notification import (
+    DeliveredCursor, DeliveredMark, LeaseRequest, Notice, NotificationDelivery,
+    NotificationFeed, NotificationLease, NotificationPolicyChange, NotificationTest,
+    NotifierState,
+)
 from ._models.permission import (
     AgentStop, AskHeldBack, CataloguePermission, FolderClear, FolderRule, NamedRule,
     OpenPlace, OpenPlaceChange, PermissionCatalogue, PermissionClear, PermissionRule,
@@ -261,12 +266,18 @@ class ThreatMatch(_Record):
 
 @dataclass(frozen=True)
 class NotificationPolicy(_Record):
-    """What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page."""
+    """The notification policy, whole: all notices, security (on by default), an agent starting and ending, a session summary (also every ``digest_minutes`` while it runs), a new file in a watched folder, the finding's own title (``details``), quiet hours ("HH:MM-HH:MM": only critical security notices), the most a minute from each source, the agents never shown. Set by ``NotificationPolicyChange``: notices off or an agent muted waits for the person."""
 
     enabled: bool = True
     security: bool = True
     lifecycle: bool = False
     digest: bool = False
+    watched: bool = True
+    details: bool = False
+    quiet_hours: str = ''
+    per_minute: int = 6
+    muted_agents: tuple[str, ...] = ()
+    digest_minutes: int = 0
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -289,11 +300,11 @@ class Settings(_Record):
 class SettingsChange(_Record):
     """The settings to change; a field left out stays as it is. Lowering protection waits for the person."""
 
-    _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicy}
+    _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicyChange}
 
     mode: Optional[str] = None
     block_severity: Optional[str] = None
-    notifications: Optional[NotificationPolicy] = None
+    notifications: Optional[NotificationPolicyChange] = None
     conversation_text: Optional[str] = None
     auto_attach: Optional[bool] = None
     record_prompt_text: Optional[bool] = None
@@ -365,4 +376,4 @@ class FindingConversation(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["AddressUnblock", "Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentStop", "AgentUnprotectedRun", "AppConnection", "AppTraffic", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "AttachedAgent", "AutoBlock", "BlockedAddress", "BruteForce", "CataloguePermission", "CheckRequest", "ConnectedAgent", "ConversationTurn", "DiskUse", "ErrorBody", "Event", "FailedLogin", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "Freeze", "FreezeStatus", "Health", "HookAnswer", "Job", "KeptPrompt", "ListSizeAcceptance", "ListingAccepted", "NamedRule", "NetworkTraffic", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "PublicList", "RemoteAccess", "RemoteLock", "RemoteSettingsChange", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldSettingField", "ShieldSettingOption", "ShieldSettingUnread", "ShieldSettingValues", "ShieldSettingsChange", "ShieldSettingsForm", "ShieldStatus", "SshAccessStatus", "SshControl", "SshKey", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshLogin", "SshNote", "SshOrganisation", "SshSettingsChange", "SshUnreadable", "SystemStatus", "ThreatMatch", "ThreatRule", "ThreatStatus", "Unfreeze", "UnreadRule", "Verdict", "WatchSuggestion"]
+__all__ = ["AddressUnblock", "Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentStop", "AgentUnprotectedRun", "AppConnection", "AppTraffic", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "AttachedAgent", "AutoBlock", "BlockedAddress", "BruteForce", "CataloguePermission", "CheckRequest", "ConnectedAgent", "ConversationTurn", "DeliveredCursor", "DeliveredMark", "DiskUse", "ErrorBody", "Event", "FailedLogin", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "Freeze", "FreezeStatus", "Health", "HookAnswer", "Job", "KeptPrompt", "LeaseRequest", "ListSizeAcceptance", "ListingAccepted", "NamedRule", "NetworkTraffic", "Notice", "NotificationDelivery", "NotificationFeed", "NotificationLease", "NotificationPolicy", "NotificationPolicyChange", "NotificationTest", "NotifierState", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "PublicList", "RemoteAccess", "RemoteLock", "RemoteSettingsChange", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldSettingField", "ShieldSettingOption", "ShieldSettingUnread", "ShieldSettingValues", "ShieldSettingsChange", "ShieldSettingsForm", "ShieldStatus", "SshAccessStatus", "SshControl", "SshKey", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshLogin", "SshNote", "SshOrganisation", "SshSettingsChange", "SshUnreadable", "SystemStatus", "ThreatMatch", "ThreatRule", "ThreatStatus", "Unfreeze", "UnreadRule", "Verdict", "WatchSuggestion"]

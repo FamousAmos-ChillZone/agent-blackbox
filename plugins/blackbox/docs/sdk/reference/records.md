@@ -487,6 +487,22 @@ One turn of the conversation around a finding.
 | `role` | `user` \| `assistant` \| `system` \| `tool` | no |
 | `text` | text | no |
 
+## DeliveredCursor
+
+Where the delivered cursor is now: it moves forward only, and never past the feed's top.
+
+| Field | Type | Always there |
+|---|---|---|
+| `delivered` | whole number | no |
+
+## DeliveredMark
+
+The feed is shown up to *seq*.
+
+| Field | Type | Always there |
+|---|---|---|
+| `seq` | whole number | yes |
+
 ## DiskUse
 
 One mounted disk: where it is mounted and how full it is (percent).
@@ -710,6 +726,15 @@ A prompt the person chose to keep (``agent_activity.record_prompt_text``), as on
 | `instance` | text | yes |
 | `text` | text | no |
 
+## LeaseRequest
+
+*holder* (the app's name, at most 40 characters) shows the notifications for the next *seconds* (at most 120; renew before it runs out; 0 gives the lease up). The plugin's own notifier is silent meanwhile.
+
+| Field | Type | Always there |
+|---|---|---|
+| `holder` | text | yes |
+| `seconds` | number | no |
+
 ## ListSizeAcceptance
 
 Accept a public list's new size (that waits for the person); answers every list.
@@ -752,16 +777,118 @@ Which programs talk to the internet now: bytes per second in and out (internet, 
 | `reason` | text | no |
 | `taken_at` | number | no |
 
-## NotificationPolicy
+## Notice
 
-What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page.
+One notification, as Blackbox words it. ``title`` and ``body`` are lock-screen safe (which agent, what it did, Blackbox's verdict — never a path, a command, a prompt or an address); ``detail`` is the finding's own redacted title, for inside an app or when the person turned details on. ``at``: when it happened (unix seconds). ``category``: security, lifecycle, digest or watched; ``level``: info, warning or critical. ``deliver`` is false when the policy holds it back from the screen, ``held`` says why (quiet-hours, muted, rate; "" when it is shown); ``delivery`` is what the plugin's own notifier made of it (delivered, fallback, not-shown; "" when it did not take it).
 
 | Field | Type | Always there |
 |---|---|---|
+| `agent` | text | no |
+| `agent_name` | text | no |
+| `at` | number | no |
+| `body` | text | no |
+| `category` | text | no |
+| `deliver` | true or false | no |
+| `delivery` | text | no |
+| `detail` | text | no |
+| `held` | text | no |
+| `id` | text | yes |
+| `instance` | text | no |
+| `kind` | text | no |
+| `level` | text | no |
+| `project` | text | no |
+| `seq` | whole number | no |
+| `title` | text | no |
+
+## NotificationDelivery
+
+What became of one notification: ``outcome`` delivered (the system's notification centre took it), fallback (through the system's script notifier) or not-shown; ``detail`` says it in one plain sentence.
+
+| Field | Type | Always there |
+|---|---|---|
+| `detail` | text | no |
+| `outcome` | text | no |
+
+## NotificationFeed
+
+The feed after a cursor, oldest first: ``top`` is the newest notice's ``seq``, ``delivered`` the cursor up to which a deliverer showed it, ``holder`` who holds the delivery lease ("" when the plugin's own notifier delivers).
+
+| Field | Type | Always there |
+|---|---|---|
+| `delivered` | whole number | no |
+| `holder` | text | no |
+| `notices` | list of [Notice](records.md#notice) | no |
+| `top` | whole number | no |
+
+## NotificationLease
+
+The lease after a claim: who holds it ("" when given up), the seconds granted, when it runs out (unix seconds; none when given up) and the feed's delivered cursor, where the holder starts showing.
+
+| Field | Type | Always there |
+|---|---|---|
+| `delivered` | whole number | no |
+| `holder` | text | no |
+| `seconds` | number | no |
+| `until` | number or null | no |
+
+## NotificationPolicy
+
+The notification policy, whole: all notices, security (on by default), an agent starting and ending, a session summary (also every ``digest_minutes`` while it runs), a new file in a watched folder, the finding's own title (``details``), quiet hours ("HH:MM-HH:MM": only critical security notices), the most a minute from each source, the agents never shown. Set by ``NotificationPolicyChange``: notices off or an agent muted waits for the person.
+
+| Field | Type | Always there |
+|---|---|---|
+| `details` | true or false | no |
 | `digest` | true or false | no |
+| `digest_minutes` | whole number | no |
 | `enabled` | true or false | no |
 | `lifecycle` | true or false | no |
+| `muted_agents` | list of text | no |
+| `per_minute` | whole number | no |
+| `quiet_hours` | text | no |
 | `security` | true or false | no |
+| `watched` | true or false | no |
+
+## NotificationPolicyChange
+
+A change of the notification policy: each field left out stays as it is. Turning ``enabled`` or ``security`` off, or muting an agent, tells the person less about threats: that waits for the person. ``muted_agents`` is the whole list of agent ids never shown; ``quiet_hours`` "HH:MM-HH:MM" (local time, "" none: only critical security notices are shown then); ``per_minute`` 1 to 60 from each source; ``digest_minutes`` 0 to 720.
+
+| Field | Type | Always there |
+|---|---|---|
+| `details` | true or false or null | no |
+| `digest` | true or false or null | no |
+| `digest_minutes` | whole number or null | no |
+| `enabled` | true or false or null | no |
+| `lifecycle` | true or false or null | no |
+| `muted_agents` | list of text or null | no |
+| `per_minute` | whole number or null | no |
+| `quiet_hours` | text or null | no |
+| `security` | true or false or null | no |
+| `watched` | true or false or null | no |
+
+## NotificationTest
+
+One harmless notification handed to the system now: ``sent`` only when the system took it, what became of it and the notifier's state after.
+
+| Field | Type | Always there |
+|---|---|---|
+| `delivery` | [NotificationDelivery](records.md#notificationdelivery) | no |
+| `notifier` | [NotifierState](records.md#notifierstate) | no |
+| `sent` | true or false | no |
+
+## NotifierState
+
+The plugin's own notifier on this machine. ``kind``: app (Blackbox's notifier app), fallback (the system's script notifier) or none; ``available``: a notice reaches the screen from it; ``permission``: authorized, denied, not-determined or unknown; ``detail``: one plain sentence for the person. ``settings`` / ``settings_label``: the link that opens the system's notification settings for Blackbox and its button's words ("" when there is nothing to change there). ``can_ask``: the system has not asked the person yet and Blackbox may ask now (``allow``, from the person's click). ``screen_hidden``: the screen is shared or mirrored, so a notification waits in the notification centre.
+
+| Field | Type | Always there |
+|---|---|---|
+| `available` | true or false | no |
+| `can_ask` | true or false | no |
+| `detail` | text | no |
+| `kind` | text | no |
+| `permission` | text | no |
+| `screen_hidden` | true or false | no |
+| `settings` | text | no |
+| `settings_label` | text | no |
 
 ## OpenInSandbox
 
@@ -1060,7 +1187,7 @@ The settings to change; a field left out stays as it is. Lowering protection wai
 | `conversation_text` | text or null | no |
 | `history_days` | whole number or null | no |
 | `mode` | text or null | no |
-| `notifications` | [NotificationPolicy](records.md#notificationpolicy) or null | no |
+| `notifications` | [NotificationPolicyChange](records.md#notificationpolicychange) or null | no |
 | `record_prompt_text` | true or false or null | no |
 
 ## ShieldEvent

@@ -288,12 +288,18 @@ export interface ThreatMatch {
   title?: string | null;
 }
 
-/** What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page. */
+/** The notification policy, whole: all notices, security (on by default), an agent starting and ending, a session summary (also every ``digest_minutes`` while it runs), a new file in a watched folder, the finding's own title (``details``), quiet hours ("HH:MM-HH:MM": only critical security notices), the most a minute from each source, the agents never shown. Set by ``NotificationPolicyChange``: notices off or an agent muted waits for the person. */
 export interface NotificationPolicy {
   enabled?: boolean;
   security?: boolean;
   lifecycle?: boolean;
   digest?: boolean;
+  watched?: boolean;
+  details?: boolean;
+  quiet_hours?: string;
+  per_minute?: number;
+  muted_agents?: readonly string[];
+  digest_minutes?: number;
 }
 
 /** The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client). */
@@ -312,7 +318,7 @@ export interface Settings {
 export interface SettingsChange {
   mode?: string | null;
   block_severity?: string | null;
-  notifications?: NotificationPolicy | null;
+  notifications?: NotificationPolicyChange | null;
   conversation_text?: string | null;
   auto_attach?: boolean | null;
   record_prompt_text?: boolean | null;
@@ -1133,6 +1139,97 @@ export interface ShieldSettingsChange {
   remove_unreadable?: readonly ShieldSettingValues[];
 }
 
+/** A change of the notification policy: each field left out stays as it is. Turning ``enabled`` or ``security`` off, or muting an agent, tells the person less about threats: that waits for the person. ``muted_agents`` is the whole list of agent ids never shown; ``quiet_hours`` "HH:MM-HH:MM" (local time, "" none: only critical security notices are shown then); ``per_minute`` 1 to 60 from each source; ``digest_minutes`` 0 to 720. */
+export interface NotificationPolicyChange {
+  enabled?: boolean | null;
+  security?: boolean | null;
+  lifecycle?: boolean | null;
+  digest?: boolean | null;
+  watched?: boolean | null;
+  details?: boolean | null;
+  quiet_hours?: string | null;
+  per_minute?: number | null;
+  muted_agents?: readonly string[] | null;
+  digest_minutes?: number | null;
+}
+
+/** One notification, as Blackbox words it. ``title`` and ``body`` are lock-screen safe (which agent, what it did, Blackbox's verdict — never a path, a command, a prompt or an address); ``detail`` is the finding's own redacted title, for inside an app or when the person turned details on. ``at``: when it happened (unix seconds). ``category``: security, lifecycle, digest or watched; ``level``: info, warning or critical. ``deliver`` is false when the policy holds it back from the screen, ``held`` says why (quiet-hours, muted, rate; "" when it is shown); ``delivery`` is what the plugin's own notifier made of it (delivered, fallback, not-shown; "" when it did not take it). */
+export interface Notice {
+  id: string;
+  seq?: number;
+  at?: number;
+  category?: string;
+  kind?: string;
+  level?: string;
+  title?: string;
+  body?: string;
+  detail?: string;
+  agent?: string;
+  agent_name?: string;
+  instance?: string;
+  project?: string;
+  deliver?: boolean;
+  held?: string;
+  delivery?: string;
+}
+
+/** The feed after a cursor, oldest first: ``top`` is the newest notice's ``seq``, ``delivered`` the cursor up to which a deliverer showed it, ``holder`` who holds the delivery lease ("" when the plugin's own notifier delivers). */
+export interface NotificationFeed {
+  top?: number;
+  delivered?: number;
+  holder?: string;
+  notices?: readonly Notice[];
+}
+
+/** *holder* (the app's name, at most 40 characters) shows the notifications for the next *seconds* (at most 120; renew before it runs out; 0 gives the lease up). The plugin's own notifier is silent meanwhile. */
+export interface LeaseRequest {
+  holder: string;
+  seconds?: number;
+}
+
+/** The lease after a claim: who holds it ("" when given up), the seconds granted, when it runs out (unix seconds; none when given up) and the feed's delivered cursor, where the holder starts showing. */
+export interface NotificationLease {
+  holder?: string;
+  seconds?: number;
+  until?: number | null;
+  delivered?: number;
+}
+
+/** The feed is shown up to *seq*. */
+export interface DeliveredMark {
+  seq: number;
+}
+
+/** Where the delivered cursor is now: it moves forward only, and never past the feed's top. */
+export interface DeliveredCursor {
+  delivered?: number;
+}
+
+/** The plugin's own notifier on this machine. ``kind``: app (Blackbox's notifier app), fallback (the system's script notifier) or none; ``available``: a notice reaches the screen from it; ``permission``: authorized, denied, not-determined or unknown; ``detail``: one plain sentence for the person. ``settings`` / ``settings_label``: the link that opens the system's notification settings for Blackbox and its button's words ("" when there is nothing to change there). ``can_ask``: the system has not asked the person yet and Blackbox may ask now (``allow``, from the person's click). ``screen_hidden``: the screen is shared or mirrored, so a notification waits in the notification centre. */
+export interface NotifierState {
+  kind?: string;
+  available?: boolean;
+  permission?: string;
+  detail?: string;
+  settings?: string;
+  settings_label?: string;
+  can_ask?: boolean;
+  screen_hidden?: boolean;
+}
+
+/** What became of one notification: ``outcome`` delivered (the system's notification centre took it), fallback (through the system's script notifier) or not-shown; ``detail`` says it in one plain sentence. */
+export interface NotificationDelivery {
+  outcome?: string;
+  detail?: string;
+}
+
+/** One harmless notification handed to the system now: ``sent`` only when the system took it, what became of it and the notifier's state after. */
+export interface NotificationTest {
+  sent?: boolean;
+  delivery?: NotificationDelivery;
+  notifier?: NotifierState;
+}
+
 /** One v1 operation: its method, path and the scopes that may call it. */
 export interface Route {
   method: string;
@@ -1226,4 +1323,10 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/shields/{id}/settings", operation: "shields.settings", scopes: ["owner"], changes: false, mayHold: false, response: "ShieldSettingsForm" },
   { method: "POST", path: "/api/v1/shields/{id}/settings", operation: "shields.update_settings", scopes: ["owner"], changes: true, mayHold: true, response: "ShieldSettingsForm" },
   { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true, response: "Settings" },
+  { method: "GET", path: "/api/v1/notifications/feed", operation: "notifications.feed", scopes: ["owner"], changes: false, mayHold: false, response: "NotificationFeed" },
+  { method: "POST", path: "/api/v1/notifications/lease", operation: "notifications.lease", scopes: ["owner"], changes: true, mayHold: false, response: "NotificationLease" },
+  { method: "POST", path: "/api/v1/notifications/delivered", operation: "notifications.delivered", scopes: ["owner"], changes: true, mayHold: false, response: "DeliveredCursor" },
+  { method: "GET", path: "/api/v1/notifications/notifier", operation: "notifications.notifier", scopes: ["owner"], changes: false, mayHold: false, response: "NotifierState" },
+  { method: "POST", path: "/api/v1/notifications/test", operation: "notifications.test", scopes: ["owner"], changes: true, mayHold: false, response: "NotificationTest" },
+  { method: "POST", path: "/api/v1/notifications/allow", operation: "notifications.allow", scopes: ["owner"], changes: true, mayHold: false, response: "NotifierState" },
 ];

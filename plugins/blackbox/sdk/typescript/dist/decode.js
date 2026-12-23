@@ -348,6 +348,12 @@ const NOTIFICATIONPOLICY_FIELDS = [
     ["security", () => true],
     ["lifecycle", () => false],
     ["digest", () => false],
+    ["watched", () => true],
+    ["details", () => false],
+    ["quiet_hours", () => ""],
+    ["per_minute", () => 6],
+    ["muted_agents", () => []],
+    ["digest_minutes", () => 0],
 ];
 export function decodeNotificationPolicy(body) {
     return decodeWith(body, "NotificationPolicy", NOTIFICATIONPOLICY_FIELDS);
@@ -368,7 +374,7 @@ export function decodeSettings(body) {
 const SETTINGSCHANGE_FIELDS = [
     ["mode", () => null],
     ["block_severity", () => null],
-    ["notifications", () => null, decodeNotificationPolicy],
+    ["notifications", () => null, decodeNotificationPolicyChange],
     ["conversation_text", () => null],
     ["auto_attach", () => null],
     ["record_prompt_text", () => null],
@@ -1276,6 +1282,107 @@ const SHIELDSETTINGSCHANGE_FIELDS = [
 export function decodeShieldSettingsChange(body) {
     return decodeWith(body, "ShieldSettingsChange", SHIELDSETTINGSCHANGE_FIELDS);
 }
+const NOTIFICATIONPOLICYCHANGE_FIELDS = [
+    ["enabled", () => null],
+    ["security", () => null],
+    ["lifecycle", () => null],
+    ["digest", () => null],
+    ["watched", () => null],
+    ["details", () => null],
+    ["quiet_hours", () => null],
+    ["per_minute", () => null],
+    ["muted_agents", () => null],
+    ["digest_minutes", () => null],
+];
+export function decodeNotificationPolicyChange(body) {
+    return decodeWith(body, "NotificationPolicyChange", NOTIFICATIONPOLICYCHANGE_FIELDS);
+}
+const NOTICE_FIELDS = [
+    ["id", null],
+    ["seq", () => 0],
+    ["at", () => 0.0],
+    ["category", () => ""],
+    ["kind", () => ""],
+    ["level", () => ""],
+    ["title", () => ""],
+    ["body", () => ""],
+    ["detail", () => ""],
+    ["agent", () => ""],
+    ["agent_name", () => ""],
+    ["instance", () => ""],
+    ["project", () => ""],
+    ["deliver", () => true],
+    ["held", () => ""],
+    ["delivery", () => ""],
+];
+export function decodeNotice(body) {
+    return decodeWith(body, "Notice", NOTICE_FIELDS);
+}
+const NOTIFICATIONFEED_FIELDS = [
+    ["top", () => 0],
+    ["delivered", () => 0],
+    ["holder", () => ""],
+    ["notices", () => [], decodeNotice],
+];
+export function decodeNotificationFeed(body) {
+    return decodeWith(body, "NotificationFeed", NOTIFICATIONFEED_FIELDS);
+}
+const LEASEREQUEST_FIELDS = [
+    ["holder", null],
+    ["seconds", () => 0.0],
+];
+export function decodeLeaseRequest(body) {
+    return decodeWith(body, "LeaseRequest", LEASEREQUEST_FIELDS);
+}
+const NOTIFICATIONLEASE_FIELDS = [
+    ["holder", () => ""],
+    ["seconds", () => 0.0],
+    ["until", () => null],
+    ["delivered", () => 0],
+];
+export function decodeNotificationLease(body) {
+    return decodeWith(body, "NotificationLease", NOTIFICATIONLEASE_FIELDS);
+}
+const DELIVEREDMARK_FIELDS = [
+    ["seq", null],
+];
+export function decodeDeliveredMark(body) {
+    return decodeWith(body, "DeliveredMark", DELIVEREDMARK_FIELDS);
+}
+const DELIVEREDCURSOR_FIELDS = [
+    ["delivered", () => 0],
+];
+export function decodeDeliveredCursor(body) {
+    return decodeWith(body, "DeliveredCursor", DELIVEREDCURSOR_FIELDS);
+}
+const NOTIFIERSTATE_FIELDS = [
+    ["kind", () => "none"],
+    ["available", () => false],
+    ["permission", () => "unknown"],
+    ["detail", () => ""],
+    ["settings", () => ""],
+    ["settings_label", () => ""],
+    ["can_ask", () => false],
+    ["screen_hidden", () => false],
+];
+export function decodeNotifierState(body) {
+    return decodeWith(body, "NotifierState", NOTIFIERSTATE_FIELDS);
+}
+const NOTIFICATIONDELIVERY_FIELDS = [
+    ["outcome", () => "not-shown"],
+    ["detail", () => ""],
+];
+export function decodeNotificationDelivery(body) {
+    return decodeWith(body, "NotificationDelivery", NOTIFICATIONDELIVERY_FIELDS);
+}
+const NOTIFICATIONTEST_FIELDS = [
+    ["sent", () => false],
+    ["delivery", () => decodeNotificationDelivery({}), decodeNotificationDelivery],
+    ["notifier", () => decodeNotifierState({}), decodeNotifierState],
+];
+export function decodeNotificationTest(body) {
+    return decodeWith(body, "NotificationTest", NOTIFICATIONTEST_FIELDS);
+}
 /** Each record's decoder, by the record's name (a route's `response`). */
 export const DECODERS = {
     Health: decodeHealth,
@@ -1396,4 +1503,14 @@ export const DECODERS = {
     ShieldSettingUnread: decodeShieldSettingUnread,
     ShieldSettingsForm: decodeShieldSettingsForm,
     ShieldSettingsChange: decodeShieldSettingsChange,
+    NotificationPolicyChange: decodeNotificationPolicyChange,
+    Notice: decodeNotice,
+    NotificationFeed: decodeNotificationFeed,
+    LeaseRequest: decodeLeaseRequest,
+    NotificationLease: decodeNotificationLease,
+    DeliveredMark: decodeDeliveredMark,
+    DeliveredCursor: decodeDeliveredCursor,
+    NotifierState: decodeNotifierState,
+    NotificationDelivery: decodeNotificationDelivery,
+    NotificationTest: decodeNotificationTest,
 };

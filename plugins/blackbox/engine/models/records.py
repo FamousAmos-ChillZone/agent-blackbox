@@ -21,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 
+from .notification_records import NotificationPolicyChange
 from .shield_records import (
     FreezeStatus, ShieldOption, ShieldRow, ShieldSection, ShieldStatus, SshAccessStatus, SshControl, SshKey, SshLogin,
     SshNote, SshOrganisation, SshUnreadable,
@@ -284,15 +285,21 @@ class ThreatMatch:
 
 @dataclass(frozen=True)
 class NotificationPolicy:
-    """What reaches the person as notifications — the engine's notification policy's own switches: all of them
-    (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and
-    ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the
-    dashboard's notification page."""
+    """The notification policy, whole: all notices, security (on by default), an agent starting and ending, a session
+    summary (also every ``digest_minutes`` while it runs), a new file in a watched folder, the finding's own title
+    (``details``), quiet hours ("HH:MM-HH:MM": only critical security notices), the most a minute from each source,
+    the agents never shown. Set by ``NotificationPolicyChange``: notices off or an agent muted waits for the person."""
 
     enabled: bool = True
     security: bool = True
     lifecycle: bool = False
     digest: bool = False
+    watched: bool = True
+    details: bool = False
+    quiet_hours: str = ""
+    per_minute: int = 6
+    muted_agents: tuple[str, ...] = ()
+    digest_minutes: int = 0
 
 
 @dataclass(frozen=True)
@@ -318,7 +325,7 @@ class SettingsChange:
 
     mode: Optional[str] = None
     block_severity: Optional[str] = None
-    notifications: Optional[NotificationPolicy] = None
+    notifications: Optional[NotificationPolicyChange] = None   # a field it leaves out stays as it is
     #: "off", "this-dashboard" or "on" (24 hours); each step up waits for the person (DEC-290).
     conversation_text: Optional[str] = None
     auto_attach: Optional[bool] = None   # protect new agents automatically; off waits for the person (protecting switch)

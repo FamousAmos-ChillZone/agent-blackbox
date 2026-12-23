@@ -18,6 +18,13 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- Notifications for a companion app that shows them: `bb.notifications.feed(since=, limit=, wait=)` (the notices
+  nobody has shown yet, each with its time as `at`), `lease(holder, seconds)` (this app shows them for up to 120 s; the
+  plugin's own notifier is silent meanwhile; 0 gives it up), `mark_delivered(seq)` (the cursor only moves forward),
+  `notifier()`, `test()` and `allow()` — camel-cased in TypeScript (`markDelivered`, `feed({ waitSeconds })`), every
+  one the owner's. `Settings.notifications` is the whole policy now (`watched`, `details`, `quiet_hours`,
+  `per_minute`, `muted_agents`, `digest_minutes` added), and `SettingsChange.notifications` is a
+  `NotificationPolicyChange` that names only the fields it changes; muting an agent waits for the person.
 - Jobs say how they are going and can be waited for: `Job.progress` (0 to 1, null when it can not tell) and
   `Job.message`; the engine's threats sync and agent rescan report what they are doing. `bb.jobs.wait(id,
   timeout=, poll_every=, max_poll=, on_progress=)` / `bb.jobs.wait(id, { timeoutMs, pollMs, maxPollMs, onProgress })`

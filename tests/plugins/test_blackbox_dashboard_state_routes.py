@@ -70,6 +70,10 @@ ROUTES = {
     "/api/notifications/test": (OWN_DATA, "sends a test notification"),
     "/api/notifications/lease": (OWN_DATA, "which process shows notifications"),
     "/api/notifications/delivered": (OWN_DATA, "marks a notification shown"),
+    "/api/v1/notifications/allow": (OWN_DATA, "asks the system for permission to notify (owner only, DEC-298)"),
+    "/api/v1/notifications/test": (OWN_DATA, "sends a test notification (owner only)"),
+    "/api/v1/notifications/lease": (OWN_DATA, "which process shows notifications (owner only)"),
+    "/api/v1/notifications/delivered": (OWN_DATA, "marks a notification shown; the cursor never moves back (owner only)"),
     "/api/agent-model/nous": (OWN_DATA, "starts the person's own sign-in in their browser"),
     "/api/agent-model/nous/cancel": (OWN_DATA, "cancels that sign-in"),
     "/api/agent-model/key": (OPEN, "private security finding (2026-12-13): a token holder can replace the agent's API key "
