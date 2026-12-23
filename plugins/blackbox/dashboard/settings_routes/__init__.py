@@ -2,8 +2,10 @@
 sections and the sharing state that is in effect) and ``POST /api/settings`` (validated server-side, written under
 ``plugins.entries.blackbox.*``; turning sharing on is the person opting in, and a weakening waits for their
 approval through the approvals gate). Moved out of ``server.create_app`` as is (engine SDK I3). Also ``GET
-/conversation-text.js``: the window's conversation-text control (DEC-290), which reads and writes the switch through v1;
-the read-only view is never served it (it is not among ``v1_routes.VIEWER_OLD_READS``).
+/conversation-text.js``: the window's conversation-text control (DEC-290), which reads and writes the switch through v1.
+The script holds no data and is served to a request with no key, like the page's other scripts (the read-only view's
+key is refused it: not among ``v1_routes.VIEWER_OLD_READS``). The boundary is v1's: ``settings.get`` and
+``settings.update`` answer 403 to anyone but the owner.
 
 Usage::
 
