@@ -1,4 +1,5 @@
-//! The v1 routes (engine-sdk §14): the path table, the 404-only fallback to the old shield routes,
+//! The v1 routes (engine-sdk §14): the path table, the fallback to the old shield routes on a 404 or an older
+//! engine's 403 (never another refusal),
 //! the signed plan request and the token-free v1 report — each against a local stand-in server.
 
 use std::time::{Duration, Instant};
@@ -106,7 +107,7 @@ fn a_v1_404_falls_back_to_the_old_route_once_and_remembers_for_a_while() {
 /// A refusal of the request itself is final: a fallback on a 401 (the engine's helper_link refusing
 /// the signature) or a 5xx would let a squatter answering v1 send the helper to a route of its choosing.
 #[test]
-fn a_v1_refusal_other_than_404_is_refused_and_the_old_route_is_never_asked() {
+fn a_v1_refusal_other_than_no_v1_is_refused_and_the_old_route_is_never_asked() {
     for status in [401, 500] {
         let server = StandIn::start(plans(status));
         let mut link = keyed_link(&format!("v1-{status}"));
@@ -153,7 +154,7 @@ fn a_v1_report_404_goes_to_the_old_route_as_today() {
 /// A v1 401 is tried once more (a fresh time and nonce), then not delivered; a 5xx counts as today;
 /// neither ever reaches the old route.
 #[test]
-fn a_v1_report_refusal_other_than_404_never_reaches_the_old_route() {
+fn a_v1_report_refusal_other_than_no_v1_never_reaches_the_old_route() {
     for (status, delivered, tries) in [(401, false, 2), (500, true, 1)] {
         let server = StandIn::start(move |seen: &Seen| if seen.path == NETWORK_REPORT_V1 { Answer::status(status) } else { Answer::json("{}") });
         let mut link = reporting_link(&format!("v1-report-{status}"));
