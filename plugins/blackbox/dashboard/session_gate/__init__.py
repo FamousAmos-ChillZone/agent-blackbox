@@ -13,8 +13,9 @@ the person granted, behind their password:
   token only to a request that carries a paired cookie;
 * Blackbox's own programs (its CLI, the companion link, the root helper) read the token from
   ``kernel.session_token``, a key file in Blackbox's home that both layers refuse to agents (``*.key``: the
-  hooks refuse a read, the sandbox denies it; a hooks-only agent's script that builds the path at
-  run time is the residual every Blackbox key shares);
+  hooks refuse a read by its path and by its name in code, ``detection.paths.guard_secrets``; the sandbox
+  denies it; a hooks-only agent's script that makes the name some other way at run time is the residual
+  every Blackbox key shares);
 * every READ of ``/api/`` needs the token too, but :data:`OPEN_READS` (a plain GET read every finding, FIX-0919);
 * the read-only view's key (``engine.viewer_token``, derived one way from the token; DEC-332), which its proxy adds to
   the reads it lets through, is never a pass by itself: every GET carrying it goes to the ``viewer_reads`` answer
@@ -45,12 +46,12 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ... import agent_hooks, approvals, engine
-from ...kernel import constants, display_safety
+from ...kernel import constants, display_safety, key_files
 from ...kernel.bounded_files import atomic_write, read_json_object
 from ...kernel.browser_boundary import LOOPBACK_HOSTS, BrowserBoundary, ReadTokenAnswer
 
 #: The hashes of the paired browsers' cookies (a key file too).
-BROWSERS_FILE = "dashboard-browsers.key"
+BROWSERS_FILE = key_files.DASHBOARD_BROWSERS
 #: The cookie a paired browser carries, and how long it lasts (a year: one password per browser).
 BROWSER_COOKIE, COOKIE_SECONDS = "blackbox_browser", 365 * 24 * 3600
 #: The held change a pairing is, in the approvals store; how many may wait at once, and the pause after
