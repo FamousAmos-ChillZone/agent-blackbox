@@ -245,3 +245,28 @@ def test_a_record_the_clients_can_not_read_is_refused_at_registration():
 
     with pytest.raises((TypeError, ValueError)):
         extensions.Registrar(provider_package="example_addon").add_v1(_addition(record=Odd))
+
+
+def test_a_write_that_runs_past_the_limit_says_it_may_still_be_applied(v1, monkeypatch):
+    """Review BF1: the engine stops waiting at its limit, but the handler goes on and may still apply the change, so
+    the 503 says so; the caller reads the state before sending it again."""
+    engine = load_blackbox("engine")
+    monkeypatch.setattr(engine.additions, "HANDLER_SECONDS", 0.2)
+    release = threading.Event()
+    _use(_clear(handler=lambda context, body: release.wait(10) and Cleared(removed=1)))
+    try:
+        answer = _post(v1, f"/api/v1/shields/{NETWORK}/addition", {"name": "history-clear", "body": {}})
+    finally:
+        release.set()
+    assert answer.status_code == 503 and answer.json()["error"]["code"] == "addon_unavailable"
+    assert "may still be applied" in answer.json()["error"]["message"]
+
+
+def test_the_listing_says_a_write_is_judged_without_asking_its_judge(v1):
+    """Review nit: whether a write may wait for the person is read from the judges the shield has, never by calling
+    one with an empty body."""
+    asked = []
+    _use(_clear(weakens=lambda body: asked.append(dict(body)) or []), _clear(name="history-note"))
+    listed = {item["name"]: item for item in _get(v1, f"/api/v1/shields/{NETWORK}/additions", _owner(v1)).json()["items"]}
+    assert listed["history-clear"]["judged"] is True and listed["history-note"]["judged"] is False
+    assert asked == []
