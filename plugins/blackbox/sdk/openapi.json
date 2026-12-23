@@ -457,6 +457,308 @@
         ],
         "type": "object"
       },
+      "AgentMap": {
+        "description": "The agents map (module doc): the registry's ``schema``, when its last test was recorded (``updated``) and with which Blackbox (``blackbox``), the engine running here (``engine_version``), the prompt-text statement, the layers' and statuses' words, and every agent in the registry's order.",
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapEntry"
+            },
+            "type": "array"
+          },
+          "blackbox": {
+            "type": "string"
+          },
+          "engine_version": {
+            "type": "string"
+          },
+          "layers": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapTerm"
+            },
+            "type": "array"
+          },
+          "prompt_text": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "integer"
+          },
+          "statuses": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapTerm"
+            },
+            "type": "array"
+          },
+          "updated": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AgentMapCoverage": {
+        "description": "One OS × launch mode × protection layer: its ``status`` (in ``status_label`` the words the page shows), and for a tested row the run's ``result``, the agent's and the OS's versions, the date, the Blackbox it ran with and how; ``why`` says why a row is not covered.",
+        "properties": {
+          "agent_version": {
+            "type": "string"
+          },
+          "blackbox": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "how": {
+            "type": "string"
+          },
+          "launch": {
+            "type": "string"
+          },
+          "layer": {
+            "enum": [
+              "hooks",
+              "sandbox",
+              "os"
+            ],
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "os_version": {
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "",
+              "pass",
+              "partial",
+              "fail"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "tested",
+              "covered-untested",
+              "not-covered"
+            ],
+            "type": "string"
+          },
+          "status_label": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "os",
+          "launch",
+          "layer",
+          "status"
+        ],
+        "type": "object"
+      },
+      "AgentMapEntry": {
+        "description": "One coding agent of the map: its id and name, how it starts processes, the environment variable that moves its home, its profiles, how its sub-agents are tracked, what is not covered, its sources, scopes, launch modes, hook events and coverage rows, what is installed here (None: not found) and the \"newer than tested\" notice.",
+        "properties": {
+          "coverage": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapCoverage"
+            },
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapEvent"
+            },
+            "type": "array"
+          },
+          "home_env": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "installed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentMapInstalled"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "launch_modes": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapLaunch"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "not_covered": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "processes": {
+            "type": "string"
+          },
+          "profiles": {
+            "$ref": "#/components/schemas/AgentMapProfiles"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapScope"
+            },
+            "type": "array"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMapSource"
+            },
+            "type": "array"
+          },
+          "sub_agents": {
+            "type": "string"
+          },
+          "version_notice": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "AgentMapEvent": {
+        "description": "One hook event of the agent: the Blackbox event ``kind`` it maps to (\"\" none), whether it is hooked and why not.",
+        "properties": {
+          "event": {
+            "type": "string"
+          },
+          "hooked": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "type": "object"
+      },
+      "AgentMapInstalled": {
+        "description": "The agent's program found on this machine and its version (\"\" when it gave none).",
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "AgentMapLaunch": {
+        "description": "One way the agent is started (interactive, headless, sdk…): how, whether hooks run there, a note.",
+        "properties": {
+          "hooks_run": {
+            "type": "boolean"
+          },
+          "how": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
+      "AgentMapProfiles": {
+        "description": "Where the agent's profiles live on each operating system.",
+        "properties": {
+          "linux": {
+            "type": "string"
+          },
+          "macos": {
+            "type": "string"
+          },
+          "windows": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AgentMapScope": {
+        "description": "One config scope of the agent (user, project, managed…): where it is, whether Blackbox's hooks go there, a note.",
+        "properties": {
+          "hooked": {
+            "type": "boolean"
+          },
+          "note": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "where": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope"
+        ],
+        "type": "object"
+      },
+      "AgentMapSource": {
+        "description": "A vendor page the agent's row was written from, and when it was read (YYYY-MM-DD).",
+        "properties": {
+          "read": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "AgentMapTerm": {
+        "description": "One protection layer (hooks, sandbox, os) or coverage status (tested, covered-untested, not-covered) and the words that explain it.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "words": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "AgentMcpServer": {
         "description": "One MCP server a profile configures: its name, the file that configures it and how it starts (its command line or URL, redacted).",
         "properties": {
@@ -5005,6 +5307,38 @@
           }
         ],
         "summary": "A prompt the person chose to keep, as one entry of the instance's timeline (entry: its entry_id), while the person's conversation-text switch allows this caller and prompt-text recording is on (owner only, every read audited first, never cached).",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/agents/map": {
+      "get": {
+        "operationId": "agents.map",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentMap"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "What Blackbox protects, per coding agent: the platform map and test registry, what is installed here and the newer-than-tested notice.",
         "tags": [
           "agents"
         ],

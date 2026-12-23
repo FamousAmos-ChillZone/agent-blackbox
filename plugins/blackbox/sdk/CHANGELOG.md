@@ -18,6 +18,11 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- `GET /api/v1/agents/map` (`agents.map` -> `AgentMap`): Python `bb.agents.map()`, TypeScript `bb.agents.map()` —
+  "What Blackbox protects", per coding agent, as the dashboard's Docs page reads it: every agent's sources,
+  profiles, scopes, launch modes, hook events and coverage rows (each OS, launch mode and layer, its status and the
+  words the page shows), what is not covered, what is installed here and the newer-than-tested notice, the
+  layers' and statuses' words, the engine's version and the prompt-text statement. Owner only.
 - The history of sessions and their sub-agents in one list: `agents.instances` with `state=ended` takes
   `kind=all` — the ended sessions page by page as `kind=session` (the same cursor, filters and 200-a-page bound),
   each followed by its sub-agents as full records, oldest first, as the dashboard's history nests them.

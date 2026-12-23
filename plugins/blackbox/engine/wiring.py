@@ -10,7 +10,9 @@ apps in one process (tests) keep apart.
   of its own yet: a change-aware cache is a behaviour change, for its own commit);
 * :meth:`Wiring.graph_client` — THE client for the node the settings name (``DkgClient.for_config``);
 * :meth:`Wiring.node_reachable` — is the node answering: cached, debounced, every outage logged once
-  (``kernel.node_probe.NodeLiveness``; re-asked off the request, so a poll never waits on it).
+  (``kernel.node_probe.NodeLiveness``; re-asked off the request, so a poll never waits on it);
+* :meth:`Wiring.agents_map` — the agents map, through the reader ``create_app`` hands in (``agents_map=``: the
+  dashboard's Docs registry, typed; a Strategy, since the engine may not import the dashboard).
 
 Pattern: **Facade** over the kernel's config reader, node client and node probe.
 
@@ -31,6 +33,7 @@ from ..kernel import dkg_client
 from ..kernel.config import BlackboxConfig
 from ..kernel.dkg_client import DkgClient
 from ..kernel.node_probe import NodeLiveness
+from . import models
 
 #: How long a liveness answer is reused, and how long one check may take (KI-335: /api/status can take a couple of
 #: seconds under load, and the debounce absorbs one check that still misses).
@@ -40,9 +43,16 @@ LIVENESS_TTL_SECONDS, LIVENESS_TIMEOUT_SECONDS = 15.0, 5.0
 class Wiring:
     """The settings, the node's clients and the node probe of one dashboard run (module doc)."""
 
-    def __init__(self, liveness: Optional[NodeLiveness] = None) -> None:
+    def __init__(self, liveness: Optional[NodeLiveness] = None, *,
+                 agents_map: Optional[Callable[[], models.AgentMap]] = None) -> None:
         self._liveness = liveness or NodeLiveness(lambda cfg, timeout: self.graph_client(cfg).reachable(timeout=timeout),
                                                   ttl=LIVENESS_TTL_SECONDS, timeout=LIVENESS_TIMEOUT_SECONDS)
+        self._agents_map = agents_map
+
+    def agents_map(self) -> Optional[models.AgentMap]:
+        """The agents map behind "What Blackbox protects", read now by the reader the dashboard wired in (its registry
+        ships with the dashboard, which the engine may not import); None when this run has none (a bare engine)."""
+        return self._agents_map() if self._agents_map is not None else None
 
     def config(self) -> BlackboxConfig:
         """The Blackbox settings as saved, with the environment's precedence."""

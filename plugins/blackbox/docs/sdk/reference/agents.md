@@ -156,6 +156,16 @@ The agents on this machine and whether each is protected.
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
 
+## `agents.map`
+
+`GET /api/v1/agents/map`
+
+What Blackbox protects, per coding agent: the platform map and test registry, what is installed here and the newer-than-tested notice.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [AgentMap](records.md#agentmap)
+
 ## `agents.process`
 
 `GET /api/v1/agents/processes/{id}`

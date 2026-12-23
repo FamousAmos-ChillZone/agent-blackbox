@@ -216,6 +216,12 @@ def _found(call: Call, record: Any, what: str) -> Any:
 
 
 #: The operations the engine serves now; every other route of the contract answers 501.
+def _found_map(call: Call) -> Any:
+    found = call.front.agents_map()
+    return answers.ok(found) if found is not None else answers.error(call.request, 503, "engine_unavailable",
+                                                                     "this engine has no agents map")
+
+
 HANDLERS: dict[str, Callable[[Call], Any]] = {
     "health.get": _health, "check.run": _check, "findings.recent": _findings_recent, "findings.get": _findings_get,
     "events.read": _events,
@@ -232,6 +238,7 @@ HANDLERS: dict[str, Callable[[Call], Any]] = {
                                                                           instance=own_instance(call)), "agent instance"),
     "agents.coverage": lambda call: answers.page(call.front.agent_coverage(), None),
     "agents.unprotected": lambda call: answers.page(call.front.agent_unprotected(), None),
+    "agents.map": _found_map,
     "agents.instance_actions": _agent_actions,
     "agents.profiles": lambda call: answers.page(call.front.agent_profiles(), None),
     "agents.connected": _connected,

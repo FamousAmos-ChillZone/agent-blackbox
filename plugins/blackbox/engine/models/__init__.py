@@ -36,6 +36,18 @@ from .agent_records import (
     AttachedAgent,
     ConnectedAgent,
 )
+from .agent_map_records import (
+    AgentMap,
+    AgentMapCoverage,
+    AgentMapEntry,
+    AgentMapEvent,
+    AgentMapInstalled,
+    AgentMapLaunch,
+    AgentMapProfiles,
+    AgentMapScope,
+    AgentMapSource,
+    AgentMapTerm,
+)
 from .conversation_records import ConversationTurn, FindingConversation, KeptPrompt, PromptTextState, WatchSuggestion
 from .file_records import (
     FileChange,
@@ -165,6 +177,9 @@ MODELS.update({model.__name__: model for model in (Agent, AgentProtection, Agent
                                                     AgentProcess, AgentFacet, AgentHistoryFacets, AgentInstructionFile,
                                                     AgentScopeSettings, AgentMcpServer, AgentProfileDetail, AttachedAgent,
                                                     AgentAttachCoverage, AgentProtectAll, ConnectedAgent, AgentUnprotectedRun)})   # a nested record before its user   # the agents screen's records (A3)
+MODELS.update({model.__name__: model for model in (   # the agents map behind "What Blackbox protects" (DEC-298)
+    AgentMapTerm, AgentMapSource, AgentMapProfiles, AgentMapScope, AgentMapLaunch, AgentMapEvent, AgentMapCoverage,
+    AgentMapInstalled, AgentMapEntry, AgentMap)})
 MODELS.update({model.__name__: model for model in (ConversationTurn, FindingConversation, KeptPrompt, PromptTextState, WatchSuggestion)})   # DEC-290
 MODELS.update({ThreatRule.__name__: ThreatRule})   # the findings screen's rule read (DEC-324)
 MODELS.update({model.__name__: model for model in (   # the shields screen's events (§18)
@@ -198,6 +213,16 @@ __all__ = [
     "AgentHooksChanged",
     "AgentInstance",
     "AgentInstructionFile",
+    "AgentMap",
+    "AgentMapCoverage",
+    "AgentMapEntry",
+    "AgentMapEvent",
+    "AgentMapInstalled",
+    "AgentMapLaunch",
+    "AgentMapProfiles",
+    "AgentMapScope",
+    "AgentMapSource",
+    "AgentMapTerm",
     "AgentMcpServer",
     "AgentProblem",
     "AgentProcess",

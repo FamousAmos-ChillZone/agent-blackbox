@@ -57,6 +57,16 @@ export declare function decodeAgentAttachCoverage(body: unknown): m.AgentAttachC
 export declare function decodeAgentProtectAll(body: unknown): m.AgentProtectAll;
 export declare function decodeConnectedAgent(body: unknown): m.ConnectedAgent;
 export declare function decodeAgentUnprotectedRun(body: unknown): m.AgentUnprotectedRun;
+export declare function decodeAgentMapTerm(body: unknown): m.AgentMapTerm;
+export declare function decodeAgentMapSource(body: unknown): m.AgentMapSource;
+export declare function decodeAgentMapProfiles(body: unknown): m.AgentMapProfiles;
+export declare function decodeAgentMapScope(body: unknown): m.AgentMapScope;
+export declare function decodeAgentMapLaunch(body: unknown): m.AgentMapLaunch;
+export declare function decodeAgentMapEvent(body: unknown): m.AgentMapEvent;
+export declare function decodeAgentMapCoverage(body: unknown): m.AgentMapCoverage;
+export declare function decodeAgentMapInstalled(body: unknown): m.AgentMapInstalled;
+export declare function decodeAgentMapEntry(body: unknown): m.AgentMapEntry;
+export declare function decodeAgentMap(body: unknown): m.AgentMap;
 export declare function decodeConversationTurn(body: unknown): m.ConversationTurn;
 export declare function decodeFindingConversation(body: unknown): m.FindingConversation;
 export declare function decodeKeptPrompt(body: unknown): m.KeptPrompt;

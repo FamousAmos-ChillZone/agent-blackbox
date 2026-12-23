@@ -301,6 +301,9 @@ export class Agents extends Namespace {
   setHooks(agent: string, on = true): Promise<Change<m.AgentHooksChanged>> {
     return this.change(op("agents.set_hooks", agent), { on });
   }
+  /** What Blackbox protects, per coding agent: the platform map and test registry, what is installed here and the
+   * newer-than-tested notice. */
+  map(): Promise<m.AgentMap> { return this.fetchOne(op("agents.map")); }
   unprotected(): Promise<Page<m.AgentUnprotectedRun>> { return this.fetchPage(op("agents.unprotected")); }
   protect(id: string, on = true): Promise<Change<m.Agent>> { return this.change(op("agents.protect", id), { on }); }
   /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */

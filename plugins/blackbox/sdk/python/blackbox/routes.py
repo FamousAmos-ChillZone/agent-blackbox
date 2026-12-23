@@ -67,6 +67,7 @@ ROUTES: tuple[Route, ...] = (
     Route('GET', '/api/v1/agents/unprotected', 'agents.unprotected', ('owner',), 'AgentUnprotectedRun', many=True, changes=False, may_hold=False),
     Route('POST', '/api/v1/agents/{id}/protection', 'agents.protect', ('owner',), 'Agent', many=False, changes=True, may_hold=True),
     Route('POST', '/api/v1/agents/{id}/forget', 'agents.forget', ('owner',), 'Agent', many=False, changes=True, may_hold=True),
+    Route('GET', '/api/v1/agents/map', 'agents.map', ('owner',), 'AgentMap', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/agents/connected', 'agents.connected', ('owner',), 'ConnectedAgent', many=True, changes=False, may_hold=False),
     Route('GET', '/api/v1/agents/attach-coverage', 'agents.attach_coverage', ('owner',), 'AgentAttachCoverage', many=False, changes=False, may_hold=False),
     Route('POST', '/api/v1/agents/protect-all', 'agents.protect_all', ('owner',), 'AgentProtectAll', many=False, changes=True, may_hold=False),

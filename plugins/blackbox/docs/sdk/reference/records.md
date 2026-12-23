@@ -172,6 +172,131 @@ One instruction file in effect for a profile (CLAUDE.md, AGENTS.md, a rules file
 | `text` | text | no |
 | `truncated` | true or false | no |
 
+## AgentMap
+
+The agents map (module doc): the registry's ``schema``, when its last test was recorded (``updated``) and with which Blackbox (``blackbox``), the engine running here (``engine_version``), the prompt-text statement, the layers' and statuses' words, and every agent in the registry's order.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agents` | list of [AgentMapEntry](records.md#agentmapentry) | no |
+| `blackbox` | text | no |
+| `engine_version` | text | no |
+| `layers` | list of [AgentMapTerm](records.md#agentmapterm) | no |
+| `prompt_text` | text | no |
+| `schema` | whole number | no |
+| `statuses` | list of [AgentMapTerm](records.md#agentmapterm) | no |
+| `updated` | text | no |
+
+## AgentMapCoverage
+
+One OS × launch mode × protection layer: its ``status`` (in ``status_label`` the words the page shows), and for a tested row the run's ``result``, the agent's and the OS's versions, the date, the Blackbox it ran with and how; ``why`` says why a row is not covered.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent_version` | text | no |
+| `blackbox` | text | no |
+| `date` | text | no |
+| `how` | text | no |
+| `launch` | text | yes |
+| `layer` | `hooks` \| `sandbox` \| `os` | yes |
+| `os` | text | yes |
+| `os_version` | text | no |
+| `result` | `` \| `pass` \| `partial` \| `fail` | no |
+| `status` | `tested` \| `covered-untested` \| `not-covered` | yes |
+| `status_label` | text | no |
+| `why` | text | no |
+
+## AgentMapEntry
+
+One coding agent of the map: its id and name, how it starts processes, the environment variable that moves its home, its profiles, how its sub-agents are tracked, what is not covered, its sources, scopes, launch modes, hook events and coverage rows, what is installed here (None: not found) and the "newer than tested" notice.
+
+| Field | Type | Always there |
+|---|---|---|
+| `coverage` | list of [AgentMapCoverage](records.md#agentmapcoverage) | no |
+| `events` | list of [AgentMapEvent](records.md#agentmapevent) | no |
+| `home_env` | text | no |
+| `id` | text | yes |
+| `installed` | [AgentMapInstalled](records.md#agentmapinstalled) or null | no |
+| `launch_modes` | list of [AgentMapLaunch](records.md#agentmaplaunch) | no |
+| `name` | text | no |
+| `not_covered` | list of text | no |
+| `processes` | text | no |
+| `profiles` | [AgentMapProfiles](records.md#agentmapprofiles) | no |
+| `scopes` | list of [AgentMapScope](records.md#agentmapscope) | no |
+| `sources` | list of [AgentMapSource](records.md#agentmapsource) | no |
+| `sub_agents` | text | no |
+| `version_notice` | text | no |
+
+## AgentMapEvent
+
+One hook event of the agent: the Blackbox event ``kind`` it maps to ("" none), whether it is hooked and why not.
+
+| Field | Type | Always there |
+|---|---|---|
+| `event` | text | yes |
+| `hooked` | true or false | no |
+| `kind` | text | no |
+| `why` | text | no |
+
+## AgentMapInstalled
+
+The agent's program found on this machine and its version ("" when it gave none).
+
+| Field | Type | Always there |
+|---|---|---|
+| `path` | text | yes |
+| `version` | text | no |
+
+## AgentMapLaunch
+
+One way the agent is started (interactive, headless, sdk…): how, whether hooks run there, a note.
+
+| Field | Type | Always there |
+|---|---|---|
+| `hooks_run` | true or false | no |
+| `how` | text | no |
+| `mode` | text | yes |
+| `note` | text | no |
+
+## AgentMapProfiles
+
+Where the agent's profiles live on each operating system.
+
+| Field | Type | Always there |
+|---|---|---|
+| `linux` | text | no |
+| `macos` | text | no |
+| `windows` | text | no |
+
+## AgentMapScope
+
+One config scope of the agent (user, project, managed…): where it is, whether Blackbox's hooks go there, a note.
+
+| Field | Type | Always there |
+|---|---|---|
+| `hooked` | true or false | no |
+| `note` | text | no |
+| `scope` | text | yes |
+| `where` | text | no |
+
+## AgentMapSource
+
+A vendor page the agent's row was written from, and when it was read (YYYY-MM-DD).
+
+| Field | Type | Always there |
+|---|---|---|
+| `read` | text | no |
+| `url` | text | yes |
+
+## AgentMapTerm
+
+One protection layer (hooks, sandbox, os) or coverage status (tested, covered-untested, not-covered) and the words that explain it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `id` | text | yes |
+| `words` | text | no |
+
 ## AgentMcpServer
 
 One MCP server a profile configures: its name, the file that configures it and how it starts (its command line or URL, redacted).

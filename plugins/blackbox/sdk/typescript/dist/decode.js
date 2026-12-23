@@ -713,6 +713,111 @@ const AGENTUNPROTECTEDRUN_FIELDS = [
 export function decodeAgentUnprotectedRun(body) {
     return decodeWith(body, "AgentUnprotectedRun", AGENTUNPROTECTEDRUN_FIELDS);
 }
+const AGENTMAPTERM_FIELDS = [
+    ["id", null],
+    ["words", () => ""],
+];
+export function decodeAgentMapTerm(body) {
+    return decodeWith(body, "AgentMapTerm", AGENTMAPTERM_FIELDS);
+}
+const AGENTMAPSOURCE_FIELDS = [
+    ["url", null],
+    ["read", () => ""],
+];
+export function decodeAgentMapSource(body) {
+    return decodeWith(body, "AgentMapSource", AGENTMAPSOURCE_FIELDS);
+}
+const AGENTMAPPROFILES_FIELDS = [
+    ["macos", () => ""],
+    ["linux", () => ""],
+    ["windows", () => ""],
+];
+export function decodeAgentMapProfiles(body) {
+    return decodeWith(body, "AgentMapProfiles", AGENTMAPPROFILES_FIELDS);
+}
+const AGENTMAPSCOPE_FIELDS = [
+    ["scope", null],
+    ["where", () => ""],
+    ["hooked", () => false],
+    ["note", () => ""],
+];
+export function decodeAgentMapScope(body) {
+    return decodeWith(body, "AgentMapScope", AGENTMAPSCOPE_FIELDS);
+}
+const AGENTMAPLAUNCH_FIELDS = [
+    ["mode", null],
+    ["how", () => ""],
+    ["hooks_run", () => false],
+    ["note", () => ""],
+];
+export function decodeAgentMapLaunch(body) {
+    return decodeWith(body, "AgentMapLaunch", AGENTMAPLAUNCH_FIELDS);
+}
+const AGENTMAPEVENT_FIELDS = [
+    ["event", null],
+    ["kind", () => ""],
+    ["hooked", () => false],
+    ["why", () => ""],
+];
+export function decodeAgentMapEvent(body) {
+    return decodeWith(body, "AgentMapEvent", AGENTMAPEVENT_FIELDS);
+}
+const AGENTMAPCOVERAGE_FIELDS = [
+    ["os", null],
+    ["launch", null],
+    ["layer", null],
+    ["status", null],
+    ["status_label", () => ""],
+    ["result", () => ""],
+    ["agent_version", () => ""],
+    ["os_version", () => ""],
+    ["date", () => ""],
+    ["blackbox", () => ""],
+    ["how", () => ""],
+    ["why", () => ""],
+];
+export function decodeAgentMapCoverage(body) {
+    return decodeWith(body, "AgentMapCoverage", AGENTMAPCOVERAGE_FIELDS);
+}
+const AGENTMAPINSTALLED_FIELDS = [
+    ["path", null],
+    ["version", () => ""],
+];
+export function decodeAgentMapInstalled(body) {
+    return decodeWith(body, "AgentMapInstalled", AGENTMAPINSTALLED_FIELDS);
+}
+const AGENTMAPENTRY_FIELDS = [
+    ["id", null],
+    ["name", () => ""],
+    ["processes", () => ""],
+    ["home_env", () => ""],
+    ["profiles", () => decodeAgentMapProfiles({}), decodeAgentMapProfiles],
+    ["sub_agents", () => ""],
+    ["not_covered", () => []],
+    ["sources", () => [], decodeAgentMapSource],
+    ["scopes", () => [], decodeAgentMapScope],
+    ["launch_modes", () => [], decodeAgentMapLaunch],
+    ["events", () => [], decodeAgentMapEvent],
+    ["coverage", () => [], decodeAgentMapCoverage],
+    ["installed", () => null, decodeAgentMapInstalled],
+    ["version_notice", () => ""],
+];
+export function decodeAgentMapEntry(body) {
+    return decodeWith(body, "AgentMapEntry", AGENTMAPENTRY_FIELDS);
+}
+const AGENTMAP_FIELDS = [
+    ["schema", () => 0],
+    ["updated", () => ""],
+    ["blackbox", () => ""],
+    ["engine_version", () => ""],
+    ["prompt_text", () => ""],
+    ["layers", () => [], decodeAgentMapTerm],
+    ["statuses", () => [], decodeAgentMapTerm],
+    ["agents", () => [], decodeAgentMapEntry],
+];
+export function decodeAgentMap(body) {
+    return decodeWith(body, "AgentMap", AGENTMAP_FIELDS);
+}
 const CONVERSATIONTURN_FIELDS = [
     ["role", () => "user"],
     ["text", () => ""],
@@ -1505,6 +1610,16 @@ export const DECODERS = {
     AgentProtectAll: decodeAgentProtectAll,
     ConnectedAgent: decodeConnectedAgent,
     AgentUnprotectedRun: decodeAgentUnprotectedRun,
+    AgentMapTerm: decodeAgentMapTerm,
+    AgentMapSource: decodeAgentMapSource,
+    AgentMapProfiles: decodeAgentMapProfiles,
+    AgentMapScope: decodeAgentMapScope,
+    AgentMapLaunch: decodeAgentMapLaunch,
+    AgentMapEvent: decodeAgentMapEvent,
+    AgentMapCoverage: decodeAgentMapCoverage,
+    AgentMapInstalled: decodeAgentMapInstalled,
+    AgentMapEntry: decodeAgentMapEntry,
+    AgentMap: decodeAgentMap,
     ConversationTurn: decodeConversationTurn,
     FindingConversation: decodeFindingConversation,
     KeptPrompt: decodeKeptPrompt,

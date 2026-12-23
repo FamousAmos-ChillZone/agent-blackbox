@@ -251,6 +251,10 @@ class Engine:
         """Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session."""
         return instances.coverage()
 
+    def agents_map(self) -> Optional[models.AgentMap]:
+        """The agents map behind "What Blackbox protects" (``Wiring.agents_map``); None when this run wired none."""
+        return self.wiring.agents_map()
+
     def agent_unprotected(self) -> tuple[models.AgentUnprotectedRun, ...]:
         """Each agent process running now with no Blackbox session."""
         return instances.unprotected()

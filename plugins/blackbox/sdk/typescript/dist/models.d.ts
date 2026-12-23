@@ -567,6 +567,91 @@ export interface AgentUnprotectedRun {
     folder?: string;
     reason?: string;
 }
+/** One protection layer (hooks, sandbox, os) or coverage status (tested, covered-untested, not-covered) and the words that explain it. */
+export interface AgentMapTerm {
+    id: string;
+    words?: string;
+}
+/** A vendor page the agent's row was written from, and when it was read (YYYY-MM-DD). */
+export interface AgentMapSource {
+    url: string;
+    read?: string;
+}
+/** Where the agent's profiles live on each operating system. */
+export interface AgentMapProfiles {
+    macos?: string;
+    linux?: string;
+    windows?: string;
+}
+/** One config scope of the agent (user, project, managed…): where it is, whether Blackbox's hooks go there, a note. */
+export interface AgentMapScope {
+    scope: string;
+    where?: string;
+    hooked?: boolean;
+    note?: string;
+}
+/** One way the agent is started (interactive, headless, sdk…): how, whether hooks run there, a note. */
+export interface AgentMapLaunch {
+    mode: string;
+    how?: string;
+    hooks_run?: boolean;
+    note?: string;
+}
+/** One hook event of the agent: the Blackbox event ``kind`` it maps to ("" none), whether it is hooked and why not. */
+export interface AgentMapEvent {
+    event: string;
+    kind?: string;
+    hooked?: boolean;
+    why?: string;
+}
+/** One OS × launch mode × protection layer: its ``status`` (in ``status_label`` the words the page shows), and for a tested row the run's ``result``, the agent's and the OS's versions, the date, the Blackbox it ran with and how; ``why`` says why a row is not covered. */
+export interface AgentMapCoverage {
+    os: string;
+    launch: string;
+    layer: "hooks" | "sandbox" | "os";
+    status: "tested" | "covered-untested" | "not-covered";
+    status_label?: string;
+    result?: "" | "pass" | "partial" | "fail";
+    agent_version?: string;
+    os_version?: string;
+    date?: string;
+    blackbox?: string;
+    how?: string;
+    why?: string;
+}
+/** The agent's program found on this machine and its version ("" when it gave none). */
+export interface AgentMapInstalled {
+    path: string;
+    version?: string;
+}
+/** One coding agent of the map: its id and name, how it starts processes, the environment variable that moves its home, its profiles, how its sub-agents are tracked, what is not covered, its sources, scopes, launch modes, hook events and coverage rows, what is installed here (None: not found) and the "newer than tested" notice. */
+export interface AgentMapEntry {
+    id: string;
+    name?: string;
+    processes?: string;
+    home_env?: string;
+    profiles?: AgentMapProfiles;
+    sub_agents?: string;
+    not_covered?: readonly string[];
+    sources?: readonly AgentMapSource[];
+    scopes?: readonly AgentMapScope[];
+    launch_modes?: readonly AgentMapLaunch[];
+    events?: readonly AgentMapEvent[];
+    coverage?: readonly AgentMapCoverage[];
+    installed?: AgentMapInstalled | null;
+    version_notice?: string;
+}
+/** The agents map (module doc): the registry's ``schema``, when its last test was recorded (``updated``) and with which Blackbox (``blackbox``), the engine running here (``engine_version``), the prompt-text statement, the layers' and statuses' words, and every agent in the registry's order. */
+export interface AgentMap {
+    schema?: number;
+    updated?: string;
+    blackbox?: string;
+    engine_version?: string;
+    prompt_text?: string;
+    layers?: readonly AgentMapTerm[];
+    statuses?: readonly AgentMapTerm[];
+    agents?: readonly AgentMapEntry[];
+}
 /** One turn of the conversation around a finding. */
 export interface ConversationTurn {
     role?: "user" | "assistant" | "system" | "tool";

@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:32bf5b4f4780edeaf5496f7855254b3f5b2fea00ee79c17bdba2c44f8897e167 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:c7ddf8ba5263cedf34bb532ea86ec33cb6873b8457d37127d52e476856ac5106 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4699,6 +4699,111 @@ var AGENTUNPROTECTEDRUN_FIELDS = [
 function decodeAgentUnprotectedRun(body) {
   return decodeWith(body, "AgentUnprotectedRun", AGENTUNPROTECTEDRUN_FIELDS);
 }
+var AGENTMAPTERM_FIELDS = [
+  ["id", null],
+  ["words", () => ""]
+];
+function decodeAgentMapTerm(body) {
+  return decodeWith(body, "AgentMapTerm", AGENTMAPTERM_FIELDS);
+}
+var AGENTMAPSOURCE_FIELDS = [
+  ["url", null],
+  ["read", () => ""]
+];
+function decodeAgentMapSource(body) {
+  return decodeWith(body, "AgentMapSource", AGENTMAPSOURCE_FIELDS);
+}
+var AGENTMAPPROFILES_FIELDS = [
+  ["macos", () => ""],
+  ["linux", () => ""],
+  ["windows", () => ""]
+];
+function decodeAgentMapProfiles(body) {
+  return decodeWith(body, "AgentMapProfiles", AGENTMAPPROFILES_FIELDS);
+}
+var AGENTMAPSCOPE_FIELDS = [
+  ["scope", null],
+  ["where", () => ""],
+  ["hooked", () => false],
+  ["note", () => ""]
+];
+function decodeAgentMapScope(body) {
+  return decodeWith(body, "AgentMapScope", AGENTMAPSCOPE_FIELDS);
+}
+var AGENTMAPLAUNCH_FIELDS = [
+  ["mode", null],
+  ["how", () => ""],
+  ["hooks_run", () => false],
+  ["note", () => ""]
+];
+function decodeAgentMapLaunch(body) {
+  return decodeWith(body, "AgentMapLaunch", AGENTMAPLAUNCH_FIELDS);
+}
+var AGENTMAPEVENT_FIELDS = [
+  ["event", null],
+  ["kind", () => ""],
+  ["hooked", () => false],
+  ["why", () => ""]
+];
+function decodeAgentMapEvent(body) {
+  return decodeWith(body, "AgentMapEvent", AGENTMAPEVENT_FIELDS);
+}
+var AGENTMAPCOVERAGE_FIELDS = [
+  ["os", null],
+  ["launch", null],
+  ["layer", null],
+  ["status", null],
+  ["status_label", () => ""],
+  ["result", () => ""],
+  ["agent_version", () => ""],
+  ["os_version", () => ""],
+  ["date", () => ""],
+  ["blackbox", () => ""],
+  ["how", () => ""],
+  ["why", () => ""]
+];
+function decodeAgentMapCoverage(body) {
+  return decodeWith(body, "AgentMapCoverage", AGENTMAPCOVERAGE_FIELDS);
+}
+var AGENTMAPINSTALLED_FIELDS = [
+  ["path", null],
+  ["version", () => ""]
+];
+function decodeAgentMapInstalled(body) {
+  return decodeWith(body, "AgentMapInstalled", AGENTMAPINSTALLED_FIELDS);
+}
+var AGENTMAPENTRY_FIELDS = [
+  ["id", null],
+  ["name", () => ""],
+  ["processes", () => ""],
+  ["home_env", () => ""],
+  ["profiles", () => decodeAgentMapProfiles({}), decodeAgentMapProfiles],
+  ["sub_agents", () => ""],
+  ["not_covered", () => []],
+  ["sources", () => [], decodeAgentMapSource],
+  ["scopes", () => [], decodeAgentMapScope],
+  ["launch_modes", () => [], decodeAgentMapLaunch],
+  ["events", () => [], decodeAgentMapEvent],
+  ["coverage", () => [], decodeAgentMapCoverage],
+  ["installed", () => null, decodeAgentMapInstalled],
+  ["version_notice", () => ""]
+];
+function decodeAgentMapEntry(body) {
+  return decodeWith(body, "AgentMapEntry", AGENTMAPENTRY_FIELDS);
+}
+var AGENTMAP_FIELDS = [
+  ["schema", () => 0],
+  ["updated", () => ""],
+  ["blackbox", () => ""],
+  ["engine_version", () => ""],
+  ["prompt_text", () => ""],
+  ["layers", () => [], decodeAgentMapTerm],
+  ["statuses", () => [], decodeAgentMapTerm],
+  ["agents", () => [], decodeAgentMapEntry]
+];
+function decodeAgentMap(body) {
+  return decodeWith(body, "AgentMap", AGENTMAP_FIELDS);
+}
 var CONVERSATIONTURN_FIELDS = [
   ["role", () => "user"],
   ["text", () => ""]
@@ -5490,6 +5595,16 @@ var DECODERS2 = {
   AgentProtectAll: decodeAgentProtectAll,
   ConnectedAgent: decodeConnectedAgent,
   AgentUnprotectedRun: decodeAgentUnprotectedRun,
+  AgentMapTerm: decodeAgentMapTerm,
+  AgentMapSource: decodeAgentMapSource,
+  AgentMapProfiles: decodeAgentMapProfiles,
+  AgentMapScope: decodeAgentMapScope,
+  AgentMapLaunch: decodeAgentMapLaunch,
+  AgentMapEvent: decodeAgentMapEvent,
+  AgentMapCoverage: decodeAgentMapCoverage,
+  AgentMapInstalled: decodeAgentMapInstalled,
+  AgentMapEntry: decodeAgentMapEntry,
+  AgentMap: decodeAgentMap,
   ConversationTurn: decodeConversationTurn,
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,
@@ -5609,6 +5724,7 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/agents/unprotected", operation: "agents.unprotected", scopes: ["owner"], changes: false, mayHold: false, response: "AgentUnprotectedRun" },
   { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true, response: "Agent" },
   { method: "POST", path: "/api/v1/agents/{id}/forget", operation: "agents.forget", scopes: ["owner"], changes: true, mayHold: true, response: "Agent" },
+  { method: "GET", path: "/api/v1/agents/map", operation: "agents.map", scopes: ["owner"], changes: false, mayHold: false, response: "AgentMap" },
   { method: "GET", path: "/api/v1/agents/connected", operation: "agents.connected", scopes: ["owner"], changes: false, mayHold: false, response: "ConnectedAgent" },
   { method: "GET", path: "/api/v1/agents/attach-coverage", operation: "agents.attach_coverage", scopes: ["owner"], changes: false, mayHold: false, response: "AgentAttachCoverage" },
   { method: "POST", path: "/api/v1/agents/protect-all", operation: "agents.protect_all", scopes: ["owner"], changes: true, mayHold: false, response: "AgentProtectAll" },
@@ -5956,6 +6072,11 @@ var Agents = class extends Namespace {
   /** Install a coding agent's hooks (`agent` as `coverage()` names it), or remove them: removing waits for the person. */
   setHooks(agent, on = true) {
     return this.change(op("agents.set_hooks", agent), { on });
+  }
+  /** What Blackbox protects, per coding agent: the platform map and test registry, what is installed here and the
+   * newer-than-tested notice. */
+  map() {
+    return this.fetchOne(op("agents.map"));
   }
   unprotected() {
     return this.fetchPage(op("agents.unprotected"));

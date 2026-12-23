@@ -293,6 +293,9 @@ ROUTES: tuple[Route, ...] = (
           "Re-trust a developer's own agent (custom:<name>): forget which program its name is bound to, so the next "
           "use from the person's own program binds it again (that waits for the person).", _OWNER, "Agent",
           changes=True, may_hold=True),
+    Route("GET", "/api/v1/agents/map", "agents.map", "agents",
+          "What Blackbox protects, per coding agent: the platform map and test registry, what is installed here and "
+          "the newer-than-tested notice.", _OWNER, "AgentMap"),
     Route("GET", "/api/v1/agents/connected", "agents.connected", "agents",
           "The Connected agents strip: one card per protected agent — whether it is active, its findings, whether it is "
           "the Hermes home Blackbox runs in.", _OWNER, "ConnectedAgent", many=True),

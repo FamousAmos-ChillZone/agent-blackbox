@@ -209,6 +209,11 @@ class Agents(_Namespace):
         the person (``Change.wait``)."""
         return self._change(_op("agents.set_hooks", agent), {"on": on}, models.AgentHooksChanged)
 
+    def map(self) -> models.AgentMap:
+        """What Blackbox protects, per coding agent: the platform map and test registry (each OS, launch mode and
+        layer, and whether it was tested), what is installed here and the newer-than-tested notice."""
+        return self._get(_op("agents.map"), models.AgentMap)
+
     def unprotected(self) -> Page[models.AgentUnprotectedRun]:
         """Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why."""
         return self._list(_op("agents.unprotected"), models.AgentUnprotectedRun)
