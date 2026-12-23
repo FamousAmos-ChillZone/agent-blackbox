@@ -4,12 +4,12 @@ The schema generator reads them (``descriptions.DESCRIPTIONS``) into openapi.jso
 
 FIELDS: dict[str, dict[str, str]] = {
     "Health": {
-        "state": "Whether the engine is on, degraded (running with a problem) or off (the client found no engine answering).",
+        "state": "on when the engine answered; off when the client found no engine answering; degraded is in the contract but never sent today.",
         "api": "The API version the engine serves, such as v1.",
         "engine_version": "The Blackbox engine's version number.",
         "home": "The path of the Blackbox home folder this engine serves.",
         "instance_id": "A random id for this run of the engine; it changes every time the engine starts.",
-        "proof": "The engine's signature over the nonce you sent (hex HMAC-SHA256); null when no nonce was sent.",
+        "proof": "Hex HMAC-SHA256 over the proof context, your nonce, the engine's port and instance_id, under a key derived from the owner key; null with no nonce.",
     },
     "Finding": {
         "id": "The threat's identifier; every time the same threat is met shares it (see occurrence for one sighting).",
@@ -25,7 +25,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "advice": "What the agent can do instead, written by Blackbox for its own rules; empty when there is nothing to add.",
         "at": "When it was found, in seconds since 1970 (UTC); null when the record has no time.",
         "agent": "The agent that made the call, such as claude-code or hermes.",
-        "project": "The project folder of the call that set it off; empty when unknown.",
+        "project": "The workspace the finding's row belongs to (for a Hermes row, the Hermes home); the agent's working folder is in folder.",
         "matched": "The exact value that matched, with secrets removed and cut to 512 characters.",
         "evidence": "The line of evidence around the match, with secrets removed and cut to 2,000 characters.",
         "fields": "The detector's small extra facts as text pairs, with secrets removed (at most 32).",
@@ -45,13 +45,13 @@ FIELDS: dict[str, dict[str, str]] = {
         "tool_call_id": "The id of the one tool call it was met in; empty when the record names none.",
     },
     "Verdict": {
-        "decision": "What to do with the action: allow it, flag it (run it but report), ask the person, or block it.",
+        "decision": "What to do with the action: allow it, flag it (run it but report) or block it; ask is in the contract but not sent yet.",
         "checked": "False when the engine could not judge the action; your client's fail-open policy then decides.",
         "reason": "Why, in a few words: the first finding's title; empty when nothing was found.",
         "message": "The words to show the agent or person about this verdict; empty when there is nothing to say.",
         "findings": "Every finding behind the decision; empty when the action is clean.",
         "overridden": "True when a local override on this machine turned a block into a flag.",
-        "ask_id": "When the decision is ask, the id of the question put to the person; null otherwise.",
+        "ask_id": "Reserved for an ask decision: the engine does not send ask yet, so this is always null today.",
         "doc_url": "A help page about this verdict; empty when there is none.",
     },
     "CheckRequest": {
@@ -69,7 +69,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "agent": "The agent that asked for the permission.",
         "capability": "The permission the agent wanted but does not have.",
         "what": "What the agent was doing when it asked; empty when it did not say.",
-        "state": "Where the ask stands: waiting for the person, allowed, denied or expired.",
+        "state": "Where the ask stands: waiting for the person, allowed or denied (expired is in the contract but never set today).",
         "asked_at": "When the agent asked, in seconds since 1970 (UTC).",
         "detail": "The sentence the person should read before answering; empty when there is none.",
         "answers": "The answers to offer the person, each with its words.",
@@ -142,10 +142,9 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "Event": {
         "cursor": "Where this event sits in the log; pass it back to read the events after it.",
-        "kind": "What happened: a finding, a blocked call, an ask or approval waiting or answered, "
-                "a shield, protection or health change, or a gap (events lost).",
+        "kind": "What happened: today the engine sends finding (a new finding) and gap (events were lost); the contract's other kinds are reserved.",
         "at": "When it happened, in seconds since 1970 (UTC).",
-        "ref": "The id of what the event is about (a finding, an ask, an approval, a shield); empty when none.",
+        "ref": "For a finding, the threat's identifier (as in Finding.id); empty for a gap.",
         "summary": "A short line saying what happened.",
         "gap_from": "For a gap event, the first cursor that can no longer be read; null otherwise.",
         "gap_to": "For a gap event, the last cursor that can no longer be read; null otherwise.",
@@ -185,7 +184,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "conversation": "The turns around the finding; empty unless included.",
         "tool_input": "The tool call's input, with secrets removed; empty unless included.",
         "tool_result": "What the tool answered, with secrets removed; empty unless included.",
-        "truncated": "True when the kept text was cut short when it was recorded.",
+        "truncated": "Always false today: nothing marks kept text as cut short; text cut at its size limit ends with ...[truncated] instead.",
     },
     "KeptPrompt": {
         "instance": "The agent instance whose timeline holds the prompt.",
@@ -239,8 +238,8 @@ FIELDS: dict[str, dict[str, str]] = {
     },
     "OverviewEnforcer": {
         "running": "True only while the system protection helper is installed and its last report is fresh.",
-        "blocked_total": "How many name lookups the helper refused since it last started.",
-        "firewall_dropped": "How many connections the helper's firewall dropped since it last started.",
+        "blocked_total": "How many name lookups the helper has refused in all, a running total kept in Network Shield's state file.",
+        "firewall_dropped": "Packets the helper's firewall rules dropped: on Linux since the helper started, on macOS since its rules last loaded; 0 when off.",
     },
     "OverviewHealthItem": {
         "message": "What is wrong, in words for the person.",
@@ -249,7 +248,7 @@ FIELDS: dict[str, dict[str, str]] = {
         "kind": "action (the person should act), security (a protection problem) or info (nothing to do, protection unchanged).",
     },
     "Overview": {
-        "today_checked": "How many agent actions Blackbox checked in the last 24 hours (a rolling window).",
+        "today_checked": "How many rows the activity trail holds from the last 24 hours, every row but a finding's own (session starts and prompts count).",
         "enforcer": "Network Shield's enforcer: whether it runs and what it stopped.",
         "items": "The health items, red ones first; empty when all is well.",
         "ruleset_age": "Seconds since the threat ruleset was last synced; null when it never was.",

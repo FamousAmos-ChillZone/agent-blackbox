@@ -165,7 +165,7 @@
         "description": "One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told. ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch.",
         "properties": {
           "at": {
-            "description": "When it happened, in seconds since 1970.",
+            "description": "When Blackbox recorded the event, in seconds since 1970 (only a refusal by the operating system's protection carries its own time).",
             "type": "number"
           },
           "entry_id": {
@@ -173,7 +173,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "The hook event: session_start, prompt, pre_tool, post_tool, turn_end, stop, subagent_start, and so on.",
+            "description": "The hook event: session_start, prompt, pre_tool, turn_end, stop, subagent_start and the like; post_tool only when it came too late or was refused.",
             "type": "string"
           },
           "late": {
@@ -286,7 +286,7 @@
             "type": "array"
           },
           "state": {
-            "description": "Whether its hooks work: connected, hooked, trust-required, degraded, available (not installed) or off.",
+            "description": "Whether its hooks work: connected, hooked, trust-required, degraded, available (found here, hooks not installed) or off.",
             "type": "string"
           },
           "trust_note": {
@@ -545,7 +545,7 @@
             "type": "string"
           },
           "started": {
-            "description": "When it started, in seconds since 1970.",
+            "description": "When Blackbox received the instance's first hook event, in seconds since 1970.",
             "type": "number"
           },
           "status": {
@@ -836,7 +836,7 @@
             "type": "string"
           },
           "version_notice": {
-            "description": "A notice when the installed version is newer than any tested one; empty otherwise.",
+            "description": "A notice when the installed version is newer than every tested one, or when no test run recorded a version; empty otherwise.",
             "type": "string"
           }
         },
@@ -1691,7 +1691,7 @@
             "type": "string"
           },
           "state": {
-            "description": "Where the ask stands: waiting for the person, allowed, denied or expired.",
+            "description": "Where the ask stands: waiting for the person, allowed or denied (expired is in the contract but never set today).",
             "enum": [
               "waiting",
               "allowed",
@@ -2231,7 +2231,7 @@
         "description": "One card of the agents screen's Connected agents strip (the owner's): the agent's ``kind``, its ``folder`` and a ``label`` (\"\" for a local agent with no protected folder), whether it is ``active`` now, how many ``findings`` it has, whether it is ``local``, and whether it is the Hermes home Blackbox runs in (``blackbox_host``) or the one the dashboard manages. Never the node's wallet address or community counts.",
         "properties": {
           "active": {
-            "description": "True when Blackbox's local logs hold activity from this agent.",
+            "description": "True when Blackbox's local logs hold any activity or finding from this agent (no time limit), or its own backend runs now.",
             "type": "boolean"
           },
           "blackbox_host": {
@@ -2243,7 +2243,7 @@
             "type": "boolean"
           },
           "findings": {
-            "description": "How many findings Blackbox recorded for this agent.",
+            "description": "How many rows the local findings log holds for this agent, counted over its newest 50,000 rows.",
             "type": "integer"
           },
           "folder": {
@@ -2528,7 +2528,7 @@
             "description": "For a gap event, the last cursor that can no longer be read; null otherwise."
           },
           "kind": {
-            "description": "What happened: a finding, a blocked call, an ask or approval waiting or answered, a shield, protection or health change, or a gap (events lost).",
+            "description": "What happened: today the engine sends finding (a new finding) and gap (events were lost); the contract's other kinds are reserved.",
             "enum": [
               "finding",
               "verdict.blocked",
@@ -2544,7 +2544,7 @@
             "type": "string"
           },
           "ref": {
-            "description": "The id of what the event is about (a finding, an ask, an approval, a shield); empty when none.",
+            "description": "For a finding, the threat's identifier (as in Finding.id); empty for a gap.",
             "type": "string"
           },
           "summary": {
@@ -2930,7 +2930,7 @@
             "type": "string"
           },
           "project": {
-            "description": "The project folder of the call that set it off; empty when unknown.",
+            "description": "The workspace the finding's row belongs to (for a Hermes row, the Hermes home); the agent's working folder is in folder.",
             "type": "string"
           },
           "rank": {
@@ -3029,7 +3029,7 @@
             "type": "string"
           },
           "truncated": {
-            "description": "True when the kept text was cut short when it was recorded.",
+            "description": "Always false today: nothing marks kept text as cut short; text cut at its size limit ends with ...[truncated] instead.",
             "type": "boolean"
           }
         },
@@ -3405,10 +3405,10 @@
                 "type": "null"
               }
             ],
-            "description": "The engine's signature over the nonce you sent (hex HMAC-SHA256); null when no nonce was sent."
+            "description": "Hex HMAC-SHA256 over the proof context, your nonce, the engine's port and instance_id, under a key derived from the owner key; null with no nonce."
           },
           "state": {
-            "description": "Whether the engine is on, degraded (running with a problem) or off (the client found no engine answering).",
+            "description": "on when the engine answered; off when the client found no engine answering; degraded is in the contract but never sent today.",
             "enum": [
               "on",
               "degraded",
@@ -4114,7 +4114,7 @@
             "type": "string"
           },
           "detail": {
-            "description": "The finding's own redacted title, for inside an app or when details are turned on; \"\" when none.",
+            "description": "For a finding, its title and evidence joined by a dash; otherwise a shield alert's detail, an unprotected run's reason or a hooks-off problem.",
             "type": "string"
           },
           "held": {
@@ -4227,7 +4227,7 @@
         "description": "The notification policy, whole: all notices, security (on by default), an agent starting and ending, a session summary (also every ``digest_minutes`` while it runs), a new file in a watched folder, the finding's own title (``details``), quiet hours (\"HH:MM-HH:MM\": only critical security notices), the most a minute from each source, the agents never shown. Set by ``NotificationPolicyChange``: notices off or an agent muted waits for the person.",
         "properties": {
           "details": {
-            "description": "Whether a notice adds the finding's own redacted title; false keeps lock-screen-safe text only.",
+            "description": "Whether notices show their detail (for a finding, its title and evidence); false keeps lock-screen-safe text only.",
             "type": "boolean"
           },
           "digest": {
@@ -4284,7 +4284,7 @@
                 "type": "null"
               }
             ],
-            "description": "Add the finding's own redacted title to notices or not; null leaves it as it is."
+            "description": "Show each notice's detail (for a finding, its title and evidence) or not; null leaves it as it is."
           },
           "digest": {
             "anyOf": [
@@ -4521,7 +4521,7 @@
             "description": "Seconds since the threat ruleset was last synced; null when it never was."
           },
           "today_checked": {
-            "description": "How many agent actions Blackbox checked in the last 24 hours (a rolling window).",
+            "description": "How many rows the activity trail holds from the last 24 hours, every row but a finding's own (session starts and prompts count).",
             "type": "integer"
           }
         },
@@ -4531,11 +4531,11 @@
         "description": "Network Shield's enforcer (the system protection helper). ``running`` is true only while the helper is installed and its last report is fresh — measured from the report's age, never a saved flag; ``blocked_total`` is how many lookups it refused and ``firewall_dropped`` how many connections its firewall dropped, since it last started.",
         "properties": {
           "blocked_total": {
-            "description": "How many name lookups the helper refused since it last started.",
+            "description": "How many name lookups the helper has refused in all, a running total kept in Network Shield's state file.",
             "type": "integer"
           },
           "firewall_dropped": {
-            "description": "How many connections the helper's firewall dropped since it last started.",
+            "description": "Packets the helper's firewall rules dropped: on Linux since the helper started, on macOS since its rules last loaded; 0 when off.",
             "type": "integer"
           },
           "running": {
@@ -7847,14 +7847,14 @@
                 "type": "null"
               }
             ],
-            "description": "When the decision is ask, the id of the question put to the person; null otherwise."
+            "description": "Reserved for an ask decision: the engine does not send ask yet, so this is always null today."
           },
           "checked": {
             "description": "False when the engine could not judge the action; your client's fail-open policy then decides.",
             "type": "boolean"
           },
           "decision": {
-            "description": "What to do with the action: allow it, flag it (run it but report), ask the person, or block it.",
+            "description": "What to do with the action: allow it, flag it (run it but report) or block it; ask is in the contract but not sent yet.",
             "enum": [
               "allow",
               "flag",

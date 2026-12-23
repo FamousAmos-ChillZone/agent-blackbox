@@ -76,9 +76,9 @@ One thing an instance did, as its timeline shows it: when, the hook event's ``ki
 
 | Field | Type | Always there | What it holds |
 |---|---|---|---|
-| `at` | number | yes | When it happened, in seconds since 1970. |
+| `at` | number | yes | When Blackbox recorded the event, in seconds since 1970 (only a refusal by the operating system's protection carries its own time). |
 | `entry_id` | text | no | This timeline entry's stable id, used to read a prompt the person chose to keep. |
-| `kind` | text | no | The hook event: session_start, prompt, pre_tool, post_tool, turn_end, stop, subagent_start, and so on. |
+| `kind` | text | no | The hook event: session_start, prompt, pre_tool, turn_end, stop, subagent_start and the like; post_tool only when it came too late or was refused. |
 | `late` | true or false | no | True when the event arrived after its instance had already ended. |
 | `reason` | text | no | For a block, too-late or flag, what the agent was told or why it was flagged; empty otherwise. |
 | `tool` | text | no | The tool the agent called; empty for an event that is not a tool call. |
@@ -109,7 +109,7 @@ One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in
 | `name` | text | no | The coding agent's name as a person reads it. |
 | `sandboxed` | true or false | no | True when File Shield's sandbox still starts this agent (a switch separate from the hooks). |
 | `sessions` | list of [AgentHookSession](records.md#agenthooksession) | no | Its recent sessions as its hooks reported them, newest first, at most 20. |
-| `state` | text | no | Whether its hooks work: connected, hooked, trust-required, degraded, available (not installed) or off. |
+| `state` | text | no | Whether its hooks work: connected, hooked, trust-required, degraded, available (found here, hooks not installed) or off. |
 | `trust_note` | text | no | The step the agent asks its person to take before hooks run; empty when there is none. |
 | `unprotected_runs` | whole number | no | How many of its processes are running now with no Blackbox session. |
 
@@ -191,7 +191,7 @@ One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", i
 | `refused` | whole number | no | How many of its actions Blackbox stopped in time. |
 | `root` | true or false | no | True when a program it started is running as root right now; false once it has ended. |
 | `root_note` | text | no | A warning when a program it started runs, or just ran, as root; empty otherwise. |
-| `started` | number | no | When it started, in seconds since 1970. |
+| `started` | number | no | When Blackbox received the instance's first hook event, in seconds since 1970. |
 | `status` | `live` \| `waiting` \| `ended` | yes | live (running), waiting (for its person; see waiting_for) or ended. |
 | `sub_agents` | list of text | no | The ids of the sub-agents this instance started, oldest first. |
 | `task` | text | no | A sub-agent's task title from the call that started it, redacted; never its prompt. |
@@ -266,7 +266,7 @@ One coding agent of the map: its id and name, how it starts processes, the envir
 | `scopes` | list of [AgentMapScope](records.md#agentmapscope) | no | Every config scope of the agent. |
 | `sources` | list of [AgentMapSource](records.md#agentmapsource) | no | The vendor pages this entry was written from. |
 | `sub_agents` | text | no | How its sub-agents are tracked, in words. |
-| `version_notice` | text | no | A notice when the installed version is newer than any tested one; empty otherwise. |
+| `version_notice` | text | no | A notice when the installed version is newer than every tested one, or when no test run recorded a version; empty otherwise. |
 
 ## AgentMapEvent
 
@@ -568,7 +568,7 @@ An agent asked for a permission it does not have; the person answers it. ``detai
 | `name` | text | no | The permission's plain name; empty for any caller but the owner. |
 | `project` | text | no | The project the agent asked in; empty for any caller but the owner. |
 | `project_choice` | text | no | The project a lasting allow (agent or all) may be kept to; empty when none. |
-| `state` | `waiting` \| `allowed` \| `denied` \| `expired` | no | Where the ask stands: waiting for the person, allowed, denied or expired. |
+| `state` | `waiting` \| `allowed` \| `denied` \| `expired` | no | Where the ask stands: waiting for the person, allowed or denied (expired is in the contract but never set today). |
 | `text` | text | no | The sentence for the person about the ask, the asked item quoted and capped; empty for any caller but the owner. |
 | `what` | text | no | What the agent was doing when it asked; empty when it did not say. |
 
@@ -761,10 +761,10 @@ One card of the agents screen's Connected agents strip (the owner's): the agent'
 
 | Field | Type | Always there | What it holds |
 |---|---|---|---|
-| `active` | true or false | no | True when Blackbox's local logs hold activity from this agent. |
+| `active` | true or false | no | True when Blackbox's local logs hold any activity or finding from this agent (no time limit), or its own backend runs now. |
 | `blackbox_host` | true or false | no | True for the Hermes home Blackbox itself is loaded in. |
 | `dashboard_managed` | true or false | no | True for the Hermes profile the dashboard runs and manages. |
-| `findings` | whole number | no | How many findings Blackbox recorded for this agent. |
+| `findings` | whole number | no | How many rows the local findings log holds for this agent, counted over its newest 50,000 rows. |
 | `folder` | text | no | The agent's protected home or workspace folder; empty when it has none. |
 | `kind` | text | yes | The agent's kind, such as hermes or openclaw. |
 | `label` | text | no | The folder's name, as the card shows it; empty for a local agent with no protected folder. |
@@ -853,8 +853,8 @@ One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names wh
 | `cursor` | text | yes | Where this event sits in the log; pass it back to read the events after it. |
 | `gap_from` | text or null | no | For a gap event, the first cursor that can no longer be read; null otherwise. |
 | `gap_to` | text or null | no | For a gap event, the last cursor that can no longer be read; null otherwise. |
-| `kind` | `finding` \| `verdict.blocked` \| `ask.waiting` \| `ask.answered` \| `approval.waiting` \| `approval.done` \| `shield.changed` \| `protection.changed` \| `health.changed` \| `gap` | yes | What happened: a finding, a blocked call, an ask or approval waiting or answered, a shield, protection or health change, or a gap (events lost). |
-| `ref` | text | no | The id of what the event is about (a finding, an ask, an approval, a shield); empty when none. |
+| `kind` | `finding` \| `verdict.blocked` \| `ask.waiting` \| `ask.answered` \| `approval.waiting` \| `approval.done` \| `shield.changed` \| `protection.changed` \| `health.changed` \| `gap` | yes | What happened: today the engine sends finding (a new finding) and gap (events were lost); the contract's other kinds are reserved. |
+| `ref` | text | no | For a finding, the threat's identifier (as in Finding.id); empty for a gap. |
 | `summary` | text | no | A short line saying what happened. |
 
 ## ExportedInstance
@@ -964,7 +964,7 @@ One thing Blackbox found in an action: what kind, how severe, which rule tier, a
 | `kind` | text or null | no | The threat record's type, such as malware, vulnerability, historical or flag-only; null when unset. |
 | `matched` | text | no | The exact value that matched, with secrets removed and cut to 512 characters. |
 | `occurrence` | text | no | This one sighting's id (128 random bits, hex); empty in records written before it existed. |
-| `project` | text | no | The project folder of the call that set it off; empty when unknown. |
+| `project` | text | no | The workspace the finding's row belongs to (for a Hermes row, the Hermes home); the agent's working folder is in folder. |
 | `rank` | whole number | no | Which of the rows sharing a key stands for the threat on screen; the highest wins. |
 | `rule` | text | no | The id of the graph rule that matched; empty for a built-in check and for any caller but the owner. |
 | `session` | text | no | The agent session the call belonged to; empty when unknown. |
@@ -986,7 +986,7 @@ One finding occurrence. ``conversation``, ``tool_input`` and ``tool_result`` (wh
 | `included` | true or false | no | True when the conversation was asked for and allowed, so the fields below are filled. |
 | `tool_input` | text | no | The tool call's input, with secrets removed; empty unless included. |
 | `tool_result` | text | no | What the tool answered, with secrets removed; empty unless included. |
-| `truncated` | true or false | no | True when the kept text was cut short when it was recorded. |
+| `truncated` | true or false | no | Always false today: nothing marks kept text as cut short; text cut at its size limit ends with...[truncated] instead. |
 
 ## FolderClear
 
@@ -1121,8 +1121,8 @@ The engine's coarse health, readable by any local program: on, degraded or off, 
 | `engine_version` | text | no | The Blackbox engine's version number. |
 | `home` | text | no | The path of the Blackbox home folder this engine serves. |
 | `instance_id` | text | no | A random id for this run of the engine; it changes every time the engine starts. |
-| `proof` | text or null | no | The engine's signature over the nonce you sent (hex HMAC-SHA256); null when no nonce was sent. |
-| `state` | `on` \| `degraded` \| `off` | yes | Whether the engine is on, degraded (running with a problem) or off (the client found no engine answering). |
+| `proof` | text or null | no | Hex HMAC-SHA256 over the proof context, your nonce, the engine's port and instance_id, under a key derived from the owner key; null with no nonce. |
+| `state` | `on` \| `degraded` \| `off` | yes | on when the engine answered; off when the client found no engine answering; degraded is in the contract but never sent today. |
 
 ## HookAnswer
 
@@ -1371,7 +1371,7 @@ One notification, as Blackbox words it. ``title`` and ``body`` are lock-screen s
 | `category` | text | no | The notice's category: security, lifecycle, digest or watched. |
 | `deliver` | true or false | no | Whether the policy lets the notice reach the screen; false when it is held back but kept in the history. |
 | `delivery` | text | no | What the engine's own notifier made of it: delivered, fallback or not-shown; "" when it did not take it. |
-| `detail` | text | no | The finding's own redacted title, for inside an app or when details are turned on; "" when none. |
+| `detail` | text | no | For a finding, its title and evidence joined by a dash; otherwise a shield alert's detail, an unprotected run's reason or a hooks-off problem. |
 | `held` | text | no | Why it is held back: quiet-hours, muted or rate; "" when it is shown. |
 | `id` | text | yes | A stable id for the thing the notice reports; a second sighting of the same thing is not added again. |
 | `instance` | text | no | The key of the agent instance a click on the notice opens; "" when none. |
@@ -1418,7 +1418,7 @@ The notification policy, whole: all notices, security (on by default), an agent 
 
 | Field | Type | Always there | What it holds |
 |---|---|---|---|
-| `details` | true or false | no | Whether a notice adds the finding's own redacted title; false keeps lock-screen-safe text only. |
+| `details` | true or false | no | Whether notices show their detail (for a finding, its title and evidence); false keeps lock-screen-safe text only. |
 | `digest` | true or false | no | Whether a one-line summary of what a session did is shown when it ends. |
 | `digest_minutes` | whole number | no | Minutes between session summaries while a session runs (0 to 720); 0 means only at its end. |
 | `enabled` | true or false | no | Whether Blackbox shows notifications at all; false turns every notice off. |
@@ -1435,7 +1435,7 @@ A change of the notification policy: each field left out stays as it is. Turning
 
 | Field | Type | Always there | What it holds |
 |---|---|---|---|
-| `details` | true or false or null | no | Add the finding's own redacted title to notices or not; null leaves it as it is. |
+| `details` | true or false or null | no | Show each notice's detail (for a finding, its title and evidence) or not; null leaves it as it is. |
 | `digest` | true or false or null | no | Turn session summaries on or off; null leaves it as it is. |
 | `digest_minutes` | whole number or null | no | Minutes between session summaries while it runs, 0 to 720; null leaves it as it is. |
 | `enabled` | true or false or null | no | Turn all notices on or off; null leaves it, and off waits for the person. |
@@ -1507,7 +1507,7 @@ The overview. ``today_checked`` is how many agent actions Blackbox checked in th
 | `enforcer` | [OverviewEnforcer](records.md#overviewenforcer) | no | Network Shield's enforcer: whether it runs and what it stopped. |
 | `items` | list of [OverviewHealthItem](records.md#overviewhealthitem) | no | The health items, red ones first; empty when all is well. |
 | `ruleset_age` | number or null | no | Seconds since the threat ruleset was last synced; null when it never was. |
-| `today_checked` | whole number | no | How many agent actions Blackbox checked in the last 24 hours (a rolling window). |
+| `today_checked` | whole number | no | How many rows the activity trail holds from the last 24 hours, every row but a finding's own (session starts and prompts count). |
 
 ## OverviewEnforcer
 
@@ -1515,8 +1515,8 @@ Network Shield's enforcer (the system protection helper). ``running`` is true on
 
 | Field | Type | Always there | What it holds |
 |---|---|---|---|
-| `blocked_total` | whole number | no | How many name lookups the helper refused since it last started. |
-| `firewall_dropped` | whole number | no | How many connections the helper's firewall dropped since it last started. |
+| `blocked_total` | whole number | no | How many name lookups the helper has refused in all, a running total kept in Network Shield's state file. |
+| `firewall_dropped` | whole number | no | Packets the helper's firewall rules dropped: on Linux since the helper started, on macOS since its rules last loaded; 0 when off. |
 | `running` | true or false | no | True only while the system protection helper is installed and its last report is fresh. |
 
 ## OverviewHealthItem
@@ -2567,9 +2567,9 @@ Blackbox's judgement of one action. ``checked`` is False when the engine could n
 
 | Field | Type | Always there | What it holds |
 |---|---|---|---|
-| `ask_id` | text or null | no | When the decision is ask, the id of the question put to the person; null otherwise. |
+| `ask_id` | text or null | no | Reserved for an ask decision: the engine does not send ask yet, so this is always null today. |
 | `checked` | true or false | no | False when the engine could not judge the action; your client's fail-open policy then decides. |
-| `decision` | `allow` \| `flag` \| `ask` \| `block` | yes | What to do with the action: allow it, flag it (run it but report), ask the person, or block it. |
+| `decision` | `allow` \| `flag` \| `ask` \| `block` | yes | What to do with the action: allow it, flag it (run it but report) or block it; ask is in the contract but not sent yet. |
 | `doc_url` | text | no | A help page about this verdict; empty when there is none. |
 | `findings` | list of [Finding](records.md#finding) | no | Every finding behind the decision; empty when the action is clean. |
 | `message` | text | no | The words to show the agent or person about this verdict; empty when there is nothing to say. |

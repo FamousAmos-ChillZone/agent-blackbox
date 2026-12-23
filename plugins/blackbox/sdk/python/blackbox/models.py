@@ -87,12 +87,12 @@ from ._record import _Record
 class Health(_Record):
     """The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine)."""
 
-    state: Literal["on", "degraded", "off"] | str = ""  #: Whether the engine is on, degraded (running with a problem) or off (the client found no engine answering).
+    state: Literal["on", "degraded", "off"] | str = ""  #: on when the engine answered; off when the client found no engine answering; degraded is in the contract but never sent today.
     api: str = ''  #: The API version the engine serves, such as v1.
     engine_version: str = ''  #: The Blackbox engine's version number.
     home: str = ''  #: The path of the Blackbox home folder this engine serves.
     instance_id: str = ''  #: A random id for this run of the engine; it changes every time the engine starts.
-    proof: Optional[str] = None  #: The engine's signature over the nonce you sent (hex HMAC-SHA256); null when no nonce was sent.
+    proof: Optional[str] = None  #: Hex HMAC-SHA256 over the proof context, your nonce, the engine's port and instance_id, under a key derived from the owner key; null with no nonce.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -111,7 +111,7 @@ class Finding(_Record):
     advice: str = ''  #: What the agent can do instead, written by Blackbox for its own rules; empty when there is nothing to add.
     at: Optional[float] = None  #: When it was found, in seconds since 1970 (UTC); null when the record has no time.
     agent: str = ''  #: The agent that made the call, such as claude-code or hermes.
-    project: str = ''  #: The project folder of the call that set it off; empty when unknown.
+    project: str = ''  #: The workspace the finding's row belongs to (for a Hermes row, the Hermes home); the agent's working folder is in folder.
     matched: str = ''  #: The exact value that matched, with secrets removed and cut to 512 characters.
     evidence: str = ''  #: The line of evidence around the match, with secrets removed and cut to 2,000 characters.
     fields: Mapping[str, str] = field(default_factory=dict)  #: The detector's small extra facts as text pairs, with secrets removed (at most 32).
@@ -136,13 +136,13 @@ class Verdict(_Record):
 
     _NESTED: ClassVar[dict[str, type]] = {"findings": Finding}
 
-    decision: Literal["allow", "flag", "ask", "block"] | str = ""  #: What to do with the action: allow it, flag it (run it but report), ask the person, or block it.
+    decision: Literal["allow", "flag", "ask", "block"] | str = ""  #: What to do with the action: allow it, flag it (run it but report) or block it; ask is in the contract but not sent yet.
     checked: bool = True  #: False when the engine could not judge the action; your client's fail-open policy then decides.
     reason: str = ''  #: Why, in a few words: the first finding's title; empty when nothing was found.
     message: str = ''  #: The words to show the agent or person about this verdict; empty when there is nothing to say.
     findings: tuple[Finding, ...] = ()  #: Every finding behind the decision; empty when the action is clean.
     overridden: bool = False  #: True when a local override on this machine turned a block into a flag.
-    ask_id: Optional[str] = None  #: When the decision is ask, the id of the question put to the person; null otherwise.
+    ask_id: Optional[str] = None  #: Reserved for an ask decision: the engine does not send ask yet, so this is always null today.
     doc_url: str = ''  #: A help page about this verdict; empty when there is none.
     extra: Mapping[str, object] = field(default_factory=dict)
 
@@ -174,7 +174,7 @@ class Ask(_Record):
     agent: str = ""  #: The agent that asked for the permission.
     capability: str = ""  #: The permission the agent wanted but does not have.
     what: str = ''  #: What the agent was doing when it asked; empty when it did not say.
-    state: Literal["waiting", "allowed", "denied", "expired"] | str = 'waiting'  #: Where the ask stands: waiting for the person, allowed, denied or expired.
+    state: Literal["waiting", "allowed", "denied", "expired"] | str = 'waiting'  #: Where the ask stands: waiting for the person, allowed or denied (expired is in the contract but never set today).
     asked_at: float = 0.0  #: When the agent asked, in seconds since 1970 (UTC).
     detail: str = ''  #: The sentence the person should read before answering; empty when there is none.
     answers: tuple[AskChoice, ...] = ()  #: The answers to offer the person, each with its words.
@@ -299,9 +299,9 @@ class Event(_Record):
     """One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip."""
 
     cursor: str = ""  #: Where this event sits in the log; pass it back to read the events after it.
-    kind: Literal["finding", "verdict.blocked", "ask.waiting", "ask.answered", "approval.waiting", "approval.done", "shield.changed", "protection.changed", "health.changed", "gap"] | str = ""  #: What happened: a finding, a blocked call, an ask or approval waiting or answered, a shield, protection or health change, or a gap (events lost).
+    kind: Literal["finding", "verdict.blocked", "ask.waiting", "ask.answered", "approval.waiting", "approval.done", "shield.changed", "protection.changed", "health.changed", "gap"] | str = ""  #: What happened: today the engine sends finding (a new finding) and gap (events were lost); the contract's other kinds are reserved.
     at: float = 0.0  #: When it happened, in seconds since 1970 (UTC).
-    ref: str = ''  #: The id of what the event is about (a finding, an ask, an approval, a shield); empty when none.
+    ref: str = ''  #: For a finding, the threat's identifier (as in Finding.id); empty for a gap.
     summary: str = ''  #: A short line saying what happened.
     gap_from: Optional[str] = None  #: For a gap event, the first cursor that can no longer be read; null otherwise.
     gap_to: Optional[str] = None  #: For a gap event, the last cursor that can no longer be read; null otherwise.
@@ -355,7 +355,7 @@ class FindingConversation(_Record):
     conversation: tuple[ConversationTurn, ...] = ()  #: The turns around the finding; empty unless included.
     tool_input: str = ''  #: The tool call's input, with secrets removed; empty unless included.
     tool_result: str = ''  #: What the tool answered, with secrets removed; empty unless included.
-    truncated: bool = False  #: True when the kept text was cut short when it was recorded.
+    truncated: bool = False  #: Always false today: nothing marks kept text as cut short; text cut at its size limit ends with ...[truncated] instead.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 

@@ -21,7 +21,7 @@ class NotificationPolicy(_Record):
     lifecycle: bool = False  #: Whether a notice is shown when an agent or sub-agent starts, ends or waits for the person.
     digest: bool = False  #: Whether a one-line summary of what a session did is shown when it ends.
     watched: bool = True  #: Whether a notice is shown when a new file arrives in a folder File Shield watches.
-    details: bool = False  #: Whether a notice adds the finding's own redacted title; false keeps lock-screen-safe text only.
+    details: bool = False  #: Whether notices show their detail (for a finding, its title and evidence); false keeps lock-screen-safe text only.
     quiet_hours: str = ''  #: Quiet hours as "HH:MM-HH:MM" in local time, when only critical security notices show; "" for none.
     per_minute: int = 6  #: The most notices shown in one minute from each source (1 to 60); the rest are summed into one.
     muted_agents: tuple[str, ...] = ()  #: The ids of the agents whose notices are never shown.
@@ -37,7 +37,7 @@ class NotificationPolicyChange(_Record):
     lifecycle: Optional[bool] = None  #: Turn agent start, end and waiting notices on or off; null leaves it as it is.
     digest: Optional[bool] = None  #: Turn session summaries on or off; null leaves it as it is.
     watched: Optional[bool] = None  #: Turn notices of new files in watched folders on or off; null leaves it as it is.
-    details: Optional[bool] = None  #: Add the finding's own redacted title to notices or not; null leaves it as it is.
+    details: Optional[bool] = None  #: Show each notice's detail (for a finding, its title and evidence) or not; null leaves it as it is.
     quiet_hours: Optional[str] = None  #: Quiet hours as "HH:MM-HH:MM" in local time, "" for none; null leaves them as they are.
     per_minute: Optional[int] = None  #: The most notices a minute from each source, 1 to 60; null leaves it as it is.
     muted_agents: Optional[tuple[str, ...]] = None  #: The whole list of agent ids never shown; null leaves it, and muting an agent waits for the person.
@@ -56,7 +56,7 @@ class Notice(_Record):
     level: str = ''  #: How serious it is: info, warning or critical.
     title: str = ''  #: The notice's lock-screen-safe title; it never holds a path, command, prompt or address.
     body: str = ''  #: The notice's lock-screen-safe text; it never holds a path, command, prompt or address.
-    detail: str = ''  #: The finding's own redacted title, for inside an app or when details are turned on; "" when none.
+    detail: str = ''  #: For a finding, its title and evidence joined by a dash; otherwise a shield alert's detail, an unprotected run's reason or a hooks-off problem.
     agent: str = ''  #: The id of the agent involved, such as claude-code; "" when no agent is involved.
     agent_name: str = ''  #: The agent's name on the screen; "" when no agent is involved.
     instance: str = ''  #: The key of the agent instance a click on the notice opens; "" when none.

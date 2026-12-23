@@ -17,8 +17,8 @@ class OverviewEnforcer(_Record):
     """Network Shield's enforcer (the system protection helper). ``running`` is true only while the helper is installed and its last report is fresh — measured from the report's age, never a saved flag; ``blocked_total`` is how many lookups it refused and ``firewall_dropped`` how many connections its firewall dropped, since it last started."""
 
     running: bool = False  #: True only while the system protection helper is installed and its last report is fresh.
-    blocked_total: int = 0  #: How many name lookups the helper refused since it last started.
-    firewall_dropped: int = 0  #: How many connections the helper's firewall dropped since it last started.
+    blocked_total: int = 0  #: How many name lookups the helper has refused in all, a running total kept in Network Shield's state file.
+    firewall_dropped: int = 0  #: Packets the helper's firewall rules dropped: on Linux since the helper started, on macOS since its rules last loaded; 0 when off.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -37,7 +37,7 @@ class Overview(_Record):
 
     _NESTED: ClassVar[dict[str, type]] = {"enforcer": OverviewEnforcer, "items": OverviewHealthItem}
 
-    today_checked: int = 0  #: How many agent actions Blackbox checked in the last 24 hours (a rolling window).
+    today_checked: int = 0  #: How many rows the activity trail holds from the last 24 hours, every row but a finding's own (session starts and prompts count).
     enforcer: OverviewEnforcer = field(default_factory=OverviewEnforcer)  #: Network Shield's enforcer: whether it runs and what it stopped.
     items: tuple[OverviewHealthItem, ...] = ()  #: The health items, red ones first; empty when all is well.
     ruleset_age: Optional[float] = None  #: Seconds since the threat ruleset was last synced; null when it never was.

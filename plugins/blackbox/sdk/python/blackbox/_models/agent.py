@@ -37,8 +37,8 @@ class AgentProtection(_Record):
 class AgentAction(_Record):
     """One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told. ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch."""
 
-    at: float = 0.0  #: When it happened, in seconds since 1970.
-    kind: str = ''  #: The hook event: session_start, prompt, pre_tool, post_tool, turn_end, stop, subagent_start, and so on.
+    at: float = 0.0  #: When Blackbox recorded the event, in seconds since 1970 (only a refusal by the operating system's protection carries its own time).
+    kind: str = ''  #: The hook event: session_start, prompt, pre_tool, turn_end, stop, subagent_start and the like; post_tool only when it came too late or was refused.
     tool: str = ''  #: The tool the agent called; empty for an event that is not a tool call.
     what: str = ''  #: A short, redacted summary of what it did, such as a command's start or a file's path.
     verdict: Literal["", "allow", "flag", "block", "too-late"] | str = ''  #: Blackbox's verdict: allow, flag, block, too-late (decided to stop it, but it ran), or empty for no verdict.
@@ -57,7 +57,7 @@ class AgentInstance(_Record):
     agent: str = ""  #: The id of the agent it belongs to, such as claude-code.
     kind: Literal["session", "sub-agent"] | str = ""  #: What it is: session (an agent session) or sub-agent (one a session started).
     status: Literal["live", "waiting", "ended"] | str = ""  #: live (running), waiting (for its person; see waiting_for) or ended.
-    started: float = 0.0  #: When it started, in seconds since 1970.
+    started: float = 0.0  #: When Blackbox received the instance's first hook event, in seconds since 1970.
     last: float = 0.0  #: When its latest hook event arrived, in seconds since 1970.
     ended: Optional[float] = None  #: When it ended, in seconds since 1970; null while it is still running.
     end_reason: str = ''  #: Why it ended: the agent's own word, or finished, ended, session-ended, process-exit or quiet.
@@ -112,7 +112,7 @@ class AgentCoverage(_Record):
 
     agent: str = ""  #: The coding agent's id, such as claude-code.
     name: str = ''  #: The coding agent's name as a person reads it.
-    state: str = ''  #: Whether its hooks work: connected, hooked, trust-required, degraded, available (not installed) or off.
+    state: str = ''  #: Whether its hooks work: connected, hooked, trust-required, degraded, available (found here, hooks not installed) or off.
     detail: str = ''  #: The state explained in a sentence for the person.
     last_event: Optional[float] = None  #: When its latest hook event arrived, in seconds since 1970; null when none has arrived.
     events: int = 0  #: How many hook events it has sent in total.
@@ -302,8 +302,8 @@ class ConnectedAgent(_Record):
     kind: str = ""  #: The agent's kind, such as hermes or openclaw.
     folder: str = ''  #: The agent's protected home or workspace folder; empty when it has none.
     label: str = ''  #: The folder's name, as the card shows it; empty for a local agent with no protected folder.
-    active: bool = False  #: True when Blackbox's local logs hold activity from this agent.
-    findings: int = 0  #: How many findings Blackbox recorded for this agent.
+    active: bool = False  #: True when Blackbox's local logs hold any activity or finding from this agent (no time limit), or its own backend runs now.
+    findings: int = 0  #: How many rows the local findings log holds for this agent, counted over its newest 50,000 rows.
     local: bool = False  #: True when the agent runs on this machine.
     blackbox_host: bool = False  #: True for the Hermes home Blackbox itself is loaded in.
     dashboard_managed: bool = False  #: True for the Hermes profile the dashboard runs and manages.

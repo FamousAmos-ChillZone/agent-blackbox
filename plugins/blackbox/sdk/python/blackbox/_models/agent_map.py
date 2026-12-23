@@ -112,7 +112,7 @@ class AgentMapEntry(_Record):
     events: tuple[AgentMapEvent, ...] = ()  #: Every hook event of the agent, hooked or not.
     coverage: tuple[AgentMapCoverage, ...] = ()  #: One row per operating system, launch mode and protection layer, with its status.
     installed: Optional[AgentMapInstalled] = None  #: The agent's program found on this machine; null when it was not found.
-    version_notice: str = ''  #: A notice when the installed version is newer than any tested one; empty otherwise.
+    version_notice: str = ''  #: A notice when the installed version is newer than every tested one, or when no test run recorded a version; empty otherwise.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

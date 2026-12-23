@@ -1,11 +1,11 @@
 /** The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine). */
 export interface Health {
-    /** Whether the engine is on, degraded (running with a problem) or off (the client found no engine answering). */ state: "on" | "degraded" | "off" | (string & {});
+    /** on when the engine answered; off when the client found no engine answering; degraded is in the contract but never sent today. */ state: "on" | "degraded" | "off" | (string & {});
     /** The API version the engine serves, such as v1. */ api?: string;
     /** The Blackbox engine's version number. */ engine_version?: string;
     /** The path of the Blackbox home folder this engine serves. */ home?: string;
     /** A random id for this run of the engine; it changes every time the engine starts. */ instance_id?: string;
-    /** The engine's signature over the nonce you sent (hex HMAC-SHA256); null when no nonce was sent. */ proof?: string | null;
+    /** Hex HMAC-SHA256 over the proof context, your nonce, the engine's port and instance_id, under a key derived from the owner key; null with no nonce. */ proof?: string | null;
 }
 /** One thing Blackbox found in an action: what kind, how severe, which rule tier, and what to do. */
 export interface Finding {
@@ -21,7 +21,7 @@ export interface Finding {
     /** What the agent can do instead, written by Blackbox for its own rules; empty when there is nothing to add. */ advice?: string;
     /** When it was found, in seconds since 1970 (UTC); null when the record has no time. */ at?: number | null;
     /** The agent that made the call, such as claude-code or hermes. */ agent?: string;
-    /** The project folder of the call that set it off; empty when unknown. */ project?: string;
+    /** The workspace the finding's row belongs to (for a Hermes row, the Hermes home); the agent's working folder is in folder. */ project?: string;
     /** The exact value that matched, with secrets removed and cut to 512 characters. */ matched?: string;
     /** The line of evidence around the match, with secrets removed and cut to 2,000 characters. */ evidence?: string;
     /** The detector's small extra facts as text pairs, with secrets removed (at most 32). */ fields?: Record<string, string>;
@@ -41,13 +41,13 @@ export interface Finding {
 }
 /** Blackbox's judgement of one action. ``checked`` is False when the engine could not judge it (the client then applies its fail-open policy); ``ask_id`` names the question put to the person. */
 export interface Verdict {
-    /** What to do with the action: allow it, flag it (run it but report), ask the person, or block it. */ decision: "allow" | "flag" | "ask" | "block" | (string & {});
+    /** What to do with the action: allow it, flag it (run it but report) or block it; ask is in the contract but not sent yet. */ decision: "allow" | "flag" | "ask" | "block" | (string & {});
     /** False when the engine could not judge the action; your client's fail-open policy then decides. */ checked?: boolean;
     /** Why, in a few words: the first finding's title; empty when nothing was found. */ reason?: string;
     /** The words to show the agent or person about this verdict; empty when there is nothing to say. */ message?: string;
     /** Every finding behind the decision; empty when the action is clean. */ findings?: readonly Finding[];
     /** True when a local override on this machine turned a block into a flag. */ overridden?: boolean;
-    /** When the decision is ask, the id of the question put to the person; null otherwise. */ ask_id?: string | null;
+    /** Reserved for an ask decision: the engine does not send ask yet, so this is always null today. */ ask_id?: string | null;
     /** A help page about this verdict; empty when there is none. */ doc_url?: string;
 }
 /** An action to judge: the tool and its arguments as the agent would run it. ``args`` is the one free-form object in the contract, because every tool has its own arguments. ``agent`` is the label a developer's own agent gives itself (always ``custom:<name>``; the engine binds it to the calling program on first use and never lets it name a catalogue agent). */
@@ -68,7 +68,7 @@ export interface Ask {
     /** The agent that asked for the permission. */ agent: string;
     /** The permission the agent wanted but does not have. */ capability: string;
     /** What the agent was doing when it asked; empty when it did not say. */ what?: string;
-    /** Where the ask stands: waiting for the person, allowed, denied or expired. */ state?: "waiting" | "allowed" | "denied" | "expired" | (string & {});
+    /** Where the ask stands: waiting for the person, allowed or denied (expired is in the contract but never set today). */ state?: "waiting" | "allowed" | "denied" | "expired" | (string & {});
     /** When the agent asked, in seconds since 1970 (UTC). */ asked_at?: number;
     /** The sentence the person should read before answering; empty when there is none. */ detail?: string;
     /** The answers to offer the person, each with its words. */ answers?: readonly AskChoice[];
@@ -280,7 +280,7 @@ export interface NotificationPolicy {
     /** Whether a notice is shown when an agent or sub-agent starts, ends or waits for the person. */ lifecycle?: boolean;
     /** Whether a one-line summary of what a session did is shown when it ends. */ digest?: boolean;
     /** Whether a notice is shown when a new file arrives in a folder File Shield watches. */ watched?: boolean;
-    /** Whether a notice adds the finding's own redacted title; false keeps lock-screen-safe text only. */ details?: boolean;
+    /** Whether notices show their detail (for a finding, its title and evidence); false keeps lock-screen-safe text only. */ details?: boolean;
     /** Quiet hours as "HH:MM-HH:MM" in local time, when only critical security notices show; "" for none. */ quiet_hours?: string;
     /** The most notices shown in one minute from each source (1 to 60); the rest are summed into one. */ per_minute?: number;
     /** The ids of the agents whose notices are never shown. */ muted_agents?: readonly string[];
@@ -289,9 +289,9 @@ export interface NotificationPolicy {
 /** One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip. */
 export interface Event {
     /** Where this event sits in the log; pass it back to read the events after it. */ cursor: string;
-    /** What happened: a finding, a blocked call, an ask or approval waiting or answered, a shield, protection or health change, or a gap (events lost). */ kind: "finding" | "verdict.blocked" | "ask.waiting" | "ask.answered" | "approval.waiting" | "approval.done" | "shield.changed" | "protection.changed" | "health.changed" | "gap" | (string & {});
+    /** What happened: today the engine sends finding (a new finding) and gap (events were lost); the contract's other kinds are reserved. */ kind: "finding" | "verdict.blocked" | "ask.waiting" | "ask.answered" | "approval.waiting" | "approval.done" | "shield.changed" | "protection.changed" | "health.changed" | "gap" | (string & {});
     /** When it happened, in seconds since 1970 (UTC). */ at?: number;
-    /** The id of what the event is about (a finding, an ask, an approval, a shield); empty when none. */ ref?: string;
+    /** For a finding, the threat's identifier (as in Finding.id); empty for a gap. */ ref?: string;
     /** A short line saying what happened. */ summary?: string;
     /** For a gap event, the first cursor that can no longer be read; null otherwise. */ gap_from?: string | null;
     /** For a gap event, the last cursor that can no longer be read; null otherwise. */ gap_to?: string | null;
@@ -393,8 +393,8 @@ export interface AgentProtection {
 }
 /** One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told. ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch. */
 export interface AgentAction {
-    /** When it happened, in seconds since 1970. */ at: number;
-    /** The hook event: session_start, prompt, pre_tool, post_tool, turn_end, stop, subagent_start, and so on. */ kind?: string;
+    /** When Blackbox recorded the event, in seconds since 1970 (only a refusal by the operating system's protection carries its own time). */ at: number;
+    /** The hook event: session_start, prompt, pre_tool, turn_end, stop, subagent_start and the like; post_tool only when it came too late or was refused. */ kind?: string;
     /** The tool the agent called; empty for an event that is not a tool call. */ tool?: string;
     /** A short, redacted summary of what it did, such as a command's start or a file's path. */ what?: string;
     /** Blackbox's verdict: allow, flag, block, too-late (decided to stop it, but it ran), or empty for no verdict. */ verdict?: "" | "allow" | "flag" | "block" | "too-late" | (string & {});
@@ -408,7 +408,7 @@ export interface AgentInstance {
     /** The id of the agent it belongs to, such as claude-code. */ agent: string;
     /** What it is: session (an agent session) or sub-agent (one a session started). */ kind: "session" | "sub-agent" | (string & {});
     /** live (running), waiting (for its person; see waiting_for) or ended. */ status: "live" | "waiting" | "ended" | (string & {});
-    /** When it started, in seconds since 1970. */ started?: number;
+    /** When Blackbox received the instance's first hook event, in seconds since 1970. */ started?: number;
     /** When its latest hook event arrived, in seconds since 1970. */ last?: number;
     /** When it ended, in seconds since 1970; null while it is still running. */ ended?: number | null;
     /** Why it ended: the agent's own word, or finished, ended, session-ended, process-exit or quiet. */ end_reason?: string;
@@ -455,7 +455,7 @@ export interface AgentHookSession {
 export interface AgentCoverage {
     /** The coding agent's id, such as claude-code. */ agent: string;
     /** The coding agent's name as a person reads it. */ name?: string;
-    /** Whether its hooks work: connected, hooked, trust-required, degraded, available (not installed) or off. */ state?: string;
+    /** Whether its hooks work: connected, hooked, trust-required, degraded, available (found here, hooks not installed) or off. */ state?: string;
     /** The state explained in a sentence for the person. */ detail?: string;
     /** When its latest hook event arrived, in seconds since 1970; null when none has arrived. */ last_event?: number | null;
     /** How many hook events it has sent in total. */ events?: number;
@@ -595,8 +595,8 @@ export interface ConnectedAgent {
     /** The agent's kind, such as hermes or openclaw. */ kind: string;
     /** The agent's protected home or workspace folder; empty when it has none. */ folder?: string;
     /** The folder's name, as the card shows it; empty for a local agent with no protected folder. */ label?: string;
-    /** True when Blackbox's local logs hold activity from this agent. */ active?: boolean;
-    /** How many findings Blackbox recorded for this agent. */ findings?: number;
+    /** True when Blackbox's local logs hold any activity or finding from this agent (no time limit), or its own backend runs now. */ active?: boolean;
+    /** How many rows the local findings log holds for this agent, counted over its newest 50,000 rows. */ findings?: number;
     /** True when the agent runs on this machine. */ local?: boolean;
     /** True for the Hermes home Blackbox itself is loaded in. */ blackbox_host?: boolean;
     /** True for the Hermes profile the dashboard runs and manages. */ dashboard_managed?: boolean;
@@ -689,7 +689,7 @@ export interface AgentMapEntry {
     /** Every hook event of the agent, hooked or not. */ events?: readonly AgentMapEvent[];
     /** One row per operating system, launch mode and protection layer, with its status. */ coverage?: readonly AgentMapCoverage[];
     /** The agent's program found on this machine; null when it was not found. */ installed?: AgentMapInstalled | null;
-    /** A notice when the installed version is newer than any tested one; empty otherwise. */ version_notice?: string;
+    /** A notice when the installed version is newer than every tested one, or when no test run recorded a version; empty otherwise. */ version_notice?: string;
 }
 /** The agents map (module doc): the registry's ``schema``, when its last test was recorded (``updated``) and with which Blackbox (``blackbox``), the engine running here (``engine_version``), the prompt-text statement, the layers' and statuses' words, and every agent in the registry's order. */
 export interface AgentMap {
@@ -714,7 +714,7 @@ export interface FindingConversation {
     /** The turns around the finding; empty unless included. */ conversation?: readonly ConversationTurn[];
     /** The tool call's input, with secrets removed; empty unless included. */ tool_input?: string;
     /** What the tool answered, with secrets removed; empty unless included. */ tool_result?: string;
-    /** True when the kept text was cut short when it was recorded. */ truncated?: boolean;
+    /** Always false today: nothing marks kept text as cut short; text cut at its size limit ends with ...[truncated] instead. */ truncated?: boolean;
 }
 /** A prompt the person chose to keep (``agent_activity.record_prompt_text``), as one entry of an agent instance's timeline: which instance and entry (``AgentAction.entry_id``), when, and its text (secrets removed when kept). */
 export interface KeptPrompt {
@@ -896,8 +896,8 @@ export interface ActivityEntry {
 /** Network Shield's enforcer (the system protection helper). ``running`` is true only while the helper is installed and its last report is fresh — measured from the report's age, never a saved flag; ``blocked_total`` is how many lookups it refused and ``firewall_dropped`` how many connections its firewall dropped, since it last started. */
 export interface OverviewEnforcer {
     /** True only while the system protection helper is installed and its last report is fresh. */ running?: boolean;
-    /** How many name lookups the helper refused since it last started. */ blocked_total?: number;
-    /** How many connections the helper's firewall dropped since it last started. */ firewall_dropped?: number;
+    /** How many name lookups the helper has refused in all, a running total kept in Network Shield's state file. */ blocked_total?: number;
+    /** Packets the helper's firewall rules dropped: on Linux since the helper started, on macOS since its rules last loaded; 0 when off. */ firewall_dropped?: number;
 }
 /** One health item: what is wrong (``message``) and what to do about it (``what_to_do``). ``kind`` is its class: ``action`` (the person should act), ``security`` or ``info`` (nothing to do, protection unchanged); ``red`` says whether a screen may show it red — never for ``info``. */
 export interface OverviewHealthItem {
@@ -908,7 +908,7 @@ export interface OverviewHealthItem {
 }
 /** The overview. ``today_checked`` is how many agent actions Blackbox checked in the last 24 hours (a rolling window, counted exactly from the activity trail: a finding's own entry is not an action); ``enforcer`` is Network Shield's enforcer; ``items`` the health items, red ones first; ``ruleset_age`` the seconds since the threat ruleset was last synced (null when it never was). */
 export interface Overview {
-    /** How many agent actions Blackbox checked in the last 24 hours (a rolling window). */ today_checked?: number;
+    /** How many rows the activity trail holds from the last 24 hours, every row but a finding's own (session starts and prompts count). */ today_checked?: number;
     /** Network Shield's enforcer: whether it runs and what it stopped. */ enforcer?: OverviewEnforcer;
     /** The health items, red ones first; empty when all is well. */ items?: readonly OverviewHealthItem[];
     /** Seconds since the threat ruleset was last synced; null when it never was. */ ruleset_age?: number | null;
@@ -1713,7 +1713,7 @@ export interface NotificationPolicyChange {
     /** Turn agent start, end and waiting notices on or off; null leaves it as it is. */ lifecycle?: boolean | null;
     /** Turn session summaries on or off; null leaves it as it is. */ digest?: boolean | null;
     /** Turn notices of new files in watched folders on or off; null leaves it as it is. */ watched?: boolean | null;
-    /** Add the finding's own redacted title to notices or not; null leaves it as it is. */ details?: boolean | null;
+    /** Show each notice's detail (for a finding, its title and evidence) or not; null leaves it as it is. */ details?: boolean | null;
     /** Quiet hours as "HH:MM-HH:MM" in local time, "" for none; null leaves them as they are. */ quiet_hours?: string | null;
     /** The most notices a minute from each source, 1 to 60; null leaves it as it is. */ per_minute?: number | null;
     /** The whole list of agent ids never shown; null leaves it, and muting an agent waits for the person. */ muted_agents?: readonly string[] | null;
@@ -1729,7 +1729,7 @@ export interface Notice {
     /** How serious it is: info, warning or critical. */ level?: string;
     /** The notice's lock-screen-safe title; it never holds a path, command, prompt or address. */ title?: string;
     /** The notice's lock-screen-safe text; it never holds a path, command, prompt or address. */ body?: string;
-    /** The finding's own redacted title, for inside an app or when details are turned on; "" when none. */ detail?: string;
+    /** For a finding, its title and evidence joined by a dash; otherwise a shield alert's detail, an unprotected run's reason or a hooks-off problem. */ detail?: string;
     /** The id of the agent involved, such as claude-code; "" when no agent is involved. */ agent?: string;
     /** The agent's name on the screen; "" when no agent is involved. */ agent_name?: string;
     /** The key of the agent instance a click on the notice opens; "" when none. */ instance?: string;
