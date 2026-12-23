@@ -67,11 +67,12 @@ def agent_view(finding: models.Finding) -> models.Finding:
 
 
 def _source(row: audit.FindingRow) -> str:
-    """The detector's word for where the rule came from; none is public when confirmed, else heuristic (as the audit
-    log writes it); an unknown word is heuristic, never passed on."""
+    """The detector's word for where the rule came from, the ONE reading the tier is mapped from: none is public when
+    confirmed, else heuristic (as the audit log writes it); a word this build does not name is a local check added
+    later (DEC-315: never a community match), read as the engine's own ("engine", tier local), never passed on."""
     if not row.source:
         return "public" if row.confirmed else "heuristic"
-    return row.source if row.source in SOURCES else "heuristic"
+    return row.source if row.source in SOURCES else "engine"
 
 
 def to_finding(row: audit.FindingRow, *, blocking: bool = False) -> models.Finding:

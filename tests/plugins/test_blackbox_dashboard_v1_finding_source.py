@@ -5,7 +5,8 @@ The findings table badges a finding by its rule's source (verified graph, commun
 own rule, the AI reviewer, the secret checks) and names an OpenClaw row "OpenClaw / <its agent>". v1's ``tier`` folds
 the built-in sources into "local" (DEC-315) and ``agent`` is the host, so both were lost. Contracts:
 - ``source`` is the detector's word: public, community, heuristic, custom, llm, secret, engine or helper; a row that
-  names none is "public" when confirmed, else "heuristic" (as the audit log writes it); an unknown word is "heuristic";
+  names none is "public" when confirmed, else "heuristic" (as the audit log writes it); a word this build does not
+  name is a local check added later, read as "engine" with the tier "local" (DEC-315); the tier always comes from it;
 - ``host_agent`` is the agent inside its host that met it (an OpenClaw agent's name), "" when the row names none;
 - both reach the owner through ``GET /api/v1/findings``.
 """
@@ -35,9 +36,10 @@ def test_the_source_is_the_detectors_own_word_beside_its_tier(source, tier):
     assert finding.source == source and finding.tier == tier
 
 
-def test_a_row_without_a_known_source_is_a_candidate():
-    assert _finding(source="something-new").source == "heuristic"
-    assert _finding().source == "heuristic"
+def test_a_row_without_a_source_is_a_candidate_and_an_unnamed_one_a_local_check():
+    assert (_finding().source, _finding().tier) == ("heuristic", "heuristic")
+    unnamed = _finding(source="something-new")   # a local check added later: never a community match (DEC-315)
+    assert (unnamed.source, unnamed.tier) == ("engine", "local")
 
 
 def test_the_agent_inside_its_host_is_named_and_reaches_the_owner(v1):
