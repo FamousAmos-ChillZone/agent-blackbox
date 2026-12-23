@@ -11,8 +11,21 @@
  * Not here on purpose: the assistant and per-shield actions.
  */
 import { ApprovalDenied, ApprovalExpired, EngineError } from "./errors.js";
+import { ROUTES } from "./models.js";
 import { HELD } from "./wire.js";
 export const POLL_MS = 500;
+/** Each v1 operation's route by its id: the generated `ROUTES` is the one place a method and path are written (S1). */
+const BY_OPERATION = new Map(ROUTES.map((route) => [route.operation, route]));
+/** The method and path of `operation` (the generated `ROUTES`), its `{id}` filled with `id` as one encoded segment.
+ * An operation the table does not have, an id missing, or one given to a route without one, throws. */
+export function op(operation, id) {
+    const route = BY_OPERATION.get(operation);
+    if (!route)
+        throw new Error(`no v1 operation ${operation}`);
+    if (route.path.includes("{id}") !== (id !== undefined))
+        throw new Error(`${operation} ${id === undefined ? "needs" : "takes no"} id`);
+    return { method: route.method, path: id === undefined ? route.path : route.path.replace("{id}", encodeURIComponent(String(id))) };
+}
 /** This page holds a cursor the page itself can not follow; the message says what to do instead (for events:
  * `bb.events.stream()`, or `read({ cursor: page.nextCursor })`). A use of the client, not an engine failure. */
 export class PageNotFollowable extends Error {
@@ -91,250 +104,248 @@ class Namespace {
     constructor(c) {
         this.c = c;
     }
-    async fetchOne(path, values = {}) {
-        return (await this.c.request("GET", path, { query: query(values) })).body;
+    async fetchOne(target, values = {}) {
+        return (await this.c.request(target.method, target.path, { query: query(values) })).body;
     }
-    async fetchPage(path, values = {}) {
-        return page(await this.c.request("GET", path, { query: query(values) }), (cursor) => this.fetchPage(path, { ...values, cursor }));
+    async fetchPage(target, values = {}) {
+        return page(await this.c.request(target.method, target.path, { query: query(values) }), (cursor) => this.fetchPage(target, { ...values, cursor }));
     }
-    async post(path, body) {
-        return (await this.c.request("POST", path, { body })).body;
+    async post(target, body) {
+        return (await this.c.request(target.method, target.path, { body })).body;
     }
-    async change(path, body, many = false) {
-        const answer = await this.c.request("POST", path, { body });
+    async change(target, body, many = false) {
+        const answer = await this.c.request(target.method, target.path, { body });
         if (answer.status === HELD) {
             const approval = answer.body.approval;
-            return new Change(false, null, approval, (id) => this.fetchOne(`/api/v1/approvals/${encodeURIComponent(id)}`), () => this.change(path, body, many));
+            return new Change(false, null, approval, (id) => this.fetchOne(op("approvals.get", id)), () => this.change(target, body, many));
         }
         return new Change(true, (many ? page(answer) : answer.body), null);
     }
 }
-const one = encodeURIComponent;
 export class Findings extends Namespace {
     recent(options = {}) {
-        return this.fetchPage("/api/v1/findings", { limit: options.limit ?? 20, cursor: options.cursor });
+        return this.fetchPage(op("findings.recent"), { limit: options.limit ?? 20, cursor: options.cursor });
     }
-    get(id) { return this.fetchOne(`/api/v1/findings/${one(id)}`); }
+    get(id) { return this.fetchOne(op("findings.get", id)); }
     /** One finding occurrence; with `conversation`, the conversation around it while the person's switch allows this
      * program (else `ScopeRefused`). Owner only; every read is audited first. */
     occurrence(occurrence, options = {}) {
-        return this.fetchOne(`/api/v1/findings/occurrences/${one(occurrence)}`, { include: options.conversation ? "conversation" : undefined });
+        return this.fetchOne(op("findings.occurrence", occurrence), { include: options.conversation ? "conversation" : undefined });
     }
     /** A watch rule pre-filled from one stored finding (the host or package it names; `suggested` false when none). Owner only. */
     watchSuggestion(occurrence) {
-        return this.fetchOne(`/api/v1/findings/occurrences/${one(occurrence)}/watch`);
+        return this.fetchOne(op("findings.watch", occurrence));
     }
 }
 export class AgentPermissions extends Namespace {
-    list(agent) { return this.fetchPage("/api/v1/permissions", { agent }); }
-    requests() { return this.fetchPage("/api/v1/asks"); }
+    list(agent) { return this.fetchPage(op("permissions.list"), { agent }); }
+    requests() { return this.fetchPage(op("permissions.requests")); }
     /** Ask the person for a permission this agent does not have. */
     request(capability, options = {}) {
-        return this.post("/api/v1/asks", { capability, what: options.what ?? "", reason: options.reason ?? "" });
+        return this.post(op("permissions.request"), { capability, what: options.what ?? "", reason: options.reason ?? "" });
     }
 }
 export class Permissions extends AgentPermissions {
     /** Tightening applies at once; loosening resolves to a held change. */
     set(capability, mode, options = {}) {
-        return this.change("/api/v1/permissions", { capability, mode, agents: options.agents ?? [], project: options.project ?? null }, true);
+        return this.change(op("permissions.set"), { capability, mode, agents: options.agents ?? [], project: options.project ?? null }, true);
     }
     /** Answer with one of the ask's `answers` (`always` still answers, as an older client's); `project` keeps an
      * `agent` or `all` allow to the ask's `project_choice`. Every allow waits for the person; deny applies at once. */
     answer(askId, answer, project = false) {
-        return this.change(`/api/v1/asks/${one(askId)}/answer`, { answer, project });
+        return this.change(op("permissions.answer", askId), { answer, project });
     }
     /** The permissions Blackbox stopped asking an agent about after several denials (one line each). */
-    heldBack() { return this.fetchPage("/api/v1/asks/held-back"); }
+    heldBack() { return this.fetchPage(op("permissions.held_back")); }
     /** The permissions card: each permission explained where it is set, the exceptions, the agents waiting for a
      * restart and the lists no setting relaxes — for every agent, or one agent and/or one project. */
     catalogue(options = {}) {
-        return this.fetchOne("/api/v1/permissions/catalogue", { agent: options.agent, project: options.project });
+        return this.fetchOne(op("permissions.catalogue"), { agent: options.agent, project: options.project });
     }
     /** Remove one rule (by its words, or an unreadable stored row by `row`); removing a block waits for the person. */
     clear(rule) {
-        return this.change("/api/v1/permissions/clear", rule);
+        return this.change(op("permissions.clear"), rule);
     }
     clearFolder(rule) {
-        return this.change("/api/v1/permissions/folders/clear", rule);
+        return this.change(op("permissions.folders_clear"), rule);
     }
     /** Accept a place this machine could not close to agents as open (that waits for the person). */
-    acceptOpenPlace(path) { return this.change("/api/v1/permissions/open-places", { path }); }
+    acceptOpenPlace(path) { return this.change(op("permissions.open_place_accept"), { path }); }
     clearOpenPlace(place) {
-        return this.change("/api/v1/permissions/open-places/clear", place);
+        return this.change(op("permissions.open_place_clear"), place);
     }
     /** Stop a running agent that still has its old permissions, so it restarts with the new ones (the person confirms). */
     stopForRestart(instance) {
-        return this.change("/api/v1/permissions/restart-needed/stop", { instance });
+        return this.change(op("permissions.stop_for_restart"), { instance });
     }
 }
 export class Threats extends Namespace {
-    status() { return this.fetchOne("/api/v1/threats"); }
+    status() { return this.fetchOne(op("threats.status")); }
     /** What the graph says about one exact value (a domain, an address, a package). */
-    lookup(value) { return this.fetchOne("/api/v1/threats/lookup", { value }); }
+    lookup(value) { return this.fetchOne(op("threats.lookup"), { value }); }
 }
 export class OwnerThreats extends Threats {
-    sync() { return this.post("/api/v1/threats/sync", {}); }
+    sync() { return this.post(op("threats.sync"), {}); }
     /** Accept that verified records the node listed before are gone; it waits for the person. */
-    acceptListing() { return this.change("/api/v1/threats/accept-listing", {}); }
+    acceptListing() { return this.change(op("threats.accept_listing"), {}); }
     /** What the verified graph says about one rule, by its identifier (a finding's rule id); NotFound when unlisted. */
-    rule(identifier) { return this.fetchOne(`/api/v1/threats/rules/${one(identifier)}`); }
+    rule(identifier) { return this.fetchOne(op("threats.rule", identifier)); }
 }
 export class Settings extends Namespace {
-    get() { return this.fetchOne("/api/v1/settings"); }
+    get() { return this.fetchOne(op("settings.get")); }
     /** Lowering protection resolves to a held change (sharing consent is not a setting). */
     update(change) {
-        return this.change("/api/v1/settings", Object.fromEntries(Object.entries(change).filter(([, value]) => value !== null && value !== undefined)));
+        return this.change(op("settings.update"), Object.fromEntries(Object.entries(change).filter(([, value]) => value !== null && value !== undefined)));
     }
 }
 export class Approvals extends Namespace {
-    waiting() { return this.fetchPage("/api/v1/approvals"); }
-    get(id) { return this.fetchOne(`/api/v1/approvals/${one(id)}`); }
+    waiting() { return this.fetchPage(op("approvals.waiting")); }
+    get(id) { return this.fetchOne(op("approvals.get", id)); }
     /** `blackbox approve`'s first step: a one-time challenge root proves from the person's own terminal. */
-    challenge(id) { return this.post(`/api/v1/approvals/${one(id)}/challenge`, {}); }
+    challenge(id) { return this.post(op("approvals.challenge", id), {}); }
     /** Its second step: approved only when root wrote the challenge (refused: `ApprovalDenied`). */
-    confirm(id) { return this.post(`/api/v1/approvals/${one(id)}/confirm`, {}); }
+    confirm(id) { return this.post(op("approvals.confirm", id), {}); }
     /**
      * A companion app's answer: `proof` is the hex HMAC-SHA256, with its paired key, of
      * `<approve|deny>:<id>:<route>:<bodySha256>` (the held change's own fields). Answered only from the companion app
      * the person paired: any other program, or a proof that does not fit, is refused (`NotAuthorized`).
      */
     answer(id, answer) {
-        return this.post(`/api/v1/approvals/${one(id)}/answer`, { approve: answer.approve === true, proof: String(answer.proof) });
+        return this.post(op("approvals.answer", id), { approve: answer.approve === true, proof: String(answer.proof) });
     }
 }
 export class Agents extends Namespace {
-    list() { return this.fetchPage("/api/v1/agents"); }
+    list() { return this.fetchPage(op("agents.list")); }
     /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
     instances(options = {}) {
-        return this.fetchPage("/api/v1/agents/instances", { state: options.state ?? "live", limit: options.limit ?? 20,
+        return this.fetchPage(op("agents.instances"), { state: options.state ?? "live", limit: options.limit ?? 20,
             cursor: options.cursor, wait: options.wait, agent: options.agent, project: options.project, since: options.since,
             until: options.until, outcome: options.outcome, kind: options.kind });
     }
     /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
     profile(agent, home, project) {
-        return this.fetchOne("/api/v1/agents/profiles/detail", { agent, home, project });
+        return this.fetchOne(op("agents.profile"), { agent, home, project });
     }
     /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
     historyFacets(kind = "session") {
-        return this.fetchOne("/api/v1/agents/history/facets", { kind });
+        return this.fetchOne(op("agents.history_facets"), { kind });
     }
     /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
     actions(id, options = {}) {
-        return this.fetchPage(`/api/v1/agents/instances/${one(id)}/actions`, { limit: options.limit ?? 50, cursor: options.cursor });
+        return this.fetchPage(op("agents.instance_actions", id), { limit: options.limit ?? 50, cursor: options.cursor });
     }
     /** Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running. */
-    profiles() { return this.fetchPage("/api/v1/agents/profiles"); }
+    profiles() { return this.fetchPage(op("agents.profiles")); }
     /** One process: whose agent session it is, its program, its code signer and its sandbox. */
-    process(pid) { return this.fetchOne(`/api/v1/agents/processes/${Math.trunc(pid)}`); }
-    instance(id) { return this.fetchOne(`/api/v1/agents/instances/${one(id)}`); }
+    process(pid) { return this.fetchOne(op("agents.process", Math.trunc(pid))); }
+    instance(id) { return this.fetchOne(op("agents.instance", id)); }
     /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
-    coverage() { return this.fetchPage("/api/v1/agents/coverage"); }
+    coverage() { return this.fetchPage(op("agents.coverage")); }
     /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
-    unprotected() { return this.fetchPage("/api/v1/agents/unprotected"); }
-    protect(id, on = true) { return this.change(`/api/v1/agents/${one(id)}/protection`, { on }); }
+    unprotected() { return this.fetchPage(op("agents.unprotected")); }
+    protect(id, on = true) { return this.change(op("agents.protect", id), { on }); }
     /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
-    forget(id) { return this.change(`/api/v1/agents/${one(id)}/forget`, {}); }
+    forget(id) { return this.change(op("agents.forget", id), {}); }
     /** The Connected agents strip: one card per protected agent, whether it is active and its findings. */
-    connected() { return this.fetchPage("/api/v1/agents/connected"); }
+    connected() { return this.fetchPage(op("agents.connected")); }
     /** Whether new agents are protected automatically, the agents not protected, and the recent automatic ones. */
-    attachCoverage() { return this.fetchOne("/api/v1/agents/attach-coverage"); }
+    attachCoverage() { return this.fetchOne(op("agents.attach_coverage")); }
     /** Protect every agent, now and later (never one the person switched off): how many, and every error. A half that
      * failed is still an answer, not a thrown error: read `errors`. */
-    protectAll() { return this.post("/api/v1/agents/protect-all", {}); }
-    rescan() { return this.post("/api/v1/agents/rescan", {}); }
+    protectAll() { return this.post(op("agents.protect_all"), {}); }
+    rescan() { return this.post(op("agents.rescan"), {}); }
     /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
      * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */
-    keptPrompt(id, entry) { return this.fetchOne(`/api/v1/agents/instances/${one(id)}/prompts`, { entry }); }
+    keptPrompt(id, entry) { return this.fetchOne(op("agents.kept_prompt", id), { entry }); }
 }
-const NETWORK = "/api/v1/shields/network-shield/";
 /** Network Shield: the machine, its internet traffic, SSH access and the freeze, the public lists, remote access.
  * Every call is the owner's. What turns protection down (approving a key, lowering SSH access, lifting a freeze,
  * accepting a list's new size, unlocking remote access, switching the automatic block off, unblocking an address)
  * waits for the person (`Change.wait`). `freezeMachine` freezes at the trusted level only, which the person can lift
  * themselves (a full freeze, which only the organisation can lift, is never a client's). */
 export class NetworkShield extends Namespace {
-    system() { return this.fetchOne(NETWORK + "system"); }
-    traffic() { return this.fetchOne(NETWORK + "traffic"); }
-    ssh() { return this.fetchOne(NETWORK + "ssh"); }
-    freeze() { return this.fetchOne(NETWORK + "freeze"); }
-    lists() { return this.fetchPage(NETWORK + "lists"); }
-    remote() { return this.fetchOne(NETWORK + "remote"); }
+    system() { return this.fetchOne(op("shields.network.system")); }
+    traffic() { return this.fetchOne(op("shields.network.traffic")); }
+    ssh() { return this.fetchOne(op("shields.network.ssh")); }
+    freeze() { return this.fetchOne(op("shields.network.freeze")); }
+    lists() { return this.fetchPage(op("shields.network.lists")); }
+    remote() { return this.fetchOne(op("shields.network.remote")); }
     /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
     sshSettings(options) {
-        return this.change(NETWORK + "ssh/settings", { remove_unreadable: options.removeUnreadable ?? [],
+        return this.change(op("shields.network.ssh_settings"), { remove_unreadable: options.removeUnreadable ?? [],
             ...(options.level !== undefined ? { level: options.level } : {}) });
     }
     /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
-    approveKey(fingerprint, users = []) { return this.change(NETWORK + "ssh/keys/approve", { fingerprint, users }); }
-    unapproveKey(fingerprint) { return this.change(NETWORK + "ssh/keys/unapprove", { fingerprint }); }
+    approveKey(fingerprint, users = []) { return this.change(op("shields.network.approve_key"), { fingerprint, users }); }
+    unapproveKey(fingerprint) { return this.change(op("shields.network.unapprove_key"), { fingerprint }); }
     /** Remove a key from `user`'s authorized-keys file (the system protection helper does it). */
-    removeKey(user, fingerprint) { return this.change(NETWORK + "ssh/keys/remove", { user, fingerprint }); }
+    removeKey(user, fingerprint) { return this.change(op("shields.network.remove_key"), { user, fingerprint }); }
     /** Freeze this machine now (at once): only approved SSH keys and the organisation's addresses stay reachable.
      * `reason` is shown with the freeze; `autoReleaseSeconds` lifts it by itself after that long (0 never). */
     freezeMachine(options = {}) {
-        return this.change(NETWORK + "freeze", { reason: options.reason ?? "", auto_release_seconds: options.autoReleaseSeconds ?? 0 });
+        return this.change(op("shields.network.freeze_machine"), { reason: options.reason ?? "", auto_release_seconds: options.autoReleaseSeconds ?? 0 });
     }
     /** Lift the freeze: with the organisation's release code, or the person's own yes (that waits for them). */
     unfreeze(releaseCode) {
-        return this.change(NETWORK + "freeze/lift", releaseCode ? { by: "code", release_code: releaseCode } : { by: "local" });
+        return this.change(op("shields.network.unfreeze"), releaseCode ? { by: "code", release_code: releaseCode } : { by: "local" });
     }
     /** Lift the freeze with the organisation's signed release: its ed25519 signature and the command, expiry and machine
      * it is bound to (that waits for the person). */
     unfreezeSigned(signatureHex, options = {}) {
-        return this.change(NETWORK + "freeze/lift", { by: "organisation", signature_hex: signatureHex, command_id: options.commandId ?? "",
+        return this.change(op("shields.network.unfreeze"), { by: "organisation", signature_hex: signatureHex, command_id: options.commandId ?? "",
             expires_at: options.expiresAt ?? 0, machine_id: options.machineId ?? "" });
     }
     /** Accept a public list's new size (that waits for the person); the change's value is every list. */
-    acceptListSize(list) { return this.change(NETWORK + "lists/accept-size", { list }, true); }
+    acceptListSize(list) { return this.change(op("shields.network.accept_list_size"), { list }, true); }
     /** Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person). */
     remoteSettings(options) {
-        return this.change(NETWORK + "remote/settings", { ...(options.lock !== undefined ? { lock: options.lock } : {}),
+        return this.change(op("shields.network.remote_settings"), { ...(options.lock !== undefined ? { lock: options.lock } : {}),
             ...(options.autoBlock !== undefined ? { brute_force_enabled: options.autoBlock } : {}) });
     }
     /** Unblock an address the automatic block blocked (that waits for the person). */
-    unblock(ip) { return this.change(NETWORK + "remote/unblock", { ip }); }
+    unblock(ip) { return this.change(op("shields.network.unblock"), { ip }); }
 }
 /** File Shield: the files and folders protected from agents, its refusals and real-time changes, and the OS sandbox.
  * Every call is the owner's. Protecting is at once; stopping protection waits for the person (`Change.wait`). */
 export class FileShield extends Namespace {
-    protected() { return this.fetchPage("/api/v1/shields/file-shield/protected"); }
+    protected() { return this.fetchPage(op("shields.files.protected")); }
     /** Protect one more file or folder (from `~/` or `/`); the change's value is the protected list. */
-    protect(path) { return this.change("/api/v1/shields/file-shield/protected", { path }, true); }
+    protect(path) { return this.change(op("shields.files.protect"), { path }, true); }
     /** Stop protecting a file or folder: it turns protection down, so it waits for the person. */
-    unprotect(path) { return this.change("/api/v1/shields/file-shield/protected/remove", { path }, true); }
-    refusals(limit = 50) { return this.fetchPage("/api/v1/shields/file-shield/refusals", { limit }); }
+    unprotect(path) { return this.change(op("shields.files.unprotect"), { path }, true); }
+    refusals(limit = 50) { return this.fetchPage(op("shields.files.refusals"), { limit }); }
     /** The real-time changes after `cursor`; read on from the page's `next_cursor` (also when it is empty). */
-    changes(cursor) { return this.fetchPage("/api/v1/shields/file-shield/changes", { cursor }); }
-    sandbox() { return this.fetchOne("/api/v1/shields/file-shield/sandbox"); }
+    changes(cursor) { return this.fetchPage(op("shields.files.changes"), { cursor }); }
+    sandbox() { return this.fetchOne(op("shields.files.sandbox")); }
     /** Relaunch GUI editor `app` (`cursor` | `windsurf`) inside the sandbox. */
-    openInSandbox(app) { return this.change("/api/v1/shields/file-shield/sandbox/open", { app }); }
+    openInSandbox(app) { return this.change(op("shields.files.open"), { app }); }
 }
 export class Shields extends Namespace {
     network;
     files;
     constructor(c) { super(c); this.network = new NetworkShield(c); this.files = new FileShield(c); }
-    list() { return this.fetchPage("/api/v1/shields"); }
-    get(id) { return this.fetchOne(`/api/v1/shields/${one(id)}`); }
+    list() { return this.fetchPage(op("shields.list")); }
+    get(id) { return this.fetchOne(op("shields.get", id)); }
     /** The shield's local events report, newest first (never the person's request in a list). */
-    events(id) { return this.fetchPage(`/api/v1/shields/${one(id)}/events`); }
+    events(id) { return this.fetchPage(op("shields.events", id)); }
     /** One event whole (the person's request and the story that quotes it) by its `event_id`, while the person's
      * conversation-text switch allows this program (else `ScopeRefused`). */
-    event(id, eventId) { return this.fetchOne(`/api/v1/shields/${one(id)}/event`, { event: eventId }); }
+    event(id, eventId) { return this.fetchOne(op("shields.event", id), { event: eventId }); }
     /** The shield's settings form (its fields, the engage switch first) and its saved values. */
-    settings(id) { return this.fetchOne(`/api/v1/shields/${one(id)}/settings`); }
+    settings(id) { return this.fetchOne(op("shields.settings", id)); }
     /** Switch the shield on or off and/or replace some fields' values (by key), or remove stored entries not in force
      * (by key, their text). What is not named is kept; turning protection down waits for the person. */
     updateSettings(id, options) {
         const pairs = (found = {}) => Object.entries(found).map(([key, values]) => ({ key, values }));
-        return this.change(`/api/v1/shields/${one(id)}/settings`, { values: pairs(options.values), remove_unreadable: pairs(options.removeUnreadable),
+        return this.change(op("shields.update_settings", id), { values: pairs(options.values), remove_unreadable: pairs(options.removeUnreadable),
             ...(options.enabled !== undefined ? { enabled: options.enabled } : {}) });
     }
 }
 /** The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it. */
 export class Protection extends Namespace {
-    get() { return this.fetchOne("/api/v1/protection"); }
-    set(stopped) { return this.change("/api/v1/protection", { stopped }); }
+    get() { return this.fetchOne(op("protection.get")); }
+    set(stopped) { return this.change(op("protection.set"), { stopped }); }
 }
 export class Jobs extends Namespace {
-    get(id) { return this.fetchOne(`/api/v1/jobs/${one(id)}`); }
+    get(id) { return this.fetchOne(op("jobs.get", id)); }
 }

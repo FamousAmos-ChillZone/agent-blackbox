@@ -13,6 +13,14 @@
 import type * as m from "./models.ts";
 import { type Answer } from "./wire.ts";
 export declare const POLL_MS = 500;
+/** Where one call goes: the route's method, and its path with the id filled in. */
+export interface Target {
+    method: string;
+    path: string;
+}
+/** The method and path of `operation` (the generated `ROUTES`), its `{id}` filled with `id` as one encoded segment.
+ * An operation the table does not have, an id missing, or one given to a route without one, throws. */
+export declare function op(operation: string, id?: string | number): Target;
 /** What a namespace needs from its client. */
 export interface Requester {
     request(method: string, path: string, options?: {
@@ -60,10 +68,10 @@ export declare class Change<T> {
 declare class Namespace {
     protected readonly c: Requester;
     constructor(c: Requester);
-    protected fetchOne<T>(path: string, values?: Record<string, string | number | null | undefined>): Promise<T>;
-    protected fetchPage<T>(path: string, values?: Record<string, string | number | null | undefined>): Promise<Page<T>>;
-    protected post<T>(path: string, body: unknown): Promise<T>;
-    protected change<T>(path: string, body: unknown, many?: boolean): Promise<Change<T>>;
+    protected fetchOne<T>(target: Target, values?: Record<string, string | number | null | undefined>): Promise<T>;
+    protected fetchPage<T>(target: Target, values?: Record<string, string | number | null | undefined>): Promise<Page<T>>;
+    protected post<T>(target: Target, body: unknown): Promise<T>;
+    protected change<T>(target: Target, body: unknown, many?: boolean): Promise<Change<T>>;
 }
 export declare class Findings extends Namespace {
     recent(options?: {

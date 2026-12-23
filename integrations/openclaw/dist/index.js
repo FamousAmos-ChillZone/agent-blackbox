@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:07d70760c98191b77efc253ff24c80ba9e1eff26a298351ba9a3899b0ce2e0f4 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ac78ee8e5d48594d9aae0d870aeb700b4d6d2be4f56afcb88ad2f8cbb4e3146d */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3968,11 +3968,104 @@ function readOwnerKey(home) {
   }
 }
 
+// ../../plugins/blackbox/sdk/typescript/dist/models.js
+var ROUTES = [
+  { method: "GET", path: "/api/v1/health", operation: "health.get", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/check", operation: "check.run", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/findings", operation: "findings.recent", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/findings/{id}", operation: "findings.get", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/findings/occurrences/{id}", operation: "findings.occurrence", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/findings/occurrences/{id}/watch", operation: "findings.watch", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/events", operation: "events.read", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/approvals", operation: "approvals.waiting", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/approvals/{id}", operation: "approvals.get", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/approvals/{id}/answer", operation: "approvals.answer", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "POST", path: "/api/v1/approvals/{id}/challenge", operation: "approvals.challenge", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "POST", path: "/api/v1/approvals/{id}/confirm", operation: "approvals.confirm", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "GET", path: "/api/v1/permissions", operation: "permissions.list", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/permissions", operation: "permissions.set", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "GET", path: "/api/v1/permissions/catalogue", operation: "permissions.catalogue", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/permissions/clear", operation: "permissions.clear", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "POST", path: "/api/v1/permissions/folders/clear", operation: "permissions.folders_clear", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "POST", path: "/api/v1/permissions/open-places", operation: "permissions.open_place_accept", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "POST", path: "/api/v1/permissions/open-places/clear", operation: "permissions.open_place_clear", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "POST", path: "/api/v1/permissions/restart-needed/stop", operation: "permissions.stop_for_restart", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "GET", path: "/api/v1/asks/held-back", operation: "permissions.held_back", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/asks", operation: "permissions.requests", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/asks", operation: "permissions.request", scopes: ["agent"], changes: true, mayHold: false },
+  { method: "POST", path: "/api/v1/asks/{id}/answer", operation: "permissions.answer", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "GET", path: "/api/v1/agents", operation: "agents.list", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/instances", operation: "agents.instances", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/history/facets", operation: "agents.history_facets", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/instances/{id}", operation: "agents.instance", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/instances/{id}/prompts", operation: "agents.kept_prompt", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/instances/{id}/actions", operation: "agents.instance_actions", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/profiles", operation: "agents.profiles", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/profiles/detail", operation: "agents.profile", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/processes/{id}", operation: "agents.process", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/coverage", operation: "agents.coverage", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/unprotected", operation: "agents.unprotected", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "POST", path: "/api/v1/agents/{id}/forget", operation: "agents.forget", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "GET", path: "/api/v1/agents/connected", operation: "agents.connected", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/attach-coverage", operation: "agents.attach_coverage", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/agents/protect-all", operation: "agents.protect_all", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "POST", path: "/api/v1/agents/rescan", operation: "agents.rescan", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "GET", path: "/api/v1/shields", operation: "shields.list", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/{id}", operation: "shields.get", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/{id}/events", operation: "shields.events", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/{id}/event", operation: "shields.event", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/network-shield/ssh", operation: "shields.network.ssh", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/network-shield/freeze", operation: "shields.network.freeze", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/network-shield/system", operation: "shields.network.system", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/network-shield/traffic", operation: "shields.network.traffic", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/shields/network-shield/ssh/settings", operation: "shields.network.ssh_settings", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "POST", path: "/api/v1/shields/network-shield/ssh/keys/approve", operation: "shields.network.approve_key", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "POST", path: "/api/v1/shields/network-shield/ssh/keys/unapprove", operation: "shields.network.unapprove_key", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "POST", path: "/api/v1/shields/network-shield/ssh/keys/remove", operation: "shields.network.remove_key", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "POST", path: "/api/v1/shields/network-shield/freeze", operation: "shields.network.freeze_machine", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "POST", path: "/api/v1/shields/network-shield/freeze/lift", operation: "shields.network.unfreeze", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "GET", path: "/api/v1/shields/network-shield/lists", operation: "shields.network.lists", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/shields/network-shield/lists/accept-size", operation: "shields.network.accept_list_size", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "GET", path: "/api/v1/shields/network-shield/remote", operation: "shields.network.remote", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/shields/network-shield/remote/settings", operation: "shields.network.remote_settings", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "POST", path: "/api/v1/shields/network-shield/remote/unblock", operation: "shields.network.unblock", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "GET", path: "/api/v1/shields/file-shield/protected", operation: "shields.files.protected", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/shields/file-shield/protected", operation: "shields.files.protect", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "POST", path: "/api/v1/shields/file-shield/protected/remove", operation: "shields.files.unprotect", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "GET", path: "/api/v1/shields/file-shield/refusals", operation: "shields.files.refusals", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/file-shield/changes", operation: "shields.files.changes", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/file-shield/sandbox", operation: "shields.files.sandbox", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/shields/file-shield/sandbox/open", operation: "shields.files.open", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "GET", path: "/api/v1/threats", operation: "threats.status", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/threats/lookup", operation: "threats.lookup", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/threats/rules/{id}", operation: "threats.rule", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/threats/sync", operation: "threats.sync", scopes: ["owner"], changes: true, mayHold: false },
+  { method: "GET", path: "/api/v1/jobs/{id}", operation: "jobs.get", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/hooks/event", operation: "hooks.event", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/protection", operation: "protection.get", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/protection", operation: "protection.set", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "POST", path: "/api/v1/threats/accept-listing", operation: "threats.accept_listing", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "GET", path: "/api/v1/settings", operation: "settings.get", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/shields/{id}/settings", operation: "shields.settings", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "POST", path: "/api/v1/shields/{id}/settings", operation: "shields.update_settings", scopes: ["owner"], changes: true, mayHold: true },
+  { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true }
+];
+
 // ../../plugins/blackbox/sdk/typescript/dist/wire.js
 var HELD = 428;
 
 // ../../plugins/blackbox/sdk/typescript/dist/namespaces.js
 var POLL_MS2 = 500;
+var BY_OPERATION = new Map(ROUTES.map((route) => [route.operation, route]));
+function op(operation, id) {
+  const route = BY_OPERATION.get(operation);
+  if (!route)
+    throw new Error(`no v1 operation ${operation}`);
+  if (route.path.includes("{id}") !== (id !== void 0))
+    throw new Error(`${operation} ${id === void 0 ? "needs" : "takes no"} id`);
+  return { method: route.method, path: id === void 0 ? route.path : route.path.replace("{id}", encodeURIComponent(String(id))) };
+}
 var PageNotFollowable = class extends Error {
   name = "PageNotFollowable";
 };
@@ -4047,137 +4140,136 @@ var Namespace = class {
   constructor(c) {
     this.c = c;
   }
-  async fetchOne(path6, values = {}) {
-    return (await this.c.request("GET", path6, { query: query(values) })).body;
+  async fetchOne(target, values = {}) {
+    return (await this.c.request(target.method, target.path, { query: query(values) })).body;
   }
-  async fetchPage(path6, values = {}) {
-    return page(await this.c.request("GET", path6, { query: query(values) }), (cursor) => this.fetchPage(path6, { ...values, cursor }));
+  async fetchPage(target, values = {}) {
+    return page(await this.c.request(target.method, target.path, { query: query(values) }), (cursor) => this.fetchPage(target, { ...values, cursor }));
   }
-  async post(path6, body) {
-    return (await this.c.request("POST", path6, { body })).body;
+  async post(target, body) {
+    return (await this.c.request(target.method, target.path, { body })).body;
   }
-  async change(path6, body, many = false) {
-    const answer = await this.c.request("POST", path6, { body });
+  async change(target, body, many = false) {
+    const answer = await this.c.request(target.method, target.path, { body });
     if (answer.status === HELD) {
       const approval = answer.body.approval;
-      return new Change(false, null, approval, (id) => this.fetchOne(`/api/v1/approvals/${encodeURIComponent(id)}`), () => this.change(path6, body, many));
+      return new Change(false, null, approval, (id) => this.fetchOne(op("approvals.get", id)), () => this.change(target, body, many));
     }
     return new Change(true, many ? page(answer) : answer.body, null);
   }
 };
-var one = encodeURIComponent;
 var Findings = class extends Namespace {
   recent(options2 = {}) {
-    return this.fetchPage("/api/v1/findings", { limit: options2.limit ?? 20, cursor: options2.cursor });
+    return this.fetchPage(op("findings.recent"), { limit: options2.limit ?? 20, cursor: options2.cursor });
   }
   get(id) {
-    return this.fetchOne(`/api/v1/findings/${one(id)}`);
+    return this.fetchOne(op("findings.get", id));
   }
   /** One finding occurrence; with `conversation`, the conversation around it while the person's switch allows this
    * program (else `ScopeRefused`). Owner only; every read is audited first. */
   occurrence(occurrence, options2 = {}) {
-    return this.fetchOne(`/api/v1/findings/occurrences/${one(occurrence)}`, { include: options2.conversation ? "conversation" : void 0 });
+    return this.fetchOne(op("findings.occurrence", occurrence), { include: options2.conversation ? "conversation" : void 0 });
   }
   /** A watch rule pre-filled from one stored finding (the host or package it names; `suggested` false when none). Owner only. */
   watchSuggestion(occurrence) {
-    return this.fetchOne(`/api/v1/findings/occurrences/${one(occurrence)}/watch`);
+    return this.fetchOne(op("findings.watch", occurrence));
   }
 };
 var AgentPermissions = class extends Namespace {
   list(agent) {
-    return this.fetchPage("/api/v1/permissions", { agent });
+    return this.fetchPage(op("permissions.list"), { agent });
   }
   requests() {
-    return this.fetchPage("/api/v1/asks");
+    return this.fetchPage(op("permissions.requests"));
   }
   /** Ask the person for a permission this agent does not have. */
   request(capability, options2 = {}) {
-    return this.post("/api/v1/asks", { capability, what: options2.what ?? "", reason: options2.reason ?? "" });
+    return this.post(op("permissions.request"), { capability, what: options2.what ?? "", reason: options2.reason ?? "" });
   }
 };
 var Permissions = class extends AgentPermissions {
   /** Tightening applies at once; loosening resolves to a held change. */
   set(capability, mode2, options2 = {}) {
-    return this.change("/api/v1/permissions", { capability, mode: mode2, agents: options2.agents ?? [], project: options2.project ?? null }, true);
+    return this.change(op("permissions.set"), { capability, mode: mode2, agents: options2.agents ?? [], project: options2.project ?? null }, true);
   }
   /** Answer with one of the ask's `answers` (`always` still answers, as an older client's); `project` keeps an
    * `agent` or `all` allow to the ask's `project_choice`. Every allow waits for the person; deny applies at once. */
   answer(askId, answer, project = false) {
-    return this.change(`/api/v1/asks/${one(askId)}/answer`, { answer, project });
+    return this.change(op("permissions.answer", askId), { answer, project });
   }
   /** The permissions Blackbox stopped asking an agent about after several denials (one line each). */
   heldBack() {
-    return this.fetchPage("/api/v1/asks/held-back");
+    return this.fetchPage(op("permissions.held_back"));
   }
   /** The permissions card: each permission explained where it is set, the exceptions, the agents waiting for a
    * restart and the lists no setting relaxes — for every agent, or one agent and/or one project. */
   catalogue(options2 = {}) {
-    return this.fetchOne("/api/v1/permissions/catalogue", { agent: options2.agent, project: options2.project });
+    return this.fetchOne(op("permissions.catalogue"), { agent: options2.agent, project: options2.project });
   }
   /** Remove one rule (by its words, or an unreadable stored row by `row`); removing a block waits for the person. */
   clear(rule) {
-    return this.change("/api/v1/permissions/clear", rule);
+    return this.change(op("permissions.clear"), rule);
   }
   clearFolder(rule) {
-    return this.change("/api/v1/permissions/folders/clear", rule);
+    return this.change(op("permissions.folders_clear"), rule);
   }
   /** Accept a place this machine could not close to agents as open (that waits for the person). */
   acceptOpenPlace(path6) {
-    return this.change("/api/v1/permissions/open-places", { path: path6 });
+    return this.change(op("permissions.open_place_accept"), { path: path6 });
   }
   clearOpenPlace(place) {
-    return this.change("/api/v1/permissions/open-places/clear", place);
+    return this.change(op("permissions.open_place_clear"), place);
   }
   /** Stop a running agent that still has its old permissions, so it restarts with the new ones (the person confirms). */
   stopForRestart(instance) {
-    return this.change("/api/v1/permissions/restart-needed/stop", { instance });
+    return this.change(op("permissions.stop_for_restart"), { instance });
   }
 };
 var Threats = class extends Namespace {
   status() {
-    return this.fetchOne("/api/v1/threats");
+    return this.fetchOne(op("threats.status"));
   }
   /** What the graph says about one exact value (a domain, an address, a package). */
   lookup(value) {
-    return this.fetchOne("/api/v1/threats/lookup", { value });
+    return this.fetchOne(op("threats.lookup"), { value });
   }
 };
 var OwnerThreats = class extends Threats {
   sync() {
-    return this.post("/api/v1/threats/sync", {});
+    return this.post(op("threats.sync"), {});
   }
   /** Accept that verified records the node listed before are gone; it waits for the person. */
   acceptListing() {
-    return this.change("/api/v1/threats/accept-listing", {});
+    return this.change(op("threats.accept_listing"), {});
   }
   /** What the verified graph says about one rule, by its identifier (a finding's rule id); NotFound when unlisted. */
   rule(identifier) {
-    return this.fetchOne(`/api/v1/threats/rules/${one(identifier)}`);
+    return this.fetchOne(op("threats.rule", identifier));
   }
 };
 var Settings = class extends Namespace {
   get() {
-    return this.fetchOne("/api/v1/settings");
+    return this.fetchOne(op("settings.get"));
   }
   /** Lowering protection resolves to a held change (sharing consent is not a setting). */
   update(change) {
-    return this.change("/api/v1/settings", Object.fromEntries(Object.entries(change).filter(([, value]) => value !== null && value !== void 0)));
+    return this.change(op("settings.update"), Object.fromEntries(Object.entries(change).filter(([, value]) => value !== null && value !== void 0)));
   }
 };
 var Approvals = class extends Namespace {
   waiting() {
-    return this.fetchPage("/api/v1/approvals");
+    return this.fetchPage(op("approvals.waiting"));
   }
   get(id) {
-    return this.fetchOne(`/api/v1/approvals/${one(id)}`);
+    return this.fetchOne(op("approvals.get", id));
   }
   /** `blackbox approve`'s first step: a one-time challenge root proves from the person's own terminal. */
   challenge(id) {
-    return this.post(`/api/v1/approvals/${one(id)}/challenge`, {});
+    return this.post(op("approvals.challenge", id), {});
   }
   /** Its second step: approved only when root wrote the challenge (refused: `ApprovalDenied`). */
   confirm(id) {
-    return this.post(`/api/v1/approvals/${one(id)}/confirm`, {});
+    return this.post(op("approvals.confirm", id), {});
   }
   /**
    * A companion app's answer: `proof` is the hex HMAC-SHA256, with its paired key, of
@@ -4185,16 +4277,16 @@ var Approvals = class extends Namespace {
    * the person paired: any other program, or a proof that does not fit, is refused (`NotAuthorized`).
    */
   answer(id, answer) {
-    return this.post(`/api/v1/approvals/${one(id)}/answer`, { approve: answer.approve === true, proof: String(answer.proof) });
+    return this.post(op("approvals.answer", id), { approve: answer.approve === true, proof: String(answer.proof) });
   }
 };
 var Agents = class extends Namespace {
   list() {
-    return this.fetchPage("/api/v1/agents");
+    return this.fetchPage(op("agents.list"));
   }
   /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
   instances(options2 = {}) {
-    return this.fetchPage("/api/v1/agents/instances", {
+    return this.fetchPage(op("agents.instances"), {
       state: options2.state ?? "live",
       limit: options2.limit ?? 20,
       cursor: options2.cursor,
@@ -4209,115 +4301,114 @@ var Agents = class extends Namespace {
   }
   /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
   profile(agent, home, project) {
-    return this.fetchOne("/api/v1/agents/profiles/detail", { agent, home, project });
+    return this.fetchOne(op("agents.profile"), { agent, home, project });
   }
   /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
   historyFacets(kind = "session") {
-    return this.fetchOne("/api/v1/agents/history/facets", { kind });
+    return this.fetchOne(op("agents.history_facets"), { kind });
   }
   /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
   actions(id, options2 = {}) {
-    return this.fetchPage(`/api/v1/agents/instances/${one(id)}/actions`, { limit: options2.limit ?? 50, cursor: options2.cursor });
+    return this.fetchPage(op("agents.instance_actions", id), { limit: options2.limit ?? 50, cursor: options2.cursor });
   }
   /** Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running. */
   profiles() {
-    return this.fetchPage("/api/v1/agents/profiles");
+    return this.fetchPage(op("agents.profiles"));
   }
   /** One process: whose agent session it is, its program, its code signer and its sandbox. */
   process(pid) {
-    return this.fetchOne(`/api/v1/agents/processes/${Math.trunc(pid)}`);
+    return this.fetchOne(op("agents.process", Math.trunc(pid)));
   }
   instance(id) {
-    return this.fetchOne(`/api/v1/agents/instances/${one(id)}`);
+    return this.fetchOne(op("agents.instance", id));
   }
   /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
   coverage() {
-    return this.fetchPage("/api/v1/agents/coverage");
+    return this.fetchPage(op("agents.coverage"));
   }
   /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
   unprotected() {
-    return this.fetchPage("/api/v1/agents/unprotected");
+    return this.fetchPage(op("agents.unprotected"));
   }
   protect(id, on = true) {
-    return this.change(`/api/v1/agents/${one(id)}/protection`, { on });
+    return this.change(op("agents.protect", id), { on });
   }
   /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
   forget(id) {
-    return this.change(`/api/v1/agents/${one(id)}/forget`, {});
+    return this.change(op("agents.forget", id), {});
   }
   /** The Connected agents strip: one card per protected agent, whether it is active and its findings. */
   connected() {
-    return this.fetchPage("/api/v1/agents/connected");
+    return this.fetchPage(op("agents.connected"));
   }
   /** Whether new agents are protected automatically, the agents not protected, and the recent automatic ones. */
   attachCoverage() {
-    return this.fetchOne("/api/v1/agents/attach-coverage");
+    return this.fetchOne(op("agents.attach_coverage"));
   }
   /** Protect every agent, now and later (never one the person switched off): how many, and every error. A half that
    * failed is still an answer, not a thrown error: read `errors`. */
   protectAll() {
-    return this.post("/api/v1/agents/protect-all", {});
+    return this.post(op("agents.protect_all"), {});
   }
   rescan() {
-    return this.post("/api/v1/agents/rescan", {});
+    return this.post(op("agents.rescan"), {});
   }
   /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
    * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */
   keptPrompt(id, entry) {
-    return this.fetchOne(`/api/v1/agents/instances/${one(id)}/prompts`, { entry });
+    return this.fetchOne(op("agents.kept_prompt", id), { entry });
   }
 };
-var NETWORK = "/api/v1/shields/network-shield/";
 var NetworkShield = class extends Namespace {
   system() {
-    return this.fetchOne(NETWORK + "system");
+    return this.fetchOne(op("shields.network.system"));
   }
   traffic() {
-    return this.fetchOne(NETWORK + "traffic");
+    return this.fetchOne(op("shields.network.traffic"));
   }
   ssh() {
-    return this.fetchOne(NETWORK + "ssh");
+    return this.fetchOne(op("shields.network.ssh"));
   }
   freeze() {
-    return this.fetchOne(NETWORK + "freeze");
+    return this.fetchOne(op("shields.network.freeze"));
   }
   lists() {
-    return this.fetchPage(NETWORK + "lists");
+    return this.fetchPage(op("shields.network.lists"));
   }
   remote() {
-    return this.fetchOne(NETWORK + "remote");
+    return this.fetchOne(op("shields.network.remote"));
   }
   /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
   sshSettings(options2) {
-    return this.change(NETWORK + "ssh/settings", {
+    return this.change(op("shields.network.ssh_settings"), {
       remove_unreadable: options2.removeUnreadable ?? [],
       ...options2.level !== void 0 ? { level: options2.level } : {}
     });
   }
   /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
   approveKey(fingerprint, users = []) {
-    return this.change(NETWORK + "ssh/keys/approve", { fingerprint, users });
+    return this.change(op("shields.network.approve_key"), { fingerprint, users });
   }
   unapproveKey(fingerprint) {
-    return this.change(NETWORK + "ssh/keys/unapprove", { fingerprint });
+    return this.change(op("shields.network.unapprove_key"), { fingerprint });
   }
   /** Remove a key from `user`'s authorized-keys file (the system protection helper does it). */
   removeKey(user, fingerprint) {
-    return this.change(NETWORK + "ssh/keys/remove", { user, fingerprint });
+    return this.change(op("shields.network.remove_key"), { user, fingerprint });
   }
   /** Freeze this machine now (at once): only approved SSH keys and the organisation's addresses stay reachable.
    * `reason` is shown with the freeze; `autoReleaseSeconds` lifts it by itself after that long (0 never). */
   freezeMachine(options2 = {}) {
-    return this.change(NETWORK + "freeze", { reason: options2.reason ?? "", auto_release_seconds: options2.autoReleaseSeconds ?? 0 });
+    return this.change(op("shields.network.freeze_machine"), { reason: options2.reason ?? "", auto_release_seconds: options2.autoReleaseSeconds ?? 0 });
   }
   /** Lift the freeze: with the organisation's release code, or the person's own yes (that waits for them). */
   unfreeze(releaseCode) {
-    return this.change(NETWORK + "freeze/lift", releaseCode ? { by: "code", release_code: releaseCode } : { by: "local" });
+    return this.change(op("shields.network.unfreeze"), releaseCode ? { by: "code", release_code: releaseCode } : { by: "local" });
   }
   /** Lift the freeze with the organisation's signed release: its ed25519 signature and the command, expiry and machine
    * it is bound to (that waits for the person). */
   unfreezeSigned(signatureHex, options2 = {}) {
-    return this.change(NETWORK + "freeze/lift", {
+    return this.change(op("shields.network.unfreeze"), {
       by: "organisation",
       signature_hex: signatureHex,
       command_id: options2.commandId ?? "",
@@ -4327,45 +4418,45 @@ var NetworkShield = class extends Namespace {
   }
   /** Accept a public list's new size (that waits for the person); the change's value is every list. */
   acceptListSize(list) {
-    return this.change(NETWORK + "lists/accept-size", { list }, true);
+    return this.change(op("shields.network.accept_list_size"), { list }, true);
   }
   /** Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person). */
   remoteSettings(options2) {
-    return this.change(NETWORK + "remote/settings", {
+    return this.change(op("shields.network.remote_settings"), {
       ...options2.lock !== void 0 ? { lock: options2.lock } : {},
       ...options2.autoBlock !== void 0 ? { brute_force_enabled: options2.autoBlock } : {}
     });
   }
   /** Unblock an address the automatic block blocked (that waits for the person). */
   unblock(ip) {
-    return this.change(NETWORK + "remote/unblock", { ip });
+    return this.change(op("shields.network.unblock"), { ip });
   }
 };
 var FileShield = class extends Namespace {
   protected() {
-    return this.fetchPage("/api/v1/shields/file-shield/protected");
+    return this.fetchPage(op("shields.files.protected"));
   }
   /** Protect one more file or folder (from `~/` or `/`); the change's value is the protected list. */
   protect(path6) {
-    return this.change("/api/v1/shields/file-shield/protected", { path: path6 }, true);
+    return this.change(op("shields.files.protect"), { path: path6 }, true);
   }
   /** Stop protecting a file or folder: it turns protection down, so it waits for the person. */
   unprotect(path6) {
-    return this.change("/api/v1/shields/file-shield/protected/remove", { path: path6 }, true);
+    return this.change(op("shields.files.unprotect"), { path: path6 }, true);
   }
   refusals(limit = 50) {
-    return this.fetchPage("/api/v1/shields/file-shield/refusals", { limit });
+    return this.fetchPage(op("shields.files.refusals"), { limit });
   }
   /** The real-time changes after `cursor`; read on from the page's `next_cursor` (also when it is empty). */
   changes(cursor) {
-    return this.fetchPage("/api/v1/shields/file-shield/changes", { cursor });
+    return this.fetchPage(op("shields.files.changes"), { cursor });
   }
   sandbox() {
-    return this.fetchOne("/api/v1/shields/file-shield/sandbox");
+    return this.fetchOne(op("shields.files.sandbox"));
   }
   /** Relaunch GUI editor `app` (`cursor` | `windsurf`) inside the sandbox. */
   openInSandbox(app) {
-    return this.change("/api/v1/shields/file-shield/sandbox/open", { app });
+    return this.change(op("shields.files.open"), { app });
   }
 };
 var Shields = class extends Namespace {
@@ -4377,29 +4468,29 @@ var Shields = class extends Namespace {
     this.files = new FileShield(c);
   }
   list() {
-    return this.fetchPage("/api/v1/shields");
+    return this.fetchPage(op("shields.list"));
   }
   get(id) {
-    return this.fetchOne(`/api/v1/shields/${one(id)}`);
+    return this.fetchOne(op("shields.get", id));
   }
   /** The shield's local events report, newest first (never the person's request in a list). */
   events(id) {
-    return this.fetchPage(`/api/v1/shields/${one(id)}/events`);
+    return this.fetchPage(op("shields.events", id));
   }
   /** One event whole (the person's request and the story that quotes it) by its `event_id`, while the person's
    * conversation-text switch allows this program (else `ScopeRefused`). */
   event(id, eventId) {
-    return this.fetchOne(`/api/v1/shields/${one(id)}/event`, { event: eventId });
+    return this.fetchOne(op("shields.event", id), { event: eventId });
   }
   /** The shield's settings form (its fields, the engage switch first) and its saved values. */
   settings(id) {
-    return this.fetchOne(`/api/v1/shields/${one(id)}/settings`);
+    return this.fetchOne(op("shields.settings", id));
   }
   /** Switch the shield on or off and/or replace some fields' values (by key), or remove stored entries not in force
    * (by key, their text). What is not named is kept; turning protection down waits for the person. */
   updateSettings(id, options2) {
     const pairs = (found = {}) => Object.entries(found).map(([key, values]) => ({ key, values }));
-    return this.change(`/api/v1/shields/${one(id)}/settings`, {
+    return this.change(op("shields.update_settings", id), {
       values: pairs(options2.values),
       remove_unreadable: pairs(options2.removeUnreadable),
       ...options2.enabled !== void 0 ? { enabled: options2.enabled } : {}
@@ -4408,20 +4499,20 @@ var Shields = class extends Namespace {
 };
 var Protection = class extends Namespace {
   get() {
-    return this.fetchOne("/api/v1/protection");
+    return this.fetchOne(op("protection.get"));
   }
   set(stopped) {
-    return this.change("/api/v1/protection", { stopped });
+    return this.change(op("protection.set"), { stopped });
   }
 };
 var Jobs = class extends Namespace {
   get(id) {
-    return this.fetchOne(`/api/v1/jobs/${one(id)}`);
+    return this.fetchOne(op("jobs.get", id));
   }
 };
 
 // ../../plugins/blackbox/sdk/typescript/dist/events.js
-var PATH = "/api/v1/events";
+var PATH = op("events.read").path;
 var MAX_WAIT_SECONDS = 25;
 var AWAY_PAUSE_MS = 1e3;
 var FOLLOW_EVENTS = "the event log never ends: follow it with bb.events.stream({ cursor }), or ask bb.events.read({ cursor: page.nextCursor })";
@@ -4567,7 +4658,7 @@ function verify(key, nonce, port, instanceId, proof) {
 var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1"]);
 var MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 var TOKEN_HEADER = "x-blackbox-token";
-var HEALTH_PATH = "/api/v1/health";
+var HEALTH_PATH = ROUTES.find((route) => route.operation === "health.get").path;
 var UNREACHABLE = /* @__PURE__ */ new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "EADDRNOTAVAIL"]);
 var Transport = class {
   host;
@@ -4696,8 +4787,8 @@ var Transport = class {
 // ../../plugins/blackbox/sdk/typescript/dist/client.js
 var API = "v1";
 var MIN_ENGINE_VERSION = "1.9.1";
-var HEALTH_PATH2 = "/api/v1/health";
-var CHECK_PATH = "/api/v1/check";
+var HEALTH_PATH2 = op("health.get").path;
+var CHECK_PATH = op("check.run").path;
 var DECISIONS = /* @__PURE__ */ new Set(["allow", "flag", "ask", "block"]);
 function version(text2) {
   return text2.split("+")[0].split("-")[0].split(".").map((piece) => /^\d+$/.test(piece) ? Number(piece) : 0);

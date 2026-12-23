@@ -48,3 +48,21 @@ def test_the_guards_shell_tools_are_the_engines():
     shown = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True,
                            timeout=RUN_SECONDS, check=True).stdout
     assert set(json.loads(shown)) == set(shell_shapes.SHELL_TOOLS)
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_every_typescript_call_takes_its_method_and_path_from_the_generated_route_table():
+    """The code-quality review, S1, as the Python client's test holds it: every route resolves to its own method and
+    path with an encoded id; a missing id, an id a route does not take and an unknown operation all throw."""
+    dist = json.dumps((TS / "dist" / "namespaces.js").as_uri())
+    models = json.dumps((TS / "dist" / "models.js").as_uri())
+    script = f"""
+      const {{ op }} = await import({dist}); const {{ ROUTES }} = await import({models});
+      const wrong = ROUTES.filter((r) => {{ const t = op(r.operation, r.path.includes("{{id}}") ? "a/b?c" : undefined);
+        return t.method !== r.method || t.path !== r.path.replace("{{id}}", "a%2Fb%3Fc"); }}).map((r) => r.operation);
+      const refused = [["findings.get"], ["findings.recent", "x"], ["findings.no_such_operation"]].filter(([o, i]) => {{
+        try {{ op(o, i); return false; }} catch {{ return true; }} }}).length;
+      console.log(JSON.stringify({{ routes: ROUTES.length, wrong, refused }}));"""
+    shown = json.loads(subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True,
+                                      text=True, timeout=RUN_SECONDS, check=True).stdout)
+    assert shown["routes"] > 70 and shown["wrong"] == [] and shown["refused"] == 3

@@ -15,9 +15,9 @@
 
 import { EngineConnectionLost, EngineNotRunning, EngineTimeout } from "./errors.ts";
 import type * as m from "./models.ts";
-import { makePage, type Page, type Requester } from "./namespaces.ts";
+import { makePage, op, type Page, type Requester } from "./namespaces.ts";
 
-const PATH = "/api/v1/events";
+const PATH = op("events.read").path;   // from the generated route table (S1)
 export const MAX_WAIT_SECONDS = 25;
 const AWAY_PAUSE_MS = 1000;
 

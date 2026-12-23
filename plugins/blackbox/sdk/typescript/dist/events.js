@@ -13,8 +13,8 @@
  * keeps it in `gaps` and warns. While the engine is away a stream waits and resumes from the same cursor.
  */
 import { EngineConnectionLost, EngineNotRunning, EngineTimeout } from "./errors.js";
-import { makePage } from "./namespaces.js";
-const PATH = "/api/v1/events";
+import { makePage, op } from "./namespaces.js";
+const PATH = op("events.read").path; // from the generated route table (S1)
 export const MAX_WAIT_SECONDS = 25;
 const AWAY_PAUSE_MS = 1000;
 /** What an events page says when asked to page itself: the log never ends, so its cursor is followed by a stream. */

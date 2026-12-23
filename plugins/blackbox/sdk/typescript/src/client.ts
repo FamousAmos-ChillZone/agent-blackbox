@@ -27,8 +27,9 @@ import { Transport, type Answer, type OwnerProof } from "./transport.ts";
 export const API = "v1";
 /** The oldest engine this client works with: the engine its own install runs (the release raises both). */
 export const MIN_ENGINE_VERSION = "1.9.1";
-const HEALTH_PATH = "/api/v1/health";
-const CHECK_PATH = "/api/v1/check";
+// From the generated route table, like every other path (S1).
+const HEALTH_PATH = ns.op("health.get").path;
+const CHECK_PATH = ns.op("check.run").path;
 const DECISIONS: ReadonlySet<string> = new Set(["allow", "flag", "ask", "block"]);
 
 /** How a client talks to the engine (the Python client's `ClientOptions`). */

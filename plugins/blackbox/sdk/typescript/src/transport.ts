@@ -21,6 +21,7 @@
 import http from "node:http";
 import type { Socket } from "node:net";
 import { DOC_PATH, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, fromAnswer } from "./errors.ts";
+import { ROUTES } from "./models.ts";
 import * as proof from "./proof.ts";
 import { HELD, type Answer } from "./wire.ts";
 
@@ -29,7 +30,8 @@ export { HELD, type Answer };
 export const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1"]);
 export const MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 export const TOKEN_HEADER = "x-blackbox-token";
-const HEALTH_PATH = "/api/v1/health";
+/** Asked first on every connection; from the generated route table, like every other path (S1). */
+const HEALTH_PATH = ROUTES.find((route) => route.operation === "health.get")!.path;
 /** Connect errors that mean nothing listens on the port (as good as refused). */
 const UNREACHABLE: ReadonlySet<string> = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "EADDRNOTAVAIL"]);
 
