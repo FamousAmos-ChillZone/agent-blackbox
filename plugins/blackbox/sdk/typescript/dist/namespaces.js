@@ -181,6 +181,11 @@ export class Permissions extends AgentPermissions {
     clear(rule) {
         return this.change(op("permissions.clear"), rule);
     }
+    /** Keep folder `path` from agents: `none` (no read, no write) or `read` (read only), for one agent and/or one
+     * project ("" = every one). A new rule and a narrowing apply at once; a widening (none -> read) waits for the person. */
+    setFolder(path, access, scope = {}) {
+        return this.change(op("permissions.folders_set"), { path, access, agent: scope.agent ?? "", project: scope.project ?? "" });
+    }
     clearFolder(rule) {
         return this.change(op("permissions.folders_clear"), rule);
     }

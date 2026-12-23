@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- Both clients set a folder's sandbox access (`permissions.folders_set`): Python
+  `bb.permissions.set_folder(path, access, agent=..., project=...)`, TypeScript
+  `bb.permissions.setFolder(path, access, { agent, project })`. A `Change` like every permissions write: a new rule or
+  a narrowing applies at once and answers the card; a widening is held for the person.
 - `ShieldEvent.sandbox`: the owner's `shields.events` list, while sandbox mode is on, also holds the Playground's
   tests (the shield's report read from the sandbox's own logs), merged by time, each marked `sandbox: true` as the
   old page marks them; every real event is `false`. Owner only: no other reader gets a test event. The

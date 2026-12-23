@@ -126,6 +126,12 @@ export declare class Permissions extends AgentPermissions {
         target?: string;
         row?: string;
     }): Promise<Change<m.PermissionCatalogue>>;
+    /** Keep folder `path` from agents: `none` (no read, no write) or `read` (read only), for one agent and/or one
+     * project ("" = every one). A new rule and a narrowing apply at once; a widening (none -> read) waits for the person. */
+    setFolder(path: string, access: "none" | "read", scope?: {
+        agent?: string;
+        project?: string;
+    }): Promise<Change<m.PermissionCatalogue>>;
     clearFolder(rule: {
         path?: string;
         agent?: string;

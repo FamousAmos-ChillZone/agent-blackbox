@@ -6,6 +6,7 @@ Usage::
 
     change = bb.permissions.set("network", "block", agents=("claude-code",))   # tightening: applied at once
     card = bb.permissions.catalogue(agent="claude-code")                       # what the card draws
+    bb.permissions.set_folder("~/Secrets", "none", agent="codex")              # a new rule: applied at once
     change = bb.permissions.answer(ask.id, "agent")                            # an allow: waits for the person
     if not change.applied:
         change = change.wait(timeout=120)
@@ -52,6 +53,14 @@ class Permissions(AgentPermissions):
         """Remove one rule (by its words, or an unreadable stored row by its ``row`` id); removing a block waits."""
         body = {"permission": permission, "agent": agent, "project": project, "target": target, "row": row}
         return self._change(_op("permissions.clear"), body, models.PermissionCatalogue)
+
+    def set_folder(self, path: str, access: str, *, agent: str = "",
+                   project: str = "") -> Change[models.PermissionCatalogue]:
+        """Keep folder *path* from agents: *access* ``none`` (no read, no write) or ``read`` (read only), for one *agent*
+        and/or one *project* ("" = every one). A new rule and a narrowing (read -> none) apply at once; a widening
+        (none -> read) waits for the person."""
+        body = {"path": path, "access": access, "agent": agent, "project": project}
+        return self._change(_op("permissions.folders_set"), body, models.PermissionCatalogue)
 
     def clear_folder(self, path: str = "", *, agent: str = "", project: str = "",
                      row: str = "") -> Change[models.PermissionCatalogue]:

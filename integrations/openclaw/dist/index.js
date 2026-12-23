@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:a9f7c3defa054a413080abc0d5de3cf14701e15948b0d467013b46c9bc5c300b */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:040bdc3b4e2d1a41fe5ebdfda7fdfcb3a97162eb484512ddab9ba6a3286b5da8 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -5781,6 +5781,11 @@ var Permissions = class extends AgentPermissions {
   /** Remove one rule (by its words, or an unreadable stored row by `row`); removing a block waits for the person. */
   clear(rule) {
     return this.change(op("permissions.clear"), rule);
+  }
+  /** Keep folder `path` from agents: `none` (no read, no write) or `read` (read only), for one agent and/or one
+   * project ("" = every one). A new rule and a narrowing apply at once; a widening (none -> read) waits for the person. */
+  setFolder(path6, access, scope = {}) {
+    return this.change(op("permissions.folders_set"), { path: path6, access, agent: scope.agent ?? "", project: scope.project ?? "" });
   }
   clearFolder(rule) {
     return this.change(op("permissions.folders_clear"), rule);
