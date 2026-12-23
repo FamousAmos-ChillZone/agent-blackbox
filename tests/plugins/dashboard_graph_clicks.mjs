@@ -33,6 +33,8 @@ const STILL_FRAMES = 15;
 const NUDGES = [3, 6, 9, 12];
 //: How many times a tab is swept for its bubbles before the test takes what it found.
 const SWEEPS = 3;
+//: A sweep stops when this many bubbles in a row show no hover card at all (a page whose cards never show).
+const SILENT_BUBBLES = 4;
 
 const launch = process.env.PW_EXEC ? { executablePath: process.env.PW_EXEC } : {};
 const browser = await chromium.launch(launch);
@@ -173,16 +175,23 @@ const clickOpens = async (canvas, id, names) => {
 const sweep = async (canvas) => {
   const found = {};
   const drawn = await bubbles(await framed(canvas));
+  let silent = 0;   // bubbles in a row where no card showed at any point
   for (const bubble of drawn) {
+    let anyCard = false;
     for (const point of bubble.points) {
       const card = await cardAt(point);
+      anyCard = anyCard || !!card;
       if (card && bubble.names.includes(card.split(" | ")[0].trim())) {   // this bubble's own card (its name opens it)
         if (!found[card]) found[card] = { id: bubble.id, names: bubble.names };
         break;
       }
     }
+    silent = anyCard ? 0 : silent + 1;
+    // WHY stop: with no card ever showing, every point of every bubble waits CARD_MS, over every sweep and tab — past
+    // the budget, so the file would end killed with no report instead of failing with a reason (review, 2026-12-23).
+    if (silent >= SILENT_BUBBLES && Object.keys(found).length === 0) return { found, drawn: drawn.length, silent: true };
   }
-  return { found, drawn: drawn.length };
+  return { found, drawn: drawn.length, silent: false };
 };
 
 const kindOf = (card) => /click for details/.test(card) ? "type" : /^(Local|Community|Verifiable)\b/.test(card) ? "centre" : "threat";
@@ -209,6 +218,10 @@ for (const tier of tiers) {
   for (let sweepNumber = 0; sweepNumber < SWEEPS; sweepNumber += 1) {
     await settled(before);
     seen = await sweep(canvas);
+    if (seen.silent) {
+      throw new Error(`found no bubbles on the ${tier} tab: it drew ${seen.drawn}, and none of the first ${SILENT_BUBBLES} `
+                      + "showed a hover card where the graph says it is");
+    }
     const kinds = new Set(Object.keys(seen.found).map(kindOf));
     if (kinds.has("type") && kinds.has("threat")) break;
   }
