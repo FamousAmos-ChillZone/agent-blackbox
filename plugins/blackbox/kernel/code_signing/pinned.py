@@ -5,7 +5,8 @@ can: its signing certificate. At the first pairing the person confirms, the app'
 its bundle identifier and its leaf certificate's SHA-256 (and SHA-1, the hash a code requirement names). Every
 later connection is held to that identity: the running program's signature is intact, its identifier is the
 pinned one and its leaf certificate is the pinned one. Any other certificate is a new identity, never the
-same app.
+same app. An app signed to let another program change its running code (:data:`OPENS_ITS_CODE`) is never pinned and
+never holds.
 
 Usage::
 
@@ -20,8 +21,10 @@ collision alone never passes.
 from __future__ import annotations
 
 import hashlib
+import plistlib
 import re
 import tempfile
+from xml.parsers.expat import ExpatError
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Optional
@@ -36,6 +39,12 @@ SUPPORTED = platform.PINS_CERTIFICATES
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9.-]{0,254}")
 #: The largest certificate read (a leaf certificate is a few KiB).
 MAX_CERTIFICATE_BYTES = 64 * 1024
+#: Entitlements that let another program change an app's running code: attach to it and rewrite it
+#: (``get-task-allow``), load a library nobody signed into it (``disable-library-validation``), or steer its loader
+#: with ``DYLD_*`` variables (``allow-dyld-environment-variables``). An app signed with one is never pinned and never
+#: holds a pin: the code that answers would not be the code that was signed (the 1.10 security sweep, finding 4).
+OPENS_ITS_CODE = frozenset({"com.apple.security.get-task-allow", "com.apple.security.cs.disable-library-validation",
+                            "com.apple.security.cs.allow-dyld-environment-variables"})
 
 
 @dataclass(frozen=True)
@@ -59,6 +68,8 @@ def pin_of(path: str, run: Optional[Runner] = None) -> Optional[PinnedApp]:
     intact = run(platform.intact_command(path))
     if intact is None or intact[0] != 0:
         return None
+    if _opens_its_code(path, run) is not False:
+        return None
     identifier = _identifier(run(platform.display_command(path)))
     leaf = _leaf(path, run)
     if identifier is None or leaf is None:
@@ -80,10 +91,29 @@ def holds(path: str, pin: PinnedApp, run: Optional[Runner] = None) -> Optional[b
         return None
     if meets[0] != 0:
         return False
+    opens = _opens_its_code(path, run)
+    if opens is not False:
+        return None if opens is None else False
     leaf = _leaf(path, run)
     if leaf is None:
         return None
     return hashlib.sha256(leaf).hexdigest() == pin.leaf_sha256
+
+
+def _opens_its_code(path: str, run: Runner) -> Optional[bool]:
+    """Whether *path* is signed with an entitlement in :data:`OPENS_ITS_CODE` set true; None when codesign could not
+    say or its answer is not a plist (never trust)."""
+    shown = run(platform.entitlements_command(path))
+    if shown is None or shown[0] != 0:
+        return None
+    start = shown[1].find("<?xml")
+    if start < 0:
+        return False   # signed with no entitlements: codesign prints none
+    try:
+        found = plistlib.loads(shown[1][start:].encode("utf-8"))
+    except (ValueError, ExpatError):   # plistlib.InvalidFileException is a ValueError
+        return None
+    return any(found.get(name) is True for name in OPENS_ITS_CODE) if isinstance(found, dict) else None
 
 
 def _identifier(shown: Optional[tuple[int, str]]) -> Optional[str]:
@@ -109,4 +139,4 @@ def _leaf(path: str, run: Runner) -> Optional[bytes]:
             return None
 
 
-__all__ = ["IDENTIFIER", "MAX_CERTIFICATE_BYTES", "SUPPORTED", "PinnedApp", "holds", "pin_of"]
+__all__ = ["IDENTIFIER", "MAX_CERTIFICATE_BYTES", "OPENS_ITS_CODE", "SUPPORTED", "PinnedApp", "holds", "pin_of"]
