@@ -926,12 +926,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,091 Python files, 161,762 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,092 Python files, 161,794 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 210 | 30,252 | `████████████████████` |
-| `kernel/` | 143 | 18,728 | `████████████` |
+| `kernel/` | 144 | 18,845 | `████████████` |
 | `detection/` | 89 | 14,862 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,792 | `████████` |
@@ -941,7 +941,7 @@ plugins/blackbox/
 | `dashboard/` | 68 | 8,212 | `█████` |
 | `sdk/` | 59 | 7,329 | `█████` |
 | `sync/` | 41 | 7,106 | `█████` |
-| `setup/` | 22 | 3,078 | `██` |
+| `setup/` | 22 | 2,993 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
 | `audit/` | 15 | 2,364 | `██` |
@@ -1743,7 +1743,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 143 files · 18,728 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 144 files · 18,845 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1852,6 +1852,7 @@ Click a module to open its file list.
 | `remote_hosts/__init__.py` | Is an ssh destination clearly ANOTHER machine? |
 | `reporter_key.py` | This node's reporter key — the private key that signs its community reports |
 | `root_owned/__init__.py` | Whether a path is out of a sandboxed agent's reach because ROOT holds it (shared by the sandbox's POSIX ports and |
+| `root_ticket/__init__.py` | One click's permission for setup's one root step: the single-use TICKET the dashboard's Set up writes |
 | `scan_windows/__init__.py` | The parts of a long text a scan reads — ONE rule for every scanner (secrets, injection |
 | `session_token/__init__.py` | The dashboard's change token, where Blackbox's OWN programs read it — never through the dashboard — and the |
 | `settings.py` | Read/write the user-tunable Blackbox detection policy |
@@ -2227,7 +2228,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>setup/</code></b> · 22 files · 3,078 lines</summary>
+<summary><b><code>setup/</code></b> · 22 files · 2,993 lines</summary>
 
 | File | What it does |
 |---|---|
