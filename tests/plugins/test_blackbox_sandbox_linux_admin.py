@@ -192,13 +192,16 @@ def test_the_platform_facade_hands_the_admin_broker_linuxs_runner():
     assert getattr(platform, "run_as_admin", None) is admin.run_as_admin
 
 
-def test_a_dialog_nobody_answers_is_closed_and_nothing_ran_c6(machine, monkeypatch):
+def test_a_dialog_nobody_answers_is_closed_and_never_said_to_have_run_nothing_c6(machine, monkeypatch):
+    """CR2 (review): the dialog is closed, but a command approved just before the close may already have started as
+    root, so the answer says it may not have run, or may have started just before — never "nothing was run"."""
     dialog = Started(0, "", ends=False)
     monkeypatch.setattr(admin, "_start", lambda argv, **options: dialog)
     monkeypatch.setattr(admin, "_comm", lambda pid: "pkexec")      # still the dialog
     monkeypatch.setattr(admin, "DIALOG_SECONDS", 0)
     code, output = admin.run_as_admin(["true"], "…")
-    assert dialog.killed and code == admin.TIMED_OUT and "nothing was run" in output
+    assert dialog.killed and code == admin.TIMED_OUT and "nothing was run" not in output
+    assert "may not have run, or may have started just before" in output
 
 
 def test_a_dialog_that_can_not_be_closed_never_says_nothing_ran_c6(machine, monkeypatch):
@@ -267,7 +270,7 @@ def test_a_dialog_the_person_dismissed_reads_as_cancelled(output):
     (0, "done\n"), (1, "E: Unable to locate package x\n"),
     (126, "Blackbox does not run this as an administrator: env is not run as an administrator for an agent; run it yourself."),
     (127, "Error executing command as another user: No authentication agent found.\n"),
-    (124, "The password dialog waited 300 seconds and nobody answered: it was closed and nothing was run."),
+    (124, "The password dialog waited 300 seconds and nobody answered: it was closed. The command may not have run, or may have started just before."),
     (126, "pkexec could not be started (Permission denied); nothing was run; run it yourself.")],
     ids=["ran", "failed", "Blackbox refused", "no dialog", "nobody answered", "not started"])
 def test_only_the_persons_no_reads_as_cancelled(code, output):

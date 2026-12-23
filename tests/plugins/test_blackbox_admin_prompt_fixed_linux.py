@@ -69,7 +69,8 @@ def test_a_dialog_nobody_answers_is_closed_after_its_time(machine, monkeypatch):
     monkeypatch.setattr(admin, "_comm", lambda pid: "pkexec")
     monkeypatch.setattr(admin, "DIALOG_SECONDS", 0)
     code, output = admin.run_fixed(FIXED, "")
-    assert code == admin.TIMED_OUT and waiting.killed and "nothing was run" in output
+    assert code == admin.TIMED_OUT and waiting.killed and "nothing was run" not in output
+    assert "may not have run, or may have started just before" in output   # CR2: a root step approved just before may run
 
 
 def test_a_session_with_no_polkit_agent_answers_unavailable(machine, monkeypatch):

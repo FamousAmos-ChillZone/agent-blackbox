@@ -22,9 +22,10 @@ sandbox, 2026-12-21, C1/C2/C4/C5):
   asker's *folder* is refused, since in ``/`` it would name another file; *folder* must be one absolute existing folder
   in its own spelling.
 * **Timed in two parts** (C6): the dialog's wait (:data:`DIALOG_SECONDS`, while the child is still pkexec, read from
-  ``/proc/<pid>/comm``) and the command's run (:data:`RUN_SECONDS`). A dialog nobody answers is closed and "nothing was
-  run" is said only when closing it worked; a command past its time is said to be still running as administrator and is
-  never stopped (it is root's by then) — the agent is never told a command that ran did not (LES-142).
+  ``/proc/<pid>/comm``) and the command's run (:data:`RUN_SECONDS`). A dialog nobody answers is closed, and the answer
+  says the command may not have run, or may have started just before (CR2: one approved just before the close may run);
+  a command past its time is said to be still running as administrator and is never stopped (it is root's by then) —
+  the agent is never told a command that ran did not (LES-142).
 * **Once**: polkit's ``org.freedesktop.policykit.exec`` asks every time (``auth_admin``); nothing is kept between runs;
   a cleared environment and no input.
 
@@ -218,7 +219,10 @@ def _close_dialog(child) -> str:
     except (OSError, subprocess.TimeoutExpired):
         return (f"The password dialog waited {DIALOG_SECONDS} seconds and could not be closed: the person may still answer it, "
                 "so check whether the command ran before asking again.")
-    return f"The password dialog waited {DIALOG_SECONDS} seconds and nobody answered: it was closed and nothing was run."
+    # WHY never "nothing was run" (CR2, review): the person may have approved just before the close, and a root command
+    # that pkexec had already started keeps running after the dialog's process is stopped.
+    return (f"The password dialog waited {DIALOG_SECONDS} seconds and nobody answered: it was closed. The command may not have "
+            "run, or may have started just before: check its effect before asking again.")
 
 
 def _outcome(child) -> tuple[int | None, str]:
