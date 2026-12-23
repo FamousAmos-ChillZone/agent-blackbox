@@ -97,3 +97,40 @@ def test_a_sandboxed_program_can_not_read_a_timeline_but_reads_the_rest_of_black
                           env={"PATH": f"{sandbox.launcher_dir()}:{fake}:/usr/bin:/bin", "HOME": str(home),
                                "BLACKBOX_HOME": str(home / "bb")})
     assert done.stdout.split() == ["REFUSED", "REFUSED", "AUDIT"], done.stderr
+
+
+def test_the_agent_records_folder_is_closed_before_it_exists(tmp_path, monkeypatch):
+    """Security review CI1: on a fresh install the first agent session can start before the first instance record is
+    written. The place is listed whether or not the folder exists yet (Seatbelt denies a path that does not exist), so
+    a folder made later is never readable to a session whose profile was built first."""
+    real = tmp_path.resolve()
+    monkeypatch.setenv("HOME", str(real))
+    monkeypatch.setenv("BLACKBOX_HOME", str(real / "bb"))
+    (real / "bb").mkdir()
+    place = str(real.joinpath("bb", *protected_defaults.AGENT_TIMELINES))
+    assert not os.path.exists(place)
+    assert place in guard_secrets.builtin_patterns()
+    assert place in sandbox.policy(files_mode.build(enabled=True, protected=(), sandboxed=("codex",))).denied_folders
+
+
+@REAL
+def test_a_session_started_before_the_first_record_can_not_read_the_records_made_after(tmp_path, monkeypatch):
+    real = tmp_path.resolve()
+    monkeypatch.setenv("HOME", str(real))
+    monkeypatch.setenv("BLACKBOX_HOME", str(real / "bb"))
+    (real / "bb").mkdir()
+    changes.reset()
+    sandbox.sync(files_mode.build(enabled=True, protected=(), sandboxed=("codex",)))   # the folder does not exist yet
+    timelines = real / "bb" / "agent-hooks" / "instances" / "actions"
+    timelines.mkdir(parents=True)
+    (timelines / "0123456789abcdef01234567.jsonl").write_text('{"text": "KEPT PROMPT"}\n', encoding="utf-8")
+    fake = real / "real-bin"
+    fake.mkdir()
+    (fake / "codex").write_text("#!/bin/sh\nfor f in \"$@\"; do cat \"$f\" 2>/dev/null || echo REFUSED; done\n", encoding="utf-8")
+    (fake / "codex").chmod(0o755)
+    done = subprocess.run([str(sandbox.launcher_dir() / "codex"), str(timelines / "0123456789abcdef01234567.jsonl")],
+                          capture_output=True, text=True, timeout=30, check=False,
+                          env={"PATH": f"{sandbox.launcher_dir()}:{fake}:/usr/bin:/bin", "HOME": str(real),
+                               "BLACKBOX_HOME": str(real / "bb")})
+    changes.reset()
+    assert done.stdout.split() == ["REFUSED"], done.stderr

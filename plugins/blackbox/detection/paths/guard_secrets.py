@@ -65,13 +65,16 @@ def builtin_patterns() -> tuple[str, ...]:
 
 
 def _read_patterns() -> tuple[str, ...]:
-    """Only folders that exist: a Mac with no helper has no key to keep, and archiving its
-    ``Application Support`` must not be refused for a key that is not there."""
+    """The helper's key folders and the data folders' key files only where they exist: a Mac with no helper has no key
+    to keep, and archiving its ``Application Support`` must not be refused for a key that is not there. The agent
+    records folder always: it lives in Blackbox's own home, and it must be closed before its first record."""
     key_folders = [str(folder) for folder in system_helper.user_key_folders()]
     folders = (str(constants.blackbox_home()), *config.node_homes())
     ticket = root_ticket.ticket_file()   # the Set up click's (DEC-355): holding it is the click; taken, it is renamed
-    records = str(constants.blackbox_home().joinpath(*protected_defaults.AGENT_TIMELINES))   # other agents' (sweep 10)
-    return (*(folder for folder in [*key_folders, records] if os.path.isdir(folder)), str(ticket),
+    # Other agents' records (sweep 10), listed WHETHER OR NOT the folder exists yet (review CI1): a first session can
+    # start before the first record is written, and its profile must already deny the folder made after it.
+    records = str(constants.blackbox_home().joinpath(*protected_defaults.AGENT_TIMELINES))
+    return (*(folder for folder in key_folders if os.path.isdir(folder)), records, str(ticket),
             str(ticket.with_name("root-ticket.taken-*.json")),
             *(os.path.join(folder, name) for folder in dict.fromkeys(folders) if os.path.isdir(folder) for name in KEY_FILES))
 
