@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ac75324aabee9409c597619ca999d5e07be3d8edadf652e19e1cfb56ce7e31dd */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:e33cbad331d560aec43edbda4ffea9ea424a9b7b6edba54a79ebf12aa1624775 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3790,6 +3790,7 @@ var BY_CODE = {
   too_large: TooLarge,
   rate_limited: RateLimited,
   graph_unavailable: EngineError,
+  addon_unavailable: EngineError,
   internal: EngineError
 };
 var BY_STATUS = {
@@ -4730,6 +4731,33 @@ var THREATRULE_FIELDS = [
 function decodeThreatRule(body) {
   return decodeWith(body, "ThreatRule", THREATRULE_FIELDS);
 }
+var SHIELDADDITION_FIELDS = [
+  ["shield", null],
+  ["name", null],
+  ["provider", null],
+  ["data", null]
+];
+function decodeShieldAddition(body) {
+  return decodeWith(body, "ShieldAddition", SHIELDADDITION_FIELDS);
+}
+var SHIELDADDITIONINFO_FIELDS = [
+  ["name", null],
+  ["method", null],
+  ["provider", null],
+  ["params", null],
+  ["schema", null],
+  ["judged", () => false]
+];
+function decodeShieldAdditionInfo(body) {
+  return decodeWith(body, "ShieldAdditionInfo", SHIELDADDITIONINFO_FIELDS);
+}
+var ADDITIONCHANGE_FIELDS = [
+  ["name", null],
+  ["body", null]
+];
+function decodeAdditionChange(body) {
+  return decodeWith(body, "AdditionChange", ADDITIONCHANGE_FIELDS);
+}
 var SHIELDEVENTFACT_FIELDS = [
   ["label", null],
   ["value", () => ""],
@@ -5451,6 +5479,9 @@ var DECODERS2 = {
   KeptPrompt: decodeKeptPrompt,
   WatchSuggestion: decodeWatchSuggestion,
   ThreatRule: decodeThreatRule,
+  ShieldAddition: decodeShieldAddition,
+  ShieldAdditionInfo: decodeShieldAdditionInfo,
+  AdditionChange: decodeAdditionChange,
   ShieldEventFact: decodeShieldEventFact,
   ShieldEventStep: decodeShieldEventStep,
   ShieldEventSession: decodeShieldEventSession,
@@ -5569,6 +5600,9 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/shields/{id}", operation: "shields.get", scopes: ["owner", "viewer"], changes: false, mayHold: false, response: "ShieldStatus" },
   { method: "GET", path: "/api/v1/shields/{id}/events", operation: "shields.events", scopes: ["owner", "viewer"], changes: false, mayHold: false, response: "ShieldEvent" },
   { method: "GET", path: "/api/v1/shields/{id}/event", operation: "shields.event", scopes: ["owner"], changes: false, mayHold: false, response: "ShieldEvent" },
+  { method: "GET", path: "/api/v1/shields/{id}/additions", operation: "shields.additions", scopes: ["owner", "viewer"], changes: false, mayHold: false, response: "ShieldAdditionInfo" },
+  { method: "GET", path: "/api/v1/shields/{id}/addition", operation: "shields.addition", scopes: ["owner", "viewer"], changes: false, mayHold: false, response: "ShieldAddition" },
+  { method: "POST", path: "/api/v1/shields/{id}/addition", operation: "shields.change_addition", scopes: ["owner"], changes: true, mayHold: true, response: "ShieldAddition" },
   { method: "GET", path: "/api/v1/shields/network-shield/ssh", operation: "shields.network.ssh", scopes: ["owner"], changes: false, mayHold: false, response: "SshAccessStatus" },
   { method: "GET", path: "/api/v1/shields/network-shield/freeze", operation: "shields.network.freeze", scopes: ["owner", "viewer"], changes: false, mayHold: false, response: "FreezeStatus" },
   { method: "GET", path: "/api/v1/shields/network-shield/system", operation: "shields.network.system", scopes: ["owner"], changes: false, mayHold: false, response: "SystemStatus" },
@@ -6059,6 +6093,19 @@ var Shields = class extends Namespace {
    * conversation-text switch allows this program (else `ScopeRefused`). */
   event(id, eventId) {
     return this.fetchOne(op("shields.event", id), { event: eventId });
+  }
+  /** What installed add-ons serve on this shield: each addition's method, query names and data's JSON Schema. */
+  additions(id) {
+    return this.fetchPage(op("shields.additions", id));
+  }
+  /** Read addition `name` (it only reads); `params` are its own query names (the listing's). Its `data` is the add-on's
+   * record as JSON: decode it with your own type or the listing's schema. */
+  addition(id, name, params = {}) {
+    return this.fetchOne(op("shields.addition", id), { ...params, name });
+  }
+  /** Send `body` (the add-on's own) to addition `name`; one that may turn protection down waits for the person. */
+  changeAddition(id, name, body) {
+    return this.change(op("shields.change_addition", id), { name, body });
   }
   /** The shield's settings form (its fields, the engage switch first) and its saved values. */
   settings(id) {

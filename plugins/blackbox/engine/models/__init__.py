@@ -34,6 +34,7 @@ from .agent_records import (
     AttachedAgent,
     ConnectedAgent,
 )
+from .addition_records import AdditionChange, ShieldAddition, ShieldAdditionInfo
 from .conversation_records import ConversationTurn, FindingConversation, KeptPrompt, WatchSuggestion
 from .file_records import (
     FileChange,
@@ -166,6 +167,7 @@ MODELS.update({model.__name__: model for model in (Agent, AgentProtection, Agent
                                                     AgentAttachCoverage, AgentProtectAll, ConnectedAgent, AgentUnprotectedRun)})   # a nested record before its user   # the agents screen's records (A3)
 MODELS.update({model.__name__: model for model in (ConversationTurn, FindingConversation, KeptPrompt, WatchSuggestion)})   # DEC-290
 MODELS.update({ThreatRule.__name__: ThreatRule})   # the findings screen's rule read (DEC-324)
+MODELS.update({model.__name__: model for model in (ShieldAddition, ShieldAdditionInfo, AdditionChange)})   # an add-on's additions (DEC-346)
 MODELS.update({model.__name__: model for model in (   # the shields screen's events (§18)
     ShieldEventFact, ShieldEventStep, ShieldEventSession, ShieldEvent)})
 MODELS.update({model.__name__: model for model in (   # the File Shield page's records (A2)
@@ -187,6 +189,7 @@ MODELS.update({model.__name__: model for model in (   # notifications (a compani
 __all__ = [
     "ERROR_CODES",
     "MODELS",
+    "AdditionChange",
     "AddressUnblock",
     "Agent",
     "AgentAction",
@@ -284,6 +287,8 @@ __all__ = [
     "ScopeAgent",
     "Settings",
     "SettingsChange",
+    "ShieldAddition",
+    "ShieldAdditionInfo",
     "ShieldEvent",
     "ShieldEventFact",
     "ShieldEventSession",

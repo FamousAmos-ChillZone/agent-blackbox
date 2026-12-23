@@ -111,7 +111,7 @@ export const BY_CODE = {
     engine_too_old: EngineTooOld, not_authorized: NotAuthorized, scope_refused: ScopeRefused,
     agent_cannot_change: ScopeRefused, read_only_view: ScopeRefused, caller_unverified: ScopeRefused, conversation_text_off: ScopeRefused, agent_not_trusted: ScopeRefused, approval_denied: ApprovalDenied, approval_expired: ApprovalExpired,
     not_found: NotFound, invalid_request: InvalidRequest, query_limit: InvalidRequest, idempotency_key_reused: IdempotencyKeyReused, too_large: TooLarge,
-    rate_limited: RateLimited, graph_unavailable: EngineError, internal: EngineError,
+    rate_limited: RateLimited, graph_unavailable: EngineError, addon_unavailable: EngineError, internal: EngineError,
 };
 /** The code an answer of each status means when it carries no envelope (the real engine's: a bare 503 is
  * `engine_unavailable`). The test engine answers its injected failures with the same codes. */

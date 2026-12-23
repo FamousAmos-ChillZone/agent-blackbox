@@ -39,7 +39,8 @@ MODES = ("audit", "block")
 ERROR_CODES = ("engine_unavailable", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused",
                "agent_cannot_change", "read_only_view", "caller_unverified", "agent_not_trusted", "approval_denied",
                "approval_expired", "not_found", "invalid_request", "query_limit", "too_large", "rate_limited",
-               "graph_unavailable", "internal", "conversation_text_off", "idempotency_key_reused")
+               "graph_unavailable", "internal", "conversation_text_off", "idempotency_key_reused",
+               "addon_unavailable")
 
 
 def one_of(*values: str, default: object = None):

@@ -60,6 +60,9 @@ export declare function decodeFindingConversation(body: unknown): m.FindingConve
 export declare function decodeKeptPrompt(body: unknown): m.KeptPrompt;
 export declare function decodeWatchSuggestion(body: unknown): m.WatchSuggestion;
 export declare function decodeThreatRule(body: unknown): m.ThreatRule;
+export declare function decodeShieldAddition(body: unknown): m.ShieldAddition;
+export declare function decodeShieldAdditionInfo(body: unknown): m.ShieldAdditionInfo;
+export declare function decodeAdditionChange(body: unknown): m.AdditionChange;
 export declare function decodeShieldEventFact(body: unknown): m.ShieldEventFact;
 export declare function decodeShieldEventStep(body: unknown): m.ShieldEventStep;
 export declare function decodeShieldEventSession(body: unknown): m.ShieldEventSession;

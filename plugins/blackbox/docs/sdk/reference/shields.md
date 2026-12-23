@@ -4,6 +4,94 @@
 
 Back to [the reference](README.md).
 
+## `shields.addition`
+
+`GET /api/v1/shields/{id}/addition`
+
+Read an add-on's addition (it only reads); other query names are its own.
+
+- **Who may call it:** the person's own programs (owner), the dashboard's read-only view, with less in each answer (viewer)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [ShieldAddition](records.md#shieldaddition)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+| `name` | query | yes | text | Which. |
+
+Example answer:
+
+```json
+{
+  "data": {},
+  "name": "",
+  "provider": "",
+  "shield": ""
+}
+```
+
+## `shields.additions`
+
+`GET /api/v1/shields/{id}/additions`
+
+What add-ons serve on this shield, each with its query names and data schema.
+
+- **Who may call it:** the person's own programs (owner), the dashboard's read-only view, with less in each answer (viewer)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "judged": false,
+      "method": "",
+      "name": "",
+      "params": [
+        ""
+      ],
+      "provider": "",
+      "schema": {}
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
+
+## `shields.change_addition`
+
+`POST /api/v1/shields/{id}/addition`
+
+Change through an add-on's addition (held when it weakens).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [AdditionChange](records.md#additionchange)
+- **Answers:** [ShieldAddition](records.md#shieldaddition)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
+Example answer:
+
+```json
+{
+  "data": {},
+  "name": "",
+  "provider": "",
+  "shield": ""
+}
+```
+
 ## `shields.event`
 
 `GET /api/v1/shields/{id}/event`

@@ -5,6 +5,7 @@ From Blackbox 1.10, an error's `doc_url` opens its page, served by Blackbox itse
 
 | Code | Error class |
 |---|---|
+| [`addon_unavailable`](addon_unavailable.md) | `EngineError` |
 | [`agent_cannot_change`](agent_cannot_change.md) | `ScopeRefused` |
 | [`agent_not_trusted`](agent_not_trusted.md) | `ScopeRefused` |
 | [`approval_denied`](approval_denied.md) | `ApprovalDenied` |

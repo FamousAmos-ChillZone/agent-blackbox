@@ -54,6 +54,8 @@ DESCRIPTIONS = {
     "blocked": "Blackbox's verdict on this action was block, so the client did not run it.",
     "idempotency_key_reused": ("This Idempotency-Key was already sent with another change (another body or another "
                                "operation). A key names ONE change: send a new key for a new change."),
+    "addon_unavailable": ("An add-on installed beside Blackbox did not answer as it should (it failed, answered too "
+                          "much or took too long). Blackbox itself is fine; try again, or update the add-on."),
     "conversation_text_off": ("The person has not let this program read conversation text (their messages, the agent's "
                               "replies and tool output around a finding). Only the person can allow it, in Blackbox's "
                               "settings, and it is a consent setting, not a lock against their own programs."),

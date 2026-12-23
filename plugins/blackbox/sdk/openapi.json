@@ -21,6 +21,22 @@
       }
     },
     "schemas": {
+      "AdditionChange": {
+        "description": "A change sent to addition ``name`` of a shield: ``body`` is the add-on's own (its JSON object, as it takes it).",
+        "properties": {
+          "body": {
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "body"
+        ],
+        "type": "object"
+      },
       "AddressUnblock": {
         "description": "Unblock one address (that waits for the person).",
         "properties": {
@@ -1286,7 +1302,8 @@
               "graph_unavailable",
               "internal",
               "conversation_text_off",
-              "idempotency_key_reused"
+              "idempotency_key_reused",
+              "addon_unavailable"
             ],
             "type": "string"
           },
@@ -3104,6 +3121,64 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "ShieldAddition": {
+        "description": "What an installed add-on serves on a shield: ``shield`` and ``name`` say which, ``provider`` is the add-on's package, ``data`` its record as JSON (the listing's ``schema`` describes it).",
+        "properties": {
+          "data": {
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "shield": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "shield",
+          "name",
+          "provider",
+          "data"
+        ],
+        "type": "object"
+      },
+      "ShieldAdditionInfo": {
+        "description": "One addition a shield serves: ``method`` GET (it only reads) or POST (it changes); ``params``, the query names a GET reads; ``schema``, the JSON Schema of its ``data``; ``judged``, a POST that may wait for the person (428).",
+        "properties": {
+          "judged": {
+            "type": "boolean"
+          },
+          "method": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "params": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "schema": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "name",
+          "method",
+          "provider",
+          "params",
+          "schema"
+        ],
         "type": "object"
       },
       "ShieldEvent": {
@@ -11311,6 +11386,232 @@
           }
         ],
         "summary": "One shield.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner",
+          "viewer"
+        ]
+      }
+    },
+    "/api/v1/shields/{id}/addition": {
+      "get": {
+        "operationId": "shields.addition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Which.",
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {},
+                  "name": "",
+                  "provider": "",
+                  "shield": ""
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ShieldAddition"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Read an add-on's addition (it only reads); other query names are its own.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner",
+          "viewer"
+        ]
+      },
+      "post": {
+        "operationId": "shields.change_addition",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdditionChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "data": {},
+                  "name": "",
+                  "provider": "",
+                  "shield": ""
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ShieldAddition"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Change through an add-on's addition (held when it weakens).",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/{id}/additions": {
+      "get": {
+        "operationId": "shields.additions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "judged": false,
+                      "method": "",
+                      "name": "",
+                      "params": [
+                        ""
+                      ],
+                      "provider": "",
+                      "schema": {}
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/ShieldAdditionInfo"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "What add-ons serve on this shield, each with its query names and data schema.",
         "tags": [
           "shields"
         ],

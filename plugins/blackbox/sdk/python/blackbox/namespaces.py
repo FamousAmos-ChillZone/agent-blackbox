@@ -17,7 +17,7 @@ Not here on purpose: the assistant and per-shield actions.
 
 from __future__ import annotations
 
-from typing import Mapping, NamedTuple, Optional, Sequence
+from typing import Any, Mapping, NamedTuple, Optional, Sequence
 from urllib.parse import quote
 
 from . import models
@@ -297,6 +297,20 @@ class Shields(_Namespace):
         """One event whole (the person's request and the story that quotes it) by its ``event_id``, while the
         person's conversation-text switch allows this program (else ``ScopeRefused``)."""
         return self._get(_op("shields.event", shield_id), models.ShieldEvent, event=event_id)
+
+    def additions(self, shield_id: str) -> Page[models.ShieldAdditionInfo]:
+        """What installed add-ons serve on this shield: each addition's method, query names and data's JSON Schema."""
+        return self._list(_op("shields.additions", shield_id), models.ShieldAdditionInfo)
+
+    def addition(self, shield_id: str, name: str, **params: str) -> models.ShieldAddition:
+        """Read addition *name* (it only reads); *params* are its own query names (the listing's ``params``). Its
+        ``data`` is the add-on's record as JSON; decode it with your own type or the listing's schema."""
+        return self._get(_op("shields.addition", shield_id), models.ShieldAddition, name=name, **params)
+
+    def change_addition(self, shield_id: str, name: str, body: Mapping[str, Any]) -> Change[models.ShieldAddition]:
+        """Send *body* (the add-on's own) to addition *name*; one that may turn protection down waits for the person."""
+        return self._change(_op("shields.change_addition", shield_id), {"name": name, "body": dict(body)},
+                            models.ShieldAddition)
 
     def settings(self, shield_id: str) -> models.ShieldSettingsForm:
         """The shield's settings form (its fields, the engage switch first) and its saved values."""

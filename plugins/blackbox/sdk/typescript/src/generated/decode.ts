@@ -873,6 +873,39 @@ export function decodeThreatRule(body: unknown): m.ThreatRule {
   return decodeWith(body, "ThreatRule", THREATRULE_FIELDS) as unknown as m.ThreatRule;
 }
 
+const SHIELDADDITION_FIELDS: readonly Field[] = [
+  ["shield", null],
+  ["name", null],
+  ["provider", null],
+  ["data", null],
+];
+
+export function decodeShieldAddition(body: unknown): m.ShieldAddition {
+  return decodeWith(body, "ShieldAddition", SHIELDADDITION_FIELDS) as unknown as m.ShieldAddition;
+}
+
+const SHIELDADDITIONINFO_FIELDS: readonly Field[] = [
+  ["name", null],
+  ["method", null],
+  ["provider", null],
+  ["params", null],
+  ["schema", null],
+  ["judged", () => false],
+];
+
+export function decodeShieldAdditionInfo(body: unknown): m.ShieldAdditionInfo {
+  return decodeWith(body, "ShieldAdditionInfo", SHIELDADDITIONINFO_FIELDS) as unknown as m.ShieldAdditionInfo;
+}
+
+const ADDITIONCHANGE_FIELDS: readonly Field[] = [
+  ["name", null],
+  ["body", null],
+];
+
+export function decodeAdditionChange(body: unknown): m.AdditionChange {
+  return decodeWith(body, "AdditionChange", ADDITIONCHANGE_FIELDS) as unknown as m.AdditionChange;
+}
+
 const SHIELDEVENTFACT_FIELDS: readonly Field[] = [
   ["label", null],
   ["value", () => ""],
@@ -1731,6 +1764,9 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   KeptPrompt: decodeKeptPrompt,
   WatchSuggestion: decodeWatchSuggestion,
   ThreatRule: decodeThreatRule,
+  ShieldAddition: decodeShieldAddition,
+  ShieldAdditionInfo: decodeShieldAdditionInfo,
+  AdditionChange: decodeAdditionChange,
   ShieldEventFact: decodeShieldEventFact,
   ShieldEventStep: decodeShieldEventStep,
   ShieldEventSession: decodeShieldEventSession,

@@ -30,6 +30,7 @@ from ... import engine
 from ...kernel import constants, session_token
 from ...kernel.bounded_files import atomic_write
 from . import answers, browser_files, handlers, help_pages, idempotency, scope
+from .addition_handlers import ADDITION_HANDLERS
 from .old_routes import VIEWER_OLD_READS, viewer_old_read
 from .change_handlers import CHANGE_HANDLERS
 from .conversation_handlers import CONVERSATION_HANDLERS
@@ -40,7 +41,7 @@ from .notification_handlers import NOTIFICATION_HANDLERS
 
 #: Every operation the engine serves; every other route of the contract answers 501.
 HANDLERS = {**READ_HANDLERS, **CHANGE_HANDLERS, **FILE_HANDLERS, **CONVERSATION_HANDLERS, **NETWORK_HANDLERS,
-            **NOTIFICATION_HANDLERS}
+            **NOTIFICATION_HANDLERS, **ADDITION_HANDLERS}
 #: Operations served by another route package's own handler, registered on ``app.state.v1_delegates``: the hook
 #: runner's event is answered by the agent-hooks handler itself (its verdict threads, its DEC-144 proof of the
 #: sending runner), so the v1 route judges and records exactly as ``/api/agent-hooks/event`` does. WHY no scope is

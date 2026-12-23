@@ -52,6 +52,10 @@ def _one(fact: FieldFact, value: Any, where: str) -> Any:
             return read_record(fact.inner, value)
         except BadRecord as bad:
             raise _inside(where, bad) from None
+    if fact.kind == "object":   # a JSON object a record carries whole (an add-on's own body, DEC-346)
+        if not isinstance(value, dict):
+            raise BadRecord(f"{fact.name} is a JSON object", param=where)
+        return dict(value)
     wanted = _TYPES.get(fact.kind)
     if wanted is None or isinstance(value, bool) and fact.kind != "bool" or not isinstance(value, wanted):
         raise BadRecord(f"{fact.name} is a {fact.kind}", param=where)
