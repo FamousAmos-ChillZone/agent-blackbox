@@ -10396,6 +10396,24 @@
             },
             "description": "OK"
           },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
           "default": {
             "$ref": "#/components/responses/Error"
           }
@@ -10405,7 +10423,7 @@
             "ownerKey": []
           }
         ],
-        "summary": "The feed is shown up to seq: the delivered cursor moves forward only, never past the feed's top.",
+        "summary": "The feed is shown up to seq: the delivered cursor moves forward only, never past the feed's top. Passing notices nobody has shown waits for the person, unless the program is one they let show them.",
         "tags": [
           "notifications"
         ],
@@ -10542,6 +10560,24 @@
             },
             "description": "OK"
           },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
           "default": {
             "$ref": "#/components/responses/Error"
           }
@@ -10551,7 +10587,7 @@
             "ownerKey": []
           }
         ],
-        "summary": "Show the notifications for some seconds (at most 120; renew before it runs out, 0 gives it up): the plugin's own notifier is silent meanwhile, and a later claim takes the lease over.",
+        "summary": "Show the notifications for some seconds (at most 120; renew before it runs out, 0 gives it up): the plugin's own notifier is silent meanwhile, and a later claim takes the lease over. The first claim of a program other than the paired companion app waits for the person; its renewals, and giving the lease up, do not.",
         "tags": [
           "notifications"
         ],

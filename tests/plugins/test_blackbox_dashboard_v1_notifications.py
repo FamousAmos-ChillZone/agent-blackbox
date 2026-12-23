@@ -8,7 +8,8 @@ app and the real ``notify`` package (its feed, lease, cursor and policy on a tem
   at most ``limit``; a ``since`` or ``limit`` that is not a number is refused;
 * the delivery lease is one deliverer at a time and runs out by itself: while a companion app holds it the plugin's
   own notifier shows nothing; a later claim takes it over (as the old lease), 0 seconds gives it up, a claim is capped
-  at the old 120 s, and a holder is required;
+  at the old 120 s, and a holder is required (the asking program is one the person let show the notices; how one gets
+  there is ``test_blackbox_notification_takeover.py``);
 * the delivered cursor never moves back and never past the feed's top;
 * a test notification goes only through the notifier's seam (``notify.platform.send``, faked here: nothing is shown),
   and only on an installed Blackbox; ``allow`` asks through ``notify.platform.request`` (faked);
@@ -21,6 +22,7 @@ app and the real ``notify`` package (its feed, lease, cursor and policy on a tem
 
 from __future__ import annotations
 
+import dataclasses
 import time
 import types
 
@@ -42,6 +44,7 @@ def v1(tmp_path, monkeypatch):
     notify.feed.reset()
     notify.claim("", 0)
     built.notify, built.shown, built.asked = notify, [], []
+    monkeypatch.setattr(load_blackbox("notify.deliver"), "_allowed", [])
     # The notifier's seam, on the copy the app loads: nothing reaches the screen, every call is kept.
     monkeypatch.setattr(notify.platform, "send", lambda *args: built.shown.append(args) or notify.Delivery(
         "delivered", "Delivered to Notification Center."))
@@ -55,7 +58,10 @@ def v1(tmp_path, monkeypatch):
 
 
 def _owner(v1):
+    """The person's own program, one they let show the notices (``notify.allow_deliverer``)."""
     as_plain_program(v1)
+    asker = v1.caller["asker"] = dataclasses.replace(v1.caller["asker"], started=1000.0)
+    v1.notify.allow_deliverer(v1.notify.Deliverer(asker.pid, asker.started, asker.program))
     return {"X-Blackbox-Token": v1.bearer}
 
 
@@ -247,11 +253,11 @@ def test_the_python_clients_notifications_namespace_sends_these_operations(v1):
     feed = bb.feed(since=0, limit=10)
     assert isinstance(feed, models.NotificationFeed) and [notice.seq for notice in feed.notices] == [1, 2]
     lease = bb.lease("companion", 30)
-    assert isinstance(lease, models.NotificationLease) and lease.holder == "companion"
-    assert bb.mark_delivered(2).delivered == 2
+    assert lease.applied and isinstance(lease.value, models.NotificationLease) and lease.value.holder == "companion"
+    assert bb.mark_delivered(2).value.delivered == 2
     assert bb.notifier().kind == "app" and bb.allow().can_ask is True
     assert bb.test().sent is False
-    assert bb.lease("companion", 0).holder == ""
+    assert bb.lease("companion", 0).value.holder == ""
     assert [(method, path) for method, path, _query, _body in bridge.sent] == [
         ("GET", BASE + "feed"), ("POST", BASE + "lease"), ("POST", BASE + "delivered"), ("GET", BASE + "notifier"),
         ("POST", BASE + "allow"), ("POST", BASE + "test"), ("POST", BASE + "lease")]
