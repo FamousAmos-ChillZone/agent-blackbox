@@ -4,7 +4,7 @@ The founder, on a fresh node: a card at 0 / 565 with nothing moving and a red
 "run blackbox sync --wait" over a sync that was already running read as broken.
 This module tells the steps apart in plain words (:func:`sync_phase`) and tells
 "sit tight" from "stuck" (:class:`SyncProgressWatch`, one per dashboard process:
-:data:`WATCH`). The meter (``sync_meter.__init__``) feeds every reading in and
+:data:`WATCH`). The meter (``sync.meter``) feeds every reading in and
 serves the phase; the health poll reads :meth:`SyncProgressWatch.first_sync`.
 """
 
@@ -22,7 +22,7 @@ from ...kernel import constants, yaml_files
 
 
 class SyncMeter(Protocol):
-    """What this module reads from one meter reading (``sync_meter.SyncMeter`` has these);
+    """What this module reads from one meter reading (``sync.meter.SyncMeter`` has these);
     a Protocol, so the watch needs no import of the meter (no cycle)."""
 
     state: str

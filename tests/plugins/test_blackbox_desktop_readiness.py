@@ -28,7 +28,7 @@ import pytest
 
 from plugins.blackbox import desktop
 from plugins.blackbox.dashboard import sync_meter
-from plugins.blackbox.dashboard.sync_meter import progress as sync_progress
+from plugins.blackbox.sync.meter import progress as sync_progress
 from plugins.blackbox.desktop import readiness
 from plugins.blackbox.desktop.readiness import ReadinessFacts, SetupRun, stage_of, step_states
 from plugins.blackbox.detection import detect_guard_tamper

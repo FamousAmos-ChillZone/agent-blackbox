@@ -40,7 +40,8 @@ from typing import Any, Callable, Optional
 
 from agent.memory_provider import spawn_context_thread
 
-from ... import engine, ruleset
+from ... import ruleset
+from ...kernel.dkg_client import DkgClient
 
 logger = logging.getLogger(__name__)
 
@@ -82,14 +83,16 @@ def _start_thread(work: Callable[[], None]) -> None:
 class DownloadCountReader:
     """The node's downloaded-asset count, kept current in the background (see the module doc).
 
-    One instance per dashboard process (:func:`.register_sync_meter_routes`); one lock guards
-    the state. Keyed by graph id: a config switch to another graph never shows the old one's count.
+    One instance per process that shows the meter (the dashboard's routes, the engine's threat status); one lock
+    guards the state. Keyed by graph id: a config switch to another graph never shows the old one's count.
+    *client_for* builds THE client for a config's node (the engine passes its ``Wiring.graph_client``).
     """
 
     def __init__(self, *, clock: Callable[[], float] = time.time,
                  start: Callable[[Callable[[], None]], None] = _start_thread,
-                 read: Optional[Callable[[Any], Optional[ruleset.DownloadTotals]]] = None) -> None:
-        self._clock, self._start = clock, start
+                 read: Optional[Callable[[Any], Optional[ruleset.DownloadTotals]]] = None,
+                 client_for: Callable[[Any], Any] = DkgClient.for_config) -> None:
+        self._clock, self._start, self._client_for = clock, start, client_for
         self._read = read or self._read_from_node
         self._lock = threading.Lock()
         self._graph = ""
@@ -99,9 +102,8 @@ class DownloadCountReader:
         self._failures = 0       # reads in a row that got no count
         self._busy = False
 
-    @staticmethod
-    def _read_from_node(cfg: Any) -> Optional[ruleset.DownloadTotals]:
-        client = engine.Wiring().graph_client(cfg)   # THE client for cfg's node, the engine's (I2)
+    def _read_from_node(self, cfg: Any) -> Optional[ruleset.DownloadTotals]:
+        client = self._client_for(cfg)   # THE client for cfg's node (I2)
         return ruleset.verified_download_totals(client, cfg.context_graph_id, timeout=QUERY_TIMEOUT_SECONDS)
 
     def reading(self, cfg: Any, *, reachable: bool) -> CountReading:

@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,017 Python files, 152,068 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,018 Python files, 152,109 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,10 +936,10 @@ plugins/blackbox/
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,721 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 68 | 8,987 | `██████` |
 | `ruleset/` | 46 | 8,410 | `█████` |
+| `dashboard/` | 66 | 8,398 | `█████` |
 | `engine/` | 38 | 6,049 | `████` |
-| `sync/` | 34 | 5,259 | `███` |
+| `sync/` | 37 | 5,889 | `████` |
 | `sdk/` | 35 | 4,720 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
@@ -1440,7 +1440,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 34 files · 5,259 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 37 files · 5,889 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -1453,6 +1453,9 @@ Click a module to open its file list.
 | `core_snapshot.py` | One owned DKG snapshot job, with explicit configured-core or independent RPC trust |
 | `direct_preflight.py` | Validate direct graph mode before any sync side effect |
 | `managed_node.py` | The managed local DKG node: its sync settings, process and restarts |
+| `meter/__init__.py` | The dashboard's verified-sync meter — how much of Umanitek's verified threat |
+| `meter/download_counts.py` | How much of the verified graph this node holds — read in the background, never on a page poll |
+| `meter/progress.py` | Is the verified sync moving, and which step is it on? |
 | `native.py` | The native route for Umanitek's default public graph (DKG 10.0.21+) |
 | `node_process.py` | Which running process is this installation's managed DKG node |
 | `node_profile.py` | The managed DKG node's sync profile: which sync settings it should run with |
@@ -1504,7 +1507,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 68 files · 8,987 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 66 files · 8,398 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1557,10 +1560,8 @@ Click a module to open its file list.
 | `shields_routes/__init__.py` | The dashboard's side of shields: the settings each shield adds, and ``GET /api/shields`` |
 | `shields_routes/api_routes.py` | ``GET`` / ``POST /api/shields/{shield_id}/api/{name}`` — a shield's own endpoints |
 | `sync_labels.py` | Sync-state presentation for ``GET /api/graph-status`` (the ``sync_progress`` labels) |
-| `sync_meter/__init__.py` | The dashboard's verified-sync meter — how much of Umanitek's verified threat |
-| `sync_meter/download_counts.py` | How much of the verified graph this node holds — read in the background, never on a page poll |
+| `sync_meter/__init__.py` | The dashboard's verified-sync meter route: ``GET /api/verified-sync``, one cached reading per |
 | `sync_meter/lookup_alarm.py` | The finding that says the threat graph cannot answer — never silent, never a flood |
-| `sync_meter/progress.py` | Is the verified sync moving, and which step is it on? |
 | `sync_timing.py` | When the dashboard's ruleset worker runs its first refresh |
 | `trust_routes.py` | The dashboard's trust panel endpoint |
 | `v1_routes/__init__.py` | ``/api/v1``: the engine's versioned API, the one way an application reaches the engine |

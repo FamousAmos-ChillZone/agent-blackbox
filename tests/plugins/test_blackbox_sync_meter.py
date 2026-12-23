@@ -21,7 +21,7 @@ from _dashboard_token import dashboard_client
 
 from plugins.blackbox import ruleset
 from plugins.blackbox.dashboard import graph_status, server, sync_meter
-from plugins.blackbox.dashboard.sync_meter import download_counts
+from plugins.blackbox.sync.meter import download_counts
 from plugins.blackbox.ruleset import graph_queries
 from plugins.blackbox.sync import read_recovery_backlog
 from plugins.blackbox.sync.progress import RecoveryBacklog
