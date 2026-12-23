@@ -73,7 +73,7 @@ less waits for the person, and comes back as a held change (see
 | `bb.shields.network.ssh()` | `bb.shields.network.ssh()` | SSH access, as Network Shield sees it: the level, the keys (each with its file) and when they were read, the approvals in force (`approved`), the sessions (ports, process, start, key) |
 | `bb.shields.network.freeze()` | `bb.shields.network.freeze()` | whether this machine is frozen, and when it lifts by itself (`auto_release_at`) |
 | `bb.shields.network.lists()` | `bb.shields.network.lists()` | the public blocklists Network Shield reads |
-| `bb.shields.network.remote()` | `bb.shields.network.remote()` | remote access: its lock (and `lock_active`: in force now), the automatic block, blocked addresses, failed logins |
+| `bb.shields.network.remote()` | `bb.shields.network.remote()` | remote access: its lock (and `lock_active`: in force now), the automatic block, blocked addresses, failed logins and their timeline, the live sessions (who, how, the processes in them), recent alerts, the remote services, remote-control apps and tunnels |
 | `bb.shields.network.ssh_settings(level=…)` | `bb.shields.network.sshSettings({ level })` | set SSH access's level; lowering it waits for the person |
 | `bb.shields.network.approve_key(fingerprint, users, label=…)` | `bb.shields.network.approveKey(fingerprint, users, label)` | let a key log in over SSH, under a label; this waits for the person |
 | `bb.shields.network.unapprove_key(fingerprint)` | `bb.shields.network.unapproveKey(fingerprint)` | take back the person's own approval of a key |
@@ -81,6 +81,8 @@ less waits for the person, and comes back as a held change (see
 | `bb.shields.network.freeze_machine(reason)` | `bb.shields.network.freezeMachine({ reason })` | freeze this machine now; this applies at once |
 | `bb.shields.network.unfreeze()` | `bb.shields.network.unfreeze()` | lift the freeze; this waits for the person (or give the organisation's release code) |
 | `bb.shields.network.accept_list_size(list_id)` | `bb.shields.network.acceptListSize(list)` | accept a public list's new, smaller size; this waits for the person |
+| `bb.shields.network.end_session(session_id)` | `bb.shields.network.endSession(sessionId)` | end a live remote session (at once) |
+| `bb.shields.network.block_address(ip, minutes=60)` | `bb.shields.network.blockAddress(ip, minutes)` | refuse an address inbound for some minutes (at once) |
 | `bb.shields.network.remote_settings(lock=…, failures=…, window_minutes=…, block_minutes=…)` | `bb.shields.network.remoteSettings({ lock, failures, windowMinutes, blockMinutes })` | lock or unlock remote access, switch the automatic block, or set its rules (a looser rule waits for the person) |
 | `bb.shields.network.unblock(ip)` | `bb.shields.network.unblock(ip)` | unblock an address the automatic block blocked; this waits for the person |
 

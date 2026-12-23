@@ -273,6 +273,10 @@ export declare class NetworkShield extends Namespace {
         windowMinutes?: number;
         blockMinutes?: number;
     }): Promise<Change<m.RemoteLock>>;
+    /** End a live remote session (its `RemoteSession.id`): at once, the system protection helper ends it. */
+    endSession(sessionId: string): Promise<Change<m.SessionEndRequested>>;
+    /** Refuse `ip` inbound for `minutes` (5 to 10080): at once, it only protects more. */
+    blockAddress(ip: string, minutes?: number): Promise<Change<m.RemoteLock>>;
     /** Unblock an address the automatic block blocked (that waits for the person). */
     unblock(ip: string): Promise<Change<m.RemoteLock>>;
 }

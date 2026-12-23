@@ -22,7 +22,6 @@ from .agent_records import (
     AgentHistoryFacets,
     AgentInstance,
     AgentInstructionFile,
-    AgentUnprotectedRun,
     AgentMcpServer,
     AgentProblem,
     AgentProcess,
@@ -31,10 +30,16 @@ from .agent_records import (
     AgentProtectAll,
     AgentProtection,
     AgentScopeSettings,
+    AgentUnprotectedRun,
     AttachedAgent,
     ConnectedAgent,
 )
-from .conversation_records import ConversationTurn, FindingConversation, KeptPrompt, WatchSuggestion
+from .conversation_records import (
+    ConversationTurn,
+    FindingConversation,
+    KeptPrompt,
+    WatchSuggestion,
+)
 from .file_records import (
     FileChange,
     FileRefusal,
@@ -49,6 +54,7 @@ from .file_records import (
     SandboxStatus,
 )
 from .network_records import (
+    AddressBlock,
     AddressUnblock,
     AppConnection,
     AppTraffic,
@@ -62,8 +68,16 @@ from .network_records import (
     NetworkTraffic,
     PublicList,
     RemoteAccess,
+    RemoteAlert,
     RemoteLock,
+    RemoteProcess,
+    RemoteService,
+    RemoteSession,
     RemoteSettingsChange,
+    RemoteTool,
+    RemoteWho,
+    SessionEnd,
+    SessionEndRequested,
     SshKeyApproval,
     SshKeyChoice,
     SshKeyRemoval,
@@ -129,8 +143,8 @@ from .shield_records import (
     ShieldEventFact,
     ShieldEventSession,
     ShieldEventStep,
-    SshControl,
     SshApproval,
+    SshControl,
     SshKey,
     SshLogin,
     SshNote,
@@ -163,13 +177,14 @@ MODELS.update({model.__name__: model for model in (   # the permissions card's r
     CataloguePermission, PermissionRule, FolderRule, UnreadRule, OpenPlace, RestartNeeded, NamedRule, ScopeAgent,
     PermissionCatalogue, PermissionClear, FolderClear, OpenPlaceChange, AgentStop)})
 MODELS.update({model.__name__: model for model in (   # the Network Shield page's records (A4, §20)
-    DiskUse, SystemStatus, AppConnection, AppTraffic, NetworkTraffic, PublicList, BruteForce, AutoBlock, BlockedAddress, FailedLogin, RemoteAccess, RemoteLock, SshSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval, SshKeyRemovalRequested, ListSizeAcceptance, RemoteSettingsChange, AddressUnblock, Freeze, Unfreeze)})
+    DiskUse, SystemStatus, AppConnection, AppTraffic, NetworkTraffic, PublicList, BruteForce, AutoBlock, BlockedAddress, FailedLogin, RemoteWho, RemoteProcess, RemoteSession, RemoteAlert, RemoteService, RemoteTool, RemoteAccess, RemoteLock, SessionEnd, SessionEndRequested, AddressBlock, SshSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval, SshKeyRemovalRequested, ListSizeAcceptance, RemoteSettingsChange, AddressUnblock, Freeze, Unfreeze)})
 MODELS.update({model.__name__: model for model in (   # a shield's settings form (the companion-app gaps)
     ShieldSettingOption, ShieldSettingField, ShieldSettingValues, ShieldSettingUnread, ShieldSettingsForm,
     ShieldSettingsChange)})
 
 __all__ = [
     "MODELS",
+    "AddressBlock",
     "AddressUnblock",
     "Agent",
     "AgentAction",
@@ -244,8 +259,14 @@ __all__ = [
     "ProtectionState",
     "PublicList",
     "RemoteAccess",
+    "RemoteAlert",
     "RemoteLock",
+    "RemoteProcess",
+    "RemoteService",
+    "RemoteSession",
     "RemoteSettingsChange",
+    "RemoteTool",
+    "RemoteWho",
     "RestartNeeded",
     "SandboxAgent",
     "SandboxApp",
@@ -254,6 +275,8 @@ __all__ = [
     "SandboxOpened",
     "SandboxStatus",
     "ScopeAgent",
+    "SessionEnd",
+    "SessionEndRequested",
     "Settings",
     "SettingsChange",
     "ShieldEvent",

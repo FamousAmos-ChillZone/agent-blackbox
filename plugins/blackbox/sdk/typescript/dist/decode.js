@@ -1150,6 +1150,70 @@ const FAILEDLOGIN_FIELDS = [
 export function decodeFailedLogin(body) {
     return decodeWith(body, "FailedLogin", FAILEDLOGIN_FIELDS);
 }
+const REMOTEWHO_FIELDS = [
+    ["ip", null],
+    ["tailscale_name", () => ""],
+    ["host", () => ""],
+];
+export function decodeRemoteWho(body) {
+    return decodeWith(body, "RemoteWho", REMOTEWHO_FIELDS);
+}
+const REMOTEPROCESS_FIELDS = [
+    ["pid", null],
+    ["name", () => ""],
+    ["path", () => ""],
+];
+export function decodeRemoteProcess(body) {
+    return decodeWith(body, "RemoteProcess", REMOTEPROCESS_FIELDS);
+}
+const REMOTESESSION_FIELDS = [
+    ["id", null],
+    ["how", () => ""],
+    ["how_label", () => ""],
+    ["method", () => ""],
+    ["fingerprint", () => ""],
+    ["user", () => ""],
+    ["remote_ip", () => ""],
+    ["remote_port", () => 0],
+    ["local_port", () => 0],
+    ["pid", () => 0],
+    ["started", () => 0.0],
+    ["duration", () => 0],
+    ["who", () => null, decodeRemoteWho],
+    ["processes", () => [], decodeRemoteProcess],
+];
+export function decodeRemoteSession(body) {
+    return decodeWith(body, "RemoteSession", REMOTESESSION_FIELDS);
+}
+const REMOTEALERT_FIELDS = [
+    ["kind", null],
+    ["at", () => 0.0],
+    ["severity", () => "info"],
+    ["text", () => ""],
+    ["remote_ip", () => ""],
+];
+export function decodeRemoteAlert(body) {
+    return decodeWith(body, "RemoteAlert", REMOTEALERT_FIELDS);
+}
+const REMOTESERVICE_FIELDS = [
+    ["id", null],
+    ["label", () => ""],
+    ["on", () => false],
+];
+export function decodeRemoteService(body) {
+    return decodeWith(body, "RemoteService", REMOTESERVICE_FIELDS);
+}
+const REMOTETOOL_FIELDS = [
+    ["id", null],
+    ["name", () => ""],
+    ["kind", () => "app"],
+    ["pids", () => []],
+    ["active", () => false],
+    ["ports", () => []],
+];
+export function decodeRemoteTool(body) {
+    return decodeWith(body, "RemoteTool", REMOTETOOL_FIELDS);
+}
 const REMOTEACCESS_FIELDS = [
     ["watching", () => false],
     ["lock", () => false],
@@ -1158,6 +1222,12 @@ const REMOTEACCESS_FIELDS = [
     ["auto_block", () => decodeAutoBlock({}), decodeAutoBlock],
     ["blocked", () => [], decodeBlockedAddress],
     ["failed_logins", () => [], decodeFailedLogin],
+    ["sessions", () => [], decodeRemoteSession],
+    ["recent", () => [], decodeRemoteAlert],
+    ["failed_timeline", () => []],
+    ["services", () => [], decodeRemoteService],
+    ["apps", () => [], decodeRemoteTool],
+    ["tunnels", () => [], decodeRemoteTool],
 ];
 export function decodeRemoteAccess(body) {
     return decodeWith(body, "RemoteAccess", REMOTEACCESS_FIELDS);
@@ -1169,6 +1239,26 @@ const REMOTELOCK_FIELDS = [
 ];
 export function decodeRemoteLock(body) {
     return decodeWith(body, "RemoteLock", REMOTELOCK_FIELDS);
+}
+const SESSIONEND_FIELDS = [
+    ["session_id", null],
+];
+export function decodeSessionEnd(body) {
+    return decodeWith(body, "SessionEnd", SESSIONEND_FIELDS);
+}
+const SESSIONENDREQUESTED_FIELDS = [
+    ["requested", () => true],
+    ["session_id", () => ""],
+];
+export function decodeSessionEndRequested(body) {
+    return decodeWith(body, "SessionEndRequested", SESSIONENDREQUESTED_FIELDS);
+}
+const ADDRESSBLOCK_FIELDS = [
+    ["ip", null],
+    ["minutes", () => 60],
+];
+export function decodeAddressBlock(body) {
+    return decodeWith(body, "AddressBlock", ADDRESSBLOCK_FIELDS);
 }
 const SSHSETTINGSCHANGE_FIELDS = [
     ["level", () => null],
@@ -1404,8 +1494,17 @@ export const DECODERS = {
     AutoBlock: decodeAutoBlock,
     BlockedAddress: decodeBlockedAddress,
     FailedLogin: decodeFailedLogin,
+    RemoteWho: decodeRemoteWho,
+    RemoteProcess: decodeRemoteProcess,
+    RemoteSession: decodeRemoteSession,
+    RemoteAlert: decodeRemoteAlert,
+    RemoteService: decodeRemoteService,
+    RemoteTool: decodeRemoteTool,
     RemoteAccess: decodeRemoteAccess,
     RemoteLock: decodeRemoteLock,
+    SessionEnd: decodeSessionEnd,
+    SessionEndRequested: decodeSessionEndRequested,
+    AddressBlock: decodeAddressBlock,
     SshSettingsChange: decodeSshSettingsChange,
     SshKeyApproval: decodeSshKeyApproval,
     SshKeyChoice: decodeSshKeyChoice,

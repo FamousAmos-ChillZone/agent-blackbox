@@ -24,7 +24,11 @@ each release.
   for the person). SSH access: the approvals in force (`SshAccessStatus.approved`: `SshApproval` fingerprint, kind,
   users, label, origin), when the keys were read (`keys_read_at`), `SshOrganisation.local_entries_allowed`,
   `SshKey.file`, each session's `remote_port`, `local_port`, `pid`, `started` and `fingerprint`, and a label when
-  approving a key (`approve_key(..., label=)` / `approveKey(..., label)`).
+  approving a key (`approve_key(..., label=)` / `approveKey(..., label)`). Remote access: the live `sessions`
+  (`RemoteSession`: who, how, the key, the ports, since when, the processes in them), `recent` alerts, the
+  per-minute `failed_timeline`, the remote `services` (`RemoteService`: id, label, on), the remote-control `apps`
+  and `tunnels` (`RemoteTool`); and two owner changes that apply at once: `end_session(id)` / `endSession(id)` and
+  `block_address(ip, minutes)` / `blockAddress(ip, minutes)`.
 - Jobs say how they are going and can be waited for: `Job.progress` (0 to 1, null when it can not tell) and
   `Job.message`; the engine's threats sync and agent rescan report what they are doing. `bb.jobs.wait(id,
   timeout=, poll_every=, max_poll=, on_progress=)` / `bb.jobs.wait(id, { timeoutMs, pollMs, maxPollMs, onProgress })`

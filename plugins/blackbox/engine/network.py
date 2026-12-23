@@ -5,6 +5,7 @@ Usage::
 
     engine.network.system(); engine.network.traffic(); engine.network.ssh()
     engine.network.lists(); engine.network.remote()
+    engine.network.end_session(models.SessionEnd(session_id)); engine.network.block_address(models.AddressBlock(ip))
     outcome = engine.network.unblock("203.0.113.9")     # an Outcome: applied, or held for the person (428)
 
 Each read is exactly the Network Shield endpoint the page calls (``shields.front.network_read``), its answer read into
@@ -165,6 +166,48 @@ def _blocked(value: Any) -> tuple[models.BlockedAddress, ...]:
                                        until=float(row.get("until") or 0)) for row in map(_map, _list(value)))
 
 
+def _session(row: Mapping[str, Any]) -> models.RemoteSession:
+    """A live session as the page shows it; its processes by name and executable path only (never arguments)."""
+    who = _map(row.get("who"))
+    return models.RemoteSession(
+        id=str(row.get("id") or ""), how=str(row.get("how") or ""), how_label=str(row.get("how_label") or ""),
+        method=str(row.get("method") or ""), fingerprint=str(row.get("fingerprint") or ""), user=str(row.get("user") or ""),
+        remote_ip=str(row.get("remote_ip") or ""), remote_port=int(row.get("remote_port") or 0),
+        local_port=int(row.get("local_port") or 0), pid=int(row.get("pid") or 0), started=float(row.get("started") or 0),
+        duration=int(row.get("duration") or 0),
+        who=models.RemoteWho(ip=str(who.get("ip") or ""), tailscale_name=str(who.get("tailscale_name") or ""),
+                             host=str(who.get("host") or "")) if who else None,
+        processes=tuple(models.RemoteProcess(pid=int(one.get("pid") or 0), name=str(one.get("name") or ""),
+                                             path=str(one.get("path") or "")) for one in map(_map, _list(row.get("processes")))))
+
+
+def _tools(found: Any, kind: str) -> tuple[models.RemoteTool, ...]:
+    return tuple(models.RemoteTool(id=str(row.get("id") or ""), name=str(row.get("name") or ""), kind=kind,
+                                   pids=tuple(int(pid) for pid in _list(row.get("pids")) if isinstance(pid, int)),
+                                   active=bool(row.get("active")),
+                                   ports=tuple(int(port) for port in _list(row.get("ports")) if isinstance(port, int)))
+                 for row in map(_map, _list(found)))
+
+
+#: A remote alert's severities (the records' own words); anything else reads as info.
+_SEVERITIES = ("info", "low", "medium", "high", "critical")
+
+
+def _remote_live(view: Mapping[str, Any]) -> dict[str, Any]:
+    """The remote view's live parts: sessions, alerts, the failed-login timeline, services, apps and tunnels."""
+    labels, services = _map(view.get("service_labels")), _map(view.get("services"))
+    return {
+        "sessions": tuple(_session(row) for row in map(_map, _list(view.get("sessions")))),
+        "recent": tuple(models.RemoteAlert(kind=str(row.get("kind") or ""), at=float(row.get("ts") or 0),
+                                           severity=row.get("severity") if row.get("severity") in _SEVERITIES else "info",
+                                           text=str(row.get("text") or ""), remote_ip=str(row.get("remote_ip") or ""))
+                        for row in map(_map, _list(view.get("recent")))),
+        "failed_timeline": tuple(int(count) for count in _list(view.get("failed_timeline")) if isinstance(count, int)),
+        "services": tuple(models.RemoteService(id=str(name), label=str(labels.get(name) or name), on=bool(on))
+                          for name, on in services.items()),
+        "apps": _tools(view.get("apps"), "app"), "tunnels": _tools(view.get("tunnels"), "tunnel")}
+
+
 def remote() -> models.RemoteAccess:
     view = _read("remote-access")
     auto = _map(view.get("auto_block"))
@@ -176,7 +219,8 @@ def remote() -> models.RemoteAccess:
         failed_logins=tuple(models.FailedLogin(ip=str(row.get("ip") or ""), count=int(row.get("count") or 0),
                                                users=tuple(str(user) for user in _list(row.get("users"))),
                                                last=float(row.get("last") or 0))
-                            for row in map(_map, _list(view.get("failed_logins")))))
+                            for row in map(_map, _list(view.get("failed_logins")))),
+        **_remote_live(view))
 
 
 def _remote_lock(answer: Any) -> models.RemoteLock:
@@ -261,10 +305,24 @@ def remote_settings(change: models.RemoteSettingsChange) -> Outcome:
     return _write("remote-settings", body, _remote_lock)
 
 
+def end_session(change: models.SessionEnd) -> Outcome:
+    """Ask the system protection helper to end a live remote session (it only protects more: applies at once; a
+    session that already ended is the shield's own 404)."""
+    return _write("end-session", {"session_id": change.session_id},
+                  lambda answer: models.SessionEndRequested(requested=bool(_map(answer).get("requested")),
+                                                            session_id=str(_map(answer).get("session_id") or "")))
+
+
+def block_address(change: models.AddressBlock) -> Outcome:
+    """Refuse an address inbound for some minutes (it only protects more: applies at once)."""
+    return _write("block-address", {"ip": change.ip, "minutes": change.minutes}, _remote_lock)
+
+
 def unblock(change: models.AddressUnblock) -> Outcome:
     return _write("unblock-address", {"ip": change.ip}, _remote_lock)
 
 
-__all__ = ["CLIENT_FREEZE_LEVEL", "NETWORK_API", "accept_list_size", "approve_key", "freeze", "freeze_machine",
+__all__ = ["CLIENT_FREEZE_LEVEL", "NETWORK_API", "accept_list_size", "approve_key", "block_address", "end_session",
+           "freeze", "freeze_machine",
            "freeze_record", "lists", "remote", "remote_settings", "remove_key", "ssh", "ssh_record", "ssh_settings",
            "system", "traffic", "unapprove_key", "unblock", "unfreeze"]

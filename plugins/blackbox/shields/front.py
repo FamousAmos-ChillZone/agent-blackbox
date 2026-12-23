@@ -143,7 +143,8 @@ def freeze_status() -> JsonValue:
 #: write. Every other Network Shield endpoint (the helper's signed plans and reports, the companion app's) is not one.
 NETWORK_READS = frozenset({"system", "connections", "ssh-access", "lists", "remote-access"})
 NETWORK_WRITES = frozenset({"ssh-settings", "ssh-key-approve", "ssh-key-unapprove", "ssh-key-remove", "freeze",
-                            "unfreeze", "list-accept-size", "remote-settings", "unblock-address"})
+                            "unfreeze", "list-accept-size", "remote-settings", "unblock-address", "end-session",
+                            "block-address"})
 
 
 def network_read(name: str) -> JsonValue:

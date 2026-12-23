@@ -1360,6 +1360,82 @@ export function decodeFailedLogin(body: unknown): m.FailedLogin {
   return decodeWith(body, "FailedLogin", FAILEDLOGIN_FIELDS) as unknown as m.FailedLogin;
 }
 
+const REMOTEWHO_FIELDS: readonly Field[] = [
+  ["ip", null],
+  ["tailscale_name", () => ""],
+  ["host", () => ""],
+];
+
+export function decodeRemoteWho(body: unknown): m.RemoteWho {
+  return decodeWith(body, "RemoteWho", REMOTEWHO_FIELDS) as unknown as m.RemoteWho;
+}
+
+const REMOTEPROCESS_FIELDS: readonly Field[] = [
+  ["pid", null],
+  ["name", () => ""],
+  ["path", () => ""],
+];
+
+export function decodeRemoteProcess(body: unknown): m.RemoteProcess {
+  return decodeWith(body, "RemoteProcess", REMOTEPROCESS_FIELDS) as unknown as m.RemoteProcess;
+}
+
+const REMOTESESSION_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["how", () => ""],
+  ["how_label", () => ""],
+  ["method", () => ""],
+  ["fingerprint", () => ""],
+  ["user", () => ""],
+  ["remote_ip", () => ""],
+  ["remote_port", () => 0],
+  ["local_port", () => 0],
+  ["pid", () => 0],
+  ["started", () => 0.0],
+  ["duration", () => 0],
+  ["who", () => null, decodeRemoteWho],
+  ["processes", () => [], decodeRemoteProcess],
+];
+
+export function decodeRemoteSession(body: unknown): m.RemoteSession {
+  return decodeWith(body, "RemoteSession", REMOTESESSION_FIELDS) as unknown as m.RemoteSession;
+}
+
+const REMOTEALERT_FIELDS: readonly Field[] = [
+  ["kind", null],
+  ["at", () => 0.0],
+  ["severity", () => "info"],
+  ["text", () => ""],
+  ["remote_ip", () => ""],
+];
+
+export function decodeRemoteAlert(body: unknown): m.RemoteAlert {
+  return decodeWith(body, "RemoteAlert", REMOTEALERT_FIELDS) as unknown as m.RemoteAlert;
+}
+
+const REMOTESERVICE_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["label", () => ""],
+  ["on", () => false],
+];
+
+export function decodeRemoteService(body: unknown): m.RemoteService {
+  return decodeWith(body, "RemoteService", REMOTESERVICE_FIELDS) as unknown as m.RemoteService;
+}
+
+const REMOTETOOL_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["name", () => ""],
+  ["kind", () => "app"],
+  ["pids", () => []],
+  ["active", () => false],
+  ["ports", () => []],
+];
+
+export function decodeRemoteTool(body: unknown): m.RemoteTool {
+  return decodeWith(body, "RemoteTool", REMOTETOOL_FIELDS) as unknown as m.RemoteTool;
+}
+
 const REMOTEACCESS_FIELDS: readonly Field[] = [
   ["watching", () => false],
   ["lock", () => false],
@@ -1368,6 +1444,12 @@ const REMOTEACCESS_FIELDS: readonly Field[] = [
   ["auto_block", () => decodeAutoBlock({}), decodeAutoBlock],
   ["blocked", () => [], decodeBlockedAddress],
   ["failed_logins", () => [], decodeFailedLogin],
+  ["sessions", () => [], decodeRemoteSession],
+  ["recent", () => [], decodeRemoteAlert],
+  ["failed_timeline", () => []],
+  ["services", () => [], decodeRemoteService],
+  ["apps", () => [], decodeRemoteTool],
+  ["tunnels", () => [], decodeRemoteTool],
 ];
 
 export function decodeRemoteAccess(body: unknown): m.RemoteAccess {
@@ -1382,6 +1464,32 @@ const REMOTELOCK_FIELDS: readonly Field[] = [
 
 export function decodeRemoteLock(body: unknown): m.RemoteLock {
   return decodeWith(body, "RemoteLock", REMOTELOCK_FIELDS) as unknown as m.RemoteLock;
+}
+
+const SESSIONEND_FIELDS: readonly Field[] = [
+  ["session_id", null],
+];
+
+export function decodeSessionEnd(body: unknown): m.SessionEnd {
+  return decodeWith(body, "SessionEnd", SESSIONEND_FIELDS) as unknown as m.SessionEnd;
+}
+
+const SESSIONENDREQUESTED_FIELDS: readonly Field[] = [
+  ["requested", () => true],
+  ["session_id", () => ""],
+];
+
+export function decodeSessionEndRequested(body: unknown): m.SessionEndRequested {
+  return decodeWith(body, "SessionEndRequested", SESSIONENDREQUESTED_FIELDS) as unknown as m.SessionEndRequested;
+}
+
+const ADDRESSBLOCK_FIELDS: readonly Field[] = [
+  ["ip", null],
+  ["minutes", () => 60],
+];
+
+export function decodeAddressBlock(body: unknown): m.AddressBlock {
+  return decodeWith(body, "AddressBlock", ADDRESSBLOCK_FIELDS) as unknown as m.AddressBlock;
 }
 
 const SSHSETTINGSCHANGE_FIELDS: readonly Field[] = [
@@ -1650,8 +1758,17 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   AutoBlock: decodeAutoBlock,
   BlockedAddress: decodeBlockedAddress,
   FailedLogin: decodeFailedLogin,
+  RemoteWho: decodeRemoteWho,
+  RemoteProcess: decodeRemoteProcess,
+  RemoteSession: decodeRemoteSession,
+  RemoteAlert: decodeRemoteAlert,
+  RemoteService: decodeRemoteService,
+  RemoteTool: decodeRemoteTool,
   RemoteAccess: decodeRemoteAccess,
   RemoteLock: decodeRemoteLock,
+  SessionEnd: decodeSessionEnd,
+  SessionEndRequested: decodeSessionEndRequested,
+  AddressBlock: decodeAddressBlock,
   SshSettingsChange: decodeSshSettingsChange,
   SshKeyApproval: decodeSshKeyApproval,
   SshKeyChoice: decodeSshKeyChoice,

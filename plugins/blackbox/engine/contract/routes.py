@@ -117,6 +117,12 @@ _NETWORK_ROUTES: tuple[Route, ...] = (
     Route("POST", _NETWORK + "remote/settings", "shields.network.remote_settings", "shields",
           "Lock or unlock remote access, or switch the automatic block (unlocking and switching it off wait for the "
           "person).", _OWNER, "RemoteLock", "RemoteSettingsChange", changes=True, may_hold=True),
+    Route("POST", _NETWORK + "remote/sessions/end", "shields.network.end_session", "shields",
+          "End a live remote session (the system protection helper ends it; at once: it only protects more).", _OWNER,
+          "SessionEndRequested", "SessionEnd", changes=True),
+    Route("POST", _NETWORK + "remote/block", "shields.network.block_address", "shields",
+          "Refuse an address inbound for some minutes (at once: it only protects more); answers the remote lock.",
+          _OWNER, "RemoteLock", "AddressBlock", changes=True),
     Route("POST", _NETWORK + "remote/unblock", "shields.network.unblock", "shields",
           "Unblock an address the automatic block blocked (that waits for the person).", _OWNER, "RemoteLock",
           "AddressUnblock", changes=True, may_hold=True),

@@ -85,6 +85,8 @@ ROUTES: tuple[Route, ...] = (
     Route('POST', '/api/v1/shields/network-shield/lists/accept-size', 'shields.network.accept_list_size', ('owner',), 'PublicList', many=True, changes=True, may_hold=True),
     Route('GET', '/api/v1/shields/network-shield/remote', 'shields.network.remote', ('owner',), 'RemoteAccess', many=False, changes=False, may_hold=False),
     Route('POST', '/api/v1/shields/network-shield/remote/settings', 'shields.network.remote_settings', ('owner',), 'RemoteLock', many=False, changes=True, may_hold=True),
+    Route('POST', '/api/v1/shields/network-shield/remote/sessions/end', 'shields.network.end_session', ('owner',), 'SessionEndRequested', many=False, changes=True, may_hold=False),
+    Route('POST', '/api/v1/shields/network-shield/remote/block', 'shields.network.block_address', ('owner',), 'RemoteLock', many=False, changes=True, may_hold=False),
     Route('POST', '/api/v1/shields/network-shield/remote/unblock', 'shields.network.unblock', ('owner',), 'RemoteLock', many=False, changes=True, may_hold=True),
     Route('GET', '/api/v1/shields/file-shield/protected', 'shields.files.protected', ('owner',), 'ProtectedItem', many=True, changes=False, may_hold=False),
     Route('POST', '/api/v1/shields/file-shield/protected', 'shields.files.protect', ('owner',), 'ProtectedItem', many=True, changes=True, may_hold=False),

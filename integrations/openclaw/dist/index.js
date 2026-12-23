@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:3dec210521da1526b5c05e6be1955e22b3960b32dcb8ae77e8c651fb697209b2 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:03aa14dce1d42f91bad40fe6ea13a05aa3a88ca6a2a973dbb368dfee26de906a */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -5133,6 +5133,70 @@ var FAILEDLOGIN_FIELDS = [
 function decodeFailedLogin(body) {
   return decodeWith(body, "FailedLogin", FAILEDLOGIN_FIELDS);
 }
+var REMOTEWHO_FIELDS = [
+  ["ip", null],
+  ["tailscale_name", () => ""],
+  ["host", () => ""]
+];
+function decodeRemoteWho(body) {
+  return decodeWith(body, "RemoteWho", REMOTEWHO_FIELDS);
+}
+var REMOTEPROCESS_FIELDS = [
+  ["pid", null],
+  ["name", () => ""],
+  ["path", () => ""]
+];
+function decodeRemoteProcess(body) {
+  return decodeWith(body, "RemoteProcess", REMOTEPROCESS_FIELDS);
+}
+var REMOTESESSION_FIELDS = [
+  ["id", null],
+  ["how", () => ""],
+  ["how_label", () => ""],
+  ["method", () => ""],
+  ["fingerprint", () => ""],
+  ["user", () => ""],
+  ["remote_ip", () => ""],
+  ["remote_port", () => 0],
+  ["local_port", () => 0],
+  ["pid", () => 0],
+  ["started", () => 0],
+  ["duration", () => 0],
+  ["who", () => null, decodeRemoteWho],
+  ["processes", () => [], decodeRemoteProcess]
+];
+function decodeRemoteSession(body) {
+  return decodeWith(body, "RemoteSession", REMOTESESSION_FIELDS);
+}
+var REMOTEALERT_FIELDS = [
+  ["kind", null],
+  ["at", () => 0],
+  ["severity", () => "info"],
+  ["text", () => ""],
+  ["remote_ip", () => ""]
+];
+function decodeRemoteAlert(body) {
+  return decodeWith(body, "RemoteAlert", REMOTEALERT_FIELDS);
+}
+var REMOTESERVICE_FIELDS = [
+  ["id", null],
+  ["label", () => ""],
+  ["on", () => false]
+];
+function decodeRemoteService(body) {
+  return decodeWith(body, "RemoteService", REMOTESERVICE_FIELDS);
+}
+var REMOTETOOL_FIELDS = [
+  ["id", null],
+  ["name", () => ""],
+  ["kind", () => "app"],
+  ["pids", () => []],
+  ["active", () => false],
+  ["ports", () => []]
+];
+function decodeRemoteTool(body) {
+  return decodeWith(body, "RemoteTool", REMOTETOOL_FIELDS);
+}
 var REMOTEACCESS_FIELDS = [
   ["watching", () => false],
   ["lock", () => false],
@@ -5140,7 +5204,13 @@ var REMOTEACCESS_FIELDS = [
   ["brute_force", () => decodeBruteForce({}), decodeBruteForce],
   ["auto_block", () => decodeAutoBlock({}), decodeAutoBlock],
   ["blocked", () => [], decodeBlockedAddress],
-  ["failed_logins", () => [], decodeFailedLogin]
+  ["failed_logins", () => [], decodeFailedLogin],
+  ["sessions", () => [], decodeRemoteSession],
+  ["recent", () => [], decodeRemoteAlert],
+  ["failed_timeline", () => []],
+  ["services", () => [], decodeRemoteService],
+  ["apps", () => [], decodeRemoteTool],
+  ["tunnels", () => [], decodeRemoteTool]
 ];
 function decodeRemoteAccess(body) {
   return decodeWith(body, "RemoteAccess", REMOTEACCESS_FIELDS);
@@ -5152,6 +5222,26 @@ var REMOTELOCK_FIELDS = [
 ];
 function decodeRemoteLock(body) {
   return decodeWith(body, "RemoteLock", REMOTELOCK_FIELDS);
+}
+var SESSIONEND_FIELDS = [
+  ["session_id", null]
+];
+function decodeSessionEnd(body) {
+  return decodeWith(body, "SessionEnd", SESSIONEND_FIELDS);
+}
+var SESSIONENDREQUESTED_FIELDS = [
+  ["requested", () => true],
+  ["session_id", () => ""]
+];
+function decodeSessionEndRequested(body) {
+  return decodeWith(body, "SessionEndRequested", SESSIONENDREQUESTED_FIELDS);
+}
+var ADDRESSBLOCK_FIELDS = [
+  ["ip", null],
+  ["minutes", () => 60]
+];
+function decodeAddressBlock(body) {
+  return decodeWith(body, "AddressBlock", ADDRESSBLOCK_FIELDS);
 }
 var SSHSETTINGSCHANGE_FIELDS = [
   ["level", () => null],
@@ -5386,8 +5476,17 @@ var DECODERS2 = {
   AutoBlock: decodeAutoBlock,
   BlockedAddress: decodeBlockedAddress,
   FailedLogin: decodeFailedLogin,
+  RemoteWho: decodeRemoteWho,
+  RemoteProcess: decodeRemoteProcess,
+  RemoteSession: decodeRemoteSession,
+  RemoteAlert: decodeRemoteAlert,
+  RemoteService: decodeRemoteService,
+  RemoteTool: decodeRemoteTool,
   RemoteAccess: decodeRemoteAccess,
   RemoteLock: decodeRemoteLock,
+  SessionEnd: decodeSessionEnd,
+  SessionEndRequested: decodeSessionEndRequested,
+  AddressBlock: decodeAddressBlock,
   SshSettingsChange: decodeSshSettingsChange,
   SshKeyApproval: decodeSshKeyApproval,
   SshKeyChoice: decodeSshKeyChoice,
@@ -5467,6 +5566,8 @@ var ROUTES = [
   { method: "POST", path: "/api/v1/shields/network-shield/lists/accept-size", operation: "shields.network.accept_list_size", scopes: ["owner"], changes: true, mayHold: true, response: "PublicList" },
   { method: "GET", path: "/api/v1/shields/network-shield/remote", operation: "shields.network.remote", scopes: ["owner"], changes: false, mayHold: false, response: "RemoteAccess" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/settings", operation: "shields.network.remote_settings", scopes: ["owner"], changes: true, mayHold: true, response: "RemoteLock" },
+  { method: "POST", path: "/api/v1/shields/network-shield/remote/sessions/end", operation: "shields.network.end_session", scopes: ["owner"], changes: true, mayHold: false, response: "SessionEndRequested" },
+  { method: "POST", path: "/api/v1/shields/network-shield/remote/block", operation: "shields.network.block_address", scopes: ["owner"], changes: true, mayHold: false, response: "RemoteLock" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/unblock", operation: "shields.network.unblock", scopes: ["owner"], changes: true, mayHold: true, response: "RemoteLock" },
   { method: "GET", path: "/api/v1/shields/file-shield/protected", operation: "shields.files.protected", scopes: ["owner"], changes: false, mayHold: false, response: "ProtectedItem" },
   { method: "POST", path: "/api/v1/shields/file-shield/protected", operation: "shields.files.protect", scopes: ["owner"], changes: true, mayHold: false, response: "ProtectedItem" },
@@ -5884,6 +5985,14 @@ var NetworkShield = class extends Namespace {
       ["brute_force_block_minutes", options2.blockMinutes]
     ];
     return this.change(op("shields.network.remote_settings"), Object.fromEntries(fields2.filter(([, value]) => value !== void 0)));
+  }
+  /** End a live remote session (its `RemoteSession.id`): at once, the system protection helper ends it. */
+  endSession(sessionId) {
+    return this.change(op("shields.network.end_session"), { session_id: sessionId });
+  }
+  /** Refuse `ip` inbound for `minutes` (5 to 10080): at once, it only protects more. */
+  blockAddress(ip, minutes = 60) {
+    return this.change(op("shields.network.block_address"), { ip, minutes });
   }
   /** Unblock an address the automatic block blocked (that waits for the person). */
   unblock(ip) {
