@@ -45,10 +45,13 @@ def _owner(v1, path):
 
 def test_the_owner_reads_the_pid_root_events_and_waiting_of_a_live_instance(v1):
     _instances(v1)
+    # The one-instance read first: it serves the tracker's row as kept, as the old detail does. The live list re-measures
+    # root from the processes running at the read (root_watch), so its root depends on this machine and is not asserted.
+    one = _owner(v1, f"/api/v1/agents/instances/{A}")
+    assert (one["pid"], one["root"], one["events"], one["waiting"]) == (os.getppid(), True, 7, "permission")
     [live] = [item for item in _owner(v1, "/api/v1/agents/instances")["items"] if item["id"] == A]
-    assert (live["pid"], live["root"], live["events"], live["waiting"]) == (os.getppid(), True, 7, "permission")
-    assert live["status"] == "waiting"
-    assert _owner(v1, f"/api/v1/agents/instances/{A}")["pid"] == os.getppid()
+    assert (live["pid"], live["events"], live["waiting"], live["status"]) == (os.getppid(), 7, "permission", "waiting")
+    assert isinstance(live["root"], bool)
 
 
 def test_an_ended_instance_is_never_root_or_waiting_as_the_old_row_says(v1):

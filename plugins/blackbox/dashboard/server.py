@@ -44,8 +44,7 @@ def create_app(*, manage_blackbox: bool = False):
     from .. import community, ruleset
 
     app = FastAPI(title="Agent Blackbox", docs_url=None, redoc_url=None)
-    # The run's one settings reader, node clients and node probe (I2), and the agents map's reader (the Docs registry).
-    _wiring = app.state.wiring = engine.Wiring(agents_map=docs_routes.read_agents_map)
+    _wiring = app.state.wiring = engine.Wiring(agents_map=docs_routes.read_agents_map)   # settings, node, probe (I2), map
 
     # Browser-boundary hardening (KI-028 / LES-006): Host + Origin allowlist and a per-process change
     # token on every state-changing request, given only to a browser the person paired (session_gate).
