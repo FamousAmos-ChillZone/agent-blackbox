@@ -93,3 +93,43 @@ def test_the_typescript_client_sends_ports_and_row_and_waits_on_top_of_its_own_t
                           "ports": [3000, 5173]}
     assert place == {"row": "r-7"}
     assert (waited, plain, fed) == (25000, None, 25000)
+
+
+# -- what is NOT sent (review, Low) ---------------------------------------------------------------------------------
+
+def test_the_python_client_leaves_an_omitted_ports_out_and_keeps_its_timeout_without_a_wait():
+    page = _Recording({"items": [], "next_cursor": None})
+    Permissions(page).set("network", "block", agents=("codex",))
+    assert "ports" not in page.sent[-1][3]   # an older engine reads the body it always had
+    instances = _Recording({"items": [], "next_cursor": None})
+    namespaces.Agents(instances).instances(cursor="7", wait=0)
+    namespaces.Agents(instances).instances(cursor="7")
+    feed = _Recording({})
+    Notifications(feed).feed(wait=0)
+    Notifications(feed).feed()
+    assert [call[4] for call in instances.sent + feed.sent] == [None, None, None, None]   # the client's own timeout
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_the_typescript_client_leaves_an_omitted_ports_out_keeps_its_timeout_and_sends_a_plain_path():
+    script = f"""
+      const {{ Permissions, Agents, Notifications }} = await import({json.dumps(TS_NAMESPACES)});
+      const sent = [];
+      const connection = {{ options: {{ timeoutMs: {int(CLIENT_TIMEOUT * 1000)} }},
+        request: async (method, path, options = {{}}) => {{
+          sent.push([path, options.body ?? null, options.timeoutMs ?? null]);
+          return {{ status: 200, body: path.includes("instances") || path.endsWith("/permissions") ? {{ items: [], next_cursor: null }} : {{}}, requestId: "r" }}; }} }};
+      await new Permissions(connection).set("network", "block", {{ agents: ["codex"] }});
+      await new Permissions(connection).acceptOpenPlace("~/Shared");
+      await new Agents(connection).instances({{ cursor: "7", wait: 0 }});
+      await new Agents(connection).instances({{ cursor: "7" }});
+      await new Notifications(connection).feed({{ waitSeconds: 0 }});
+      await new Notifications(connection).feed();
+      console.log(JSON.stringify(sent));
+    """
+    sent = json.loads(subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True,
+                                     text=True, timeout=60, check=True).stdout)
+    (_, permission, _), (_, place, _), *reads = sent
+    assert "ports" not in permission
+    assert place == {"path": "~/Shared"}
+    assert [timeout for _path, _body, timeout in reads] == [None, None, None, None]
