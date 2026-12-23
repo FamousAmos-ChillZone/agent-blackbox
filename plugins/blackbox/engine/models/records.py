@@ -21,14 +21,13 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 
+from .choices import one_of
 from .notification_records import NotificationPolicy, NotificationPolicyChange
 from .shield_records import (
-    FreezeStatus, ShieldOption, ShieldRow, ShieldSection, ShieldStatus, SshAccessStatus, SshControl, SshKey, SshLogin,
+    FreezeStatus, ShieldOption, ShieldRow, ShieldSection, ShieldStatus, SshAccessStatus, SshApproval, SshControl, SshKey, SshLogin,
     SshNote, SshOrganisation, SshUnreadable,
 )
 
-#: The field metadata key that names a field's allowed values.
-CHOICES = "choices"
 SEVERITIES = ("info", "low", "medium", "high", "critical")   # kernel.constants.SEVERITY_ORDER
 TIERS = ("verified", "community", "heuristic", "custom", "local")
 #: A finding's rule source, the detector's own word (``Finding.source``).
@@ -40,12 +39,6 @@ ERROR_CODES = ("engine_unavailable", "engine_identity_unproven", "engine_too_old
                "agent_cannot_change", "read_only_view", "caller_unverified", "agent_not_trusted", "approval_denied",
                "approval_expired", "not_found", "invalid_request", "query_limit", "too_large", "rate_limited",
                "graph_unavailable", "internal", "conversation_text_off", "idempotency_key_reused")
-
-
-def one_of(*values: str, default: object = None):
-    """A field whose value is one of *values* (``default`` when the field may be left out)."""
-    metadata = {CHOICES: tuple(values)}
-    return field(metadata=metadata) if default is None else field(default=default, metadata=metadata)
 
 
 @dataclass(frozen=True)
@@ -393,6 +386,6 @@ class ErrorBody:
 MODELS: dict[str, type] = {model.__name__: model for model in (
     Health, Finding, Verdict, CheckRequest, AskChoice, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, ApprovalChallenge, Permission,
     PermissionChange, ShieldRow, ShieldSection, ShieldOption, ShieldStatus,
-    SshKey, SshLogin, SshUnreadable, SshNote, SshControl, SshOrganisation, FreezeStatus, SshAccessStatus, ProtectionState, ProtectionChange, ListingAccepted, ThreatStatus,
+    SshKey, SshLogin, SshUnreadable, SshNote, SshControl, SshOrganisation, SshApproval, FreezeStatus, SshAccessStatus, ProtectionState, ProtectionChange, ListingAccepted, ThreatStatus,
     ThreatMatch, NotificationPolicy, Settings, SettingsChange, Event, Job, HookAnswer, ErrorBody,
 )}

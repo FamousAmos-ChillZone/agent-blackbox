@@ -40,6 +40,27 @@ each release.
   one the owner's. `Settings.notifications` is the whole policy now (`watched`, `details`, `quiet_hours`,
   `per_minute`, `muted_agents`, `digest_minutes` added), and `SettingsChange.notifications` is a
   `NotificationPolicyChange` that names only the fields it changes; muting an agent waits for the person.
+- Network Shield, for the companion app's screens: `FreezeStatus.auto_release_at` (when a freeze lifts by itself),
+  `RemoteAccess.lock_active` (the remote lock in force now, as the helper measured it), and the automatic block's
+  rules in `remote_settings` / `remoteSettings` (`failures`, `window_minutes`, `block_minutes`; a looser rule waits
+  for the person). SSH access: the approvals in force (`SshAccessStatus.approved`: `SshApproval` fingerprint, kind,
+  users, label, origin), when the keys were read (`keys_read_at`), `SshOrganisation.local_entries_allowed`,
+  `SshKey.file`, each session's `remote_port`, `local_port`, `pid`, `started` and `fingerprint`, and a label when
+  approving a key (`approve_key(..., label=)` / `approveKey(..., label)`). Remote access: the live `sessions`
+  (`RemoteSession`: who, how, the key, the ports, since when, the processes in them), `recent` alerts, the
+  per-minute `failed_timeline`, the remote `services` (`RemoteService`: id, label, on), the remote-control `apps`
+  and `tunnels` (`RemoteTool`); and two owner changes that apply at once: `end_session(id)` / `endSession(id)` and
+  `block_address(ip, minutes)` / `blockAddress(ip, minutes)`. The machine and its traffic: `SystemStatus` gains the
+  CPU per core, load and core counts, `memory` (`MemoryUse`, swap included), each disk's sizes, the disks' read and
+  write rates, `interfaces` (`NetworkInterface`), the process count and `battery` (`Battery`, null without one);
+  `AppTraffic` gains `pid`, `blackbox`, bytes and rates; `AppConnection` gains `protocol`, bytes and rates,
+  `dropped` and `cut`; `NetworkTraffic.threats`. The page's top: `overview()` (`NetworkOverview`: the protections in
+  force, `blocking`, `helper`, `addons`, `enforcer` as `EnforcerStatus`, `graph` as `GraphState`, `top_blocked` and
+  `alerts`) and `blocks(limit)` (the latest refused names, `BlockedName`). Exposure: `exposure()` (`ExposureView`:
+  `ExposedListener` and `StartupItem` rows with their risk, why and `ProgramSignature`, and `TamperStatus`). Posture:
+  `posture()` (`PostureView`: score, `PostureCheck` rows, fixes wanted and applied), `posture_fix(fix, apply)` /
+  `postureFix` (undoing a wanted fix waits for the person), `posture_refresh()` / `postureRefresh`, and
+  `tamper_guard(on)` / `tamperGuard` (off waits for the person).
 - Jobs say how they are going and can be waited for: `Job.progress` (0 to 1, null when it can not tell) and
   `Job.message`; the engine's threats sync and agent rescan report what they are doing. `bb.jobs.wait(id,
   timeout=, poll_every=, max_poll=, on_progress=)` / `bb.jobs.wait(id, { timeoutMs, pollMs, maxPollMs, onProgress })`

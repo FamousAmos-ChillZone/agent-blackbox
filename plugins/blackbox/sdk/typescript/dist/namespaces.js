@@ -290,13 +290,34 @@ export class NetworkShield extends Namespace {
     freeze() { return this.fetchOne(op("shields.network.freeze")); }
     lists() { return this.fetchPage(op("shields.network.lists")); }
     remote() { return this.fetchOne(op("shields.network.remote")); }
+    /** What is exposed on this machine: what listens for connections, what starts by itself, the tamper look. */
+    exposure() { return this.fetchOne(op("shields.network.exposure")); }
+    /** How well this machine is set up: the score, each check and the fixes wanted and applied. */
+    posture() { return this.fetchOne(op("shields.network.posture")); }
+    /** Ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person). */
+    postureFix(fix, apply = true) {
+        return this.change(op("shields.network.posture_fix"), { fix, apply });
+    }
+    /** Ask the system protection helper for a fresh posture look (at once). */
+    postureRefresh() { return this.change(op("shields.network.posture_refresh"), {}); }
+    /** Switch the tamper guard on (at once) or off (while it is on, that waits for the person). */
+    tamperGuard(on) { return this.change(op("shields.network.tamper_guard"), { on }); }
+    /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
+     * the shield's alerts. */
+    overview() { return this.fetchOne(op("shields.network.overview")); }
+    /** The latest names the helper refused, newest first (at most `limit`, 300 at most). */
+    blocks(limit = 100) { return this.fetchPage(op("shields.network.blocks"), { limit }); }
     /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
     sshSettings(options) {
         return this.change(op("shields.network.ssh_settings"), { remove_unreadable: options.removeUnreadable ?? [],
             ...(options.level !== undefined ? { level: options.level } : {}) });
     }
     /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
-    approveKey(fingerprint, users = []) { return this.change(op("shields.network.approve_key"), { fingerprint, users }); }
+    /** Let the key with this SHA256 fingerprint log in as `users`, under `label` ("" names it by the key's comment);
+     * that waits for the person. */
+    approveKey(fingerprint, users = [], label = "") {
+        return this.change(op("shields.network.approve_key"), { fingerprint, users, ...(label ? { label } : {}) });
+    }
     unapproveKey(fingerprint) { return this.change(op("shields.network.unapprove_key"), { fingerprint }); }
     /** Remove a key from `user`'s authorized-keys file (the system protection helper does it). */
     removeKey(user, fingerprint) { return this.change(op("shields.network.remove_key"), { user, fingerprint }); }
@@ -317,10 +338,21 @@ export class NetworkShield extends Namespace {
     }
     /** Accept a public list's new size (that waits for the person); the change's value is every list. */
     acceptListSize(list) { return this.change(op("shields.network.accept_list_size"), { list }, true); }
-    /** Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person). */
+    /** Lock or unlock remote access, switch the automatic block on or off, and/or set its rules (`failures` failed logins
+     * within `windowMinutes` block an address for `blockMinutes`); unlocking, off and a looser rule wait for the person. */
     remoteSettings(options) {
-        return this.change(op("shields.network.remote_settings"), { ...(options.lock !== undefined ? { lock: options.lock } : {}),
-            ...(options.autoBlock !== undefined ? { brute_force_enabled: options.autoBlock } : {}) });
+        const fields = [["lock", options.lock], ["brute_force_enabled", options.autoBlock],
+            ["brute_force_failures", options.failures], ["brute_force_window_minutes", options.windowMinutes],
+            ["brute_force_block_minutes", options.blockMinutes]];
+        return this.change(op("shields.network.remote_settings"), Object.fromEntries(fields.filter(([, value]) => value !== undefined)));
+    }
+    /** End a live remote session (its `RemoteSession.id`): at once, the system protection helper ends it. */
+    endSession(sessionId) {
+        return this.change(op("shields.network.end_session"), { session_id: sessionId });
+    }
+    /** Refuse `ip` inbound for `minutes` (5 to 10080): at once, it only protects more. */
+    blockAddress(ip, minutes = 60) {
+        return this.change(op("shields.network.block_address"), { ip, minutes });
     }
     /** Unblock an address the automatic block blocked (that waits for the person). */
     unblock(ip) { return this.change(op("shields.network.unblock"), { ip }); }

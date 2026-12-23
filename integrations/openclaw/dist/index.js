@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ac75324aabee9409c597619ca999d5e07be3d8edadf652e19e1cfb56ce7e31dd */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:d2b1dc83cc3d88417b65769d0bc830e72da5c91643aee37ab631da9ab4293a94 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4214,7 +4214,8 @@ var SSHKEY_FIELDS = [
   ["key_type", () => ""],
   ["comment", () => ""],
   ["approved", () => false],
-  ["cert_authority", () => false]
+  ["cert_authority", () => false],
+  ["file", () => ""]
 ];
 function decodeSshKey(body) {
   return decodeWith(body, "SshKey", SSHKEY_FIELDS);
@@ -4225,7 +4226,12 @@ var SSHLOGIN_FIELDS = [
   ["user", () => ""],
   ["program", () => ""],
   ["method", () => ""],
-  ["approved", () => null]
+  ["approved", () => null],
+  ["remote_port", () => 0],
+  ["local_port", () => 0],
+  ["pid", () => 0],
+  ["started", () => 0],
+  ["fingerprint", () => ""]
 ];
 function decodeSshLogin(body) {
   return decodeWith(body, "SshLogin", SSHLOGIN_FIELDS);
@@ -4257,10 +4263,21 @@ function decodeSshControl(body) {
 }
 var SSHORGANISATION_FIELDS = [
   ["name", null],
-  ["level", () => null]
+  ["level", () => null],
+  ["local_entries_allowed", () => false]
 ];
 function decodeSshOrganisation(body) {
   return decodeWith(body, "SshOrganisation", SSHORGANISATION_FIELDS);
+}
+var SSHAPPROVAL_FIELDS = [
+  ["fingerprint", null],
+  ["kind", () => "key"],
+  ["users", () => []],
+  ["label", () => ""],
+  ["origin", () => "local"]
+];
+function decodeSshApproval(body) {
+  return decodeWith(body, "SshApproval", SSHAPPROVAL_FIELDS);
 }
 var FREEZESTATUS_FIELDS = [
   ["frozen", () => false],
@@ -4268,7 +4285,8 @@ var FREEZESTATUS_FIELDS = [
   ["reason", () => ""],
   ["level", () => ""],
   ["organisation", () => ""],
-  ["in_effect", () => false]
+  ["in_effect", () => false],
+  ["auto_release_at", () => null]
 ];
 function decodeFreezeStatus(body) {
   return decodeWith(body, "FreezeStatus", FREEZESTATUS_FIELDS);
@@ -4285,7 +4303,9 @@ var SSHACCESSSTATUS_FIELDS = [
   ["control", () => decodeSshControl({}), decodeSshControl],
   ["keys_complete", () => true],
   ["keys_reason", () => ""],
+  ["keys_read_at", () => null],
   ["keys", () => [], decodeSshKey],
+  ["approved", () => [], decodeSshApproval],
   ["own_approvals", () => []],
   ["unreadable", () => [], decodeSshUnreadable],
   ["logins", () => [], decodeSshLogin],
@@ -5052,17 +5072,70 @@ function decodeAgentStop(body) {
 }
 var DISKUSE_FIELDS = [
   ["mount", null],
-  ["percent", () => 0]
+  ["percent", () => 0],
+  ["total", () => 0],
+  ["used", () => 0],
+  ["free", () => 0]
 ];
 function decodeDiskUse(body) {
   return decodeWith(body, "DiskUse", DISKUSE_FIELDS);
+}
+var MEMORYUSE_FIELDS = [
+  ["total", () => 0],
+  ["available", () => 0],
+  ["used", () => 0],
+  ["wired", () => 0],
+  ["active", () => 0],
+  ["inactive", () => 0],
+  ["free", () => 0],
+  ["swap_total", () => 0],
+  ["swap_used", () => 0],
+  ["swap_percent", () => 0]
+];
+function decodeMemoryUse(body) {
+  return decodeWith(body, "MemoryUse", MEMORYUSE_FIELDS);
+}
+var NETWORKINTERFACE_FIELDS = [
+  ["name", null],
+  ["up", () => false],
+  ["speed_mbps", () => 0],
+  ["loopback", () => false],
+  ["bytes_in", () => 0],
+  ["bytes_out", () => 0],
+  ["packets_in", () => 0],
+  ["packets_out", () => 0],
+  ["errors", () => 0],
+  ["drops", () => 0],
+  ["rate_in", () => 0],
+  ["rate_out", () => 0]
+];
+function decodeNetworkInterface(body) {
+  return decodeWith(body, "NetworkInterface", NETWORKINTERFACE_FIELDS);
+}
+var BATTERY_FIELDS = [
+  ["percent", () => 0],
+  ["plugged", () => false],
+  ["seconds_left", () => null]
+];
+function decodeBattery(body) {
+  return decodeWith(body, "Battery", BATTERY_FIELDS);
 }
 var SYSTEMSTATUS_FIELDS = [
   ["taken_at", () => 0],
   ["cpu_percent", () => 0],
   ["memory_percent", () => 0],
   ["disks", () => [], decodeDiskUse],
-  ["uptime_seconds", () => 0]
+  ["uptime_seconds", () => 0],
+  ["cpu_cores", () => []],
+  ["cpu_load", () => []],
+  ["cpu_logical", () => 0],
+  ["cpu_physical", () => 0],
+  ["memory", () => decodeMemoryUse({}), decodeMemoryUse],
+  ["disk_read_rate", () => 0],
+  ["disk_write_rate", () => 0],
+  ["interfaces", () => [], decodeNetworkInterface],
+  ["processes", () => 0],
+  ["battery", () => null, decodeBattery]
 ];
 function decodeSystemStatus(body) {
   return decodeWith(body, "SystemStatus", SYSTEMSTATUS_FIELDS);
@@ -5072,7 +5145,14 @@ var APPCONNECTION_FIELDS = [
   ["remote_port", () => 0],
   ["direction", () => "out"],
   ["local", () => false],
-  ["threat", () => ""]
+  ["threat", () => ""],
+  ["protocol", () => ""],
+  ["bytes_in", () => 0],
+  ["bytes_out", () => 0],
+  ["rate_in", () => 0],
+  ["rate_out", () => 0],
+  ["dropped", () => false],
+  ["cut", () => false]
 ];
 function decodeAppConnection(body) {
   return decodeWith(body, "AppConnection", APPCONNECTION_FIELDS);
@@ -5080,7 +5160,15 @@ function decodeAppConnection(body) {
 var APPTRAFFIC_FIELDS = [
   ["name", null],
   ["agent", () => ""],
-  ["connections", () => [], decodeAppConnection]
+  ["connections", () => [], decodeAppConnection],
+  ["pid", () => 0],
+  ["blackbox", () => false],
+  ["bytes_in", () => 0],
+  ["bytes_out", () => 0],
+  ["rate_in", () => 0],
+  ["rate_out", () => 0],
+  ["local_rate_in", () => 0],
+  ["local_rate_out", () => 0]
 ];
 function decodeAppTraffic(body) {
   return decodeWith(body, "AppTraffic", APPTRAFFIC_FIELDS);
@@ -5093,7 +5181,8 @@ var NETWORKTRAFFIC_FIELDS = [
   ["rate_out", () => 0],
   ["local_rate_in", () => 0],
   ["local_rate_out", () => 0],
-  ["apps", () => [], decodeAppTraffic]
+  ["apps", () => [], decodeAppTraffic],
+  ["threats", () => 0]
 ];
 function decodeNetworkTraffic(body) {
   return decodeWith(body, "NetworkTraffic", NETWORKTRAFFIC_FIELDS);
@@ -5142,13 +5231,274 @@ var FAILEDLOGIN_FIELDS = [
 function decodeFailedLogin(body) {
   return decodeWith(body, "FailedLogin", FAILEDLOGIN_FIELDS);
 }
+var PROGRAMSIGNATURE_FIELDS = [
+  ["kind", null],
+  ["signer", () => ""],
+  ["team", () => ""],
+  ["notarised", () => false],
+  ["bundle_id", () => ""],
+  ["app_name", () => ""],
+  ["version", () => ""]
+];
+function decodeProgramSignature(body) {
+  return decodeWith(body, "ProgramSignature", PROGRAMSIGNATURE_FIELDS);
+}
+var EXPOSEDLISTENER_FIELDS = [
+  ["protocol", () => ""],
+  ["address", () => ""],
+  ["port", () => 0],
+  ["program", () => ""],
+  ["pid", () => 0],
+  ["service", () => ""],
+  ["risk", () => "checking"],
+  ["why", () => ""],
+  ["signature", () => null, decodeProgramSignature],
+  ["first_seen", () => null],
+  ["own", () => false],
+  ["claims_own", () => false]
+];
+function decodeExposedListener(body) {
+  return decodeWith(body, "ExposedListener", EXPOSEDLISTENER_FIELDS);
+}
+var STARTUPITEM_FIELDS = [
+  ["kind", () => ""],
+  ["kind_name", () => ""],
+  ["id", () => ""],
+  ["label", () => ""],
+  ["program", () => ""],
+  ["risk", () => "checking"],
+  ["why", () => ""],
+  ["signature", () => null, decodeProgramSignature],
+  ["added_at", () => null],
+  ["own", () => false],
+  ["claims_own", () => false]
+];
+function decodeStartupItem(body) {
+  return decodeWith(body, "StartupItem", STARTUPITEM_FIELDS);
+}
+var TAMPERSTATUS_FIELDS = [
+  ["checked", () => false],
+  ["dns_shield", () => null],
+  ["dns_servers", () => []],
+  ["dns_ok", () => null],
+  ["proxy", () => []],
+  ["vpn_count", () => 0],
+  ["firewall", () => ""],
+  ["guard", () => null]
+];
+function decodeTamperStatus(body) {
+  return decodeWith(body, "TamperStatus", TAMPERSTATUS_FIELDS);
+}
+var EXPOSUREVIEW_FIELDS = [
+  ["watching", () => false],
+  ["updated_at", () => null],
+  ["listeners", () => [], decodeExposedListener],
+  ["startup", () => [], decodeStartupItem],
+  ["tamper", () => null, decodeTamperStatus]
+];
+function decodeExposureView(body) {
+  return decodeWith(body, "ExposureView", EXPOSUREVIEW_FIELDS);
+}
+var POSTURECHECK_FIELDS = [
+  ["id", null],
+  ["title", () => ""],
+  ["status", () => "unknown"],
+  ["why", () => ""],
+  ["fix", () => ""],
+  ["settings", () => ""],
+  ["detail", () => ""],
+  ["weight", () => 0]
+];
+function decodePostureCheck(body) {
+  return decodeWith(body, "PostureCheck", POSTURECHECK_FIELDS);
+}
+var POSTUREVIEW_FIELDS = [
+  ["watching", () => false],
+  ["checked", () => false],
+  ["updated_at", () => null],
+  ["score", () => null],
+  ["checks", () => [], decodePostureCheck],
+  ["wanted", () => []],
+  ["applied", () => []]
+];
+function decodePostureView(body) {
+  return decodeWith(body, "PostureView", POSTUREVIEW_FIELDS);
+}
+var POSTUREFIX_FIELDS = [
+  ["fix", null],
+  ["apply", () => true]
+];
+function decodePostureFix(body) {
+  return decodeWith(body, "PostureFix", POSTUREFIX_FIELDS);
+}
+var POSTUREFIXES_FIELDS = [
+  ["wanted", () => []]
+];
+function decodePostureFixes(body) {
+  return decodeWith(body, "PostureFixes", POSTUREFIXES_FIELDS);
+}
+var POSTUREREFRESHREQUESTED_FIELDS = [
+  ["refresh", () => 0]
+];
+function decodePostureRefreshRequested(body) {
+  return decodeWith(body, "PostureRefreshRequested", POSTUREREFRESHREQUESTED_FIELDS);
+}
+var TAMPERGUARDCHANGE_FIELDS = [
+  ["on", null]
+];
+function decodeTamperGuardChange(body) {
+  return decodeWith(body, "TamperGuardChange", TAMPERGUARDCHANGE_FIELDS);
+}
+var TAMPERGUARDSTATE_FIELDS = [
+  ["on", () => false]
+];
+function decodeTamperGuardState(body) {
+  return decodeWith(body, "TamperGuardState", TAMPERGUARDSTATE_FIELDS);
+}
+var ENFORCERSTATUS_FIELDS = [
+  ["installed", () => false],
+  ["running", () => false],
+  ["dns_active", () => false],
+  ["firewall_active", () => false],
+  ["cut_active", () => false],
+  ["ssh_lockdown_active", () => false],
+  ["remote_lock_active", () => false],
+  ["errors", () => {
+  }],
+  ["pf_enabled", () => null],
+  ["resolver_ok", () => null],
+  ["cut_total", () => 0],
+  ["reported_at", () => null],
+  ["queries", () => 0],
+  ["firewall_dropped", () => 0],
+  ["blocked_total", () => 0]
+];
+function decodeEnforcerStatus(body) {
+  return decodeWith(body, "EnforcerStatus", ENFORCERSTATUS_FIELDS);
+}
+var GRAPHSTATE_FIELDS = [
+  ["ready", () => false],
+  ["reachable", () => null],
+  ["loading", () => false],
+  ["keeping_last_lists", () => false],
+  ["syncing", () => false],
+  ["complete", () => false],
+  ["domains", () => 0],
+  ["ips", () => 0]
+];
+function decodeGraphState(body) {
+  return decodeWith(body, "GraphState", GRAPHSTATE_FIELDS);
+}
+var BLOCKEDNAME_FIELDS = [
+  ["domain", null],
+  ["list", () => ""],
+  ["count", () => 0],
+  ["at", () => 0]
+];
+function decodeBlockedName(body) {
+  return decodeWith(body, "BlockedName", BLOCKEDNAME_FIELDS);
+}
+var NETWORKALERT_FIELDS = [
+  ["kind", null],
+  ["at", () => 0],
+  ["severity", () => "info"],
+  ["text", () => ""],
+  ["title", () => ""]
+];
+function decodeNetworkAlert(body) {
+  return decodeWith(body, "NetworkAlert", NETWORKALERT_FIELDS);
+}
+var NETWORKOVERVIEW_FIELDS = [
+  ["protections", () => []],
+  ["blocking", () => false],
+  ["helper", () => false],
+  ["addons", () => false],
+  ["enforcer", () => decodeEnforcerStatus({}), decodeEnforcerStatus],
+  ["graph", () => decodeGraphState({}), decodeGraphState],
+  ["top_blocked", () => [], decodeBlockedName],
+  ["alerts", () => [], decodeNetworkAlert]
+];
+function decodeNetworkOverview(body) {
+  return decodeWith(body, "NetworkOverview", NETWORKOVERVIEW_FIELDS);
+}
+var REMOTEWHO_FIELDS = [
+  ["ip", null],
+  ["tailscale_name", () => ""],
+  ["host", () => ""]
+];
+function decodeRemoteWho(body) {
+  return decodeWith(body, "RemoteWho", REMOTEWHO_FIELDS);
+}
+var REMOTEPROCESS_FIELDS = [
+  ["pid", null],
+  ["name", () => ""],
+  ["path", () => ""]
+];
+function decodeRemoteProcess(body) {
+  return decodeWith(body, "RemoteProcess", REMOTEPROCESS_FIELDS);
+}
+var REMOTESESSION_FIELDS = [
+  ["id", null],
+  ["how", () => ""],
+  ["how_label", () => ""],
+  ["method", () => ""],
+  ["fingerprint", () => ""],
+  ["user", () => ""],
+  ["remote_ip", () => ""],
+  ["remote_port", () => 0],
+  ["local_port", () => 0],
+  ["pid", () => 0],
+  ["started", () => 0],
+  ["duration", () => 0],
+  ["who", () => null, decodeRemoteWho],
+  ["processes", () => [], decodeRemoteProcess]
+];
+function decodeRemoteSession(body) {
+  return decodeWith(body, "RemoteSession", REMOTESESSION_FIELDS);
+}
+var REMOTEALERT_FIELDS = [
+  ["kind", null],
+  ["at", () => 0],
+  ["severity", () => "info"],
+  ["text", () => ""],
+  ["remote_ip", () => ""]
+];
+function decodeRemoteAlert(body) {
+  return decodeWith(body, "RemoteAlert", REMOTEALERT_FIELDS);
+}
+var REMOTESERVICE_FIELDS = [
+  ["id", null],
+  ["label", () => ""],
+  ["on", () => false]
+];
+function decodeRemoteService(body) {
+  return decodeWith(body, "RemoteService", REMOTESERVICE_FIELDS);
+}
+var REMOTETOOL_FIELDS = [
+  ["id", null],
+  ["name", () => ""],
+  ["kind", () => "app"],
+  ["pids", () => []],
+  ["active", () => false],
+  ["ports", () => []]
+];
+function decodeRemoteTool(body) {
+  return decodeWith(body, "RemoteTool", REMOTETOOL_FIELDS);
+}
 var REMOTEACCESS_FIELDS = [
   ["watching", () => false],
   ["lock", () => false],
+  ["lock_active", () => false],
   ["brute_force", () => decodeBruteForce({}), decodeBruteForce],
   ["auto_block", () => decodeAutoBlock({}), decodeAutoBlock],
   ["blocked", () => [], decodeBlockedAddress],
-  ["failed_logins", () => [], decodeFailedLogin]
+  ["failed_logins", () => [], decodeFailedLogin],
+  ["sessions", () => [], decodeRemoteSession],
+  ["recent", () => [], decodeRemoteAlert],
+  ["failed_timeline", () => []],
+  ["services", () => [], decodeRemoteService],
+  ["apps", () => [], decodeRemoteTool],
+  ["tunnels", () => [], decodeRemoteTool]
 ];
 function decodeRemoteAccess(body) {
   return decodeWith(body, "RemoteAccess", REMOTEACCESS_FIELDS);
@@ -5161,6 +5511,26 @@ var REMOTELOCK_FIELDS = [
 function decodeRemoteLock(body) {
   return decodeWith(body, "RemoteLock", REMOTELOCK_FIELDS);
 }
+var SESSIONEND_FIELDS = [
+  ["session_id", null]
+];
+function decodeSessionEnd(body) {
+  return decodeWith(body, "SessionEnd", SESSIONEND_FIELDS);
+}
+var SESSIONENDREQUESTED_FIELDS = [
+  ["requested", () => true],
+  ["session_id", () => ""]
+];
+function decodeSessionEndRequested(body) {
+  return decodeWith(body, "SessionEndRequested", SESSIONENDREQUESTED_FIELDS);
+}
+var ADDRESSBLOCK_FIELDS = [
+  ["ip", null],
+  ["minutes", () => 60]
+];
+function decodeAddressBlock(body) {
+  return decodeWith(body, "AddressBlock", ADDRESSBLOCK_FIELDS);
+}
 var SSHSETTINGSCHANGE_FIELDS = [
   ["level", () => null],
   ["remove_unreadable", () => []]
@@ -5170,7 +5540,8 @@ function decodeSshSettingsChange(body) {
 }
 var SSHKEYAPPROVAL_FIELDS = [
   ["fingerprint", null],
-  ["users", () => []]
+  ["users", () => []],
+  ["label", () => ""]
 ];
 function decodeSshKeyApproval(body) {
   return decodeWith(body, "SshKeyApproval", SSHKEYAPPROVAL_FIELDS);
@@ -5202,7 +5573,10 @@ function decodeListSizeAcceptance(body) {
 }
 var REMOTESETTINGSCHANGE_FIELDS = [
   ["lock", () => null],
-  ["brute_force_enabled", () => null]
+  ["brute_force_enabled", () => null],
+  ["brute_force_failures", () => null],
+  ["brute_force_window_minutes", () => null],
+  ["brute_force_block_minutes", () => null]
 ];
 function decodeRemoteSettingsChange(body) {
   return decodeWith(body, "RemoteSettingsChange", REMOTESETTINGSCHANGE_FIELDS);
@@ -5413,6 +5787,7 @@ var DECODERS2 = {
   SshNote: decodeSshNote,
   SshControl: decodeSshControl,
   SshOrganisation: decodeSshOrganisation,
+  SshApproval: decodeSshApproval,
   FreezeStatus: decodeFreezeStatus,
   SshAccessStatus: decodeSshAccessStatus,
   ProtectionState: decodeProtectionState,
@@ -5482,6 +5857,9 @@ var DECODERS2 = {
   OpenPlaceChange: decodeOpenPlaceChange,
   AgentStop: decodeAgentStop,
   DiskUse: decodeDiskUse,
+  MemoryUse: decodeMemoryUse,
+  NetworkInterface: decodeNetworkInterface,
+  Battery: decodeBattery,
   SystemStatus: decodeSystemStatus,
   AppConnection: decodeAppConnection,
   AppTraffic: decodeAppTraffic,
@@ -5491,8 +5869,34 @@ var DECODERS2 = {
   AutoBlock: decodeAutoBlock,
   BlockedAddress: decodeBlockedAddress,
   FailedLogin: decodeFailedLogin,
+  ProgramSignature: decodeProgramSignature,
+  ExposedListener: decodeExposedListener,
+  StartupItem: decodeStartupItem,
+  TamperStatus: decodeTamperStatus,
+  ExposureView: decodeExposureView,
+  PostureCheck: decodePostureCheck,
+  PostureView: decodePostureView,
+  PostureFix: decodePostureFix,
+  PostureFixes: decodePostureFixes,
+  PostureRefreshRequested: decodePostureRefreshRequested,
+  TamperGuardChange: decodeTamperGuardChange,
+  TamperGuardState: decodeTamperGuardState,
+  EnforcerStatus: decodeEnforcerStatus,
+  GraphState: decodeGraphState,
+  BlockedName: decodeBlockedName,
+  NetworkAlert: decodeNetworkAlert,
+  NetworkOverview: decodeNetworkOverview,
+  RemoteWho: decodeRemoteWho,
+  RemoteProcess: decodeRemoteProcess,
+  RemoteSession: decodeRemoteSession,
+  RemoteAlert: decodeRemoteAlert,
+  RemoteService: decodeRemoteService,
+  RemoteTool: decodeRemoteTool,
   RemoteAccess: decodeRemoteAccess,
   RemoteLock: decodeRemoteLock,
+  SessionEnd: decodeSessionEnd,
+  SessionEndRequested: decodeSessionEndRequested,
+  AddressBlock: decodeAddressBlock,
   SshSettingsChange: decodeSshSettingsChange,
   SshKeyApproval: decodeSshKeyApproval,
   SshKeyChoice: decodeSshKeyChoice,
@@ -5583,6 +5987,15 @@ var ROUTES = [
   { method: "POST", path: "/api/v1/shields/network-shield/lists/accept-size", operation: "shields.network.accept_list_size", scopes: ["owner"], changes: true, mayHold: true, response: "PublicList" },
   { method: "GET", path: "/api/v1/shields/network-shield/remote", operation: "shields.network.remote", scopes: ["owner"], changes: false, mayHold: false, response: "RemoteAccess" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/settings", operation: "shields.network.remote_settings", scopes: ["owner"], changes: true, mayHold: true, response: "RemoteLock" },
+  { method: "GET", path: "/api/v1/shields/network-shield/overview", operation: "shields.network.overview", scopes: ["owner"], changes: false, mayHold: false, response: "NetworkOverview" },
+  { method: "GET", path: "/api/v1/shields/network-shield/exposure", operation: "shields.network.exposure", scopes: ["owner"], changes: false, mayHold: false, response: "ExposureView" },
+  { method: "GET", path: "/api/v1/shields/network-shield/posture", operation: "shields.network.posture", scopes: ["owner"], changes: false, mayHold: false, response: "PostureView" },
+  { method: "POST", path: "/api/v1/shields/network-shield/posture/fix", operation: "shields.network.posture_fix", scopes: ["owner"], changes: true, mayHold: true, response: "PostureFixes" },
+  { method: "POST", path: "/api/v1/shields/network-shield/posture/refresh", operation: "shields.network.posture_refresh", scopes: ["owner"], changes: true, mayHold: false, response: "PostureRefreshRequested" },
+  { method: "POST", path: "/api/v1/shields/network-shield/tamper-guard", operation: "shields.network.tamper_guard", scopes: ["owner"], changes: true, mayHold: true, response: "TamperGuardState" },
+  { method: "GET", path: "/api/v1/shields/network-shield/blocks", operation: "shields.network.blocks", scopes: ["owner"], changes: false, mayHold: false, response: "BlockedName" },
+  { method: "POST", path: "/api/v1/shields/network-shield/remote/sessions/end", operation: "shields.network.end_session", scopes: ["owner"], changes: true, mayHold: false, response: "SessionEndRequested" },
+  { method: "POST", path: "/api/v1/shields/network-shield/remote/block", operation: "shields.network.block_address", scopes: ["owner"], changes: true, mayHold: false, response: "RemoteLock" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/unblock", operation: "shields.network.unblock", scopes: ["owner"], changes: true, mayHold: true, response: "RemoteLock" },
   { method: "GET", path: "/api/v1/shields/file-shield/protected", operation: "shields.files.protected", scopes: ["owner"], changes: false, mayHold: false, response: "ProtectedItem" },
   { method: "POST", path: "/api/v1/shields/file-shield/protected", operation: "shields.files.protect", scopes: ["owner"], changes: true, mayHold: false, response: "ProtectedItem" },
@@ -5956,6 +6369,35 @@ var NetworkShield = class extends Namespace {
   remote() {
     return this.fetchOne(op("shields.network.remote"));
   }
+  /** What is exposed on this machine: what listens for connections, what starts by itself, the tamper look. */
+  exposure() {
+    return this.fetchOne(op("shields.network.exposure"));
+  }
+  /** How well this machine is set up: the score, each check and the fixes wanted and applied. */
+  posture() {
+    return this.fetchOne(op("shields.network.posture"));
+  }
+  /** Ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person). */
+  postureFix(fix, apply = true) {
+    return this.change(op("shields.network.posture_fix"), { fix, apply });
+  }
+  /** Ask the system protection helper for a fresh posture look (at once). */
+  postureRefresh() {
+    return this.change(op("shields.network.posture_refresh"), {});
+  }
+  /** Switch the tamper guard on (at once) or off (while it is on, that waits for the person). */
+  tamperGuard(on) {
+    return this.change(op("shields.network.tamper_guard"), { on });
+  }
+  /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
+   * the shield's alerts. */
+  overview() {
+    return this.fetchOne(op("shields.network.overview"));
+  }
+  /** The latest names the helper refused, newest first (at most `limit`, 300 at most). */
+  blocks(limit = 100) {
+    return this.fetchPage(op("shields.network.blocks"), { limit });
+  }
   /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
   sshSettings(options2) {
     return this.change(op("shields.network.ssh_settings"), {
@@ -5964,8 +6406,10 @@ var NetworkShield = class extends Namespace {
     });
   }
   /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
-  approveKey(fingerprint, users = []) {
-    return this.change(op("shields.network.approve_key"), { fingerprint, users });
+  /** Let the key with this SHA256 fingerprint log in as `users`, under `label` ("" names it by the key's comment);
+   * that waits for the person. */
+  approveKey(fingerprint, users = [], label = "") {
+    return this.change(op("shields.network.approve_key"), { fingerprint, users, ...label ? { label } : {} });
   }
   unapproveKey(fingerprint) {
     return this.change(op("shields.network.unapprove_key"), { fingerprint });
@@ -5998,12 +6442,25 @@ var NetworkShield = class extends Namespace {
   acceptListSize(list) {
     return this.change(op("shields.network.accept_list_size"), { list }, true);
   }
-  /** Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person). */
+  /** Lock or unlock remote access, switch the automatic block on or off, and/or set its rules (`failures` failed logins
+   * within `windowMinutes` block an address for `blockMinutes`); unlocking, off and a looser rule wait for the person. */
   remoteSettings(options2) {
-    return this.change(op("shields.network.remote_settings"), {
-      ...options2.lock !== void 0 ? { lock: options2.lock } : {},
-      ...options2.autoBlock !== void 0 ? { brute_force_enabled: options2.autoBlock } : {}
-    });
+    const fields2 = [
+      ["lock", options2.lock],
+      ["brute_force_enabled", options2.autoBlock],
+      ["brute_force_failures", options2.failures],
+      ["brute_force_window_minutes", options2.windowMinutes],
+      ["brute_force_block_minutes", options2.blockMinutes]
+    ];
+    return this.change(op("shields.network.remote_settings"), Object.fromEntries(fields2.filter(([, value]) => value !== void 0)));
+  }
+  /** End a live remote session (its `RemoteSession.id`): at once, the system protection helper ends it. */
+  endSession(sessionId) {
+    return this.change(op("shields.network.end_session"), { session_id: sessionId });
+  }
+  /** Refuse `ip` inbound for `minutes` (5 to 10080): at once, it only protects more. */
+  blockAddress(ip, minutes = 60) {
+    return this.change(op("shields.network.block_address"), { ip, minutes });
   }
   /** Unblock an address the automatic block blocked (that waits for the person). */
   unblock(ip) {

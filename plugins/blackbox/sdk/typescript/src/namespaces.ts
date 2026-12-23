@@ -327,13 +327,34 @@ export class NetworkShield extends Namespace {
   freeze(): Promise<m.FreezeStatus> { return this.fetchOne(op("shields.network.freeze")); }
   lists(): Promise<Page<m.PublicList>> { return this.fetchPage(op("shields.network.lists")); }
   remote(): Promise<m.RemoteAccess> { return this.fetchOne(op("shields.network.remote")); }
+  /** What is exposed on this machine: what listens for connections, what starts by itself, the tamper look. */
+  exposure(): Promise<m.ExposureView> { return this.fetchOne(op("shields.network.exposure")); }
+  /** How well this machine is set up: the score, each check and the fixes wanted and applied. */
+  posture(): Promise<m.PostureView> { return this.fetchOne(op("shields.network.posture")); }
+  /** Ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person). */
+  postureFix(fix: string, apply = true): Promise<Change<m.PostureFixes>> {
+    return this.change(op("shields.network.posture_fix"), { fix, apply });
+  }
+  /** Ask the system protection helper for a fresh posture look (at once). */
+  postureRefresh(): Promise<Change<m.PostureRefreshRequested>> { return this.change(op("shields.network.posture_refresh"), {}); }
+  /** Switch the tamper guard on (at once) or off (while it is on, that waits for the person). */
+  tamperGuard(on: boolean): Promise<Change<m.TamperGuardState>> { return this.change(op("shields.network.tamper_guard"), { on }); }
+  /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
+   * the shield's alerts. */
+  overview(): Promise<m.NetworkOverview> { return this.fetchOne(op("shields.network.overview")); }
+  /** The latest names the helper refused, newest first (at most `limit`, 300 at most). */
+  blocks(limit = 100): Promise<Page<m.BlockedName>> { return this.fetchPage(op("shields.network.blocks"), { limit }); }
   /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
   sshSettings(options: { level?: string; removeUnreadable?: string[] }): Promise<Change<m.SshAccessStatus>> {
     return this.change(op("shields.network.ssh_settings"), { remove_unreadable: options.removeUnreadable ?? [],
                                                    ...(options.level !== undefined ? { level: options.level } : {}) });
   }
   /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
-  approveKey(fingerprint: string, users: string[] = []): Promise<Change<m.SshAccessStatus>> { return this.change(op("shields.network.approve_key"), { fingerprint, users }); }
+  /** Let the key with this SHA256 fingerprint log in as `users`, under `label` ("" names it by the key's comment);
+   * that waits for the person. */
+  approveKey(fingerprint: string, users: string[] = [], label = ""): Promise<Change<m.SshAccessStatus>> {
+    return this.change(op("shields.network.approve_key"), { fingerprint, users, ...(label ? { label } : {}) });
+  }
   unapproveKey(fingerprint: string): Promise<Change<m.SshAccessStatus>> { return this.change(op("shields.network.unapprove_key"), { fingerprint }); }
   /** Remove a key from `user`'s authorized-keys file (the system protection helper does it). */
   removeKey(user: string, fingerprint: string): Promise<Change<m.SshKeyRemovalRequested>> { return this.change(op("shields.network.remove_key"), { user, fingerprint }); }
@@ -354,10 +375,23 @@ export class NetworkShield extends Namespace {
   }
   /** Accept a public list's new size (that waits for the person); the change's value is every list. */
   acceptListSize(list: string): Promise<Change<Page<m.PublicList>>> { return this.change(op("shields.network.accept_list_size"), { list }, true); }
-  /** Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person). */
-  remoteSettings(options: { lock?: boolean; autoBlock?: boolean }): Promise<Change<m.RemoteLock>> {
-    return this.change(op("shields.network.remote_settings"), { ...(options.lock !== undefined ? { lock: options.lock } : {}),
-                                                      ...(options.autoBlock !== undefined ? { brute_force_enabled: options.autoBlock } : {}) });
+  /** Lock or unlock remote access, switch the automatic block on or off, and/or set its rules (`failures` failed logins
+   * within `windowMinutes` block an address for `blockMinutes`); unlocking, off and a looser rule wait for the person. */
+  remoteSettings(options: { lock?: boolean; autoBlock?: boolean; failures?: number; windowMinutes?: number;
+                            blockMinutes?: number }): Promise<Change<m.RemoteLock>> {
+    const fields: [string, unknown][] = [["lock", options.lock], ["brute_force_enabled", options.autoBlock],
+      ["brute_force_failures", options.failures], ["brute_force_window_minutes", options.windowMinutes],
+      ["brute_force_block_minutes", options.blockMinutes]];
+    return this.change(op("shields.network.remote_settings"),
+                       Object.fromEntries(fields.filter(([, value]) => value !== undefined)));
+  }
+  /** End a live remote session (its `RemoteSession.id`): at once, the system protection helper ends it. */
+  endSession(sessionId: string): Promise<Change<m.SessionEndRequested>> {
+    return this.change(op("shields.network.end_session"), { session_id: sessionId });
+  }
+  /** Refuse `ip` inbound for `minutes` (5 to 10080): at once, it only protects more. */
+  blockAddress(ip: string, minutes = 60): Promise<Change<m.RemoteLock>> {
+    return this.change(op("shields.network.block_address"), { ip, minutes });
   }
   /** Unblock an address the automatic block blocked (that waits for the person). */
   unblock(ip: string): Promise<Change<m.RemoteLock>> { return this.change(op("shields.network.unblock"), { ip }); }

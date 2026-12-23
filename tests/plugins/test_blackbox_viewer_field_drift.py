@@ -194,6 +194,7 @@ TABLES: dict[str, dict[str, Treatment | ReducedBy]] = {
     },
     "FreezeStatus": {
         "frozen": KEPT, "since": KEPT, "reason": EMPTIED, "level": KEPT, "organisation": EMPTIED, "in_effect": KEPT,
+        "auto_release_at": KEPT,   # when the freeze lifts by itself: a time, naming nobody
     },
     "PublicList": {
         "id": LIST_ID, "name": LIST_NAME, "names": KEPT, "problem": PLACE_FREE, "refused": KEPT, "copy_date": KEPT,

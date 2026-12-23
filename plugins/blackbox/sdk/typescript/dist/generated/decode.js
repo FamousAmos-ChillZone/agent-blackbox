@@ -229,6 +229,7 @@ const SSHKEY_FIELDS = [
     ["comment", () => ""],
     ["approved", () => false],
     ["cert_authority", () => false],
+    ["file", () => ""],
 ];
 export function decodeSshKey(body) {
     return decodeWith(body, "SshKey", SSHKEY_FIELDS);
@@ -240,6 +241,11 @@ const SSHLOGIN_FIELDS = [
     ["program", () => ""],
     ["method", () => ""],
     ["approved", () => null],
+    ["remote_port", () => 0],
+    ["local_port", () => 0],
+    ["pid", () => 0],
+    ["started", () => 0.0],
+    ["fingerprint", () => ""],
 ];
 export function decodeSshLogin(body) {
     return decodeWith(body, "SshLogin", SSHLOGIN_FIELDS);
@@ -272,9 +278,20 @@ export function decodeSshControl(body) {
 const SSHORGANISATION_FIELDS = [
     ["name", null],
     ["level", () => null],
+    ["local_entries_allowed", () => false],
 ];
 export function decodeSshOrganisation(body) {
     return decodeWith(body, "SshOrganisation", SSHORGANISATION_FIELDS);
+}
+const SSHAPPROVAL_FIELDS = [
+    ["fingerprint", null],
+    ["kind", () => "key"],
+    ["users", () => []],
+    ["label", () => ""],
+    ["origin", () => "local"],
+];
+export function decodeSshApproval(body) {
+    return decodeWith(body, "SshApproval", SSHAPPROVAL_FIELDS);
 }
 const FREEZESTATUS_FIELDS = [
     ["frozen", () => false],
@@ -283,6 +300,7 @@ const FREEZESTATUS_FIELDS = [
     ["level", () => ""],
     ["organisation", () => ""],
     ["in_effect", () => false],
+    ["auto_release_at", () => null],
 ];
 export function decodeFreezeStatus(body) {
     return decodeWith(body, "FreezeStatus", FREEZESTATUS_FIELDS);
@@ -299,7 +317,9 @@ const SSHACCESSSTATUS_FIELDS = [
     ["control", () => decodeSshControl({}), decodeSshControl],
     ["keys_complete", () => true],
     ["keys_reason", () => ""],
+    ["keys_read_at", () => null],
     ["keys", () => [], decodeSshKey],
+    ["approved", () => [], decodeSshApproval],
     ["own_approvals", () => []],
     ["unreadable", () => [], decodeSshUnreadable],
     ["logins", () => [], decodeSshLogin],
@@ -1066,9 +1086,52 @@ export function decodeAgentStop(body) {
 const DISKUSE_FIELDS = [
     ["mount", null],
     ["percent", () => 0.0],
+    ["total", () => 0],
+    ["used", () => 0],
+    ["free", () => 0],
 ];
 export function decodeDiskUse(body) {
     return decodeWith(body, "DiskUse", DISKUSE_FIELDS);
+}
+const MEMORYUSE_FIELDS = [
+    ["total", () => 0],
+    ["available", () => 0],
+    ["used", () => 0],
+    ["wired", () => 0],
+    ["active", () => 0],
+    ["inactive", () => 0],
+    ["free", () => 0],
+    ["swap_total", () => 0],
+    ["swap_used", () => 0],
+    ["swap_percent", () => 0.0],
+];
+export function decodeMemoryUse(body) {
+    return decodeWith(body, "MemoryUse", MEMORYUSE_FIELDS);
+}
+const NETWORKINTERFACE_FIELDS = [
+    ["name", null],
+    ["up", () => false],
+    ["speed_mbps", () => 0],
+    ["loopback", () => false],
+    ["bytes_in", () => 0],
+    ["bytes_out", () => 0],
+    ["packets_in", () => 0],
+    ["packets_out", () => 0],
+    ["errors", () => 0],
+    ["drops", () => 0],
+    ["rate_in", () => 0],
+    ["rate_out", () => 0],
+];
+export function decodeNetworkInterface(body) {
+    return decodeWith(body, "NetworkInterface", NETWORKINTERFACE_FIELDS);
+}
+const BATTERY_FIELDS = [
+    ["percent", () => 0.0],
+    ["plugged", () => false],
+    ["seconds_left", () => null],
+];
+export function decodeBattery(body) {
+    return decodeWith(body, "Battery", BATTERY_FIELDS);
 }
 const SYSTEMSTATUS_FIELDS = [
     ["taken_at", () => 0.0],
@@ -1076,6 +1139,16 @@ const SYSTEMSTATUS_FIELDS = [
     ["memory_percent", () => 0.0],
     ["disks", () => [], decodeDiskUse],
     ["uptime_seconds", () => 0.0],
+    ["cpu_cores", () => []],
+    ["cpu_load", () => []],
+    ["cpu_logical", () => 0],
+    ["cpu_physical", () => 0],
+    ["memory", () => decodeMemoryUse({}), decodeMemoryUse],
+    ["disk_read_rate", () => 0],
+    ["disk_write_rate", () => 0],
+    ["interfaces", () => [], decodeNetworkInterface],
+    ["processes", () => 0],
+    ["battery", () => null, decodeBattery],
 ];
 export function decodeSystemStatus(body) {
     return decodeWith(body, "SystemStatus", SYSTEMSTATUS_FIELDS);
@@ -1086,6 +1159,13 @@ const APPCONNECTION_FIELDS = [
     ["direction", () => "out"],
     ["local", () => false],
     ["threat", () => ""],
+    ["protocol", () => ""],
+    ["bytes_in", () => 0],
+    ["bytes_out", () => 0],
+    ["rate_in", () => 0],
+    ["rate_out", () => 0],
+    ["dropped", () => false],
+    ["cut", () => false],
 ];
 export function decodeAppConnection(body) {
     return decodeWith(body, "AppConnection", APPCONNECTION_FIELDS);
@@ -1094,6 +1174,14 @@ const APPTRAFFIC_FIELDS = [
     ["name", null],
     ["agent", () => ""],
     ["connections", () => [], decodeAppConnection],
+    ["pid", () => 0],
+    ["blackbox", () => false],
+    ["bytes_in", () => 0],
+    ["bytes_out", () => 0],
+    ["rate_in", () => 0],
+    ["rate_out", () => 0],
+    ["local_rate_in", () => 0],
+    ["local_rate_out", () => 0],
 ];
 export function decodeAppTraffic(body) {
     return decodeWith(body, "AppTraffic", APPTRAFFIC_FIELDS);
@@ -1107,6 +1195,7 @@ const NETWORKTRAFFIC_FIELDS = [
     ["local_rate_in", () => 0],
     ["local_rate_out", () => 0],
     ["apps", () => [], decodeAppTraffic],
+    ["threats", () => 0],
 ];
 export function decodeNetworkTraffic(body) {
     return decodeWith(body, "NetworkTraffic", NETWORKTRAFFIC_FIELDS);
@@ -1155,13 +1244,273 @@ const FAILEDLOGIN_FIELDS = [
 export function decodeFailedLogin(body) {
     return decodeWith(body, "FailedLogin", FAILEDLOGIN_FIELDS);
 }
+const PROGRAMSIGNATURE_FIELDS = [
+    ["kind", null],
+    ["signer", () => ""],
+    ["team", () => ""],
+    ["notarised", () => false],
+    ["bundle_id", () => ""],
+    ["app_name", () => ""],
+    ["version", () => ""],
+];
+export function decodeProgramSignature(body) {
+    return decodeWith(body, "ProgramSignature", PROGRAMSIGNATURE_FIELDS);
+}
+const EXPOSEDLISTENER_FIELDS = [
+    ["protocol", () => ""],
+    ["address", () => ""],
+    ["port", () => 0],
+    ["program", () => ""],
+    ["pid", () => 0],
+    ["service", () => ""],
+    ["risk", () => "checking"],
+    ["why", () => ""],
+    ["signature", () => null, decodeProgramSignature],
+    ["first_seen", () => null],
+    ["own", () => false],
+    ["claims_own", () => false],
+];
+export function decodeExposedListener(body) {
+    return decodeWith(body, "ExposedListener", EXPOSEDLISTENER_FIELDS);
+}
+const STARTUPITEM_FIELDS = [
+    ["kind", () => ""],
+    ["kind_name", () => ""],
+    ["id", () => ""],
+    ["label", () => ""],
+    ["program", () => ""],
+    ["risk", () => "checking"],
+    ["why", () => ""],
+    ["signature", () => null, decodeProgramSignature],
+    ["added_at", () => null],
+    ["own", () => false],
+    ["claims_own", () => false],
+];
+export function decodeStartupItem(body) {
+    return decodeWith(body, "StartupItem", STARTUPITEM_FIELDS);
+}
+const TAMPERSTATUS_FIELDS = [
+    ["checked", () => false],
+    ["dns_shield", () => null],
+    ["dns_servers", () => []],
+    ["dns_ok", () => null],
+    ["proxy", () => []],
+    ["vpn_count", () => 0],
+    ["firewall", () => ""],
+    ["guard", () => null],
+];
+export function decodeTamperStatus(body) {
+    return decodeWith(body, "TamperStatus", TAMPERSTATUS_FIELDS);
+}
+const EXPOSUREVIEW_FIELDS = [
+    ["watching", () => false],
+    ["updated_at", () => null],
+    ["listeners", () => [], decodeExposedListener],
+    ["startup", () => [], decodeStartupItem],
+    ["tamper", () => null, decodeTamperStatus],
+];
+export function decodeExposureView(body) {
+    return decodeWith(body, "ExposureView", EXPOSUREVIEW_FIELDS);
+}
+const POSTURECHECK_FIELDS = [
+    ["id", null],
+    ["title", () => ""],
+    ["status", () => "unknown"],
+    ["why", () => ""],
+    ["fix", () => ""],
+    ["settings", () => ""],
+    ["detail", () => ""],
+    ["weight", () => 0],
+];
+export function decodePostureCheck(body) {
+    return decodeWith(body, "PostureCheck", POSTURECHECK_FIELDS);
+}
+const POSTUREVIEW_FIELDS = [
+    ["watching", () => false],
+    ["checked", () => false],
+    ["updated_at", () => null],
+    ["score", () => null],
+    ["checks", () => [], decodePostureCheck],
+    ["wanted", () => []],
+    ["applied", () => []],
+];
+export function decodePostureView(body) {
+    return decodeWith(body, "PostureView", POSTUREVIEW_FIELDS);
+}
+const POSTUREFIX_FIELDS = [
+    ["fix", null],
+    ["apply", () => true],
+];
+export function decodePostureFix(body) {
+    return decodeWith(body, "PostureFix", POSTUREFIX_FIELDS);
+}
+const POSTUREFIXES_FIELDS = [
+    ["wanted", () => []],
+];
+export function decodePostureFixes(body) {
+    return decodeWith(body, "PostureFixes", POSTUREFIXES_FIELDS);
+}
+const POSTUREREFRESHREQUESTED_FIELDS = [
+    ["refresh", () => 0],
+];
+export function decodePostureRefreshRequested(body) {
+    return decodeWith(body, "PostureRefreshRequested", POSTUREREFRESHREQUESTED_FIELDS);
+}
+const TAMPERGUARDCHANGE_FIELDS = [
+    ["on", null],
+];
+export function decodeTamperGuardChange(body) {
+    return decodeWith(body, "TamperGuardChange", TAMPERGUARDCHANGE_FIELDS);
+}
+const TAMPERGUARDSTATE_FIELDS = [
+    ["on", () => false],
+];
+export function decodeTamperGuardState(body) {
+    return decodeWith(body, "TamperGuardState", TAMPERGUARDSTATE_FIELDS);
+}
+const ENFORCERSTATUS_FIELDS = [
+    ["installed", () => false],
+    ["running", () => false],
+    ["dns_active", () => false],
+    ["firewall_active", () => false],
+    ["cut_active", () => false],
+    ["ssh_lockdown_active", () => false],
+    ["remote_lock_active", () => false],
+    ["errors", () => { }],
+    ["pf_enabled", () => null],
+    ["resolver_ok", () => null],
+    ["cut_total", () => 0],
+    ["reported_at", () => null],
+    ["queries", () => 0],
+    ["firewall_dropped", () => 0],
+    ["blocked_total", () => 0],
+];
+export function decodeEnforcerStatus(body) {
+    return decodeWith(body, "EnforcerStatus", ENFORCERSTATUS_FIELDS);
+}
+const GRAPHSTATE_FIELDS = [
+    ["ready", () => false],
+    ["reachable", () => null],
+    ["loading", () => false],
+    ["keeping_last_lists", () => false],
+    ["syncing", () => false],
+    ["complete", () => false],
+    ["domains", () => 0],
+    ["ips", () => 0],
+];
+export function decodeGraphState(body) {
+    return decodeWith(body, "GraphState", GRAPHSTATE_FIELDS);
+}
+const BLOCKEDNAME_FIELDS = [
+    ["domain", null],
+    ["list", () => ""],
+    ["count", () => 0],
+    ["at", () => 0.0],
+];
+export function decodeBlockedName(body) {
+    return decodeWith(body, "BlockedName", BLOCKEDNAME_FIELDS);
+}
+const NETWORKALERT_FIELDS = [
+    ["kind", null],
+    ["at", () => 0.0],
+    ["severity", () => "info"],
+    ["text", () => ""],
+    ["title", () => ""],
+];
+export function decodeNetworkAlert(body) {
+    return decodeWith(body, "NetworkAlert", NETWORKALERT_FIELDS);
+}
+const NETWORKOVERVIEW_FIELDS = [
+    ["protections", () => []],
+    ["blocking", () => false],
+    ["helper", () => false],
+    ["addons", () => false],
+    ["enforcer", () => decodeEnforcerStatus({}), decodeEnforcerStatus],
+    ["graph", () => decodeGraphState({}), decodeGraphState],
+    ["top_blocked", () => [], decodeBlockedName],
+    ["alerts", () => [], decodeNetworkAlert],
+];
+export function decodeNetworkOverview(body) {
+    return decodeWith(body, "NetworkOverview", NETWORKOVERVIEW_FIELDS);
+}
+const REMOTEWHO_FIELDS = [
+    ["ip", null],
+    ["tailscale_name", () => ""],
+    ["host", () => ""],
+];
+export function decodeRemoteWho(body) {
+    return decodeWith(body, "RemoteWho", REMOTEWHO_FIELDS);
+}
+const REMOTEPROCESS_FIELDS = [
+    ["pid", null],
+    ["name", () => ""],
+    ["path", () => ""],
+];
+export function decodeRemoteProcess(body) {
+    return decodeWith(body, "RemoteProcess", REMOTEPROCESS_FIELDS);
+}
+const REMOTESESSION_FIELDS = [
+    ["id", null],
+    ["how", () => ""],
+    ["how_label", () => ""],
+    ["method", () => ""],
+    ["fingerprint", () => ""],
+    ["user", () => ""],
+    ["remote_ip", () => ""],
+    ["remote_port", () => 0],
+    ["local_port", () => 0],
+    ["pid", () => 0],
+    ["started", () => 0.0],
+    ["duration", () => 0],
+    ["who", () => null, decodeRemoteWho],
+    ["processes", () => [], decodeRemoteProcess],
+];
+export function decodeRemoteSession(body) {
+    return decodeWith(body, "RemoteSession", REMOTESESSION_FIELDS);
+}
+const REMOTEALERT_FIELDS = [
+    ["kind", null],
+    ["at", () => 0.0],
+    ["severity", () => "info"],
+    ["text", () => ""],
+    ["remote_ip", () => ""],
+];
+export function decodeRemoteAlert(body) {
+    return decodeWith(body, "RemoteAlert", REMOTEALERT_FIELDS);
+}
+const REMOTESERVICE_FIELDS = [
+    ["id", null],
+    ["label", () => ""],
+    ["on", () => false],
+];
+export function decodeRemoteService(body) {
+    return decodeWith(body, "RemoteService", REMOTESERVICE_FIELDS);
+}
+const REMOTETOOL_FIELDS = [
+    ["id", null],
+    ["name", () => ""],
+    ["kind", () => "app"],
+    ["pids", () => []],
+    ["active", () => false],
+    ["ports", () => []],
+];
+export function decodeRemoteTool(body) {
+    return decodeWith(body, "RemoteTool", REMOTETOOL_FIELDS);
+}
 const REMOTEACCESS_FIELDS = [
     ["watching", () => false],
     ["lock", () => false],
+    ["lock_active", () => false],
     ["brute_force", () => decodeBruteForce({}), decodeBruteForce],
     ["auto_block", () => decodeAutoBlock({}), decodeAutoBlock],
     ["blocked", () => [], decodeBlockedAddress],
     ["failed_logins", () => [], decodeFailedLogin],
+    ["sessions", () => [], decodeRemoteSession],
+    ["recent", () => [], decodeRemoteAlert],
+    ["failed_timeline", () => []],
+    ["services", () => [], decodeRemoteService],
+    ["apps", () => [], decodeRemoteTool],
+    ["tunnels", () => [], decodeRemoteTool],
 ];
 export function decodeRemoteAccess(body) {
     return decodeWith(body, "RemoteAccess", REMOTEACCESS_FIELDS);
@@ -1174,6 +1523,26 @@ const REMOTELOCK_FIELDS = [
 export function decodeRemoteLock(body) {
     return decodeWith(body, "RemoteLock", REMOTELOCK_FIELDS);
 }
+const SESSIONEND_FIELDS = [
+    ["session_id", null],
+];
+export function decodeSessionEnd(body) {
+    return decodeWith(body, "SessionEnd", SESSIONEND_FIELDS);
+}
+const SESSIONENDREQUESTED_FIELDS = [
+    ["requested", () => true],
+    ["session_id", () => ""],
+];
+export function decodeSessionEndRequested(body) {
+    return decodeWith(body, "SessionEndRequested", SESSIONENDREQUESTED_FIELDS);
+}
+const ADDRESSBLOCK_FIELDS = [
+    ["ip", null],
+    ["minutes", () => 60],
+];
+export function decodeAddressBlock(body) {
+    return decodeWith(body, "AddressBlock", ADDRESSBLOCK_FIELDS);
+}
 const SSHSETTINGSCHANGE_FIELDS = [
     ["level", () => null],
     ["remove_unreadable", () => []],
@@ -1184,6 +1553,7 @@ export function decodeSshSettingsChange(body) {
 const SSHKEYAPPROVAL_FIELDS = [
     ["fingerprint", null],
     ["users", () => []],
+    ["label", () => ""],
 ];
 export function decodeSshKeyApproval(body) {
     return decodeWith(body, "SshKeyApproval", SSHKEYAPPROVAL_FIELDS);
@@ -1216,6 +1586,9 @@ export function decodeListSizeAcceptance(body) {
 const REMOTESETTINGSCHANGE_FIELDS = [
     ["lock", () => null],
     ["brute_force_enabled", () => null],
+    ["brute_force_failures", () => null],
+    ["brute_force_window_minutes", () => null],
+    ["brute_force_block_minutes", () => null],
 ];
 export function decodeRemoteSettingsChange(body) {
     return decodeWith(body, "RemoteSettingsChange", REMOTESETTINGSCHANGE_FIELDS);
@@ -1427,6 +1800,7 @@ export const DECODERS = {
     SshNote: decodeSshNote,
     SshControl: decodeSshControl,
     SshOrganisation: decodeSshOrganisation,
+    SshApproval: decodeSshApproval,
     FreezeStatus: decodeFreezeStatus,
     SshAccessStatus: decodeSshAccessStatus,
     ProtectionState: decodeProtectionState,
@@ -1496,6 +1870,9 @@ export const DECODERS = {
     OpenPlaceChange: decodeOpenPlaceChange,
     AgentStop: decodeAgentStop,
     DiskUse: decodeDiskUse,
+    MemoryUse: decodeMemoryUse,
+    NetworkInterface: decodeNetworkInterface,
+    Battery: decodeBattery,
     SystemStatus: decodeSystemStatus,
     AppConnection: decodeAppConnection,
     AppTraffic: decodeAppTraffic,
@@ -1505,8 +1882,34 @@ export const DECODERS = {
     AutoBlock: decodeAutoBlock,
     BlockedAddress: decodeBlockedAddress,
     FailedLogin: decodeFailedLogin,
+    ProgramSignature: decodeProgramSignature,
+    ExposedListener: decodeExposedListener,
+    StartupItem: decodeStartupItem,
+    TamperStatus: decodeTamperStatus,
+    ExposureView: decodeExposureView,
+    PostureCheck: decodePostureCheck,
+    PostureView: decodePostureView,
+    PostureFix: decodePostureFix,
+    PostureFixes: decodePostureFixes,
+    PostureRefreshRequested: decodePostureRefreshRequested,
+    TamperGuardChange: decodeTamperGuardChange,
+    TamperGuardState: decodeTamperGuardState,
+    EnforcerStatus: decodeEnforcerStatus,
+    GraphState: decodeGraphState,
+    BlockedName: decodeBlockedName,
+    NetworkAlert: decodeNetworkAlert,
+    NetworkOverview: decodeNetworkOverview,
+    RemoteWho: decodeRemoteWho,
+    RemoteProcess: decodeRemoteProcess,
+    RemoteSession: decodeRemoteSession,
+    RemoteAlert: decodeRemoteAlert,
+    RemoteService: decodeRemoteService,
+    RemoteTool: decodeRemoteTool,
     RemoteAccess: decodeRemoteAccess,
     RemoteLock: decodeRemoteLock,
+    SessionEnd: decodeSessionEnd,
+    SessionEndRequested: decodeSessionEndRequested,
+    AddressBlock: decodeAddressBlock,
     SshSettingsChange: decodeSshSettingsChange,
     SshKeyApproval: decodeSshKeyApproval,
     SshKeyChoice: decodeSshKeyChoice,

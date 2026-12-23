@@ -41,6 +41,35 @@ class NetworkShield(_Namespace):
     def lists(self) -> Page[models.PublicList]:
         return self._list(_op("shields.network.lists"), models.PublicList)
 
+    def overview(self) -> models.NetworkOverview:
+        """The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names
+        and the shield's alerts."""
+        return self._get(_op("shields.network.overview"), models.NetworkOverview)
+
+    def blocks(self, limit: int = 100) -> Page[models.BlockedName]:
+        """The latest names the helper refused, newest first (at most *limit*, 300 at most)."""
+        return self._list(_op("shields.network.blocks"), models.BlockedName, limit=limit)
+
+    def exposure(self) -> models.ExposureView:
+        """What is exposed on this machine: what listens for connections, what starts by itself, the tamper look."""
+        return self._get(_op("shields.network.exposure"), models.ExposureView)
+
+    def posture(self) -> models.PostureView:
+        """How well this machine is set up: the score, each check and the fixes wanted and applied."""
+        return self._get(_op("shields.network.posture"), models.PostureView)
+
+    def posture_fix(self, fix: str, apply: bool = True) -> Change[models.PostureFixes]:
+        """Ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person)."""
+        return self._change(_op("shields.network.posture_fix"), {"fix": fix, "apply": apply}, models.PostureFixes)
+
+    def posture_refresh(self) -> Change[models.PostureRefreshRequested]:
+        """Ask the system protection helper for a fresh posture look (at once)."""
+        return self._change(_op("shields.network.posture_refresh"), {}, models.PostureRefreshRequested)
+
+    def tamper_guard(self, on: bool) -> Change[models.TamperGuardState]:
+        """Switch the tamper guard on (at once) or off (while it is on, that waits for the person)."""
+        return self._change(_op("shields.network.tamper_guard"), {"on": on}, models.TamperGuardState)
+
     def remote(self) -> models.RemoteAccess:
         return self._get(_op("shields.network.remote"), models.RemoteAccess)
 
@@ -52,10 +81,11 @@ class NetworkShield(_Namespace):
             body["level"] = level
         return self._change(_op("shields.network.ssh_settings"), body, models.SshAccessStatus)
 
-    def approve_key(self, fingerprint: str, users: Sequence[str] = ()) -> Change[models.SshAccessStatus]:
-        """Let the key with this SHA256 fingerprint log in as *users* (that waits for the person)."""
-        return self._change(_op("shields.network.approve_key"), {"fingerprint": fingerprint, "users": list(users)},
-                            models.SshAccessStatus)
+    def approve_key(self, fingerprint: str, users: Sequence[str] = (), *, label: str = "") -> Change[models.SshAccessStatus]:
+        """Let the key with this SHA256 fingerprint log in as *users*, under *label* ("" names it by the key's comment);
+        that waits for the person."""
+        body = {"fingerprint": fingerprint, "users": list(users), **({"label": label} if label else {})}
+        return self._change(_op("shields.network.approve_key"), body, models.SshAccessStatus)
 
     def unapprove_key(self, fingerprint: str) -> Change[models.SshAccessStatus]:
         return self._change(_op("shields.network.unapprove_key"), {"fingerprint": fingerprint}, models.SshAccessStatus)
@@ -88,11 +118,25 @@ class NetworkShield(_Namespace):
         """Accept a public list's new size (that waits for the person); the change's value is every list."""
         return self._change(_op("shields.network.accept_list_size"), {"list": list_id}, models.PublicList, many=True)
 
-    def remote_settings(self, *, lock: Optional[bool] = None,
-                        auto_block: Optional[bool] = None) -> Change[models.RemoteLock]:
-        """Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person)."""
-        body = {name: value for name, value in (("lock", lock), ("brute_force_enabled", auto_block)) if value is not None}
+    def remote_settings(self, *, lock: Optional[bool] = None, auto_block: Optional[bool] = None,
+                        failures: Optional[int] = None, window_minutes: Optional[int] = None,
+                        block_minutes: Optional[int] = None) -> Change[models.RemoteLock]:
+        """Lock or unlock remote access, switch the automatic block on or off, and/or set its rules: *failures* failed
+        logins within *window_minutes* block an address for *block_minutes*. Unlocking, off and a looser rule wait for
+        the person."""
+        body = {name: value for name, value in (("lock", lock), ("brute_force_enabled", auto_block),
+                                                ("brute_force_failures", failures),
+                                                ("brute_force_window_minutes", window_minutes),
+                                                ("brute_force_block_minutes", block_minutes)) if value is not None}
         return self._change(_op("shields.network.remote_settings"), body, models.RemoteLock)
+
+    def end_session(self, session_id: str) -> Change[models.SessionEndRequested]:
+        """End a live remote session (its ``RemoteSession.id``): at once, the system protection helper ends it."""
+        return self._change(_op("shields.network.end_session"), {"session_id": session_id}, models.SessionEndRequested)
+
+    def block_address(self, ip: str, minutes: int = 60) -> Change[models.RemoteLock]:
+        """Refuse *ip* inbound for *minutes* (5 to 10080): at once, it only protects more."""
+        return self._change(_op("shields.network.block_address"), {"ip": ip, "minutes": minutes}, models.RemoteLock)
 
     def unblock(self, ip: str) -> Change[models.RemoteLock]:
         """Unblock an address the automatic block blocked (that waits for the person)."""

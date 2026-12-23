@@ -180,7 +180,7 @@ export interface ShieldStatus {
   page?: string;
 }
 
-/** One key that can log in to this machine: whose authorized-keys file it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key). */
+/** One key that can log in to this machine: whose authorized-keys file it is in (``file``: that file's path, for the owner's screens), its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key). Never the key's public text. */
 export interface SshKey {
   user: string;
   fingerprint: string;
@@ -188,9 +188,10 @@ export interface SshKey {
   comment?: string;
   approved?: boolean;
   cert_authority?: boolean;
+  file?: string;
 }
 
-/** One SSH session now: ``in`` to this machine or ``out`` from it, the remote address, the user, the program, how it logged in, and whether its key is approved (None when it can not be told). */
+/** One SSH session now: ``in`` to this machine or ``out`` from it, the remote address and port, this machine's port, the user, the program and its process (``pid``), when it started (unix seconds), how it logged in, the key it used (its SHA256 fingerprint, "" when none or not known), and whether that key is approved (None when it can not be told). */
 export interface SshLogin {
   direction?: string;
   remote_ip?: string;
@@ -198,6 +199,11 @@ export interface SshLogin {
   program?: string;
   method?: string;
   approved?: boolean | null;
+  remote_port?: number;
+  local_port?: number;
+  pid?: number;
+  started?: number;
+  fingerprint?: string;
 }
 
 /** One stored approval that is not in force (it can not be read): how it is shown, why, and its stored ``text`` — what a removal names. */
@@ -222,13 +228,23 @@ export interface SshControl {
   fresh?: boolean;
 }
 
-/** The organisation that manages this machine's SSH access, and the level it sets (None: it sets none). */
+/** The organisation that manages this machine's SSH access, the level it sets (None: it sets none), and whether it lets the person add approvals of their own (``local_entries_allowed``). */
 export interface SshOrganisation {
   name: string;
   level?: string | null;
+  local_entries_allowed?: boolean;
 }
 
-/** Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), and whether it is ``in_effect`` now. The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``). */
+/** One approval in force: the SHA256 fingerprint it lets in, whether it is a ``key`` or a certificate ``authority``, the users it may log in as (none: any), its label, and who gave it (``origin``: ``local``, the person here, or ``organisation``, which the person can not remove). Never the key's public text. */
+export interface SshApproval {
+  fingerprint: string;
+  kind?: "key" | "authority" | (string & {});
+  users?: readonly string[];
+  label?: string;
+  origin?: "local" | "organisation" | (string & {});
+}
+
+/** Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), whether it is ``in_effect`` now, and when it lifts by itself (``auto_release_at``, unix seconds; None when it does not). The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``). */
 export interface FreezeStatus {
   frozen?: boolean;
   since?: number | null;
@@ -236,6 +252,7 @@ export interface FreezeStatus {
   level?: string;
   organisation?: string;
   in_effect?: boolean;
+  auto_release_at?: number | null;
 }
 
 /** SSH access as Network Shield sees it. *enabled*: the helper reports SSH control in effect now; *sessions*: live sessions into this machine; *keys_waiting*: keys that can log in and are not approved. The Network Shield page's whole view: the stored and effective level and every level there is, the organisation that manages it, why the level would lock everyone out (``refused``, "" when it would not), the helper's control, the keys that can log in (``keys_complete`` False with ``keys_reason`` when they could not all be read), the fingerprints the person approved here (``own_approvals``), stored approvals not in force, the sessions now, recent events and the freeze. */
@@ -251,7 +268,9 @@ export interface SshAccessStatus {
   control?: SshControl;
   keys_complete?: boolean;
   keys_reason?: string;
+  keys_read_at?: number | null;
   keys?: readonly SshKey[];
+  approved?: readonly SshApproval[];
   own_approvals?: readonly string[];
   unreadable?: readonly SshUnreadable[];
   logins?: readonly SshLogin[];
@@ -947,38 +966,103 @@ export interface AgentStop {
   instance: string;
 }
 
-/** One mounted disk: where it is mounted and how full it is (percent). */
+/** One mounted disk: where it is mounted, how full it is (percent), and its size, used and free space (bytes). */
 export interface DiskUse {
   mount: string;
   percent?: number;
+  total?: number;
+  used?: number;
+  free?: number;
 }
 
-/** The machine now: CPU and memory use (percent), its disks, and how long it has been up (seconds). */
+/** Memory in detail (bytes): all of it, what is available, used, wired, active, inactive and free (0 where this system does not say), and swap: its size, what is used and that in percent. */
+export interface MemoryUse {
+  total?: number;
+  available?: number;
+  used?: number;
+  wired?: number;
+  active?: number;
+  inactive?: number;
+  free?: number;
+  swap_total?: number;
+  swap_used?: number;
+  swap_percent?: number;
+}
+
+/** One network interface: its name, whether it is up, its speed (Mb/s, 0 unknown), whether it is the loopback, its bytes and packets in and out since boot, errors and drops, and its bytes per second now. */
+export interface NetworkInterface {
+  name: string;
+  up?: boolean;
+  speed_mbps?: number;
+  loopback?: boolean;
+  bytes_in?: number;
+  bytes_out?: number;
+  packets_in?: number;
+  packets_out?: number;
+  errors?: number;
+  drops?: number;
+  rate_in?: number;
+  rate_out?: number;
+}
+
+/** The battery: how full (percent), whether it is plugged in, and the seconds left (None when it can not tell). */
+export interface Battery {
+  percent?: number;
+  plugged?: boolean;
+  seconds_left?: number | null;
+}
+
+/** The machine now: CPU use (percent; per core, the load averages, logical and physical cores), memory use (percent, and in detail), its disks, the disks' read and write bytes per second, the network interfaces, how many processes run, the battery (None without one), and how long it has been up (seconds). */
 export interface SystemStatus {
   taken_at?: number;
   cpu_percent?: number;
   memory_percent?: number;
   disks?: readonly DiskUse[];
   uptime_seconds?: number;
+  cpu_cores?: readonly number[];
+  cpu_load?: readonly number[];
+  cpu_logical?: number;
+  cpu_physical?: number;
+  memory?: MemoryUse;
+  disk_read_rate?: number;
+  disk_write_rate?: number;
+  interfaces?: readonly NetworkInterface[];
+  processes?: number;
+  battery?: Battery | null;
 }
 
-/** One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8, ::1); the remote address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote address ("" none). */
+/** One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8, ::1); the remote address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote address ("" none); its protocol, bytes and bytes per second; whether the Threat Firewall drops it (``dropped``) and whether the helper cut it in the last ten minutes (``cut``). */
 export interface AppConnection {
   remote_ip: string;
   remote_port?: number;
   direction?: "out" | "in" | (string & {});
   local?: boolean;
   threat?: string;
+  protocol?: string;
+  bytes_in?: number;
+  bytes_out?: number;
+  rate_in?: number;
+  rate_out?: number;
+  dropped?: boolean;
+  cut?: boolean;
 }
 
-/** One program with open connections: its name, the AI agent it belongs to ("" none) and its connections. */
+/** One program with open connections: its name, the AI agent it belongs to ("" none), its process, whether it is Blackbox's own, its bytes and bytes per second (internet; loopback apart), and its connections. */
 export interface AppTraffic {
   name: string;
   agent?: string;
   connections?: readonly AppConnection[];
+  pid?: number;
+  blackbox?: boolean;
+  bytes_in?: number;
+  bytes_out?: number;
+  rate_in?: number;
+  rate_out?: number;
+  local_rate_in?: number;
+  local_rate_out?: number;
 }
 
-/** Which programs talk to the internet now: bytes per second in and out (internet, then loopback) and each program. ``available`` False with ``reason`` when the system can not be read (then nothing else is filled). */
+/** Which programs talk to the internet now: bytes per second in and out (internet, then loopback), each program, and how many connections reach a listed address (``threats``). ``available`` False with ``reason`` when the system can not be read (then nothing else is filled). */
 export interface NetworkTraffic {
   taken_at?: number;
   available?: boolean;
@@ -988,6 +1072,7 @@ export interface NetworkTraffic {
   local_rate_in?: number;
   local_rate_out?: number;
   apps?: readonly AppTraffic[];
+  threats?: number;
 }
 
 /** One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), whether its new size is ``refused`` until the person accepts it, and the date of the copy in use. */
@@ -1029,14 +1114,251 @@ export interface FailedLogin {
   last?: number;
 }
 
-/** Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked, the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins. */
+/** Who signed a program: how (``apple``, ``app_store``, ``developer_id``, ``development``, ``invalid``, ``unsigned`` …), the signer and team, whether Apple notarised it, and its bundle id, app name and version. */
+export interface ProgramSignature {
+  kind: string;
+  signer?: string;
+  team?: string;
+  notarised?: boolean;
+  bundle_id?: string;
+  app_name?: string;
+  version?: string;
+}
+
+/** A program listening for connections: protocol, address and port, the program and its process, the service the port is known as ("" none), how risky and why, who signed it (None: not read or none), since when (None: not known), whether it is Blackbox's own, and whether it claims to be Blackbox's without being it. */
+export interface ExposedListener {
+  protocol?: string;
+  address?: string;
+  port?: number;
+  program?: string;
+  pid?: number;
+  service?: string;
+  risk?: "critical" | "high" | "medium" | "checking" | "low" | (string & {});
+  why?: string;
+  signature?: ProgramSignature | null;
+  first_seen?: number | null;
+  own?: boolean;
+  claims_own?: boolean;
+}
+
+/** Something that starts by itself (a launch agent or daemon, a login item, a profile, a kernel extension …): its kind and that in words, its id and label, the program it runs, how risky and why, who signed it, when it was added (None: not known), whether it is Blackbox's own, and whether it claims to be without being it. */
+export interface StartupItem {
+  kind?: string;
+  kind_name?: string;
+  id?: string;
+  label?: string;
+  program?: string;
+  risk?: "critical" | "high" | "medium" | "checking" | "low" | (string & {});
+  why?: string;
+  signature?: ProgramSignature | null;
+  added_at?: number | null;
+  own?: boolean;
+  claims_own?: boolean;
+}
+
+/** The tamper look: whether it was checked; with DNS Shield on, whether the system still asks Blackbox's resolver (``dns_ok``; None unchecked); the DNS servers in use, proxies set, VPNs up, the firewall's state, and whether the tamper guard is on (None unchecked). */
+export interface TamperStatus {
+  checked?: boolean;
+  dns_shield?: boolean | null;
+  dns_servers?: readonly string[];
+  dns_ok?: boolean | null;
+  proxy?: readonly string[];
+  vpn_count?: number;
+  firewall?: string;
+  guard?: boolean | null;
+}
+
+/** What is exposed on this machine, from the helper's latest system report: ``watching`` False when there is none (then nothing else is filled), when it was taken, the listeners, the startup items and the tamper look. */
+export interface ExposureView {
+  watching?: boolean;
+  updated_at?: number | null;
+  listeners?: readonly ExposedListener[];
+  startup?: readonly StartupItem[];
+  tamper?: TamperStatus | null;
+}
+
+/** One posture check: its id and title, its status, why, the one-click fix that would set it right ("" none), the System Settings link where the person sets it, more detail, and its weight in the score. */
+export interface PostureCheck {
+  id: string;
+  title?: string;
+  status?: "ok" | "warn" | "bad" | "unknown" | (string & {});
+  why?: string;
+  fix?: string;
+  settings?: string;
+  detail?: string;
+  weight?: number;
+}
+
+/** How well this machine is set up, from the helper's latest system report: whether it is watched and checked, when, the score out of 100 (None when no check is known), each check, the fixes the person wants and those the helper applied. */
+export interface PostureView {
+  watching?: boolean;
+  checked?: boolean;
+  updated_at?: number | null;
+  score?: number | null;
+  checks?: readonly PostureCheck[];
+  wanted?: readonly string[];
+  applied?: readonly string[];
+}
+
+/** Ask for a one-click fix (``apply`` true: at once) or its undo (false: undoing a fix the person wanted waits for the person); the system protection helper applies it. */
+export interface PostureFix {
+  fix: string;
+  apply?: boolean;
+}
+
+/** The fixes the person wants now. */
+export interface PostureFixes {
+  wanted?: readonly string[];
+}
+
+/** The helper was asked for a fresh posture look (``refresh``: the request's counter). */
+export interface PostureRefreshRequested {
+  refresh?: number;
+}
+
+/** Switch the tamper guard on (at once) or off (while it is on, that waits for the person). */
+export interface TamperGuardChange {
+  on: boolean;
+}
+
+/** Whether the tamper guard is on. */
+export interface TamperGuardState {
+  on?: boolean;
+}
+
+/** The system protection helper as it last reported (each protection ``*_active`` only while the person's settings want it AND a fresh report says it is in effect, never a saved flag): installed, running, DNS Shield, the firewall, the cut, SSH lockdown and the remote lock in force; why a protection is not applied (``errors``: protection -> the helper's words); whether pf is really enabled and the resolver answers (None: the helper did not say); connections cut in all; when it reported (None: never); and its counts: DNS queries, firewall drops and names refused in all. */
+export interface EnforcerStatus {
+  installed?: boolean;
+  running?: boolean;
+  dns_active?: boolean;
+  firewall_active?: boolean;
+  cut_active?: boolean;
+  ssh_lockdown_active?: boolean;
+  remote_lock_active?: boolean;
+  errors?: Record<string, string>;
+  pf_enabled?: boolean | null;
+  resolver_ok?: boolean | null;
+  cut_total?: number;
+  reported_at?: number | null;
+  queries?: number;
+  firewall_dropped?: number;
+  blocked_total?: number;
+}
+
+/** The threat graph as Network Shield uses it: ``ready`` (lists in hand and the graph answering), ``reachable`` (None: not asked yet), ``loading`` (no lists yet), ``keeping_last_lists`` (the graph does not answer, so the lists last applied stay), ``syncing``, ``complete`` (the whole graph read), and how many domains and addresses it lists. */
+export interface GraphState {
+  ready?: boolean;
+  reachable?: boolean | null;
+  loading?: boolean;
+  keeping_last_lists?: boolean;
+  syncing?: boolean;
+  complete?: boolean;
+  domains?: number;
+  ips?: number;
+}
+
+/** A name the helper refused: the name, which list refused it (``verified``, the public ``lists``, the person's ``block``), how many times, and when (the latest). */
+export interface BlockedName {
+  domain: string;
+  list?: string;
+  count?: number;
+  at?: number;
+}
+
+/** One of the shield's alerts (SSH and login files, remote access, the system watch): its kind, when, how serious, one sentence, and a title ("" none). */
+export interface NetworkAlert {
+  kind: string;
+  at?: number;
+  severity?: "info" | "low" | "medium" | "high" | "critical" | (string & {});
+  text?: string;
+  title?: string;
+}
+
+/** The Network Shield page's top: the protections in force, whether it blocks, whether the system protection helper is installed and an add-on is registered, the enforcer, the threat graph's state, the busiest refused names and the latest alerts. The shield's settings are ``shields.settings``'s. */
+export interface NetworkOverview {
+  protections?: readonly string[];
+  blocking?: boolean;
+  helper?: boolean;
+  addons?: boolean;
+  enforcer?: EnforcerStatus;
+  graph?: GraphState;
+  top_blocked?: readonly BlockedName[];
+  alerts?: readonly NetworkAlert[];
+}
+
+/** Who a remote session comes from: its address, and the names this machine knows for it (its Tailscale name, its host name; "" when none). */
+export interface RemoteWho {
+  ip: string;
+  tailscale_name?: string;
+  host?: string;
+}
+
+/** A process running in a remote session: its process id, its name and its executable's path (never its arguments). */
+export interface RemoteProcess {
+  pid: number;
+  name?: string;
+  path?: string;
+}
+
+/** One remote session into this machine now: its id (what ``end_session`` names), how it came in (``how``: ssh, tailscale-ssh, screen-sharing, remote-desktop, smb, remote-apple-events) and that in words, how it logged in, the key it used, the user, the remote address and port, this machine's port, the session's process, when it started (unix seconds), how long it has run (seconds), who it is, and the processes in it. */
+export interface RemoteSession {
+  id: string;
+  how?: string;
+  how_label?: string;
+  method?: string;
+  fingerprint?: string;
+  user?: string;
+  remote_ip?: string;
+  remote_port?: number;
+  local_port?: number;
+  pid?: number;
+  started?: number;
+  duration?: number;
+  who?: RemoteWho | null;
+  processes?: readonly RemoteProcess[];
+}
+
+/** One recent remote-access event: its kind, when, how serious, one sentence, and the address it names ("" none). */
+export interface RemoteAlert {
+  kind: string;
+  at?: number;
+  severity?: "info" | "low" | "medium" | "high" | "critical" | (string & {});
+  text?: string;
+  remote_ip?: string;
+}
+
+/** One way into this machine the system can switch on (Remote Login, Screen Sharing …): its id, its name, on or off. */
+export interface RemoteService {
+  id: string;
+  label?: string;
+  on?: boolean;
+}
+
+/** A remote-control app (TeamViewer, AnyDesk …) or a tunnel (ngrok, an SSH port forward …) found running: its id and name, which it is, its processes, whether it holds a connection or listens now, and the local ports it listens on (a forward's). */
+export interface RemoteTool {
+  id: string;
+  name?: string;
+  kind?: "app" | "tunnel" | (string & {});
+  pids?: readonly number[];
+  active?: boolean;
+  ports?: readonly number[];
+}
+
+/** Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked (``lock``, the saved setting) and whether that lock is in force now (``lock_active``, as the helper measured it), the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins; the live sessions, the recent alerts, the failed logins per minute over the last half hour (oldest first), the remote services, and the remote-control apps and tunnels running. */
 export interface RemoteAccess {
   watching?: boolean;
   lock?: boolean;
+  lock_active?: boolean;
   brute_force?: BruteForce;
   auto_block?: AutoBlock;
   blocked?: readonly BlockedAddress[];
   failed_logins?: readonly FailedLogin[];
+  sessions?: readonly RemoteSession[];
+  recent?: readonly RemoteAlert[];
+  failed_timeline?: readonly number[];
+  services?: readonly RemoteService[];
+  apps?: readonly RemoteTool[];
+  tunnels?: readonly RemoteTool[];
 }
 
 /** What a remote write answers: the lock, the automatic block's settings and the blocked addresses. */
@@ -1046,16 +1368,34 @@ export interface RemoteLock {
   blocked?: readonly BlockedAddress[];
 }
 
+/** End a live remote session (its ``RemoteSession.id``); the system protection helper ends it. */
+export interface SessionEnd {
+  session_id: string;
+}
+
+/** The helper was asked to end this session. */
+export interface SessionEndRequested {
+  requested?: boolean;
+  session_id?: string;
+}
+
+/** Refuse an address inbound for *minutes* (5 to 10080; 60 when not given): applies at once (it only protects more). Never this machine's own address. */
+export interface AddressBlock {
+  ip: string;
+  minutes?: number;
+}
+
 /** Set SSH access's ``level`` (lowering it waits for the person) and/or remove stored approvals that are not in force, by their ``text`` (at once). */
 export interface SshSettingsChange {
   level?: string | null;
   remove_unreadable?: readonly string[];
 }
 
-/** Approve the key with this fingerprint for these users (that waits for the person). */
+/** Approve the key with this fingerprint for these users, with a label the person gives it (that waits for the person; "" lets the shield label it with the key's comment). */
 export interface SshKeyApproval {
   fingerprint: string;
   users?: readonly string[];
+  label?: string;
 }
 
 /** One key, by its SHA256 fingerprint (an unapproval applies at once). */
@@ -1079,10 +1419,13 @@ export interface ListSizeAcceptance {
   list: string;
 }
 
-/** Lock or unlock remote access, and/or switch the automatic block on or off (unlocking and switching it off wait for the person). */
+/** Lock or unlock remote access, switch the automatic block on or off, and/or set its rules: how many failed logins (``brute_force_failures``, 3 to 50) within how many minutes (``brute_force_window_minutes``, 1 to 120) block an address for how long (``brute_force_block_minutes``, 5 to 10080). Unlocking, switching it off and any looser rule (more failures, a shorter window, a shorter block) wait for the person; the rest apply at once. */
 export interface RemoteSettingsChange {
   lock?: boolean | null;
   brute_force_enabled?: boolean | null;
+  brute_force_failures?: number | null;
+  brute_force_window_minutes?: number | null;
+  brute_force_block_minutes?: number | null;
 }
 
 /** Unblock one address (that waits for the person). */
@@ -1321,6 +1664,15 @@ export const ROUTES: readonly Route[] = [
   { method: "POST", path: "/api/v1/shields/network-shield/lists/accept-size", operation: "shields.network.accept_list_size", scopes: ["owner"], changes: true, mayHold: true, response: "PublicList" },
   { method: "GET", path: "/api/v1/shields/network-shield/remote", operation: "shields.network.remote", scopes: ["owner"], changes: false, mayHold: false, response: "RemoteAccess" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/settings", operation: "shields.network.remote_settings", scopes: ["owner"], changes: true, mayHold: true, response: "RemoteLock" },
+  { method: "GET", path: "/api/v1/shields/network-shield/overview", operation: "shields.network.overview", scopes: ["owner"], changes: false, mayHold: false, response: "NetworkOverview" },
+  { method: "GET", path: "/api/v1/shields/network-shield/exposure", operation: "shields.network.exposure", scopes: ["owner"], changes: false, mayHold: false, response: "ExposureView" },
+  { method: "GET", path: "/api/v1/shields/network-shield/posture", operation: "shields.network.posture", scopes: ["owner"], changes: false, mayHold: false, response: "PostureView" },
+  { method: "POST", path: "/api/v1/shields/network-shield/posture/fix", operation: "shields.network.posture_fix", scopes: ["owner"], changes: true, mayHold: true, response: "PostureFixes" },
+  { method: "POST", path: "/api/v1/shields/network-shield/posture/refresh", operation: "shields.network.posture_refresh", scopes: ["owner"], changes: true, mayHold: false, response: "PostureRefreshRequested" },
+  { method: "POST", path: "/api/v1/shields/network-shield/tamper-guard", operation: "shields.network.tamper_guard", scopes: ["owner"], changes: true, mayHold: true, response: "TamperGuardState" },
+  { method: "GET", path: "/api/v1/shields/network-shield/blocks", operation: "shields.network.blocks", scopes: ["owner"], changes: false, mayHold: false, response: "BlockedName" },
+  { method: "POST", path: "/api/v1/shields/network-shield/remote/sessions/end", operation: "shields.network.end_session", scopes: ["owner"], changes: true, mayHold: false, response: "SessionEndRequested" },
+  { method: "POST", path: "/api/v1/shields/network-shield/remote/block", operation: "shields.network.block_address", scopes: ["owner"], changes: true, mayHold: false, response: "RemoteLock" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/unblock", operation: "shields.network.unblock", scopes: ["owner"], changes: true, mayHold: true, response: "RemoteLock" },
   { method: "GET", path: "/api/v1/shields/file-shield/protected", operation: "shields.files.protected", scopes: ["owner"], changes: false, mayHold: false, response: "ProtectedItem" },
   { method: "POST", path: "/api/v1/shields/file-shield/protected", operation: "shields.files.protect", scopes: ["owner"], changes: true, mayHold: false, response: "ProtectedItem" },

@@ -3,8 +3,8 @@ Shield's real endpoint dispatch and its real judges of what turns protection dow
 
 * every Network Shield route is the OWNER's: an agent is refused each one (users, keys, addresses and programs are the
   person's);
-* each read is the shield's endpoint read into its record, keeping what the page shows and nothing else (no key text,
-  file path, pid or port of ours);
+* each read is the shield's endpoint read into its record, keeping what the page and the companion app's screens show
+  and nothing else (never a key's public text);
 * while Network Shield is off its live reads answer ``invalid_request`` with the shield's own words (409);
 * the writes that turn protection down — approving a key, unblocking an address, accepting a list's new size — are held
   for the person (428) and reach the shield only after the person's confirmation, once; the others apply at once, with
@@ -57,36 +57,47 @@ def test_an_agent_is_refused_every_network_shield_route(v1):
 
 
 def test_the_reads_keep_what_the_page_shows_and_nothing_else(v1):
-    assert _send(v1, "GET", "system").json() == {"taken_at": 5.0, "cpu_percent": 12.5, "memory_percent": 40.0,
-                                                 "disks": [{"mount": "/", "percent": 61.0}], "uptime_seconds": 3600.0}
-    assert _send(v1, "GET", "traffic").json() == {
-        "taken_at": 6.0, "available": True, "reason": "", "rate_in": 100, "rate_out": 50, "local_rate_in": 7,
-        "local_rate_out": 8, "apps": [{"name": "node", "agent": "Codex", "connections": [
-            {"remote_ip": "198.51.100.7", "remote_port": 443, "direction": "out", "local": False, "threat": "malware"}]}]}
+    system = _send(v1, "GET", "system").json()   # the page's fields (the companion app's: ..._network_desktop)
+    assert {key: system[key] for key in ("taken_at", "cpu_percent", "memory_percent", "uptime_seconds")} == \
+        {"taken_at": 5.0, "cpu_percent": 12.5, "memory_percent": 40.0, "uptime_seconds": 3600.0}
+    assert [(disk["mount"], disk["percent"]) for disk in system["disks"]] == [("/", 61.0)]
+    traffic = _send(v1, "GET", "traffic").json()
+    assert {key: traffic[key] for key in ("taken_at", "available", "reason", "rate_in", "rate_out", "local_rate_in",
+                                          "local_rate_out")} == {"taken_at": 6.0, "available": True, "reason": "",
+                                                                 "rate_in": 100, "rate_out": 50, "local_rate_in": 7,
+                                                                 "local_rate_out": 8}
+    [app] = traffic["apps"]
+    [connection] = app["connections"]
+    assert (app["name"], app["agent"]) == ("node", "Codex") and {
+        key: connection[key] for key in ("remote_ip", "remote_port", "direction", "local", "threat")} == {
+        "remote_ip": "198.51.100.7", "remote_port": 443, "direction": "out", "local": False, "threat": "malware"}
     assert _send(v1, "GET", "lists").json() == {"items": LISTS, "next_cursor": None}
     remote = _send(v1, "GET", "remote").json()
-    assert remote == {"watching": True, "lock": False, "brute_force": REMOTE["brute_force"],
+    assert remote == {"watching": True, "lock": False, "lock_active": False, "brute_force": REMOTE["brute_force"],
                       "auto_block": {"in_force": True, "because": ""},
                       "blocked": [{"ip": "203.0.113.9", "reason": "failed logins", "until": 0.0}],
-                      "failed_logins": [{"ip": "203.0.113.9", "count": 6, "users": ["root"], "last": 4.0}]}
+                      "failed_logins": [{"ip": "203.0.113.9", "count": 6, "users": ["root"], "last": 4.0}],
+                      "sessions": [], "recent": [], "failed_timeline": [], "services": [], "apps": [], "tunnels": []}
 
 
-def test_the_ssh_view_is_whole_but_carries_no_key_text_file_or_pid(v1):
+def test_the_ssh_view_is_whole_but_carries_no_key_text(v1):
     ssh = _send(v1, "GET", "ssh").json()
     assert (ssh["enabled"], ssh["sessions"], ssh["keys_waiting"]) == (True, 1, 1)   # the counts v1 had, unchanged
     assert (ssh["level"], ssh["levels"], ssh["organisation"]) == ("strict", SSH_VIEW["levels"],
-                                                                   {"name": "Acme", "level": None})
+                                                                   {"name": "Acme", "level": None,
+                                                                    "local_entries_allowed": True})
     assert ssh["keys"] == [{"user": "me", "fingerprint": "SHA256:k1", "key_type": "ed25519", "comment": "laptop",
-                            "approved": False, "cert_authority": False}]
+                            "approved": False, "cert_authority": False, "file": "/Users/me/.ssh/authorized_keys"}]
     assert ssh["own_approvals"] == ["SHA256:mine"] and ssh["unreadable"] == SSH_VIEW["unreadable"]
     assert ssh["logins"] == [{"direction": "in", "remote_ip": "192.0.2.4", "user": "me", "program": "sshd",
-                              "method": "publickey", "approved": None}]
+                              "method": "publickey", "approved": None, "remote_port": 5000, "local_port": 22, "pid": 99,
+                              "started": 1.0, "fingerprint": "SHA256:k1"}]
     assert ssh["recent"] == [{"at": 3.0, "text": "A key logged in", "kind": "login"}]
     assert ssh["freeze"] == {"frozen": True, "since": 9.0, "reason": "frozen by the person", "level": "trusted",
-                             "organisation": "", "in_effect": True}
+                             "organisation": "", "in_effect": True, "auto_release_at": None}
     assert ssh["refused"] == "" and ssh["control"] == {"supported": True, "error": "", "in_effect": True, "fresh": True}
     text = _send(v1, "GET", "ssh").text
-    assert "authorized_keys" not in text and "AAAA" not in text and '"pid"' not in text
+    assert "AAAA" not in text   # never a key's public text (its file and a session's process: the owner's screens)
 
 
 def test_while_the_shield_is_off_a_live_read_keeps_the_shields_words(v1, monkeypatch):
@@ -140,7 +151,7 @@ def test_the_owner_freezes_the_machine_at_once_and_only_at_the_trusted_level(v1)
     frozen = _send(v1, "POST", "freeze", {"reason": "I saw a login I do not know", "auto_release_seconds": 3600})
     assert frozen.status_code == 200, frozen.text
     assert frozen.json() == {"frozen": True, "since": 9.0, "reason": "frozen by the person", "level": "trusted",
-                             "organisation": "", "in_effect": True}
+                             "organisation": "", "in_effect": True, "auto_release_at": None}
     assert v1.sent == [("freeze", {"level": "trusted", "reason": "I saw a login I do not know",
                                    "auto_release_seconds": 3600})]
     assert _send(v1, "POST", "freeze", {"level": "full"}).status_code == 400   # a full freeze is never a client's

@@ -6,6 +6,15 @@ Every record the API sends or takes. A client keeps any field it does not know y
 
 Back to [the reference](README.md).
 
+## AddressBlock
+
+Refuse an address inbound for *minutes* (5 to 10080; 60 when not given): applies at once (it only protects more). Never this machine's own address.
+
+| Field | Type | Always there |
+|---|---|---|
+| `ip` | text | yes |
+| `minutes` | whole number | no |
+
 ## AddressUnblock
 
 Unblock one address (that waits for the person).
@@ -280,25 +289,40 @@ One agent process running now with no Blackbox session (the owner's): its ``pid`
 
 ## AppConnection
 
-One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8,::1); the remote address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote address ("" none).
+One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8,::1); the remote address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote address ("" none); its protocol, bytes and bytes per second; whether the Threat Firewall drops it (``dropped``) and whether the helper cut it in the last ten minutes (``cut``).
 
 | Field | Type | Always there |
 |---|---|---|
+| `bytes_in` | whole number | no |
+| `bytes_out` | whole number | no |
+| `cut` | true or false | no |
 | `direction` | `out` \| `in` | no |
+| `dropped` | true or false | no |
 | `local` | true or false | no |
+| `protocol` | text | no |
+| `rate_in` | whole number | no |
+| `rate_out` | whole number | no |
 | `remote_ip` | text | yes |
 | `remote_port` | whole number | no |
 | `threat` | text | no |
 
 ## AppTraffic
 
-One program with open connections: its name, the AI agent it belongs to ("" none) and its connections.
+One program with open connections: its name, the AI agent it belongs to ("" none), its process, whether it is Blackbox's own, its bytes and bytes per second (internet; loopback apart), and its connections.
 
 | Field | Type | Always there |
 |---|---|---|
 | `agent` | text | no |
+| `blackbox` | true or false | no |
+| `bytes_in` | whole number | no |
+| `bytes_out` | whole number | no |
 | `connections` | list of [AppConnection](records.md#appconnection) | no |
+| `local_rate_in` | whole number | no |
+| `local_rate_out` | whole number | no |
 | `name` | text | yes |
+| `pid` | whole number | no |
+| `rate_in` | whole number | no |
+| `rate_out` | whole number | no |
 
 ## Approval
 
@@ -416,6 +440,16 @@ Whether the automatic block is in force now, and ``because`` of what (``ssh-acce
 | `because` | text | no |
 | `in_force` | true or false | no |
 
+## Battery
+
+The battery: how full (percent), whether it is plugged in, and the seconds left (None when it can not tell).
+
+| Field | Type | Always there |
+|---|---|---|
+| `percent` | number | no |
+| `plugged` | true or false | no |
+| `seconds_left` | whole number or null | no |
+
 ## BlockedAddress
 
 One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked).
@@ -425,6 +459,17 @@ One address blocked from logging in: which, why, and until when (seconds since t
 | `ip` | text | yes |
 | `reason` | text | no |
 | `until` | number | no |
+
+## BlockedName
+
+A name the helper refused: the name, which list refused it (``verified``, the public ``lists``, the person's ``block``), how many times, and when (the latest).
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | no |
+| `count` | whole number | no |
+| `domain` | text | yes |
+| `list` | text | no |
 
 ## BruteForce
 
@@ -511,12 +556,37 @@ The feed is shown up to *seq*.
 
 ## DiskUse
 
-One mounted disk: where it is mounted and how full it is (percent).
+One mounted disk: where it is mounted, how full it is (percent), and its size, used and free space (bytes).
 
 | Field | Type | Always there |
 |---|---|---|
+| `free` | whole number | no |
 | `mount` | text | yes |
 | `percent` | number | no |
+| `total` | whole number | no |
+| `used` | whole number | no |
+
+## EnforcerStatus
+
+The system protection helper as it last reported (each protection ``*_active`` only while the person's settings want it AND a fresh report says it is in effect, never a saved flag): installed, running, DNS Shield, the firewall, the cut, SSH lockdown and the remote lock in force; why a protection is not applied (``errors``: protection -> the helper's words); whether pf is really enabled and the resolver answers (None: the helper did not say); connections cut in all; when it reported (None: never); and its counts: DNS queries, firewall drops and names refused in all.
+
+| Field | Type | Always there |
+|---|---|---|
+| `blocked_total` | whole number | no |
+| `cut_active` | true or false | no |
+| `cut_total` | whole number | no |
+| `dns_active` | true or false | no |
+| `errors` | map of text to text | no |
+| `firewall_active` | true or false | no |
+| `firewall_dropped` | whole number | no |
+| `installed` | true or false | no |
+| `pf_enabled` | true or false or null | no |
+| `queries` | whole number | no |
+| `remote_lock_active` | true or false | no |
+| `reported_at` | number or null | no |
+| `resolver_ok` | true or false or null | no |
+| `running` | true or false | no |
+| `ssh_lockdown_active` | true or false | no |
 
 ## ErrorBody
 
@@ -545,6 +615,37 @@ One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names wh
 | `kind` | `finding` \| `verdict.blocked` \| `ask.waiting` \| `ask.answered` \| `approval.waiting` \| `approval.done` \| `shield.changed` \| `protection.changed` \| `health.changed` \| `gap` | yes |
 | `ref` | text | no |
 | `summary` | text | no |
+
+## ExposedListener
+
+A program listening for connections: protocol, address and port, the program and its process, the service the port is known as ("" none), how risky and why, who signed it (None: not read or none), since when (None: not known), whether it is Blackbox's own, and whether it claims to be Blackbox's without being it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `address` | text | no |
+| `claims_own` | true or false | no |
+| `first_seen` | number or null | no |
+| `own` | true or false | no |
+| `pid` | whole number | no |
+| `port` | whole number | no |
+| `program` | text | no |
+| `protocol` | text | no |
+| `risk` | `critical` \| `high` \| `medium` \| `checking` \| `low` | no |
+| `service` | text | no |
+| `signature` | [ProgramSignature](records.md#programsignature) or null | no |
+| `why` | text | no |
+
+## ExposureView
+
+What is exposed on this machine, from the helper's latest system report: ``watching`` False when there is none (then nothing else is filled), when it was taken, the listeners, the startup items and the tamper look.
+
+| Field | Type | Always there |
+|---|---|---|
+| `listeners` | list of [ExposedListener](records.md#exposedlistener) | no |
+| `startup` | list of [StartupItem](records.md#startupitem) | no |
+| `tamper` | [TamperStatus](records.md#tamperstatus) or null | no |
+| `updated_at` | number or null | no |
+| `watching` | true or false | no |
 
 ## FailedLogin
 
@@ -682,16 +783,32 @@ Freeze this machine now, at the trusted level: only approved SSH keys and the or
 
 ## FreezeStatus
 
-Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), and whether it is ``in_effect`` now. The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``).
+Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), whether it is ``in_effect`` now, and when it lifts by itself (``auto_release_at``, unix seconds; None when it does not). The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``).
 
 | Field | Type | Always there |
 |---|---|---|
+| `auto_release_at` | number or null | no |
 | `frozen` | true or false | no |
 | `in_effect` | true or false | no |
 | `level` | text | no |
 | `organisation` | text | no |
 | `reason` | text | no |
 | `since` | number or null | no |
+
+## GraphState
+
+The threat graph as Network Shield uses it: ``ready`` (lists in hand and the graph answering), ``reachable`` (None: not asked yet), ``loading`` (no lists yet), ``keeping_last_lists`` (the graph does not answer, so the lists last applied stay), ``syncing``, ``complete`` (the whole graph read), and how many domains and addresses it lists.
+
+| Field | Type | Always there |
+|---|---|---|
+| `complete` | true or false | no |
+| `domains` | whole number | no |
+| `ips` | whole number | no |
+| `keeping_last_lists` | true or false | no |
+| `loading` | true or false | no |
+| `reachable` | true or false or null | no |
+| `ready` | true or false | no |
+| `syncing` | true or false | no |
 
 ## Health
 
@@ -769,6 +886,23 @@ The person accepted that verified threat records the DKG node listed before are 
 | `accepted` | whole number | no |
 | `still_listed` | whole number | no |
 
+## MemoryUse
+
+Memory in detail (bytes): all of it, what is available, used, wired, active, inactive and free (0 where this system does not say), and swap: its size, what is used and that in percent.
+
+| Field | Type | Always there |
+|---|---|---|
+| `active` | whole number | no |
+| `available` | whole number | no |
+| `free` | whole number | no |
+| `inactive` | whole number | no |
+| `swap_percent` | number | no |
+| `swap_total` | whole number | no |
+| `swap_used` | whole number | no |
+| `total` | whole number | no |
+| `used` | whole number | no |
+| `wired` | whole number | no |
+
 ## NamedRule
 
 One entry of a list no setting relaxes (always on, never allowed, not controllable, refused in every mode); ``permission``: the permission that lets an agent outside the sandbox through, when there is one.
@@ -779,9 +913,55 @@ One entry of a list no setting relaxes (always on, never allowed, not controllab
 | `permission` | text | no |
 | `why` | text | no |
 
+## NetworkAlert
+
+One of the shield's alerts (SSH and login files, remote access, the system watch): its kind, when, how serious, one sentence, and a title ("" none).
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | no |
+| `kind` | text | yes |
+| `severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no |
+| `text` | text | no |
+| `title` | text | no |
+
+## NetworkInterface
+
+One network interface: its name, whether it is up, its speed (Mb/s, 0 unknown), whether it is the loopback, its bytes and packets in and out since boot, errors and drops, and its bytes per second now.
+
+| Field | Type | Always there |
+|---|---|---|
+| `bytes_in` | whole number | no |
+| `bytes_out` | whole number | no |
+| `drops` | whole number | no |
+| `errors` | whole number | no |
+| `loopback` | true or false | no |
+| `name` | text | yes |
+| `packets_in` | whole number | no |
+| `packets_out` | whole number | no |
+| `rate_in` | whole number | no |
+| `rate_out` | whole number | no |
+| `speed_mbps` | whole number | no |
+| `up` | true or false | no |
+
+## NetworkOverview
+
+The Network Shield page's top: the protections in force, whether it blocks, whether the system protection helper is installed and an add-on is registered, the enforcer, the threat graph's state, the busiest refused names and the latest alerts. The shield's settings are ``shields.settings``'s.
+
+| Field | Type | Always there |
+|---|---|---|
+| `addons` | true or false | no |
+| `alerts` | list of [NetworkAlert](records.md#networkalert) | no |
+| `blocking` | true or false | no |
+| `enforcer` | [EnforcerStatus](records.md#enforcerstatus) | no |
+| `graph` | [GraphState](records.md#graphstate) | no |
+| `helper` | true or false | no |
+| `protections` | list of text | no |
+| `top_blocked` | list of [BlockedName](records.md#blockedname) | no |
+
 ## NetworkTraffic
 
-Which programs talk to the internet now: bytes per second in and out (internet, then loopback) and each program. ``available`` False with ``reason`` when the system can not be read (then nothing else is filled).
+Which programs talk to the internet now: bytes per second in and out (internet, then loopback), each program, and how many connections reach a listed address (``threats``). ``available`` False with ``reason`` when the system can not be read (then nothing else is filled).
 
 | Field | Type | Always there |
 |---|---|---|
@@ -793,6 +973,7 @@ Which programs talk to the internet now: bytes per second in and out (internet, 
 | `rate_out` | whole number | no |
 | `reason` | text | no |
 | `taken_at` | number | no |
+| `threats` | whole number | no |
 
 ## Notice
 
@@ -1008,6 +1189,74 @@ One rule for an agent and/or a project ("" = every one); ``target`` and ``ports`
 | `project_shown` | text | no |
 | `target` | text | no |
 
+## PostureCheck
+
+One posture check: its id and title, its status, why, the one-click fix that would set it right ("" none), the System Settings link where the person sets it, more detail, and its weight in the score.
+
+| Field | Type | Always there |
+|---|---|---|
+| `detail` | text | no |
+| `fix` | text | no |
+| `id` | text | yes |
+| `settings` | text | no |
+| `status` | `ok` \| `warn` \| `bad` \| `unknown` | no |
+| `title` | text | no |
+| `weight` | whole number | no |
+| `why` | text | no |
+
+## PostureFix
+
+Ask for a one-click fix (``apply`` true: at once) or its undo (false: undoing a fix the person wanted waits for the person); the system protection helper applies it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `apply` | true or false | no |
+| `fix` | text | yes |
+
+## PostureFixes
+
+The fixes the person wants now.
+
+| Field | Type | Always there |
+|---|---|---|
+| `wanted` | list of text | no |
+
+## PostureRefreshRequested
+
+The helper was asked for a fresh posture look (``refresh``: the request's counter).
+
+| Field | Type | Always there |
+|---|---|---|
+| `refresh` | whole number | no |
+
+## PostureView
+
+How well this machine is set up, from the helper's latest system report: whether it is watched and checked, when, the score out of 100 (None when no check is known), each check, the fixes the person wants and those the helper applied.
+
+| Field | Type | Always there |
+|---|---|---|
+| `applied` | list of text | no |
+| `checked` | true or false | no |
+| `checks` | list of [PostureCheck](records.md#posturecheck) | no |
+| `score` | whole number or null | no |
+| `updated_at` | number or null | no |
+| `wanted` | list of text | no |
+| `watching` | true or false | no |
+
+## ProgramSignature
+
+Who signed a program: how (``apple``, ``app_store``, ``developer_id``, ``development``, ``invalid``, ``unsigned`` …), the signer and team, whether Apple notarised it, and its bundle id, app name and version.
+
+| Field | Type | Always there |
+|---|---|---|
+| `app_name` | text | no |
+| `bundle_id` | text | no |
+| `kind` | text | yes |
+| `notarised` | true or false | no |
+| `signer` | text | no |
+| `team` | text | no |
+| `version` | text | no |
+
 ## ProtectRequest
 
 One file or folder, written from ``~/`` or ``/`` (never the whole disk, the home folder or a system folder).
@@ -1061,16 +1310,35 @@ One public blocklist: its id and name, how many names it holds, its ``problem`` 
 
 ## RemoteAccess
 
-Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked, the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins.
+Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked (``lock``, the saved setting) and whether that lock is in force now (``lock_active``, as the helper measured it), the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins; the live sessions, the recent alerts, the failed logins per minute over the last half hour (oldest first), the remote services, and the remote-control apps and tunnels running.
 
 | Field | Type | Always there |
 |---|---|---|
+| `apps` | list of [RemoteTool](records.md#remotetool) | no |
 | `auto_block` | [AutoBlock](records.md#autoblock) | no |
 | `blocked` | list of [BlockedAddress](records.md#blockedaddress) | no |
 | `brute_force` | [BruteForce](records.md#bruteforce) | no |
 | `failed_logins` | list of [FailedLogin](records.md#failedlogin) | no |
+| `failed_timeline` | list of whole number | no |
 | `lock` | true or false | no |
+| `lock_active` | true or false | no |
+| `recent` | list of [RemoteAlert](records.md#remotealert) | no |
+| `services` | list of [RemoteService](records.md#remoteservice) | no |
+| `sessions` | list of [RemoteSession](records.md#remotesession) | no |
+| `tunnels` | list of [RemoteTool](records.md#remotetool) | no |
 | `watching` | true or false | no |
+
+## RemoteAlert
+
+One recent remote-access event: its kind, when, how serious, one sentence, and the address it names ("" none).
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | no |
+| `kind` | text | yes |
+| `remote_ip` | text | no |
+| `severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no |
+| `text` | text | no |
 
 ## RemoteLock
 
@@ -1082,14 +1350,81 @@ What a remote write answers: the lock, the automatic block's settings and the bl
 | `brute_force` | [BruteForce](records.md#bruteforce) | no |
 | `lock` | true or false | no |
 
-## RemoteSettingsChange
+## RemoteProcess
 
-Lock or unlock remote access, and/or switch the automatic block on or off (unlocking and switching it off wait for the person).
+A process running in a remote session: its process id, its name and its executable's path (never its arguments).
 
 | Field | Type | Always there |
 |---|---|---|
+| `name` | text | no |
+| `path` | text | no |
+| `pid` | whole number | yes |
+
+## RemoteService
+
+One way into this machine the system can switch on (Remote Login, Screen Sharing …): its id, its name, on or off.
+
+| Field | Type | Always there |
+|---|---|---|
+| `id` | text | yes |
+| `label` | text | no |
+| `on` | true or false | no |
+
+## RemoteSession
+
+One remote session into this machine now: its id (what ``end_session`` names), how it came in (``how``: ssh, tailscale-ssh, screen-sharing, remote-desktop, smb, remote-apple-events) and that in words, how it logged in, the key it used, the user, the remote address and port, this machine's port, the session's process, when it started (unix seconds), how long it has run (seconds), who it is, and the processes in it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `duration` | whole number | no |
+| `fingerprint` | text | no |
+| `how` | text | no |
+| `how_label` | text | no |
+| `id` | text | yes |
+| `local_port` | whole number | no |
+| `method` | text | no |
+| `pid` | whole number | no |
+| `processes` | list of [RemoteProcess](records.md#remoteprocess) | no |
+| `remote_ip` | text | no |
+| `remote_port` | whole number | no |
+| `started` | number | no |
+| `user` | text | no |
+| `who` | [RemoteWho](records.md#remotewho) or null | no |
+
+## RemoteSettingsChange
+
+Lock or unlock remote access, switch the automatic block on or off, and/or set its rules: how many failed logins (``brute_force_failures``, 3 to 50) within how many minutes (``brute_force_window_minutes``, 1 to 120) block an address for how long (``brute_force_block_minutes``, 5 to 10080). Unlocking, switching it off and any looser rule (more failures, a shorter window, a shorter block) wait for the person; the rest apply at once.
+
+| Field | Type | Always there |
+|---|---|---|
+| `brute_force_block_minutes` | whole number or null | no |
 | `brute_force_enabled` | true or false or null | no |
+| `brute_force_failures` | whole number or null | no |
+| `brute_force_window_minutes` | whole number or null | no |
 | `lock` | true or false or null | no |
+
+## RemoteTool
+
+A remote-control app (TeamViewer, AnyDesk …) or a tunnel (ngrok, an SSH port forward …) found running: its id and name, which it is, its processes, whether it holds a connection or listens now, and the local ports it listens on (a forward's).
+
+| Field | Type | Always there |
+|---|---|---|
+| `active` | true or false | no |
+| `id` | text | yes |
+| `kind` | `app` \| `tunnel` | no |
+| `name` | text | no |
+| `pids` | list of whole number | no |
+| `ports` | list of whole number | no |
+
+## RemoteWho
+
+Who a remote session comes from: its address, and the names this machine knows for it (its Tailscale name, its host name; "" when none).
+
+| Field | Type | Always there |
+|---|---|---|
+| `host` | text | no |
+| `ip` | text | yes |
+| `tailscale_name` | text | no |
 
 ## RestartNeeded
 
@@ -1180,6 +1515,23 @@ An agent a rule may name, and whether it runs in the sandbox.
 | `id` | text | yes |
 | `name` | text | no |
 | `sandboxed` | true or false | no |
+
+## SessionEnd
+
+End a live remote session (its ``RemoteSession.id``); the system protection helper ends it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `session_id` | text | yes |
+
+## SessionEndRequested
+
+The helper was asked to end this session.
+
+| Field | Type | Always there |
+|---|---|---|
+| `requested` | true or false | no |
+| `session_id` | text | no |
 
 ## Settings
 
@@ -1396,12 +1748,14 @@ SSH access as Network Shield sees it. *enabled*: the helper reports SSH control 
 
 | Field | Type | Always there |
 |---|---|---|
+| `approved` | list of [SshApproval](records.md#sshapproval) | no |
 | `control` | [SshControl](records.md#sshcontrol) | no |
 | `effective_level` | text | no |
 | `enabled` | true or false | no |
 | `freeze` | [FreezeStatus](records.md#freezestatus) or null | no |
 | `keys` | list of [SshKey](records.md#sshkey) | no |
 | `keys_complete` | true or false | no |
+| `keys_read_at` | number or null | no |
 | `keys_reason` | text | no |
 | `keys_waiting` | whole number | no |
 | `level` | text | no |
@@ -1413,6 +1767,18 @@ SSH access as Network Shield sees it. *enabled*: the helper reports SSH control 
 | `refused` | text | no |
 | `sessions` | whole number | no |
 | `unreadable` | list of [SshUnreadable](records.md#sshunreadable) | no |
+
+## SshApproval
+
+One approval in force: the SHA256 fingerprint it lets in, whether it is a ``key`` or a certificate ``authority``, the users it may log in as (none: any), its label, and who gave it (``origin``: ``local``, the person here, or ``organisation``, which the person can not remove). Never the key's public text.
+
+| Field | Type | Always there |
+|---|---|---|
+| `fingerprint` | text | yes |
+| `kind` | `key` \| `authority` | no |
+| `label` | text | no |
+| `origin` | `local` \| `organisation` | no |
+| `users` | list of text | no |
 
 ## SshControl
 
@@ -1427,24 +1793,26 @@ Whether the system protection helper enforces SSH access here: ``supported`` on 
 
 ## SshKey
 
-One key that can log in to this machine: whose authorized-keys file it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key).
+One key that can log in to this machine: whose authorized-keys file it is in (``file``: that file's path, for the owner's screens), its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key). Never the key's public text.
 
 | Field | Type | Always there |
 |---|---|---|
 | `approved` | true or false | no |
 | `cert_authority` | true or false | no |
 | `comment` | text | no |
+| `file` | text | no |
 | `fingerprint` | text | yes |
 | `key_type` | text | no |
 | `user` | text | yes |
 
 ## SshKeyApproval
 
-Approve the key with this fingerprint for these users (that waits for the person).
+Approve the key with this fingerprint for these users, with a label the person gives it (that waits for the person; "" lets the shield label it with the key's comment).
 
 | Field | Type | Always there |
 |---|---|---|
 | `fingerprint` | text | yes |
+| `label` | text | no |
 | `users` | list of text | no |
 
 ## SshKeyChoice
@@ -1474,15 +1842,20 @@ A removal was handed to the system protection helper (read SSH access again to s
 
 ## SshLogin
 
-One SSH session now: ``in`` to this machine or ``out`` from it, the remote address, the user, the program, how it logged in, and whether its key is approved (None when it can not be told).
+One SSH session now: ``in`` to this machine or ``out`` from it, the remote address and port, this machine's port, the user, the program and its process (``pid``), when it started (unix seconds), how it logged in, the key it used (its SHA256 fingerprint, "" when none or not known), and whether that key is approved (None when it can not be told).
 
 | Field | Type | Always there |
 |---|---|---|
 | `approved` | true or false or null | no |
 | `direction` | text | no |
+| `fingerprint` | text | no |
+| `local_port` | whole number | no |
 | `method` | text | no |
+| `pid` | whole number | no |
 | `program` | text | no |
 | `remote_ip` | text | no |
+| `remote_port` | whole number | no |
+| `started` | number | no |
 | `user` | text | no |
 
 ## SshNote
@@ -1497,11 +1870,12 @@ One recent SSH access event: when, what (one line), and its kind.
 
 ## SshOrganisation
 
-The organisation that manages this machine's SSH access, and the level it sets (None: it sets none).
+The organisation that manages this machine's SSH access, the level it sets (None: it sets none), and whether it lets the person add approvals of their own (``local_entries_allowed``).
 
 | Field | Type | Always there |
 |---|---|---|
 | `level` | text or null | no |
+| `local_entries_allowed` | true or false | no |
 | `name` | text | yes |
 
 ## SshSettingsChange
@@ -1523,17 +1897,76 @@ One stored approval that is not in force (it can not be read): how it is shown, 
 | `text` | text | no |
 | `why` | text | no |
 
-## SystemStatus
+## StartupItem
 
-The machine now: CPU and memory use (percent), its disks, and how long it has been up (seconds).
+Something that starts by itself (a launch agent or daemon, a login item, a profile, a kernel extension …): its kind and that in words, its id and label, the program it runs, how risky and why, who signed it, when it was added (None: not known), whether it is Blackbox's own, and whether it claims to be without being it.
 
 | Field | Type | Always there |
 |---|---|---|
+| `added_at` | number or null | no |
+| `claims_own` | true or false | no |
+| `id` | text | no |
+| `kind` | text | no |
+| `kind_name` | text | no |
+| `label` | text | no |
+| `own` | true or false | no |
+| `program` | text | no |
+| `risk` | `critical` \| `high` \| `medium` \| `checking` \| `low` | no |
+| `signature` | [ProgramSignature](records.md#programsignature) or null | no |
+| `why` | text | no |
+
+## SystemStatus
+
+The machine now: CPU use (percent; per core, the load averages, logical and physical cores), memory use (percent, and in detail), its disks, the disks' read and write bytes per second, the network interfaces, how many processes run, the battery (None without one), and how long it has been up (seconds).
+
+| Field | Type | Always there |
+|---|---|---|
+| `battery` | [Battery](records.md#battery) or null | no |
+| `cpu_cores` | list of number | no |
+| `cpu_load` | list of number | no |
+| `cpu_logical` | whole number | no |
 | `cpu_percent` | number | no |
+| `cpu_physical` | whole number | no |
+| `disk_read_rate` | whole number | no |
+| `disk_write_rate` | whole number | no |
 | `disks` | list of [DiskUse](records.md#diskuse) | no |
+| `interfaces` | list of [NetworkInterface](records.md#networkinterface) | no |
+| `memory` | [MemoryUse](records.md#memoryuse) | no |
 | `memory_percent` | number | no |
+| `processes` | whole number | no |
 | `taken_at` | number | no |
 | `uptime_seconds` | number | no |
+
+## TamperGuardChange
+
+Switch the tamper guard on (at once) or off (while it is on, that waits for the person).
+
+| Field | Type | Always there |
+|---|---|---|
+| `on` | true or false | yes |
+
+## TamperGuardState
+
+Whether the tamper guard is on.
+
+| Field | Type | Always there |
+|---|---|---|
+| `on` | true or false | no |
+
+## TamperStatus
+
+The tamper look: whether it was checked; with DNS Shield on, whether the system still asks Blackbox's resolver (``dns_ok``; None unchecked); the DNS servers in use, proxies set, VPNs up, the firewall's state, and whether the tamper guard is on (None unchecked).
+
+| Field | Type | Always there |
+|---|---|---|
+| `checked` | true or false | no |
+| `dns_ok` | true or false or null | no |
+| `dns_servers` | list of text | no |
+| `dns_shield` | true or false or null | no |
+| `firewall` | text | no |
+| `guard` | true or false or null | no |
+| `proxy` | list of text | no |
+| `vpn_count` | whole number | no |
 
 ## ThreatMatch
 

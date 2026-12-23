@@ -563,6 +563,17 @@ Example answer:
 
 ```json
 {
+  "approved": [
+    {
+      "fingerprint": "",
+      "kind": "key",
+      "label": "",
+      "origin": "local",
+      "users": [
+        ""
+      ]
+    }
+  ],
   "control": {
     "error": "",
     "fresh": false,
@@ -572,6 +583,7 @@ Example answer:
   "effective_level": "",
   "enabled": false,
   "freeze": {
+    "auto_release_at": 0,
     "frozen": false,
     "in_effect": false,
     "level": "",
@@ -584,12 +596,14 @@ Example answer:
       "approved": false,
       "cert_authority": false,
       "comment": "",
+      "file": "",
       "fingerprint": "",
       "key_type": "",
       "user": ""
     }
   ],
   "keys_complete": false,
+  "keys_read_at": 0,
   "keys_reason": "",
   "keys_waiting": 0,
   "level": "",
@@ -600,14 +614,20 @@ Example answer:
     {
       "approved": false,
       "direction": "",
+      "fingerprint": "",
+      "local_port": 0,
       "method": "",
+      "pid": 0,
       "program": "",
       "remote_ip": "",
+      "remote_port": 0,
+      "started": 0,
       "user": ""
     }
   ],
   "organisation": {
     "level": "",
+    "local_entries_allowed": false,
     "name": ""
   },
   "own_approvals": [
@@ -632,6 +652,177 @@ Example answer:
 }
 ```
 
+## `shields.network.block_address`
+
+`POST /api/v1/shields/network-shield/remote/block`
+
+Refuse an address inbound for some minutes (at once: it only protects more); answers the remote lock.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes
+- **Takes:** [AddressBlock](records.md#addressblock)
+- **Answers:** [RemoteLock](records.md#remotelock)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
+Example answer:
+
+```json
+{
+  "blocked": [
+    {
+      "ip": "",
+      "reason": "",
+      "until": 0
+    }
+  ],
+  "brute_force": {
+    "block_minutes": 0,
+    "enabled": false,
+    "failures": 0,
+    "window_minutes": 0
+  },
+  "lock": false
+}
+```
+
+## `shields.network.blocks`
+
+`GET /api/v1/shields/network-shield/blocks`
+
+The latest names the helper refused, newest first.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `limit` | query | no | text | How many (at most 300; 100 when not given). |
+
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "at": 0,
+      "count": 0,
+      "domain": "",
+      "list": ""
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
+
+## `shields.network.end_session`
+
+`POST /api/v1/shields/network-shield/remote/sessions/end`
+
+End a live remote session (the system protection helper ends it; at once: it only protects more).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes
+- **Takes:** [SessionEnd](records.md#sessionend)
+- **Answers:** [SessionEndRequested](records.md#sessionendrequested)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
+Example answer:
+
+```json
+{
+  "requested": false,
+  "session_id": ""
+}
+```
+
+## `shields.network.exposure`
+
+`GET /api/v1/shields/network-shield/exposure`
+
+What is exposed on this machine: what listens for connections, what starts by itself, and the tamper look.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [ExposureView](records.md#exposureview)
+
+Example answer:
+
+```json
+{
+  "listeners": [
+    {
+      "address": "",
+      "claims_own": false,
+      "first_seen": 0,
+      "own": false,
+      "pid": 0,
+      "port": 0,
+      "program": "",
+      "protocol": "",
+      "risk": "critical",
+      "service": "",
+      "signature": {
+        "app_name": "",
+        "bundle_id": "",
+        "kind": "",
+        "notarised": false,
+        "signer": "",
+        "team": "",
+        "version": ""
+      },
+      "why": ""
+    }
+  ],
+  "startup": [
+    {
+      "added_at": 0,
+      "claims_own": false,
+      "id": "",
+      "kind": "",
+      "kind_name": "",
+      "label": "",
+      "own": false,
+      "program": "",
+      "risk": "critical",
+      "signature": {
+        "app_name": "",
+        "bundle_id": "",
+        "kind": "",
+        "notarised": false,
+        "signer": "",
+        "team": "",
+        "version": ""
+      },
+      "why": ""
+    }
+  ],
+  "tamper": {
+    "checked": false,
+    "dns_ok": false,
+    "dns_servers": [
+      ""
+    ],
+    "dns_shield": false,
+    "firewall": "",
+    "guard": false,
+    "proxy": [
+      ""
+    ],
+    "vpn_count": 0
+  },
+  "updated_at": 0,
+  "watching": false
+}
+```
+
 ## `shields.network.freeze`
 
 `GET /api/v1/shields/network-shield/freeze`
@@ -646,6 +837,7 @@ Example answer:
 
 ```json
 {
+  "auto_release_at": 0,
   "frozen": false,
   "in_effect": false,
   "level": "",
@@ -674,6 +866,7 @@ Example answer:
 
 ```json
 {
+  "auto_release_at": 0,
   "frozen": false,
   "in_effect": false,
   "level": "",
@@ -712,6 +905,159 @@ Example answer:
 }
 ```
 
+## `shields.network.overview`
+
+`GET /api/v1/shields/network-shield/overview`
+
+The page's top: the protections in force, the system protection helper's report, the threat graph's state, the busiest refused names and the shield's alerts.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [NetworkOverview](records.md#networkoverview)
+
+Example answer:
+
+```json
+{
+  "addons": false,
+  "alerts": [
+    {
+      "at": 0,
+      "kind": "",
+      "severity": "info",
+      "text": "",
+      "title": ""
+    }
+  ],
+  "blocking": false,
+  "enforcer": {
+    "blocked_total": 0,
+    "cut_active": false,
+    "cut_total": 0,
+    "dns_active": false,
+    "errors": {},
+    "firewall_active": false,
+    "firewall_dropped": 0,
+    "installed": false,
+    "pf_enabled": false,
+    "queries": 0,
+    "remote_lock_active": false,
+    "reported_at": 0,
+    "resolver_ok": false,
+    "running": false,
+    "ssh_lockdown_active": false
+  },
+  "graph": {
+    "complete": false,
+    "domains": 0,
+    "ips": 0,
+    "keeping_last_lists": false,
+    "loading": false,
+    "reachable": false,
+    "ready": false,
+    "syncing": false
+  },
+  "helper": false,
+  "protections": [
+    ""
+  ],
+  "top_blocked": [
+    {
+      "at": 0,
+      "count": 0,
+      "domain": "",
+      "list": ""
+    }
+  ]
+}
+```
+
+## `shields.network.posture`
+
+`GET /api/v1/shields/network-shield/posture`
+
+How well this machine is set up: the score, each check and the fixes wanted and applied.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [PostureView](records.md#postureview)
+
+Example answer:
+
+```json
+{
+  "applied": [
+    ""
+  ],
+  "checked": false,
+  "checks": [
+    {
+      "detail": "",
+      "fix": "",
+      "id": "",
+      "settings": "",
+      "status": "ok",
+      "title": "",
+      "weight": 0,
+      "why": ""
+    }
+  ],
+  "score": 0,
+  "updated_at": 0,
+  "wanted": [
+    ""
+  ],
+  "watching": false
+}
+```
+
+## `shields.network.posture_fix`
+
+`POST /api/v1/shields/network-shield/posture/fix`
+
+Ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [PostureFix](records.md#posturefix)
+- **Answers:** [PostureFixes](records.md#posturefixes)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
+Example answer:
+
+```json
+{
+  "wanted": [
+    ""
+  ]
+}
+```
+
+## `shields.network.posture_refresh`
+
+`POST /api/v1/shields/network-shield/posture/refresh`
+
+Ask the system protection helper for a fresh posture look (at once).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes
+- **Answers:** [PostureRefreshRequested](records.md#posturerefreshrequested)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
+Example answer:
+
+```json
+{
+  "refresh": 0
+}
+```
+
 ## `shields.network.remote`
 
 `GET /api/v1/shields/network-shield/remote`
@@ -726,6 +1072,20 @@ Example answer:
 
 ```json
 {
+  "apps": [
+    {
+      "active": false,
+      "id": "",
+      "kind": "app",
+      "name": "",
+      "pids": [
+        0
+      ],
+      "ports": [
+        0
+      ]
+    }
+  ],
   "auto_block": {
     "because": "",
     "in_force": false
@@ -753,7 +1113,69 @@ Example answer:
       ]
     }
   ],
+  "failed_timeline": [
+    0
+  ],
   "lock": false,
+  "lock_active": false,
+  "recent": [
+    {
+      "at": 0,
+      "kind": "",
+      "remote_ip": "",
+      "severity": "info",
+      "text": ""
+    }
+  ],
+  "services": [
+    {
+      "id": "",
+      "label": "",
+      "on": false
+    }
+  ],
+  "sessions": [
+    {
+      "duration": 0,
+      "fingerprint": "",
+      "how": "",
+      "how_label": "",
+      "id": "",
+      "local_port": 0,
+      "method": "",
+      "pid": 0,
+      "processes": [
+        {
+          "name": "",
+          "path": "",
+          "pid": 0
+        }
+      ],
+      "remote_ip": "",
+      "remote_port": 0,
+      "started": 0,
+      "user": "",
+      "who": {
+        "host": "",
+        "ip": "",
+        "tailscale_name": ""
+      }
+    }
+  ],
+  "tunnels": [
+    {
+      "active": false,
+      "id": "",
+      "kind": "app",
+      "name": "",
+      "pids": [
+        0
+      ],
+      "ports": [
+        0
+      ]
+    }
+  ],
   "watching": false
 }
 ```
@@ -831,6 +1253,17 @@ Example answer:
 
 ```json
 {
+  "approved": [
+    {
+      "fingerprint": "",
+      "kind": "key",
+      "label": "",
+      "origin": "local",
+      "users": [
+        ""
+      ]
+    }
+  ],
   "control": {
     "error": "",
     "fresh": false,
@@ -840,6 +1273,7 @@ Example answer:
   "effective_level": "",
   "enabled": false,
   "freeze": {
+    "auto_release_at": 0,
     "frozen": false,
     "in_effect": false,
     "level": "",
@@ -852,12 +1286,14 @@ Example answer:
       "approved": false,
       "cert_authority": false,
       "comment": "",
+      "file": "",
       "fingerprint": "",
       "key_type": "",
       "user": ""
     }
   ],
   "keys_complete": false,
+  "keys_read_at": 0,
   "keys_reason": "",
   "keys_waiting": 0,
   "level": "",
@@ -868,14 +1304,20 @@ Example answer:
     {
       "approved": false,
       "direction": "",
+      "fingerprint": "",
+      "local_port": 0,
       "method": "",
+      "pid": 0,
       "program": "",
       "remote_ip": "",
+      "remote_port": 0,
+      "started": 0,
       "user": ""
     }
   ],
   "organisation": {
     "level": "",
+    "local_entries_allowed": false,
     "name": ""
   },
   "own_approvals": [
@@ -919,6 +1361,17 @@ Example answer:
 
 ```json
 {
+  "approved": [
+    {
+      "fingerprint": "",
+      "kind": "key",
+      "label": "",
+      "origin": "local",
+      "users": [
+        ""
+      ]
+    }
+  ],
   "control": {
     "error": "",
     "fresh": false,
@@ -928,6 +1381,7 @@ Example answer:
   "effective_level": "",
   "enabled": false,
   "freeze": {
+    "auto_release_at": 0,
     "frozen": false,
     "in_effect": false,
     "level": "",
@@ -940,12 +1394,14 @@ Example answer:
       "approved": false,
       "cert_authority": false,
       "comment": "",
+      "file": "",
       "fingerprint": "",
       "key_type": "",
       "user": ""
     }
   ],
   "keys_complete": false,
+  "keys_read_at": 0,
   "keys_reason": "",
   "keys_waiting": 0,
   "level": "",
@@ -956,14 +1412,20 @@ Example answer:
     {
       "approved": false,
       "direction": "",
+      "fingerprint": "",
+      "local_port": 0,
       "method": "",
+      "pid": 0,
       "program": "",
       "remote_ip": "",
+      "remote_port": 0,
+      "started": 0,
       "user": ""
     }
   ],
   "organisation": {
     "level": "",
+    "local_entries_allowed": false,
     "name": ""
   },
   "own_approvals": [
@@ -1002,16 +1464,86 @@ Example answer:
 
 ```json
 {
+  "battery": {
+    "percent": 0,
+    "plugged": false,
+    "seconds_left": 0
+  },
+  "cpu_cores": [
+    0
+  ],
+  "cpu_load": [
+    0
+  ],
+  "cpu_logical": 0,
   "cpu_percent": 0,
+  "cpu_physical": 0,
+  "disk_read_rate": 0,
+  "disk_write_rate": 0,
   "disks": [
     {
+      "free": 0,
       "mount": "",
-      "percent": 0
+      "percent": 0,
+      "total": 0,
+      "used": 0
     }
   ],
+  "interfaces": [
+    {
+      "bytes_in": 0,
+      "bytes_out": 0,
+      "drops": 0,
+      "errors": 0,
+      "loopback": false,
+      "name": "",
+      "packets_in": 0,
+      "packets_out": 0,
+      "rate_in": 0,
+      "rate_out": 0,
+      "speed_mbps": 0,
+      "up": false
+    }
+  ],
+  "memory": {
+    "active": 0,
+    "available": 0,
+    "free": 0,
+    "inactive": 0,
+    "swap_percent": 0,
+    "swap_total": 0,
+    "swap_used": 0,
+    "total": 0,
+    "used": 0,
+    "wired": 0
+  },
   "memory_percent": 0,
+  "processes": 0,
   "taken_at": 0,
   "uptime_seconds": 0
+}
+```
+
+## `shields.network.tamper_guard`
+
+`POST /api/v1/shields/network-shield/tamper-guard`
+
+Switch the tamper guard on (at once) or off (while it is on, that waits for the person).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [TamperGuardChange](records.md#tamperguardchange)
+- **Answers:** [TamperGuardState](records.md#tamperguardstate)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
+Example answer:
+
+```json
+{
+  "on": false
 }
 ```
 
@@ -1032,16 +1564,31 @@ Example answer:
   "apps": [
     {
       "agent": "",
+      "blackbox": false,
+      "bytes_in": 0,
+      "bytes_out": 0,
       "connections": [
         {
+          "bytes_in": 0,
+          "bytes_out": 0,
+          "cut": false,
           "direction": "out",
+          "dropped": false,
           "local": false,
+          "protocol": "",
+          "rate_in": 0,
+          "rate_out": 0,
           "remote_ip": "",
           "remote_port": 0,
           "threat": ""
         }
       ],
-      "name": ""
+      "local_rate_in": 0,
+      "local_rate_out": 0,
+      "name": "",
+      "pid": 0,
+      "rate_in": 0,
+      "rate_out": 0
     }
   ],
   "available": false,
@@ -1050,7 +1597,8 @@ Example answer:
   "rate_in": 0,
   "rate_out": 0,
   "reason": "",
-  "taken_at": 0
+  "taken_at": 0,
+  "threats": 0
 }
 ```
 
@@ -1073,6 +1621,17 @@ Example answer:
 
 ```json
 {
+  "approved": [
+    {
+      "fingerprint": "",
+      "kind": "key",
+      "label": "",
+      "origin": "local",
+      "users": [
+        ""
+      ]
+    }
+  ],
   "control": {
     "error": "",
     "fresh": false,
@@ -1082,6 +1641,7 @@ Example answer:
   "effective_level": "",
   "enabled": false,
   "freeze": {
+    "auto_release_at": 0,
     "frozen": false,
     "in_effect": false,
     "level": "",
@@ -1094,12 +1654,14 @@ Example answer:
       "approved": false,
       "cert_authority": false,
       "comment": "",
+      "file": "",
       "fingerprint": "",
       "key_type": "",
       "user": ""
     }
   ],
   "keys_complete": false,
+  "keys_read_at": 0,
   "keys_reason": "",
   "keys_waiting": 0,
   "level": "",
@@ -1110,14 +1672,20 @@ Example answer:
     {
       "approved": false,
       "direction": "",
+      "fingerprint": "",
+      "local_port": 0,
       "method": "",
+      "pid": 0,
       "program": "",
       "remote_ip": "",
+      "remote_port": 0,
+      "started": 0,
       "user": ""
     }
   ],
   "organisation": {
     "level": "",
+    "local_entries_allowed": false,
     "name": ""
   },
   "own_approvals": [
@@ -1197,6 +1765,7 @@ Example answer:
 
 ```json
 {
+  "auto_release_at": 0,
   "frozen": false,
   "in_effect": false,
   "level": "",

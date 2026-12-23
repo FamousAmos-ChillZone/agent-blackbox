@@ -68,20 +68,29 @@ less waits for the person, and comes back as a held change (see
 
 | Python | TypeScript | What it does |
 |---|---|---|
-| `bb.shields.network.system()` | `bb.shields.network.system()` | the machine now: CPU, memory, disks and uptime |
-| `bb.shields.network.traffic()` | `bb.shields.network.traffic()` | which programs talk to the internet now, and how fast |
-| `bb.shields.network.ssh()` | `bb.shields.network.ssh()` | SSH access, as Network Shield sees it: the level, the keys, the sessions |
-| `bb.shields.network.freeze()` | `bb.shields.network.freeze()` | whether this machine is frozen |
+| `bb.shields.network.overview()` | `bb.shields.network.overview()` | the page's top: the protections in force, the helper's report (each protection active only when wanted and freshly reported), the threat graph's state, the busiest refused names, the shield's alerts, and whether an add-on is registered |
+| `bb.shields.network.blocks(limit=100)` | `bb.shields.network.blocks(limit)` | the latest names the helper refused, newest first |
+| `bb.shields.network.exposure()` | `bb.shields.network.exposure()` | what is exposed on this machine: what listens for connections and what starts by itself (each with its program, risk, why and signer), and the tamper look |
+| `bb.shields.network.posture()` | `bb.shields.network.posture()` | how well this machine is set up: the score, each check (status, why, the fix, the System Settings link), the fixes wanted and applied |
+| `bb.shields.network.posture_fix(fix, apply=True)` | `bb.shields.network.postureFix(fix, apply)` | ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person) |
+| `bb.shields.network.posture_refresh()` | `bb.shields.network.postureRefresh()` | ask for a fresh posture look (at once) |
+| `bb.shields.network.tamper_guard(on)` | `bb.shields.network.tamperGuard(on)` | switch the tamper guard on (at once) or off (that waits for the person) |
+| `bb.shields.network.system()` | `bb.shields.network.system()` | the machine now: CPU (per core, load, cores), memory (in detail, swap), disks (sizes, read and write rates), network interfaces, processes, battery, uptime |
+| `bb.shields.network.traffic()` | `bb.shields.network.traffic()` | which programs talk to the internet now, and how fast: each program's process, bytes and rates, each connection's protocol, bytes and rates and whether it is dropped or was cut, and how many reach a listed address |
+| `bb.shields.network.ssh()` | `bb.shields.network.ssh()` | SSH access, as Network Shield sees it: the level, the keys (each with its file) and when they were read, the approvals in force (`approved`), the sessions (ports, process, start, key) |
+| `bb.shields.network.freeze()` | `bb.shields.network.freeze()` | whether this machine is frozen, and when it lifts by itself (`auto_release_at`) |
 | `bb.shields.network.lists()` | `bb.shields.network.lists()` | the public blocklists Network Shield reads |
-| `bb.shields.network.remote()` | `bb.shields.network.remote()` | remote access: its lock, the automatic block, blocked addresses, failed logins |
+| `bb.shields.network.remote()` | `bb.shields.network.remote()` | remote access: its lock (and `lock_active`: in force now), the automatic block, blocked addresses, failed logins and their timeline, the live sessions (who, how, the processes in them), recent alerts, the remote services, remote-control apps and tunnels |
 | `bb.shields.network.ssh_settings(level=…)` | `bb.shields.network.sshSettings({ level })` | set SSH access's level; lowering it waits for the person |
-| `bb.shields.network.approve_key(fingerprint)` | `bb.shields.network.approveKey(fingerprint)` | let a key log in over SSH; this waits for the person |
+| `bb.shields.network.approve_key(fingerprint, users, label=…)` | `bb.shields.network.approveKey(fingerprint, users, label)` | let a key log in over SSH, under a label; this waits for the person |
 | `bb.shields.network.unapprove_key(fingerprint)` | `bb.shields.network.unapproveKey(fingerprint)` | take back the person's own approval of a key |
 | `bb.shields.network.remove_key(user, fingerprint)` | `bb.shields.network.removeKey(user, fingerprint)` | remove a key from one user's authorized-keys file |
 | `bb.shields.network.freeze_machine(reason)` | `bb.shields.network.freezeMachine({ reason })` | freeze this machine now; this applies at once |
 | `bb.shields.network.unfreeze()` | `bb.shields.network.unfreeze()` | lift the freeze; this waits for the person (or give the organisation's release code) |
 | `bb.shields.network.accept_list_size(list_id)` | `bb.shields.network.acceptListSize(list)` | accept a public list's new, smaller size; this waits for the person |
-| `bb.shields.network.remote_settings(lock=…)` | `bb.shields.network.remoteSettings({ lock })` | lock or unlock remote access, or switch the automatic block |
+| `bb.shields.network.end_session(session_id)` | `bb.shields.network.endSession(sessionId)` | end a live remote session (at once) |
+| `bb.shields.network.block_address(ip, minutes=60)` | `bb.shields.network.blockAddress(ip, minutes)` | refuse an address inbound for some minutes (at once) |
+| `bb.shields.network.remote_settings(lock=…, failures=…, window_minutes=…, block_minutes=…)` | `bb.shields.network.remoteSettings({ lock, failures, windowMinutes, blockMinutes })` | lock or unlock remote access, switch the automatic block, or set its rules (a looser rule waits for the person) |
 | `bb.shields.network.unblock(ip)` | `bb.shields.network.unblock(ip)` | unblock an address the automatic block blocked; this waits for the person |
 
 Every Network Shield call is the owner's: an agent is refused each one, because the users, keys,

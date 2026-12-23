@@ -241,13 +241,30 @@ export declare class NetworkShield extends Namespace {
     freeze(): Promise<m.FreezeStatus>;
     lists(): Promise<Page<m.PublicList>>;
     remote(): Promise<m.RemoteAccess>;
+    /** What is exposed on this machine: what listens for connections, what starts by itself, the tamper look. */
+    exposure(): Promise<m.ExposureView>;
+    /** How well this machine is set up: the score, each check and the fixes wanted and applied. */
+    posture(): Promise<m.PostureView>;
+    /** Ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person). */
+    postureFix(fix: string, apply?: boolean): Promise<Change<m.PostureFixes>>;
+    /** Ask the system protection helper for a fresh posture look (at once). */
+    postureRefresh(): Promise<Change<m.PostureRefreshRequested>>;
+    /** Switch the tamper guard on (at once) or off (while it is on, that waits for the person). */
+    tamperGuard(on: boolean): Promise<Change<m.TamperGuardState>>;
+    /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
+     * the shield's alerts. */
+    overview(): Promise<m.NetworkOverview>;
+    /** The latest names the helper refused, newest first (at most `limit`, 300 at most). */
+    blocks(limit?: number): Promise<Page<m.BlockedName>>;
     /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
     sshSettings(options: {
         level?: string;
         removeUnreadable?: string[];
     }): Promise<Change<m.SshAccessStatus>>;
     /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
-    approveKey(fingerprint: string, users?: string[]): Promise<Change<m.SshAccessStatus>>;
+    /** Let the key with this SHA256 fingerprint log in as `users`, under `label` ("" names it by the key's comment);
+     * that waits for the person. */
+    approveKey(fingerprint: string, users?: string[], label?: string): Promise<Change<m.SshAccessStatus>>;
     unapproveKey(fingerprint: string): Promise<Change<m.SshAccessStatus>>;
     /** Remove a key from `user`'s authorized-keys file (the system protection helper does it). */
     removeKey(user: string, fingerprint: string): Promise<Change<m.SshKeyRemovalRequested>>;
@@ -268,11 +285,19 @@ export declare class NetworkShield extends Namespace {
     }): Promise<Change<m.FreezeStatus>>;
     /** Accept a public list's new size (that waits for the person); the change's value is every list. */
     acceptListSize(list: string): Promise<Change<Page<m.PublicList>>>;
-    /** Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person). */
+    /** Lock or unlock remote access, switch the automatic block on or off, and/or set its rules (`failures` failed logins
+     * within `windowMinutes` block an address for `blockMinutes`); unlocking, off and a looser rule wait for the person. */
     remoteSettings(options: {
         lock?: boolean;
         autoBlock?: boolean;
+        failures?: number;
+        windowMinutes?: number;
+        blockMinutes?: number;
     }): Promise<Change<m.RemoteLock>>;
+    /** End a live remote session (its `RemoteSession.id`): at once, the system protection helper ends it. */
+    endSession(sessionId: string): Promise<Change<m.SessionEndRequested>>;
+    /** Refuse `ip` inbound for `minutes` (5 to 10080): at once, it only protects more. */
+    blockAddress(ip: string, minutes?: number): Promise<Change<m.RemoteLock>>;
     /** Unblock an address the automatic block blocked (that waits for the person). */
     unblock(ip: string): Promise<Change<m.RemoteLock>>;
 }
