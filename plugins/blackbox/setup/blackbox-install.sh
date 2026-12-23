@@ -7030,10 +7030,13 @@ sudo_with_tty() {
 # WHY (security review 2026-12-03): the download folder is the person's own, its checksum was
 # checked as the person, and sudo then waits for a password — time for an agent running as them to
 # put another program at that path, which root would have run. Now the program root runs is the
-# one whose checksum root itself just checked.
+# one whose checksum root itself just checked. It unsets PKEXEC_UID first: through the dashboard's
+# password window on Linux, pkexec sets it in this root shell, and the helper's polkit gate refuses
+# a run that carries it (setup.elevate.ROOT_SCRIPT is this script word for word).
 helper_as_root_script() {
     cat <<'ROOT'
 set -eu
+unset PKEXEC_UID
 PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH
 umask 077
 src="$1"; want="$2"; verb="$3"; shift 3

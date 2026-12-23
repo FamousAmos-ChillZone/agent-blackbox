@@ -267,3 +267,19 @@ def test_just_before_the_dialog_it_says_which_helper_the_window_is_for(home, mon
     helper = root_ticket.release()
     assert order[-1] == "dialog" and order[0] == (f"A password window opens now for the system protection helper "
                                                   f"v{helper.version} (checksum {helper.sha256[:12]}).")
+
+
+def test_the_root_script_hides_pkexecs_caller_from_the_helper(tmp_path):
+    """pkexec sets PKEXEC_UID in the root shell it starts; the helper's polkit gate refuses a run that carries it, so
+    the root script unsets it before it starts the helper (security review, Linux A2). Run for real, as this user, with
+    a stand-in helper that refuses when it sees the variable."""
+    import hashlib
+    import subprocess
+    helper = tmp_path / "blackbox-netd"
+    helper.write_text('#!/bin/sh\nif [ -n "${PKEXEC_UID+set}" ]; then echo "saw PKEXEC_UID"; exit 9; fi\necho "ran $1"\n',
+                      encoding="utf-8")
+    sha = hashlib.sha256(helper.read_bytes()).hexdigest()
+    done = subprocess.run(["/bin/sh", "-c", elevate.ROOT_SCRIPT, "blackbox-netd", str(helper), sha, "status"],
+                          capture_output=True, text=True, timeout=30, check=False,
+                          env={"PATH": "/usr/bin:/bin", "PKEXEC_UID": "1000"})
+    assert done.returncode == 0 and "ran status" in done.stdout, done.stdout + done.stderr
