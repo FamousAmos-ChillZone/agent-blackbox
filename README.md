@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,017 Python files, 152,014 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,018 Python files, 152,035 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -938,7 +938,7 @@ plugins/blackbox/
 | `community/` | 72 | 10,805 | `███████` |
 | `dashboard/` | 68 | 8,987 | `██████` |
 | `ruleset/` | 46 | 8,410 | `█████` |
-| `engine/` | 38 | 6,002 | `████` |
+| `engine/` | 39 | 6,023 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `sdk/` | 35 | 4,713 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
@@ -2010,7 +2010,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 38 files · 6,002 lines</summary>
+<summary><b><code>engine/</code></b> · 39 files · 6,023 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2036,6 +2036,7 @@ Click a module to open its file list.
 | `jobs.py` | The engine's long calls (a graph sync, an agent rescan): each runs on a daemon thread of its own and is asked |
 | `models/__init__.py` | The engine SDK's public records (``records``) and the facts the generators read from them (``schema``) |
 | `models/agent_records.py` | The public records of the agents screen's instances and coverage |
+| `models/choices.py` | A public record field that takes only some values (``one_of``), and the metadata key that names them (``CHOICES``) |
 | `models/conversation_records.py` | The public records of conversation text through v1: served only to the owner, only while |
 | `models/file_records.py` | The public records of the File Shield page, as File Shield's front gives them |
 | `models/network_records.py` | The public records of the Network Shield page, as Network Shield's front gives |
