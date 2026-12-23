@@ -34,6 +34,13 @@ Batch 4, system status and traffic, as the companion app's System and Traffic sc
 * each app's process, bytes and rates (internet and loopback apart) and whether it is Blackbox's own; each
   connection's protocol, bytes and rates, and whether the Threat Firewall drops it or the helper cut it; how many
   connections reach a listed address.
+
+Batch 5, the page's own blocks (two new owner reads):
+
+* ``overview``: the protections in force, whether the shield blocks, whether the system protection helper is installed
+  and an add-on is registered, the enforcer as the helper last reported it (each protection active only while wanted
+  AND freshly reported, LES-166), the threat graph's state, the busiest refused names and the shield's alerts;
+* ``blocks``: the latest refused names, newest first, at most ``limit``.
 """
 
 from __future__ import annotations
@@ -269,3 +276,52 @@ def test_the_traffic_carries_each_apps_and_connections_bytes_rates_and_enforceme
     [connection] = app["connections"]
     assert (connection["protocol"], connection["bytes_in"], connection["bytes_out"], connection["rate_in"],
             connection["rate_out"], connection["dropped"], connection["cut"]) == ("tcp", 700, 300, 60, 30, True, False)
+
+
+ENFORCER = {"installed": True, "running": True, "dns_active": True, "firewall_active": False, "cut_active": False,
+            "ssh_lockdown_active": False, "remote_lock_active": False, "errors": {"firewall": "pf is off"},
+            "auth": "key", "last_error": None, "pf_enabled": False, "resolver_ok": True, "cut_total": 2,
+            "reported_at": 50.0, "queries": 900, "firewall_dropped": 3, "blocked_total": 12}
+OVERVIEW = {"mode": {"enabled": True}, "protections": ["dns", "firewall"], "blocking": True, "helper": True,
+            "addons": False, "enforcer": ENFORCER,
+            "graph": {"ready": True, "reachable": True, "loading": False, "keeping_last_lists": False, "syncing": False,
+                      "complete": True, "domains": 1200, "ips": 300},
+            "top_blocked": [{"domain": "bad.example", "list": "verified", "count": 9, "last": 40.0}],
+            "alerts": [{"kind": "remote-session-new", "ts": 30.0, "severity": "high", "text": "Someone logged in",
+                        "remote_ip": "192.0.2.4"}]}
+BLOCKS = {"recent": [{"domain": "bad.example", "list": "verified", "count": 1, "ts": 41.0},
+                     {"domain": "ads.example", "list": "lists", "count": 2, "ts": 39.0}], "top": []}
+
+
+@pytest.fixture()
+def page_v1(tmp_path, monkeypatch):
+    return network_v1(tmp_path, monkeypatch, reads={"overview": OVERVIEW, "blocks": BLOCKS})
+
+
+def test_the_overview_carries_the_pages_enforcer_graph_busiest_names_alerts_and_add_ons(page_v1):
+    overview = _send(page_v1, "GET", "overview").json()
+    assert (overview["protections"], overview["blocking"], overview["helper"], overview["addons"]) == \
+        (["dns", "firewall"], True, True, False)
+    assert overview["enforcer"] == {"installed": True, "running": True, "dns_active": True, "firewall_active": False,
+                                    "cut_active": False, "ssh_lockdown_active": False, "remote_lock_active": False,
+                                    "errors": {"firewall": "pf is off"}, "pf_enabled": False, "resolver_ok": True,
+                                    "cut_total": 2, "reported_at": 50.0, "queries": 900, "firewall_dropped": 3,
+                                    "blocked_total": 12}
+    assert overview["graph"] == {"ready": True, "reachable": True, "loading": False, "keeping_last_lists": False,
+                                 "syncing": False, "complete": True, "domains": 1200, "ips": 300}
+    assert overview["top_blocked"] == [{"domain": "bad.example", "list": "verified", "count": 9, "at": 40.0}]
+    assert overview["alerts"] == [{"kind": "remote-session-new", "at": 30.0, "severity": "high",
+                                   "text": "Someone logged in", "title": ""}]
+    assert "mode" not in overview   # the shield's settings are shields.settings's, once
+
+
+def test_the_recent_blocks_are_a_page_newest_first(page_v1):
+    answer = _send(page_v1, "GET", "blocks?limit=1").json()
+    assert answer == {"items": [{"domain": "bad.example", "list": "verified", "count": 1, "at": 41.0}],
+                      "next_cursor": None}
+
+
+def test_an_agent_is_refused_the_overview_and_the_blocks(page_v1):
+    for path in ("overview", "blocks"):
+        as_agent(page_v1)
+        assert page_v1.client.get(BASE + path).status_code == 403, path

@@ -29,6 +29,17 @@ def _unfreeze(call: Call) -> Any:
         return answers.error(call.request, 400, "invalid_request", str(bad))
 
 
+def _blocks(call: Call) -> Any:
+    raw = call.query.get("limit") or "100"
+    if not raw.isascii() or not raw.isdigit():
+        return answers.error(call.request, 400, "invalid_request", "limit is a whole number", param="limit")
+    return answers.page(call.front.network.recent_blocks(min(int(raw), MAX_BLOCKS)), None)
+
+
+#: The most refused names one blocks read answers (the shield keeps at most this many: enforcement.MAX_RECENT).
+MAX_BLOCKS = 300
+
+
 def _change(entry: str, model: str, *, many: bool = False) -> Callable[[Call], Any]:
     """The handler of one write: the body read as *model*, passed to ``engine.network.<entry>``."""
     def work(call: Call) -> Any:
@@ -41,6 +52,8 @@ NETWORK_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for na
     "shields.network.traffic": lambda call: answers.ok(call.front.network.traffic()),
     "shields.network.lists": lambda call: answers.page(call.front.network.lists(), None),
     "shields.network.remote": lambda call: answers.ok(call.front.network.remote()),
+    "shields.network.overview": lambda call: answers.ok(call.front.network.overview()),
+    "shields.network.blocks": _blocks,
     "shields.network.ssh_settings": _change("ssh_settings", "SshSettingsChange"),
     "shields.network.approve_key": _change("approve_key", "SshKeyApproval"),
     "shields.network.unapprove_key": _change("unapprove_key", "SshKeyChoice"),

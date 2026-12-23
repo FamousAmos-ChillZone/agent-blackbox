@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:6444939e82373543f783db3773581d9a83eab596f7d7bc63da7894dc0ae874d0 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:7cb152d5cc2a759e77d2cf89aacb86bc706f153aea884b0dec6be6f5f2980fb9 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -5202,6 +5202,72 @@ var FAILEDLOGIN_FIELDS = [
 function decodeFailedLogin(body) {
   return decodeWith(body, "FailedLogin", FAILEDLOGIN_FIELDS);
 }
+var ENFORCERSTATUS_FIELDS = [
+  ["installed", () => false],
+  ["running", () => false],
+  ["dns_active", () => false],
+  ["firewall_active", () => false],
+  ["cut_active", () => false],
+  ["ssh_lockdown_active", () => false],
+  ["remote_lock_active", () => false],
+  ["errors", () => {
+  }],
+  ["pf_enabled", () => null],
+  ["resolver_ok", () => null],
+  ["cut_total", () => 0],
+  ["reported_at", () => null],
+  ["queries", () => 0],
+  ["firewall_dropped", () => 0],
+  ["blocked_total", () => 0]
+];
+function decodeEnforcerStatus(body) {
+  return decodeWith(body, "EnforcerStatus", ENFORCERSTATUS_FIELDS);
+}
+var GRAPHSTATE_FIELDS = [
+  ["ready", () => false],
+  ["reachable", () => null],
+  ["loading", () => false],
+  ["keeping_last_lists", () => false],
+  ["syncing", () => false],
+  ["complete", () => false],
+  ["domains", () => 0],
+  ["ips", () => 0]
+];
+function decodeGraphState(body) {
+  return decodeWith(body, "GraphState", GRAPHSTATE_FIELDS);
+}
+var BLOCKEDNAME_FIELDS = [
+  ["domain", null],
+  ["list", () => ""],
+  ["count", () => 0],
+  ["at", () => 0]
+];
+function decodeBlockedName(body) {
+  return decodeWith(body, "BlockedName", BLOCKEDNAME_FIELDS);
+}
+var NETWORKALERT_FIELDS = [
+  ["kind", null],
+  ["at", () => 0],
+  ["severity", () => "info"],
+  ["text", () => ""],
+  ["title", () => ""]
+];
+function decodeNetworkAlert(body) {
+  return decodeWith(body, "NetworkAlert", NETWORKALERT_FIELDS);
+}
+var NETWORKOVERVIEW_FIELDS = [
+  ["protections", () => []],
+  ["blocking", () => false],
+  ["helper", () => false],
+  ["addons", () => false],
+  ["enforcer", () => decodeEnforcerStatus({}), decodeEnforcerStatus],
+  ["graph", () => decodeGraphState({}), decodeGraphState],
+  ["top_blocked", () => [], decodeBlockedName],
+  ["alerts", () => [], decodeNetworkAlert]
+];
+function decodeNetworkOverview(body) {
+  return decodeWith(body, "NetworkOverview", NETWORKOVERVIEW_FIELDS);
+}
 var REMOTEWHO_FIELDS = [
   ["ip", null],
   ["tailscale_name", () => ""],
@@ -5548,6 +5614,11 @@ var DECODERS2 = {
   AutoBlock: decodeAutoBlock,
   BlockedAddress: decodeBlockedAddress,
   FailedLogin: decodeFailedLogin,
+  EnforcerStatus: decodeEnforcerStatus,
+  GraphState: decodeGraphState,
+  BlockedName: decodeBlockedName,
+  NetworkAlert: decodeNetworkAlert,
+  NetworkOverview: decodeNetworkOverview,
   RemoteWho: decodeRemoteWho,
   RemoteProcess: decodeRemoteProcess,
   RemoteSession: decodeRemoteSession,
@@ -5638,6 +5709,8 @@ var ROUTES = [
   { method: "POST", path: "/api/v1/shields/network-shield/lists/accept-size", operation: "shields.network.accept_list_size", scopes: ["owner"], changes: true, mayHold: true, response: "PublicList" },
   { method: "GET", path: "/api/v1/shields/network-shield/remote", operation: "shields.network.remote", scopes: ["owner"], changes: false, mayHold: false, response: "RemoteAccess" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/settings", operation: "shields.network.remote_settings", scopes: ["owner"], changes: true, mayHold: true, response: "RemoteLock" },
+  { method: "GET", path: "/api/v1/shields/network-shield/overview", operation: "shields.network.overview", scopes: ["owner"], changes: false, mayHold: false, response: "NetworkOverview" },
+  { method: "GET", path: "/api/v1/shields/network-shield/blocks", operation: "shields.network.blocks", scopes: ["owner"], changes: false, mayHold: false, response: "BlockedName" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/sessions/end", operation: "shields.network.end_session", scopes: ["owner"], changes: true, mayHold: false, response: "SessionEndRequested" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/block", operation: "shields.network.block_address", scopes: ["owner"], changes: true, mayHold: false, response: "RemoteLock" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/unblock", operation: "shields.network.unblock", scopes: ["owner"], changes: true, mayHold: true, response: "RemoteLock" },
@@ -6001,6 +6074,15 @@ var NetworkShield = class extends Namespace {
   }
   remote() {
     return this.fetchOne(op("shields.network.remote"));
+  }
+  /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
+   * the shield's alerts. */
+  overview() {
+    return this.fetchOne(op("shields.network.overview"));
+  }
+  /** The latest names the helper refused, newest first (at most `limit`, 300 at most). */
+  blocks(limit = 100) {
+    return this.fetchPage(op("shields.network.blocks"), { limit });
   }
   /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
   sshSettings(options2) {

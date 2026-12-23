@@ -41,6 +41,15 @@ class NetworkShield(_Namespace):
     def lists(self) -> Page[models.PublicList]:
         return self._list(_op("shields.network.lists"), models.PublicList)
 
+    def overview(self) -> models.NetworkOverview:
+        """The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names
+        and the shield's alerts."""
+        return self._get(_op("shields.network.overview"), models.NetworkOverview)
+
+    def blocks(self, limit: int = 100) -> Page[models.BlockedName]:
+        """The latest names the helper refused, newest first (at most *limit*, 300 at most)."""
+        return self._list(_op("shields.network.blocks"), models.BlockedName, limit=limit)
+
     def remote(self) -> models.RemoteAccess:
         return self._get(_op("shields.network.remote"), models.RemoteAccess)
 

@@ -285,6 +285,11 @@ export class NetworkShield extends Namespace {
     freeze() { return this.fetchOne(op("shields.network.freeze")); }
     lists() { return this.fetchPage(op("shields.network.lists")); }
     remote() { return this.fetchOne(op("shields.network.remote")); }
+    /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
+     * the shield's alerts. */
+    overview() { return this.fetchOne(op("shields.network.overview")); }
+    /** The latest names the helper refused, newest first (at most `limit`, 300 at most). */
+    blocks(limit = 100) { return this.fetchPage(op("shields.network.blocks"), { limit }); }
     /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
     sshSettings(options) {
         return this.change(op("shields.network.ssh_settings"), { remove_unreadable: options.removeUnreadable ?? [],

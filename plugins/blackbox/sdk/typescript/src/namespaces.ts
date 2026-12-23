@@ -321,6 +321,11 @@ export class NetworkShield extends Namespace {
   freeze(): Promise<m.FreezeStatus> { return this.fetchOne(op("shields.network.freeze")); }
   lists(): Promise<Page<m.PublicList>> { return this.fetchPage(op("shields.network.lists")); }
   remote(): Promise<m.RemoteAccess> { return this.fetchOne(op("shields.network.remote")); }
+  /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
+   * the shield's alerts. */
+  overview(): Promise<m.NetworkOverview> { return this.fetchOne(op("shields.network.overview")); }
+  /** The latest names the helper refused, newest first (at most `limit`, 300 at most). */
+  blocks(limit = 100): Promise<Page<m.BlockedName>> { return this.fetchPage(op("shields.network.blocks"), { limit }); }
   /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
   sshSettings(options: { level?: string; removeUnreadable?: string[] }): Promise<Change<m.SshAccessStatus>> {
     return this.change(op("shields.network.ssh_settings"), { remove_unreadable: options.removeUnreadable ?? [],

@@ -235,6 +235,11 @@ export declare class NetworkShield extends Namespace {
     freeze(): Promise<m.FreezeStatus>;
     lists(): Promise<Page<m.PublicList>>;
     remote(): Promise<m.RemoteAccess>;
+    /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
+     * the shield's alerts. */
+    overview(): Promise<m.NetworkOverview>;
+    /** The latest names the helper refused, newest first (at most `limit`, 300 at most). */
+    blocks(limit?: number): Promise<Page<m.BlockedName>>;
     /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
     sshSettings(options: {
         level?: string;

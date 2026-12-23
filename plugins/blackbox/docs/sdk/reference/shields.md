@@ -195,6 +195,20 @@ Refuse an address inbound for some minutes (at once: it only protects more); ans
 |---|---|---|---|---|
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
+## `shields.network.blocks`
+
+`GET /api/v1/shields/network-shield/blocks`
+
+The latest names the helper refused, newest first.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `limit` | query | no | text | How many (at most 300; 100 when not given). |
+
 ## `shields.network.end_session`
 
 `POST /api/v1/shields/network-shield/remote/sessions/end`
@@ -244,6 +258,16 @@ The public blocklists Network Shield reads, and whether a new size waits for the
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
+
+## `shields.network.overview`
+
+`GET /api/v1/shields/network-shield/overview`
+
+The page's top: the protections in force, the system protection helper's report, the threat graph's state, the busiest refused names and the shield's alerts.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [NetworkOverview](records.md#networkoverview)
 
 ## `shields.network.remote`
 

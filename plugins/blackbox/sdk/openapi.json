@@ -1127,6 +1127,27 @@
         ],
         "type": "object"
       },
+      "BlockedName": {
+        "description": "A name the helper refused: the name, which list refused it (``verified``, the public ``lists``, the person's ``block``), how many times, and when (the latest).",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "count": {
+            "type": "integer"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "list": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "domain"
+        ],
+        "type": "object"
+      },
       "BruteForce": {
         "description": "The automatic block of addresses that fail to log in: on or off, after how many failures within how many minutes, for how many minutes.",
         "properties": {
@@ -1312,6 +1333,81 @@
         "required": [
           "mount"
         ],
+        "type": "object"
+      },
+      "EnforcerStatus": {
+        "description": "The system protection helper as it last reported (each protection ``*_active`` only while the person's settings want it AND a fresh report says it is in effect, never a saved flag): installed, running, DNS Shield, the firewall, the cut, SSH lockdown and the remote lock in force; why a protection is not applied (``errors``: protection -> the helper's words); whether pf is really enabled and the resolver answers (None: the helper did not say); connections cut in all; when it reported (None: never); and its counts: DNS queries, firewall drops and names refused in all.",
+        "properties": {
+          "blocked_total": {
+            "type": "integer"
+          },
+          "cut_active": {
+            "type": "boolean"
+          },
+          "cut_total": {
+            "type": "integer"
+          },
+          "dns_active": {
+            "type": "boolean"
+          },
+          "errors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "firewall_active": {
+            "type": "boolean"
+          },
+          "firewall_dropped": {
+            "type": "integer"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "pf_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "queries": {
+            "type": "integer"
+          },
+          "remote_lock_active": {
+            "type": "boolean"
+          },
+          "reported_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolver_ok": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "ssh_lockdown_active": {
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "ErrorBody": {
@@ -1784,6 +1880,43 @@
         },
         "type": "object"
       },
+      "GraphState": {
+        "description": "The threat graph as Network Shield uses it: ``ready`` (lists in hand and the graph answering), ``reachable`` (None: not asked yet), ``loading`` (no lists yet), ``keeping_last_lists`` (the graph does not answer, so the lists last applied stay), ``syncing``, ``complete`` (the whole graph read), and how many domains and addresses it lists.",
+        "properties": {
+          "complete": {
+            "type": "boolean"
+          },
+          "domains": {
+            "type": "integer"
+          },
+          "ips": {
+            "type": "integer"
+          },
+          "keeping_last_lists": {
+            "type": "boolean"
+          },
+          "loading": {
+            "type": "boolean"
+          },
+          "reachable": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "ready": {
+            "type": "boolean"
+          },
+          "syncing": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "Health": {
         "description": "The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine).",
         "properties": {
@@ -2000,6 +2133,37 @@
         ],
         "type": "object"
       },
+      "NetworkAlert": {
+        "description": "One of the shield's alerts (SSH and login files, remote access, the system watch): its kind, when, how serious, one sentence, and a title (\"\" none).",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
       "NetworkInterface": {
         "description": "One network interface: its name, whether it is up, its speed (Mb/s, 0 unknown), whether it is the loopback, its bytes and packets in and out since boot, errors and drops, and its bytes per second now.",
         "properties": {
@@ -2043,6 +2207,45 @@
         "required": [
           "name"
         ],
+        "type": "object"
+      },
+      "NetworkOverview": {
+        "description": "The Network Shield page's top: the protections in force, whether it blocks, whether the system protection helper is installed and an add-on is registered, the enforcer, the threat graph's state, the busiest refused names and the latest alerts. The shield's settings are ``shields.settings``'s.",
+        "properties": {
+          "addons": {
+            "type": "boolean"
+          },
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/NetworkAlert"
+            },
+            "type": "array"
+          },
+          "blocking": {
+            "type": "boolean"
+          },
+          "enforcer": {
+            "$ref": "#/components/schemas/EnforcerStatus"
+          },
+          "graph": {
+            "$ref": "#/components/schemas/GraphState"
+          },
+          "helper": {
+            "type": "boolean"
+          },
+          "protections": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "top_blocked": {
+            "items": {
+              "$ref": "#/components/schemas/BlockedName"
+            },
+            "type": "array"
+          }
+        },
         "type": "object"
       },
       "NetworkTraffic": {
@@ -7938,6 +8141,74 @@
         ]
       }
     },
+    "/api/v1/shields/network-shield/blocks": {
+      "get": {
+        "operationId": "shields.network.blocks",
+        "parameters": [
+          {
+            "description": "How many (at most 300; 100 when not given).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/BlockedName"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The latest names the helper refused, newest first.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/shields/network-shield/freeze": {
       "get": {
         "operationId": "shields.network.freeze",
@@ -8240,6 +8511,38 @@
           }
         ],
         "summary": "Accept a public list's new size (that waits for the person); answers every list.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/overview": {
+      "get": {
+        "operationId": "shields.network.overview",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkOverview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The page's top: the protections in force, the system protection helper's report, the threat graph's state, the busiest refused names and the shield's alerts.",
         "tags": [
           "shields"
         ],

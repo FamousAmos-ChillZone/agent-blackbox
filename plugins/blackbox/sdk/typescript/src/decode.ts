@@ -1435,6 +1435,81 @@ export function decodeFailedLogin(body: unknown): m.FailedLogin {
   return decodeWith(body, "FailedLogin", FAILEDLOGIN_FIELDS) as unknown as m.FailedLogin;
 }
 
+const ENFORCERSTATUS_FIELDS: readonly Field[] = [
+  ["installed", () => false],
+  ["running", () => false],
+  ["dns_active", () => false],
+  ["firewall_active", () => false],
+  ["cut_active", () => false],
+  ["ssh_lockdown_active", () => false],
+  ["remote_lock_active", () => false],
+  ["errors", () => {}],
+  ["pf_enabled", () => null],
+  ["resolver_ok", () => null],
+  ["cut_total", () => 0],
+  ["reported_at", () => null],
+  ["queries", () => 0],
+  ["firewall_dropped", () => 0],
+  ["blocked_total", () => 0],
+];
+
+export function decodeEnforcerStatus(body: unknown): m.EnforcerStatus {
+  return decodeWith(body, "EnforcerStatus", ENFORCERSTATUS_FIELDS) as unknown as m.EnforcerStatus;
+}
+
+const GRAPHSTATE_FIELDS: readonly Field[] = [
+  ["ready", () => false],
+  ["reachable", () => null],
+  ["loading", () => false],
+  ["keeping_last_lists", () => false],
+  ["syncing", () => false],
+  ["complete", () => false],
+  ["domains", () => 0],
+  ["ips", () => 0],
+];
+
+export function decodeGraphState(body: unknown): m.GraphState {
+  return decodeWith(body, "GraphState", GRAPHSTATE_FIELDS) as unknown as m.GraphState;
+}
+
+const BLOCKEDNAME_FIELDS: readonly Field[] = [
+  ["domain", null],
+  ["list", () => ""],
+  ["count", () => 0],
+  ["at", () => 0.0],
+];
+
+export function decodeBlockedName(body: unknown): m.BlockedName {
+  return decodeWith(body, "BlockedName", BLOCKEDNAME_FIELDS) as unknown as m.BlockedName;
+}
+
+const NETWORKALERT_FIELDS: readonly Field[] = [
+  ["kind", null],
+  ["at", () => 0.0],
+  ["severity", () => "info"],
+  ["text", () => ""],
+  ["title", () => ""],
+];
+
+export function decodeNetworkAlert(body: unknown): m.NetworkAlert {
+  return decodeWith(body, "NetworkAlert", NETWORKALERT_FIELDS) as unknown as m.NetworkAlert;
+}
+
+const NETWORKOVERVIEW_FIELDS: readonly Field[] = [
+  ["protections", () => []],
+  ["blocking", () => false],
+  ["helper", () => false],
+  ["addons", () => false],
+  ["enforcer", () => decodeEnforcerStatus({}), decodeEnforcerStatus],
+  ["graph", () => decodeGraphState({}), decodeGraphState],
+  ["top_blocked", () => [], decodeBlockedName],
+  ["alerts", () => [], decodeNetworkAlert],
+];
+
+export function decodeNetworkOverview(body: unknown): m.NetworkOverview {
+  return decodeWith(body, "NetworkOverview", NETWORKOVERVIEW_FIELDS) as unknown as m.NetworkOverview;
+}
+
 const REMOTEWHO_FIELDS: readonly Field[] = [
   ["ip", null],
   ["tailscale_name", () => ""],
@@ -1836,6 +1911,11 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   AutoBlock: decodeAutoBlock,
   BlockedAddress: decodeBlockedAddress,
   FailedLogin: decodeFailedLogin,
+  EnforcerStatus: decodeEnforcerStatus,
+  GraphState: decodeGraphState,
+  BlockedName: decodeBlockedName,
+  NetworkAlert: decodeNetworkAlert,
+  NetworkOverview: decodeNetworkOverview,
   RemoteWho: decodeRemoteWho,
   RemoteProcess: decodeRemoteProcess,
   RemoteSession: decodeRemoteSession,

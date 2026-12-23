@@ -981,6 +981,61 @@ export interface FailedLogin {
     users?: readonly string[];
     last?: number;
 }
+/** The system protection helper as it last reported (each protection ``*_active`` only while the person's settings want it AND a fresh report says it is in effect, never a saved flag): installed, running, DNS Shield, the firewall, the cut, SSH lockdown and the remote lock in force; why a protection is not applied (``errors``: protection -> the helper's words); whether pf is really enabled and the resolver answers (None: the helper did not say); connections cut in all; when it reported (None: never); and its counts: DNS queries, firewall drops and names refused in all. */
+export interface EnforcerStatus {
+    installed?: boolean;
+    running?: boolean;
+    dns_active?: boolean;
+    firewall_active?: boolean;
+    cut_active?: boolean;
+    ssh_lockdown_active?: boolean;
+    remote_lock_active?: boolean;
+    errors?: Record<string, string>;
+    pf_enabled?: boolean | null;
+    resolver_ok?: boolean | null;
+    cut_total?: number;
+    reported_at?: number | null;
+    queries?: number;
+    firewall_dropped?: number;
+    blocked_total?: number;
+}
+/** The threat graph as Network Shield uses it: ``ready`` (lists in hand and the graph answering), ``reachable`` (None: not asked yet), ``loading`` (no lists yet), ``keeping_last_lists`` (the graph does not answer, so the lists last applied stay), ``syncing``, ``complete`` (the whole graph read), and how many domains and addresses it lists. */
+export interface GraphState {
+    ready?: boolean;
+    reachable?: boolean | null;
+    loading?: boolean;
+    keeping_last_lists?: boolean;
+    syncing?: boolean;
+    complete?: boolean;
+    domains?: number;
+    ips?: number;
+}
+/** A name the helper refused: the name, which list refused it (``verified``, the public ``lists``, the person's ``block``), how many times, and when (the latest). */
+export interface BlockedName {
+    domain: string;
+    list?: string;
+    count?: number;
+    at?: number;
+}
+/** One of the shield's alerts (SSH and login files, remote access, the system watch): its kind, when, how serious, one sentence, and a title ("" none). */
+export interface NetworkAlert {
+    kind: string;
+    at?: number;
+    severity?: "info" | "low" | "medium" | "high" | "critical";
+    text?: string;
+    title?: string;
+}
+/** The Network Shield page's top: the protections in force, whether it blocks, whether the system protection helper is installed and an add-on is registered, the enforcer, the threat graph's state, the busiest refused names and the latest alerts. The shield's settings are ``shields.settings``'s. */
+export interface NetworkOverview {
+    protections?: readonly string[];
+    blocking?: boolean;
+    helper?: boolean;
+    addons?: boolean;
+    enforcer?: EnforcerStatus;
+    graph?: GraphState;
+    top_blocked?: readonly BlockedName[];
+    alerts?: readonly NetworkAlert[];
+}
 /** Who a remote session comes from: its address, and the names this machine knows for it (its Tailscale name, its host name; "" when none). */
 export interface RemoteWho {
     ip: string;
