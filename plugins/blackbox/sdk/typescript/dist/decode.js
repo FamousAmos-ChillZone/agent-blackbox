@@ -684,6 +684,21 @@ const WATCHSUGGESTION_FIELDS = [
 export function decodeWatchSuggestion(body) {
     return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS);
 }
+const TIERPROGRESS_FIELDS = [
+    ["count", () => 0],
+    ["state", () => ""],
+    ["label", () => ""],
+];
+export function decodeTierProgress(body) {
+    return decodeWith(body, "TierProgress", TIERPROGRESS_FIELDS);
+}
+const GRAPHSYNCPROGRESS_FIELDS = [
+    ["public", () => null, decodeTierProgress],
+    ["community", () => null, decodeTierProgress],
+];
+export function decodeGraphSyncProgress(body) {
+    return decodeWith(body, "GraphSyncProgress", GRAPHSYNCPROGRESS_FIELDS);
+}
 const LOOKUPSOURCE_FIELDS = [
     ["state", () => "unknown"],
     ["label", () => ""],
@@ -704,6 +719,8 @@ const THREATSTATUS_FIELDS = [
     ["percent_downloaded", () => null],
     ["phase_text", () => null],
     ["lookups", () => null, decodeLookupSource],
+    ["sync_progress", () => null, decodeGraphSyncProgress],
+    ["community_version", () => null],
 ];
 export function decodeThreatStatus(body) {
     return decodeWith(body, "ThreatStatus", THREATSTATUS_FIELDS);
@@ -1366,6 +1383,8 @@ export const DECODERS = {
     FindingConversation: decodeFindingConversation,
     KeptPrompt: decodeKeptPrompt,
     WatchSuggestion: decodeWatchSuggestion,
+    TierProgress: decodeTierProgress,
+    GraphSyncProgress: decodeGraphSyncProgress,
     LookupSource: decodeLookupSource,
     ThreatStatus: decodeThreatStatus,
     ThreatMatch: decodeThreatMatch,

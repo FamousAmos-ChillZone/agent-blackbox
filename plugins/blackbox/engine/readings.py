@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from typing import Any, Mapping
+from typing import Any, Mapping, Optional
 
 from . import models
 
@@ -230,4 +230,44 @@ def meter_fields(reading: Any) -> dict[str, Any]:
                                            label=str(lookups.get("label") or ""), text=str(lookups.get("text") or ""))}
 
 
-__all__ = ["AGENT_NAMES", "agent_id", "agent_record", "catalogue_record", "change_record", "custom_agent_record", "meter_fields", "protected_record", "refusal_record", "sandbox_record", "shield_event_record", "shield_record", "threat_record"]
+
+#: The node's sync probe is read through a stale-while-revalidate cache, as the dashboard's status card reads it: a
+#: status poll never waits on the node (the default until the first answer lands says the node is not answering).
+PROBE_TTL_SECONDS = 4.0
+_PROBE_DEFAULT = {"node_reachable": False, "catchup": {}, "subscribed": True}
+_NODE_READS: list[Any] = []   # the process's one cache, made on first use
+
+
+def progress_fields(wiring: Any) -> dict[str, Any]:
+    """The owner's tier-progress fields of ``ThreatStatus`` (``sync_progress``, ``community_version``), from
+    ``sync.meter.graph_progress``: the code the dashboard's ``/api/graph-status`` reads. A ruleset whose counts cannot
+    be read (the direct backend's graph down) leaves both None."""
+    from .. import ruleset, sync
+    from ..kernel import node_probe
+    from ..kernel.dkg_client import DkgError
+    if not _NODE_READS:
+        _NODE_READS.append(node_probe.NodeReadCache(default_ttl=PROBE_TTL_SECONDS, slow_seconds=10.0,
+                                                    log_gate=node_probe.RepeatGate()))
+    cfg = wiring.config()
+    try:
+        rs = ruleset.peek(cfg)
+        counts = rs.counts()
+    except DkgError:
+        return {"sync_progress": None, "community_version": None}
+    probe = _NODE_READS[0].get("graph-sync-status",
+                               lambda: node_probe.node_sync_probe(cfg, reachable=wiring.node_reachable(cfg)), _PROBE_DEFAULT)
+    found = sync.meter.graph_progress(cfg, rs, counts, probe, still_arriving=sync.meter.verified_graph_still_arriving(cfg))
+    tiers = found.get("sync_progress") or {}
+    return {"sync_progress": models.GraphSyncProgress(public=_tier(tiers.get("public")), community=_tier(tiers.get("community"))),
+            "community_version": found.get("community_version")}
+
+
+def _tier(entry: object) -> Optional[models.TierProgress]:
+    if not isinstance(entry, Mapping):
+        return None
+    count = entry.get("count")
+    return models.TierProgress(count=count if isinstance(count, int) and not isinstance(count, bool) else 0,
+                               state=str(entry.get("state") or ""), label=str(entry.get("label") or ""))
+
+
+__all__ = ["AGENT_NAMES", "PROBE_TTL_SECONDS", "agent_id", "agent_record", "catalogue_record", "change_record", "custom_agent_record", "meter_fields", "progress_fields", "protected_record", "refusal_record", "sandbox_record", "shield_event_record", "shield_record", "threat_record"]

@@ -24,6 +24,26 @@ from .records import one_of
 
 
 @dataclass(frozen=True)
+class TierProgress:
+    """One tier's sync progress: how many rules it holds (``count``), its ``state`` (Blackbox's word, such as
+    ``ready``, ``syncing``, ``empty``, ``unreachable``, ``not-subscribed``, ``paused``) and the ``label`` a page shows
+    for it."""
+
+    count: int = 0
+    state: str = ""
+    label: str = ""
+
+
+@dataclass(frozen=True)
+class GraphSyncProgress:
+    """Each tier's sync progress: the verified graph (``public``) and the community's reports (``community``, live
+    on its own: a pulse can change it with no verified sync at all)."""
+
+    public: Optional[TierProgress] = None
+    community: Optional[TierProgress] = None
+
+
+@dataclass(frozen=True)
 class LookupSource:
     """Where a verified check's answer comes from right now (the dashboard's verified-sync meter): ``state`` —
     ``live`` (the store answers), ``loading`` (it answers, but its first download is not complete), ``partial`` (it
@@ -43,7 +63,9 @@ class ThreatStatus:
     The owner also reads the verified-sync meter (null for anyone else: it says what this machine holds): assets the
     node downloaded (``downloaded_assets``, with ``downloaded_triples``), turned into rules (``compiled_assets``), the graph's size (``graph_assets``: None while the node has not said it),
     ``percent_downloaded``, the sync's step as a sentence (``phase_text``, "" when there is nothing to say) and where
-    verified answers come from (``lookups``). A number nobody could read is None, never 0."""
+    verified answers come from (``lookups``), each tier's progress (``sync_progress``) and ``community_version`` (it
+    moves when the community tier changes: a page reloads its community view on it). A number nobody could read is
+    None, never 0."""
 
     state: str = one_of("synced", "syncing", "behind", "unavailable", "unknown")
     verified_rules: int = 0
@@ -56,6 +78,8 @@ class ThreatStatus:
     percent_downloaded: Optional[float] = None
     phase_text: Optional[str] = None
     lookups: Optional[LookupSource] = None
+    sync_progress: Optional[GraphSyncProgress] = None
+    community_version: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -126,4 +150,4 @@ class ThreatRule:
     community: Optional[CommunityStanding] = None
 
 
-__all__ = ["CommunityStanding", "LookupSource", "ThreatMatch", "ThreatRule", "ThreatStatus"]
+__all__ = ["CommunityStanding", "GraphSyncProgress", "LookupSource", "ThreatMatch", "ThreatRule", "ThreatStatus", "TierProgress"]

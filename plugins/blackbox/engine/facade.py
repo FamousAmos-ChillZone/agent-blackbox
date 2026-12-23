@@ -171,7 +171,7 @@ class Engine:
             return found
         reading = sync.meter.shared_reader().reading(self.wiring.config, self.wiring.node_reachable,
                                                      lambda cfg: sync.graph_source_count(ruleset.peek(cfg), "public"))
-        return dataclasses.replace(found, **readings.meter_fields(reading))
+        return dataclasses.replace(found, **readings.meter_fields(reading), **readings.progress_fields(self.wiring))
 
     def threat_lookup(self, value: str) -> models.ThreatMatch:
         """What the threat graph says about one exact *value* (``ruleset.lookup_value``). A lookup that could not

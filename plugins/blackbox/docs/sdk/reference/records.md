@@ -673,6 +673,15 @@ Whether this machine is frozen, since when and why; at which ``level`` (``truste
 | `reason` | text | no |
 | `since` | number or null | no |
 
+## GraphSyncProgress
+
+Each tier's sync progress: the verified graph (``public``) and the community's reports (``community``, live on its own: a pulse can change it with no verified sync at all).
+
+| Field | Type | Always there |
+|---|---|---|
+| `community` | [TierProgress](records.md#tierprogress) or null | no |
+| `public` | [TierProgress](records.md#tierprogress) or null | no |
+
 ## Health
 
 The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine).
@@ -1458,11 +1467,12 @@ One rule of the threat graph, by its ``identifier``: a ``verified`` rule, or a `
 
 ## ThreatStatus
 
-The local copy of the threat graph: how current it is and how many rules it holds. The owner also reads the verified-sync meter (null for anyone else: it says what this machine holds): assets the node downloaded (``downloaded_assets``, with ``downloaded_triples``), turned into rules (``compiled_assets``), the graph's size (``graph_assets``: None while the node has not said it), ``percent_downloaded``, the sync's step as a sentence (``phase_text``, "" when there is nothing to say) and where verified answers come from (``lookups``). A number nobody could read is None, never 0.
+The local copy of the threat graph: how current it is and how many rules it holds. The owner also reads the verified-sync meter (null for anyone else: it says what this machine holds): assets the node downloaded (``downloaded_assets``, with ``downloaded_triples``), turned into rules (``compiled_assets``), the graph's size (``graph_assets``: None while the node has not said it), ``percent_downloaded``, the sync's step as a sentence (``phase_text``, "" when there is nothing to say) and where verified answers come from (``lookups``), each tier's progress (``sync_progress``) and ``community_version`` (it moves when the community tier changes: a page reloads its community view on it). A number nobody could read is None, never 0.
 
 | Field | Type | Always there |
 |---|---|---|
 | `community_rules` | whole number | no |
+| `community_version` | text or null | no |
 | `compiled_assets` | whole number or null | no |
 | `downloaded_assets` | whole number or null | no |
 | `downloaded_triples` | whole number or null | no |
@@ -1472,7 +1482,18 @@ The local copy of the threat graph: how current it is and how many rules it hold
 | `percent_downloaded` | number or null | no |
 | `phase_text` | text or null | no |
 | `state` | `synced` \| `syncing` \| `behind` \| `unavailable` \| `unknown` | yes |
+| `sync_progress` | [GraphSyncProgress](records.md#graphsyncprogress) or null | no |
 | `verified_rules` | whole number | no |
+
+## TierProgress
+
+One tier's sync progress: how many rules it holds (``count``), its ``state`` (Blackbox's word, such as ``ready``, ``syncing``, ``empty``, ``unreachable``, ``not-subscribed``, ``paused``) and the ``label`` a page shows for it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `count` | whole number | no |
+| `label` | text | no |
+| `state` | text | no |
 
 ## Unfreeze
 

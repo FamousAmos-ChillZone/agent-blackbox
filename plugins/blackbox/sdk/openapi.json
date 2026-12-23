@@ -1721,6 +1721,32 @@
         },
         "type": "object"
       },
+      "GraphSyncProgress": {
+        "description": "Each tier's sync progress: the verified graph (``public``) and the community's reports (``community``, live on its own: a pulse can change it with no verified sync at all).",
+        "properties": {
+          "community": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TierProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "public": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TierProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
       "Health": {
         "description": "The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine).",
         "properties": {
@@ -3677,10 +3703,20 @@
         "type": "object"
       },
       "ThreatStatus": {
-        "description": "The local copy of the threat graph: how current it is and how many rules it holds. The owner also reads the verified-sync meter (null for anyone else: it says what this machine holds): assets the node downloaded (``downloaded_assets``, with ``downloaded_triples``), turned into rules (``compiled_assets``), the graph's size (``graph_assets``: None while the node has not said it), ``percent_downloaded``, the sync's step as a sentence (``phase_text``, \"\" when there is nothing to say) and where verified answers come from (``lookups``). A number nobody could read is None, never 0.",
+        "description": "The local copy of the threat graph: how current it is and how many rules it holds. The owner also reads the verified-sync meter (null for anyone else: it says what this machine holds): assets the node downloaded (``downloaded_assets``, with ``downloaded_triples``), turned into rules (``compiled_assets``), the graph's size (``graph_assets``: None while the node has not said it), ``percent_downloaded``, the sync's step as a sentence (``phase_text``, \"\" when there is nothing to say) and where verified answers come from (``lookups``), each tier's progress (``sync_progress``) and ``community_version`` (it moves when the community tier changes: a page reloads its community view on it). A number nobody could read is None, never 0.",
         "properties": {
           "community_rules": {
             "type": "integer"
+          },
+          "community_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "compiled_assets": {
             "anyOf": [
@@ -3772,6 +3808,16 @@
             ],
             "type": "string"
           },
+          "sync_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GraphSyncProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "verified_rules": {
             "type": "integer"
           }
@@ -3779,6 +3825,21 @@
         "required": [
           "state"
         ],
+        "type": "object"
+      },
+      "TierProgress": {
+        "description": "One tier's sync progress: how many rules it holds (``count``), its ``state`` (Blackbox's word, such as ``ready``, ``syncing``, ``empty``, ``unreachable``, ``not-subscribed``, ``paused``) and the ``label`` a page shows for it.",
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Unfreeze": {

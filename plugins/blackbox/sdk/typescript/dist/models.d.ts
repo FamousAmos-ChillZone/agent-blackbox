@@ -538,13 +538,24 @@ export interface WatchSuggestion {
     value?: string;
     note?: string;
 }
+/** One tier's sync progress: how many rules it holds (``count``), its ``state`` (Blackbox's word, such as ``ready``, ``syncing``, ``empty``, ``unreachable``, ``not-subscribed``, ``paused``) and the ``label`` a page shows for it. */
+export interface TierProgress {
+    count?: number;
+    state?: string;
+    label?: string;
+}
+/** Each tier's sync progress: the verified graph (``public``) and the community's reports (``community``, live on its own: a pulse can change it with no verified sync at all). */
+export interface GraphSyncProgress {
+    public?: TierProgress | null;
+    community?: TierProgress | null;
+}
 /** Where a verified check's answer comes from right now (the dashboard's verified-sync meter): ``state`` — ``live`` (the store answers), ``loading`` (it answers, but its first download is not complete), ``partial`` (it answers, but some verified assets are not believed: checks flag, clear nothing), ``fallback`` (the store is down and the opt-in local index answers), ``paused`` (the store is down and nothing answers), ``not-live`` (no store yet) or ``unknown`` (the node is not answering); ``label`` the few words beside the mark, ``text`` the sentence. */
 export interface LookupSource {
     state?: "live" | "loading" | "partial" | "fallback" | "paused" | "not-live" | "unknown";
     label?: string;
     text?: string;
 }
-/** The local copy of the threat graph: how current it is and how many rules it holds. The owner also reads the verified-sync meter (null for anyone else: it says what this machine holds): assets the node downloaded (``downloaded_assets``, with ``downloaded_triples``), turned into rules (``compiled_assets``), the graph's size (``graph_assets``: None while the node has not said it), ``percent_downloaded``, the sync's step as a sentence (``phase_text``, "" when there is nothing to say) and where verified answers come from (``lookups``). A number nobody could read is None, never 0. */
+/** The local copy of the threat graph: how current it is and how many rules it holds. The owner also reads the verified-sync meter (null for anyone else: it says what this machine holds): assets the node downloaded (``downloaded_assets``, with ``downloaded_triples``), turned into rules (``compiled_assets``), the graph's size (``graph_assets``: None while the node has not said it), ``percent_downloaded``, the sync's step as a sentence (``phase_text``, "" when there is nothing to say) and where verified answers come from (``lookups``), each tier's progress (``sync_progress``) and ``community_version`` (it moves when the community tier changes: a page reloads its community view on it). A number nobody could read is None, never 0. */
 export interface ThreatStatus {
     state: "synced" | "syncing" | "behind" | "unavailable" | "unknown";
     verified_rules?: number;
@@ -557,6 +568,8 @@ export interface ThreatStatus {
     percent_downloaded?: number | null;
     phase_text?: string | null;
     lookups?: LookupSource | null;
+    sync_progress?: GraphSyncProgress | null;
+    community_version?: string | null;
 }
 /** What the threat graph says about one value (a domain, an address, a package). */
 export interface ThreatMatch {

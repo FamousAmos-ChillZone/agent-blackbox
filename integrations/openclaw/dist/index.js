@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:cd7d7d4e5cc559bd14c086d093be88bb453277bb7faa5393d16dd167b6670712 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ab0210dede907b115e38a458800d84a078abcadb7a482125bd8f20a6f3b515f0 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4667,6 +4667,21 @@ var WATCHSUGGESTION_FIELDS = [
 function decodeWatchSuggestion(body) {
   return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS);
 }
+var TIERPROGRESS_FIELDS = [
+  ["count", () => 0],
+  ["state", () => ""],
+  ["label", () => ""]
+];
+function decodeTierProgress(body) {
+  return decodeWith(body, "TierProgress", TIERPROGRESS_FIELDS);
+}
+var GRAPHSYNCPROGRESS_FIELDS = [
+  ["public", () => null, decodeTierProgress],
+  ["community", () => null, decodeTierProgress]
+];
+function decodeGraphSyncProgress(body) {
+  return decodeWith(body, "GraphSyncProgress", GRAPHSYNCPROGRESS_FIELDS);
+}
 var LOOKUPSOURCE_FIELDS = [
   ["state", () => "unknown"],
   ["label", () => ""],
@@ -4686,7 +4701,9 @@ var THREATSTATUS_FIELDS = [
   ["downloaded_triples", () => null],
   ["percent_downloaded", () => null],
   ["phase_text", () => null],
-  ["lookups", () => null, decodeLookupSource]
+  ["lookups", () => null, decodeLookupSource],
+  ["sync_progress", () => null, decodeGraphSyncProgress],
+  ["community_version", () => null]
 ];
 function decodeThreatStatus(body) {
   return decodeWith(body, "ThreatStatus", THREATSTATUS_FIELDS);
@@ -5348,6 +5365,8 @@ var DECODERS2 = {
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,
   WatchSuggestion: decodeWatchSuggestion,
+  TierProgress: decodeTierProgress,
+  GraphSyncProgress: decodeGraphSyncProgress,
   LookupSource: decodeLookupSource,
   ThreatStatus: decodeThreatStatus,
   ThreatMatch: decodeThreatMatch,

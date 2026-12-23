@@ -808,6 +808,25 @@ export function decodeWatchSuggestion(body: unknown): m.WatchSuggestion {
   return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS) as unknown as m.WatchSuggestion;
 }
 
+const TIERPROGRESS_FIELDS: readonly Field[] = [
+  ["count", () => 0],
+  ["state", () => ""],
+  ["label", () => ""],
+];
+
+export function decodeTierProgress(body: unknown): m.TierProgress {
+  return decodeWith(body, "TierProgress", TIERPROGRESS_FIELDS) as unknown as m.TierProgress;
+}
+
+const GRAPHSYNCPROGRESS_FIELDS: readonly Field[] = [
+  ["public", () => null, decodeTierProgress],
+  ["community", () => null, decodeTierProgress],
+];
+
+export function decodeGraphSyncProgress(body: unknown): m.GraphSyncProgress {
+  return decodeWith(body, "GraphSyncProgress", GRAPHSYNCPROGRESS_FIELDS) as unknown as m.GraphSyncProgress;
+}
+
 const LOOKUPSOURCE_FIELDS: readonly Field[] = [
   ["state", () => "unknown"],
   ["label", () => ""],
@@ -830,6 +849,8 @@ const THREATSTATUS_FIELDS: readonly Field[] = [
   ["percent_downloaded", () => null],
   ["phase_text", () => null],
   ["lookups", () => null, decodeLookupSource],
+  ["sync_progress", () => null, decodeGraphSyncProgress],
+  ["community_version", () => null],
 ];
 
 export function decodeThreatStatus(body: unknown): m.ThreatStatus {
@@ -1614,6 +1635,8 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,
   WatchSuggestion: decodeWatchSuggestion,
+  TierProgress: decodeTierProgress,
+  GraphSyncProgress: decodeGraphSyncProgress,
   LookupSource: decodeLookupSource,
   ThreatStatus: decodeThreatStatus,
   ThreatMatch: decodeThreatMatch,
