@@ -17,6 +17,7 @@ Usage: ``record_progress(cg_id, PartitionRead(total=n, compiled=n))`` · ``progr
 from __future__ import annotations
 
 import json
+import math
 import logging
 import time
 from dataclasses import dataclass, field
@@ -110,7 +111,14 @@ def progress(cg_id: str) -> Optional[dict[str, object]]:
     return record if isinstance(record, dict) and record.get("context_graph_id") == cg_id else None
 
 
-def older_full_read(compiled: object, held: object, read_at: object, *, lookups_live: bool) -> str:
+#: The latest record time :func:`older_full_read` reads as a date (the end of year 9999, UTC); a later one is corrupt.
+LATEST_READ_AT = 253_402_300_799
+#: How far ahead of this machine's clock a record may be before its date is called "in the future" (clock skew).
+FUTURE_SLACK_SECONDS = 24 * 60 * 60
+
+
+def older_full_read(compiled: object, held: object, read_at: object, *, lookups_live: bool,
+                    now: Optional[float] = None) -> str:
     """The ONE decision on whether the compile count (:func:`progress`'s ``assets_compiled``) is
     no longer the verified sync's progress, and the words for it: "" when it IS progress, else
     ``"281 of 2,815 assets, last full read Dec 20"`` (*held* = verified assets the node holds or
@@ -127,10 +135,15 @@ def older_full_read(compiled: object, held: object, read_at: object, *, lookups_
     if not (lookups_live and isinstance(compiled, int) and isinstance(held, int) and compiled < held):
         return ""
     count = f"{compiled:,} of {held:,} assets"
-    if not isinstance(read_at, (int, float)) or read_at <= 0:
+    # a corrupt record ("at": NaN, 1e20, negative) names no date and never raises out of the meter or status
+    if not isinstance(read_at, (int, float)) or not math.isfinite(read_at) or not 0 < read_at <= LATEST_READ_AT:
         return f"{count}, from an older full read"
-    day = time.gmtime(read_at)
-    return f"{count}, last full read {time.strftime('%b', day)} {day.tm_mday}"
+    current = time.time() if now is None else now
+    day, today = time.gmtime(read_at), time.gmtime(current)
+    date = f"{time.strftime('%b', day)} {day.tm_mday}"
+    if read_at > current + FUTURE_SLACK_SECONDS:   # a clock that was wrong when it was written, or is now
+        return f"{count}, from a full read dated {date} {day.tm_year}, in the future"
+    return f"{count}, last full read {date}" + ("" if day.tm_year == today.tm_year else f" {day.tm_year}")
 
 
 def catching_up(cg_id: str) -> bool:
