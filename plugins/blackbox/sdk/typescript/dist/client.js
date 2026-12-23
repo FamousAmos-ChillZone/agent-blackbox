@@ -21,7 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as discovery from "./discovery.js";
 import { Events } from "./events.js";
-import { decodeHealth, decodeVerdict } from "./decode.js";
+import { decodeHealth, decodeVerdict } from "./generated/decode.js";
 import * as ns from "./namespaces.js";
 import { Transport } from "./transport.js";
 export const API = "v1";

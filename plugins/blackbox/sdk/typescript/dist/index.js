@@ -14,6 +14,6 @@ export { API, AgentClient, Client, MIN_ENGINE_VERSION, connect, newIdempotencyKe
 export { Agent } from "./agent.js";
 export * from "./errors.js";
 export { EventStream, Subscription } from "./events.js";
-export { ROUTES } from "./models.js";
+export { ROUTES } from "./generated/models.js";
 export { Change, PageNotFollowable } from "./namespaces.js";
 export { proveListener } from "./listener.js";

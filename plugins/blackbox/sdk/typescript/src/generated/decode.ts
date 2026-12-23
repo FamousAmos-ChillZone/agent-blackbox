@@ -3,7 +3,7 @@
 // GENERATED from the engine's public records (plugins/blackbox/engine) by `python -m plugins.blackbox.engine.contract`.
 // Do not edit: change the source and regenerate.
 
-import { EngineError } from "./errors.ts";
+import { EngineError } from "../errors.ts";
 import type * as m from "./models.ts";
 
 type Json = Record<string, unknown>;

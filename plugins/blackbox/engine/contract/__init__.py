@@ -7,7 +7,7 @@ Usage::
     contract.openapi_text()         # == plugins/blackbox/sdk/openapi.json
     contract.python_models_text()   # == plugins/blackbox/sdk/python/blackbox/models.py
     contract.python_routes_text()   # == plugins/blackbox/sdk/python/blackbox/routes.py
-    contract.typescript_models_text()   # == plugins/blackbox/sdk/typescript/src/models.ts
+    contract.typescript_models_text()   # == plugins/blackbox/sdk/typescript/src/generated/models.ts
 
 Regenerate the committed files after changing a record or a route::
 
@@ -36,8 +36,8 @@ PYTHON_RECORD_FILE = SDK_FOLDER / "python" / "blackbox" / "_record.py"
 #: The folder the client's model parts (``python_model_parts``, paths relative to it) are written under.
 PYTHON_CLIENT_FOLDER = SDK_FOLDER / "python" / "blackbox"
 PYTHON_ROUTES_FILE = SDK_FOLDER / "python" / "blackbox" / "routes.py"
-TYPESCRIPT_MODELS_FILE = SDK_FOLDER / "typescript" / "src" / "models.ts"
-TYPESCRIPT_DECODERS_FILE = SDK_FOLDER / "typescript" / "src" / "decode.ts"
+TYPESCRIPT_MODELS_FILE = SDK_FOLDER / "typescript" / "src" / "generated" / "models.ts"
+TYPESCRIPT_DECODERS_FILE = SDK_FOLDER / "typescript" / "src" / "generated" / "decode.ts"
 
 
 def write_generated() -> list[Path]:

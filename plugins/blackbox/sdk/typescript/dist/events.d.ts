@@ -12,7 +12,7 @@
  * hands it to you; a subscription calls its handler for it when it listens to "gap" or "*", and otherwise
  * keeps it in `gaps` and warns. While the engine is away a stream waits and resumes from the same cursor.
  */
-import type * as m from "./models.ts";
+import type * as m from "./generated/models.ts";
 import { type Page, type Requester } from "./namespaces.ts";
 export declare const MAX_WAIT_SECONDS = 25;
 export interface StreamOptions {

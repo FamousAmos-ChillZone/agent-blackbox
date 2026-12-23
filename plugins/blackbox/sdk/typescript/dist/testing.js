@@ -23,7 +23,7 @@ import os from "node:os";
 import path from "node:path";
 import { API, MIN_ENGINE_VERSION, connect } from "./client.js";
 import { KEY_FILE, RECORD_FILE } from "./discovery.js";
-import * as m from "./models.js";
+import * as m from "./generated/models.js";
 import { BY_STATUS } from "./errors.js";
 import { bearer, sign } from "./proof.js";
 /** The operations it serves; every other v1 route answers 501. */

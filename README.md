@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,017 Python files, 151,989 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,017 Python files, 151,991 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,7 +936,7 @@ plugins/blackbox/
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,721 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 68 | 8,987 | `██████` |
+| `dashboard/` | 68 | 8,989 | `██████` |
 | `ruleset/` | 46 | 8,410 | `█████` |
 | `engine/` | 38 | 5,988 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
@@ -1504,7 +1504,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 68 files · 8,987 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 68 files · 8,989 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -2023,7 +2023,7 @@ Click a module to open its file list.
 | `contract/client_source.py` | The Python client's models (``blackbox/models.py`` and its parts), generated from the public records |
 | `contract/openapi.py` | The OpenAPI document of ``/api/v1``, built from the route table and the public records |
 | `contract/routes.py` | The v1 routes: every operation an application may call, who may call it, and what it takes and gives |
-| `contract/typescript_source.py` | The TypeScript client's records and route scopes (``sdk/typescript/src/models.ts``), generated from the |
+| `contract/typescript_source.py` | The TypeScript client's records and route scopes (``sdk/typescript/src/generated/models.ts``), generated from the |
 | `conversation/__init__.py` | Conversation text through v1: the person's switch for who may READ the conversation text |
 | `conversation/read.py` | Reading the conversation around ONE finding occurrence through v1 (DEC-290, design §16.3; privacy review L1, L2, (b); security review |
 | `conversation/setting.py` | The person's switch for conversation text read through v1: who may READ the conversation |

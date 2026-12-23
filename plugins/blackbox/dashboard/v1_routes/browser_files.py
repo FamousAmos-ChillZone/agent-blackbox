@@ -3,8 +3,8 @@
 (``dashboard/static/v1_client.js``).
 
 Only :data:`CORE_FILES` are served — the import closure of ``dist/core.js``, nothing that needs Node (a test keeps the
-list equal to the closure) — and only by name: no path is ever joined from the request. GET only; the browser boundary
-checks Host as for every page file.
+list equal to the closure) — and only by an exact name on that list: no path is ever joined from the request.
+GET only; the browser boundary checks Host as for every page file.
 
 Usage (``v1_routes.register``)::
 
@@ -20,7 +20,9 @@ from typing import Any
 DIST = Path(__file__).resolve().parents[2] / "sdk" / "typescript" / "dist"
 PAGE_MODULE = Path(__file__).resolve().parents[1] / "static" / "v1_client.js"
 #: ``dist/core.js`` and every file it imports (``@umanitek/blackbox/core``).
-CORE_FILES = ("core.js", "decode.js", "errors.js", "events.js", "models.js", "namespaces.js", "wire.js")
+#: A file the contract generator writes sits in ``generated/``, named with that folder: the list is matched whole.
+CORE_FILES = ("core.js", "errors.js", "events.js", "generated/decode.js", "generated/models.js", "namespaces.js",
+              "wire.js")
 NO_CACHE = {"Cache-Control": "no-cache"}
 
 
@@ -35,7 +37,7 @@ def register(app: Any) -> None:
     def page_module() -> Any:
         return FileResponse(str(PAGE_MODULE), media_type="application/javascript", headers=NO_CACHE)
 
-    app.add_api_route("/sdk/core/{name}", core_file, methods=["GET"], include_in_schema=False)
+    app.add_api_route("/sdk/core/{name:path}", core_file, methods=["GET"], include_in_schema=False)
     app.add_api_route("/v1-client.js", page_module, methods=["GET"], include_in_schema=False)
 
 

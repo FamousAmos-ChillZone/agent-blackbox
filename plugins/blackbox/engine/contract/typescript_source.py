@@ -1,10 +1,10 @@
-"""The TypeScript client's records and route scopes (``sdk/typescript/src/models.ts``), generated from the
+"""The TypeScript client's records and route scopes (``sdk/typescript/src/generated/models.ts``), generated from the
 public records and the route table, as the Python client's are (``client_source``).
 
 Usage::
 
     typescript_models_text()     # the exact text committed in the TypeScript client
-    typescript_decoders_text()   # its decoders (``src/decode.ts``): one ``decodeX(body)`` per record
+    typescript_decoders_text()   # its decoders (``src/generated/decode.ts``): one ``decodeX(body)`` per record
 
 A decoder mirrors the Python client's ``_Record.from_json``: a field the answer carries is kept as sent, a missing one
 takes the record's default (an empty list or map, or the nested record's own defaults, where the record builds one),
@@ -76,7 +76,7 @@ _DECODE_HEADER = """// The TypeScript client's decoders: one per record, from a 
 // GENERATED from the engine's public records (plugins/blackbox/engine) by `python -m plugins.blackbox.engine.contract`.
 // Do not edit: change the source and regenerate.
 
-import { EngineError } from "./errors.ts";
+import { EngineError } from "../errors.ts";
 import type * as m from "./models.ts";
 
 type Json = Record<string, unknown>;
@@ -133,7 +133,7 @@ def _decoder(name: str, model: type) -> str:
 
 
 def typescript_decoders_text() -> str:
-    """The committed TypeScript decoders' exact text (``src/decode.ts``)."""
+    """The committed TypeScript decoders' exact text (``src/generated/decode.ts``)."""
     body = "\n".join(_decoder(name, model) for name, model in models.MODELS.items())
     table = "\n".join(f"  {name}: decode{name}," for name in models.MODELS)
     return (_DECODE_HEADER + body + "\n\n/** Each record's decoder, by the record's name (a route's `response`). */\n"

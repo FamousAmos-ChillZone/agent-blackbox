@@ -14,8 +14,8 @@
  */
 
 import { EngineConnectionLost, EngineNotRunning, EngineTimeout } from "./errors.ts";
-import { decodeEvent } from "./decode.ts";
-import type * as m from "./models.ts";
+import { decodeEvent } from "./generated/decode.ts";
+import type * as m from "./generated/models.ts";
 import { makePage, op, type Page, type Requester } from "./namespaces.ts";
 
 const PATH = op("events.read").path;   // from the generated route table (S1)

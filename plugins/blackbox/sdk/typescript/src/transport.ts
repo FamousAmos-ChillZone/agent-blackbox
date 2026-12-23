@@ -22,7 +22,7 @@ import http from "node:http";
 import type { Socket } from "node:net";
 import { CLIENT_HEADERS } from "./version.ts";
 import { DOC_PATH, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, fromAnswer } from "./errors.ts";
-import { ROUTES } from "./models.ts";
+import { ROUTES } from "./generated/models.ts";
 import * as proof from "./proof.ts";
 import { HELD, type Answer } from "./wire.ts";
 

@@ -2,7 +2,7 @@
 conformance suite (``test_blackbox_conformance.py``), which runs every scenario on both clients.
 
 Contracts:
-- the committed ``src/models.ts`` is exactly what the engine's records and route table generate;
+- the committed ``src/generated/models.ts`` is exactly what the engine's records and route table generate;
 - the TypeScript sources type-check (``tsc --noEmit``), its ``test/types.ts`` type contract included;
 - the guard's shell tools are the engine's own list.
 """
@@ -27,7 +27,7 @@ RUN_SECONDS = 60
 
 
 def test_the_committed_typescript_models_are_what_the_source_generates():
-    committed = (TS / "src" / "models.ts").read_text(encoding="utf-8")
+    committed = (TS / "src" / "generated" / "models.ts").read_text(encoding="utf-8")
     assert committed == contract.typescript_models_text(), "run: python -m plugins.blackbox.engine.contract"
 
 
@@ -55,7 +55,7 @@ def test_every_typescript_call_takes_its_method_and_path_from_the_generated_rout
     """The code-quality review, S1, as the Python client's test holds it: every route resolves to its own method and
     path with an encoded id; a missing id, an id a route does not take and an unknown operation all throw."""
     dist = json.dumps((TS / "dist" / "namespaces.js").as_uri())
-    models = json.dumps((TS / "dist" / "models.js").as_uri())
+    models = json.dumps((TS / "dist" / "generated" / "models.js").as_uri())
     script = f"""
       const {{ op }} = await import({dist}); const {{ ROUTES }} = await import({models});
       const wrong = ROUTES.filter((r) => {{ const t = op(r.operation, r.path.includes("{{id}}") ? "a/b?c" : undefined);
@@ -69,7 +69,7 @@ def test_every_typescript_call_takes_its_method_and_path_from_the_generated_rout
 
 
 def test_the_committed_typescript_decoders_are_what_the_source_generates():
-    committed = (TS / "src" / "decode.ts").read_text(encoding="utf-8")
+    committed = (TS / "src" / "generated" / "decode.ts").read_text(encoding="utf-8")
     assert committed == contract.typescript_decoders_text(), "run: python -m plugins.blackbox.engine.contract"
 
 
@@ -83,7 +83,7 @@ def test_the_typescript_client_decodes_an_answer_as_the_python_client_does():
     if sdk_python not in sys.path:
         sys.path.insert(0, sdk_python)
     from blackbox import models as py_models
-    decode = json.dumps((TS / "dist" / "decode.js").as_uri())
+    decode = json.dumps((TS / "dist" / "generated" / "decode.js").as_uri())
     errors_js = json.dumps((TS / "dist" / "errors.js").as_uri())
     answer = {"decision": "block", "findings": [{"id": "f1", "category": "dependency", "severity": "high"}],
               "newer_field": 7}

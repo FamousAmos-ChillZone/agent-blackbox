@@ -11,7 +11,7 @@
  */
 export * from "./errors.js";
 export { Events, EventStream, Subscription } from "./events.js";
-export * as models from "./models.js"; // the records, as models.Verdict, models.Settings, …
-export { ROUTES } from "./models.js";
+export * as models from "./generated/models.js"; // the records, as models.Verdict, models.Settings, …
+export { ROUTES } from "./generated/models.js";
 export * from "./namespaces.js";
 export { HELD } from "./wire.js";

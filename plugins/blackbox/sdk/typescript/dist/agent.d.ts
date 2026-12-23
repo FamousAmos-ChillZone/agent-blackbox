@@ -10,7 +10,7 @@
  * for the person (no answer is no). COOPERATIVE, NOT A BOUNDARY (S3): Blackbox's hooks and sandbox guard the
  * rest. Each check carries `custom:<name>`, so a developer's agent never names a catalogue agent.
  */
-import type * as m from "./models.ts";
+import type * as m from "./generated/models.ts";
 export declare const NAME: RegExp;
 export declare const PREFIX = "custom:";
 /** The tools the engine reads a shell command from (its `shell_shapes.SHELL_TOOLS`; a test keeps the two equal). */

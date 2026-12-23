@@ -15,7 +15,7 @@
  */
 import { Agent, type AgentOptions } from "./agent.ts";
 import { Events } from "./events.ts";
-import type * as m from "./models.ts";
+import type * as m from "./generated/models.ts";
 import * as ns from "./namespaces.ts";
 import { type Answer } from "./transport.ts";
 export declare const API = "v1";

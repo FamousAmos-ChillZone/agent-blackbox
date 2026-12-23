@@ -12,7 +12,7 @@
 
 export * from "./errors.ts";
 export { Events, EventStream, Subscription, type StreamOptions } from "./events.ts";
-export * as models from "./models.ts";   // the records, as models.Verdict, models.Settings, …
-export { ROUTES } from "./models.ts";
+export * as models from "./generated/models.ts";   // the records, as models.Verdict, models.Settings, …
+export { ROUTES } from "./generated/models.ts";
 export * from "./namespaces.ts";
 export { HELD, type Answer } from "./wire.ts";

@@ -2,7 +2,7 @@
 //
 // GENERATED from the engine's public records (plugins/blackbox/engine) by `python -m plugins.blackbox.engine.contract`.
 // Do not edit: change the source and regenerate.
-import { EngineError } from "./errors.js";
+import { EngineError } from "../errors.js";
 function fields(body) {
     return body !== null && typeof body === "object" && !Array.isArray(body) ? body : {};
 }

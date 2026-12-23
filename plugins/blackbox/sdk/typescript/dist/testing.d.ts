@@ -17,7 +17,7 @@
  * status (401). A route it does not serve answers 501, never a made-up success.
  */
 import { type AgentClient, type ConnectOptions } from "./client.ts";
-import * as m from "./models.ts";
+import * as m from "./generated/models.ts";
 /** The operations it serves; every other v1 route answers 501. */
 export declare const SERVED: readonly ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request", "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage", "agents.instance_actions", "agents.profiles", "agents.process", "jobs.get"];
 /** What `troubleOnCheck` can make a check answer (the client must block on each, security review S3). */

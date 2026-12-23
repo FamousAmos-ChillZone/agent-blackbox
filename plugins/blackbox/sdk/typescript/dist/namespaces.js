@@ -11,8 +11,8 @@
  * Not here on purpose: the assistant and per-shield actions.
  */
 import { ApprovalDenied, ApprovalExpired, BY_CODE, EngineError } from "./errors.js";
-import { ROUTES } from "./models.js";
-import { DECODERS, decodeApproval } from "./decode.js";
+import { ROUTES } from "./generated/models.js";
+import { DECODERS, decodeApproval } from "./generated/decode.js";
 import { HELD } from "./wire.js";
 export const POLL_MS = 500;
 /** Each v1 operation's route by its id: the generated `ROUTES` is the one place a method and path are written (S1). */

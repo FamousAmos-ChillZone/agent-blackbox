@@ -12,9 +12,9 @@
  */
 
 import { ApprovalDenied, ApprovalExpired, BY_CODE, EngineError } from "./errors.ts";
-import type * as m from "./models.ts";
-import { ROUTES } from "./models.ts";
-import { DECODERS, decodeApproval } from "./decode.ts";
+import type * as m from "./generated/models.ts";
+import { ROUTES } from "./generated/models.ts";
+import { DECODERS, decodeApproval } from "./generated/decode.ts";
 import { HELD, type Answer } from "./wire.ts";
 
 export const POLL_MS = 500;

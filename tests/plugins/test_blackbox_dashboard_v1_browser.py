@@ -9,6 +9,7 @@ Contracts:
 
 from __future__ import annotations
 
+import posixpath
 import re
 from pathlib import Path
 
@@ -17,7 +18,7 @@ from _blackbox_loader import load_blackbox
 from _v1_app import build_v1
 
 browser_files = load_blackbox("dashboard.v1_routes.browser_files")
-IMPORT = re.compile(r"""from\s+["']\./([A-Za-z0-9_-]+\.js)["']""")
+IMPORT = re.compile(r"""from\s+["'](\.\.?/[A-Za-z0-9_/.-]+\.js)["']""")
 
 
 def _closure(first: str) -> set[str]:
@@ -26,7 +27,9 @@ def _closure(first: str) -> set[str]:
         name = todo.pop()
         if name not in seen:
             seen.add(name)
-            todo += IMPORT.findall((browser_files.DIST / name).read_text(encoding="utf-8"))
+            text = (browser_files.DIST / name).read_text(encoding="utf-8")
+            folder = posixpath.dirname(name)
+            todo += [posixpath.normpath(posixpath.join(folder, found)) for found in IMPORT.findall(text)]
     return seen
 
 
@@ -43,7 +46,8 @@ def test_each_core_file_is_served_by_name_only(v1):
     for name in browser_files.CORE_FILES:
         answer = v1.client.get(f"/sdk/core/{name}")
         assert answer.status_code == 200 and answer.headers["content-type"].startswith("application/javascript"), name
-    for name in ("client.js", "transport.js", "proof.js", "..%2Fpackage.json", "index.js"):
+    for name in ("client.js", "transport.js", "proof.js", "..%2Fpackage.json", "index.js", "generated/../client.js",
+                 "decode.js", "models.js"):
         assert v1.client.get(f"/sdk/core/{name}").status_code == 404, name
 
 

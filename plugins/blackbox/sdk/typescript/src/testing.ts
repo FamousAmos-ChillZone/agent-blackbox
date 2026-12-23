@@ -24,7 +24,7 @@ import os from "node:os";
 import path from "node:path";
 import { API, MIN_ENGINE_VERSION, connect, type AgentClient, type ConnectOptions } from "./client.ts";
 import { KEY_FILE, RECORD_FILE } from "./discovery.ts";
-import * as m from "./models.ts";
+import * as m from "./generated/models.ts";
 import { BY_STATUS } from "./errors.ts";
 import { bearer, sign } from "./proof.ts";
 

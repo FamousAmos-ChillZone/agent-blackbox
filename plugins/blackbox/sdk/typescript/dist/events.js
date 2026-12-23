@@ -13,7 +13,7 @@
  * keeps it in `gaps` and warns. While the engine is away a stream waits and resumes from the same cursor.
  */
 import { EngineConnectionLost, EngineNotRunning, EngineTimeout } from "./errors.js";
-import { decodeEvent } from "./decode.js";
+import { decodeEvent } from "./generated/decode.js";
 import { makePage, op } from "./namespaces.js";
 const PATH = op("events.read").path; // from the generated route table (S1)
 export const MAX_WAIT_SECONDS = 25;

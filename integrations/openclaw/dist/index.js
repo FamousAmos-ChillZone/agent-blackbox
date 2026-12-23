@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:65ef7df56d1a03c3931329ee34f200a3bf533d0608dba34ad916ca8493fde059 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:07f78715ed0b86175f5d5c1cbf5b961d6a9ec6741edf3f43bab7dbef283318d2 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3986,7 +3986,7 @@ function readOwnerKey(home) {
   }
 }
 
-// ../../plugins/blackbox/sdk/typescript/dist/decode.js
+// ../../plugins/blackbox/sdk/typescript/dist/generated/decode.js
 function fields(body) {
   return body !== null && typeof body === "object" && !Array.isArray(body) ? body : {};
 }
@@ -5383,7 +5383,7 @@ var DECODERS2 = {
   ShieldSettingsChange: decodeShieldSettingsChange
 };
 
-// ../../plugins/blackbox/sdk/typescript/dist/models.js
+// ../../plugins/blackbox/sdk/typescript/dist/generated/models.js
 var ROUTES = [
   { method: "GET", path: "/api/v1/health", operation: "health.get", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false, response: "Health" },
   { method: "POST", path: "/api/v1/check", operation: "check.run", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false, response: "Verdict" },

@@ -16,7 +16,7 @@ export { API, AgentClient, Client, MIN_ENGINE_VERSION, connect, newIdempotencyKe
 export { Agent, type AgentOptions } from "./agent.ts";
 export * from "./errors.ts";
 export { EventStream, Subscription, type StreamOptions } from "./events.ts";
-export type * from "./models.ts";
-export { ROUTES } from "./models.ts";
+export type * from "./generated/models.ts";
+export { ROUTES } from "./generated/models.ts";
 export { Change, PageNotFollowable, type Page } from "./namespaces.ts";
 export { proveListener, type ListenerProof } from "./listener.ts";

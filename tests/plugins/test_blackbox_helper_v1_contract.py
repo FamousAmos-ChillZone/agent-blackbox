@@ -6,7 +6,7 @@ Contracts:
 - the helper rows are exactly the three plan GETs and the four report POSTs, in the ``helper`` tag, every scope,
   ``internal``, and each one is delegated (``dashboard.v1_routes.DELEGATED``) to exactly one old shield endpoint;
 - ``openapi.json`` lists each with ``x-internal: true``; the generated client route tables (Python ``routes.py``,
-  TypeScript ``models.ts``) name none of them;
+  TypeScript ``generated/models.ts``) name none of them;
 - drift guard (§14.2.3): the Rust helper's path table (``V1_ROUTES``, pairs of the old path and the v1 path) is
   exactly the contract's helper rows and their delegation targets — the two halves can not drift apart.
 """
@@ -72,7 +72,7 @@ def test_the_spec_lists_the_helper_rows_marked_internal_and_the_public_ones_not(
 
 def test_the_public_clients_generate_nothing_for_the_helper_rows():
     python_routes = (SDK / "python" / "blackbox" / "routes.py").read_text(encoding="utf-8")
-    typescript = (SDK / "typescript" / "src" / "models.ts").read_text(encoding="utf-8")
+    typescript = (SDK / "typescript" / "src" / "generated" / "models.ts").read_text(encoding="utf-8")
     for route in _helper_rows():
         assert route.path not in python_routes and route.operation not in python_routes, route.operation
         assert route.path not in typescript and route.operation not in typescript, route.operation

@@ -22,8 +22,8 @@ import fs from "node:fs";
 import path from "node:path";
 import * as discovery from "./discovery.ts";
 import { Events } from "./events.ts";
-import { decodeHealth, decodeVerdict } from "./decode.ts";
-import type * as m from "./models.ts";
+import { decodeHealth, decodeVerdict } from "./generated/decode.ts";
+import type * as m from "./generated/models.ts";
 import * as ns from "./namespaces.ts";
 import { Transport, type Answer, type OwnerProof } from "./transport.ts";
 

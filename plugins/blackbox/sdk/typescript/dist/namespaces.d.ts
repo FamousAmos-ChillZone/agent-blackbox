@@ -10,7 +10,7 @@
  *
  * Not here on purpose: the assistant and per-shield actions.
  */
-import type * as m from "./models.ts";
+import type * as m from "./generated/models.ts";
 import { type Answer } from "./wire.ts";
 export declare const POLL_MS = 500;
 /** Where one call goes: the route's method, its path with the id filled in, and the record it answers with. */

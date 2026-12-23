@@ -12,7 +12,7 @@
  */
 
 import { Blocked } from "./errors.ts";
-import type * as m from "./models.ts";
+import type * as m from "./generated/models.ts";
 
 export const NAME = /^[a-z0-9][a-z0-9-]{0,47}$/;
 export const PREFIX = "custom:";

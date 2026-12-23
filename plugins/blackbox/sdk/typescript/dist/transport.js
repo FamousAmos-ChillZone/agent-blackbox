@@ -20,7 +20,7 @@
 import http from "node:http";
 import { CLIENT_HEADERS } from "./version.js";
 import { DOC_PATH, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, fromAnswer } from "./errors.js";
-import { ROUTES } from "./models.js";
+import { ROUTES } from "./generated/models.js";
 import * as proof from "./proof.js";
 import { HELD } from "./wire.js";
 export { HELD };

@@ -78,7 +78,7 @@ def test_the_public_contract_attributes_nothing_to_a_person():
     "<Name>'s R5"); a doc names the review it comes from (the security review, the privacy review)."""
     import re
     credited = re.compile(r"\b[A-Z][a-z]+'s (review|owner review|nit|rule|connection rule|live proof|words|[A-Z]{1,2}\d)")
-    generated = [SDK / "openapi.json", PY_SDK / "blackbox" / "models.py", TS_SDK / "src" / "models.ts",
+    generated = [SDK / "openapi.json", PY_SDK / "blackbox" / "models.py", TS_SDK / "src" / "generated" / "models.ts",
                  *sorted((PY_SDK / "blackbox" / "_models").glob("*.py"))]
     for path in generated:
         found = credited.search(path.read_text(encoding="utf-8"))
@@ -104,7 +104,7 @@ def test_the_public_spec_carries_no_internal_record_number_or_design_section():
     lesson, a fix, an issue) or a section of the internal design, which a reader outside the team can not open."""
     import re
     internal = re.compile(r"\b(DEC|LES|FIX|BB|KI)-[A-Z0-9-]*\d|§\s?\d|\bdesign §")
-    for path in (SDK / "openapi.json", PY_SDK / "blackbox" / "models.py", TS_SDK / "src" / "models.ts",
+    for path in (SDK / "openapi.json", PY_SDK / "blackbox" / "models.py", TS_SDK / "src" / "generated" / "models.ts",
                  *sorted((PY_SDK / "blackbox" / "_models").glob("*.py"))):
         found = internal.search(path.read_text(encoding="utf-8"))
         assert found is None, f"{path.name}: {found.group(0)!r}"
