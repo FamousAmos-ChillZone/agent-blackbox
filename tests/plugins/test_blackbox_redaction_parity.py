@@ -156,7 +156,7 @@ def _glued_cases() -> list[str]:
               "sk-" + "Ab1" * 16, "AKIA" + "AB12" * 4, "glpat-" + "Ab1-" * 6, "xoxb-" + "1234-" * 4,
               "AIza" + "Ab1_-" * 7, "sk_live_" + "Ab1" * 8, "hf_" + "Ab1" * 12]
     glued = [f"{glue}{token} done" for token in tokens for glue in ("x", "é", "Z9")]
-    return glued + ["run task-" + "abcdefgh" * 3 + " and laughs_counter_" + "abcdefgh" * 3 + " now"]
+    return glued + ["parity only: run task-" + "abcdefgh" * 3 + " and laughs_counter_" + "abcdefgh" * 3 + " now"]
 
 
 def _cases() -> list[str]:
