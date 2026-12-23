@@ -80,7 +80,7 @@ def _run(action="install", dialog=None, parents=PERSON, env=None, say=None):
 
 def _issue(action="install"):
     """The click's ticket, its secret kept for the run (as the pipe would hand it to elevate)."""
-    ticket, _PATCH["secret"] = _issue(action)
+    ticket, _PATCH["secret"] = root_ticket.issue(action)
     return ticket
 
 
@@ -346,6 +346,7 @@ def test_the_secret_travels_by_an_inherited_pipe(home):
     import os
     _, secret = root_ticket.issue("install")
     fd = root_ticket.hand_over(secret)
+    assert fd >= root_ticket.SECRET_FD_FLOOR   # above the installer's own (exec 9<>/dev/tty)
     try:
         assert root_ticket.read_secret({root_ticket.SECRET_FD_VARIABLE: str(fd)}) == secret
     finally:
@@ -354,3 +355,22 @@ def test_the_secret_travels_by_an_inherited_pipe(home):
         except OSError:
             pass
     assert root_ticket.read_secret({}) == "" and root_ticket.read_secret({root_ticket.SECRET_FD_VARIABLE: "x"}) == ""
+
+
+def test_the_pipe_survives_the_installer_s_shell_and_its_own_descriptors(home):
+    """Through bash (which opens and closes 9 itself, as the installer's terminal probe does) into the root step's
+    python, as setup runs it: the secret arrives whole."""
+    import os
+    import subprocess
+    import sys
+    _, secret = root_ticket.issue("install")
+    fd = root_ticket.hand_over(secret)
+    try:
+        script = ('exec 9</dev/null; exec 9>&-; "$PY" -I -c "import os; '
+                  f'print(os.read(int(os.environ[\'{root_ticket.SECRET_FD_VARIABLE}\']), 256).decode())"')
+        done = subprocess.run(["/bin/bash", "-c", script], capture_output=True, text=True, timeout=30, check=False,
+                              pass_fds=(fd,), env={"PATH": "/usr/bin:/bin", "PY": sys.executable,
+                                                   root_ticket.SECRET_FD_VARIABLE: str(fd)})
+    finally:
+        os.close(fd)
+    assert done.stdout.strip() == secret, done.stderr
