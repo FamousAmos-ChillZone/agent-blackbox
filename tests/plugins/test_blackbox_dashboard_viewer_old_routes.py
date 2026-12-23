@@ -159,7 +159,9 @@ def test_the_viewer_key_from_an_agents_process_is_refused_on_the_old_routes_and_
     for path in ("/api/verified-sync", "/"):
         answer = v1.client.get(path, headers=headers)
         assert answer.status_code == 403, (path, answer.status_code, answer.text[:200])
-    assert [row["event"] for row in recorded] == ["sdk.owner_key_from_agent"] * 2
+    # both refused; ONE row, since one process's HIGH is merged per minute (the security review, a Low), its repeat
+    # counted on the next row written for it
+    assert [row["event"] for row in recorded] == ["sdk.owner_key_from_agent"]
     assert recorded[0]["detail"] == {"agent": "claude-code", "pid": 4242}
     recorded.clear()
     v1.caller["asker"] = v1.asker(pid=4244, program="/usr/bin/python3", signer="", agent="", read=False)

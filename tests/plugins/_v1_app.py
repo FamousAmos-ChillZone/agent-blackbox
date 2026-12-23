@@ -24,6 +24,7 @@ def build_v1(tmp_path, monkeypatch):
     (tmp_path / "bb").mkdir()
     server = load_blackbox("dashboard.server")
     v1_routes = load_blackbox("dashboard.v1_routes")
+    monkeypatch.setattr(v1_routes.scope, "_last_written", {})   # each app's HIGH findings merge on their own (a Low)
     asker = load_blackbox("agent_hooks").Asker
     caller = {"asker": asker(pid=0, program="", signer="", agent="", read=False)}
     monkeypatch.setattr(v1_routes.scope, "asker_of", lambda _request: caller["asker"])

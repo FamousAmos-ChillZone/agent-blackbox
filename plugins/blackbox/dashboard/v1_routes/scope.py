@@ -29,6 +29,8 @@ from __future__ import annotations
 import logging
 import re
 import secrets
+import time
+import threading
 from dataclasses import dataclass, replace
 from typing import Any, Optional
 
@@ -68,27 +70,47 @@ class Caller:
 def record_high(*, agent: str, pid: int, client: str = "") -> None:
     """S1's HIGH finding: Blackbox's owner key was used from an agent's process (its bearer, or the read-only view's
     key derived from it: either means the agent read a key file it is refused)."""
-    _record_escalation("sdk.owner_key_from_agent", "blackbox-owner-key-from-agent",
-                       "An agent's process used Blackbox's owner key or its read-only key", agent=agent, pid=pid,
-                       client=client)
-    logger.warning("blackbox: the owner key was used from agent %s (pid %s); treated as that agent", agent, pid)
+    if _record_escalation("sdk.owner_key_from_agent", "blackbox-owner-key-from-agent",
+                          "An agent's process used Blackbox's owner key or its read-only key", agent=agent, pid=pid,
+                          client=client):
+        logger.warning("blackbox: the owner key was used from agent %s (pid %s); treated as that agent", agent, pid)
 
 
 def record_unplaced(*, pid: int, client: str = "") -> None:
     """S1's sibling HIGH finding: the owner bearer came from a process Blackbox could not place (none found, or its
     parents unread), so it could not tell it was not an agent's; the request was answered as UNIDENTIFIED."""
-    _record_escalation("sdk.owner_key_unplaced", "blackbox-owner-key-from-unplaced-process",
-                       "Blackbox's owner key was used from a process it could not tell apart from an agent's", pid=pid,
-                       client=client)
-    logger.warning("blackbox: the owner key was used from a process that could not be placed (pid %s); unidentified", pid)
+    if _record_escalation("sdk.owner_key_unplaced", "blackbox-owner-key-from-unplaced-process",
+                          "Blackbox's owner key was used from a process it could not tell apart from an agent's",
+                          pid=pid, client=client):
+        logger.warning("blackbox: the owner key was used from a process that could not be placed (pid %s); unidentified",
+                       pid)
 
 
-def _record_escalation(event: str, identifier: str, title: str, *, pid: int, client: str, agent: str = "") -> None:
-    """One HIGH escalation finding on the audit trail, in the shape S1's findings share."""
+#: One row per (finding, process) at most this often; the repeats in between are counted on the next row.
+MERGE_SECONDS = 60.0
+_clock = time.monotonic
+#: (finding id, pid) -> (when its last row was written, the repeats since).
+_last_written: dict[tuple[str, int], tuple[float, int]] = {}
+_merging = threading.Lock()
+
+
+def _record_escalation(event: str, identifier: str, title: str, *, pid: int, client: str, agent: str = "") -> bool:
+    """One HIGH escalation finding on the audit trail, in the shape S1's findings share — merged per process per
+    minute (the security review, a Low: a host where every lookup fails, or a stolen key sent in a loop, must not
+    flood the trail). Answers whether a row was written (False: counted on the next one)."""
+    key, now = (identifier, pid), _clock()
+    with _merging:
+        last, repeats = _last_written.get(key, (None, 0))
+        if last is not None and now - last < MERGE_SECONDS:
+            _last_written[key] = (last, repeats + 1)
+            return False
+        _last_written[key] = (now, 0)
     finding = {"identifier": identifier, "category": "escalation", "severity": "high", "title": title,
                "tool_name": "blackbox-api", "confirmed": True, "source": "custom"}
-    detail = {**({"agent": agent} if agent else {}), "pid": pid, **({"client": client} if client else {})}
+    detail = {**({"agent": agent} if agent else {}), "pid": pid, **({"client": client} if client else {}),
+              **({"repeats": repeats} if repeats else {})}
     audit.record(event=event, findings=[finding], detail=detail)
+    return True
 
 
 def _presents(request: Any, expected: str) -> bool:

@@ -211,6 +211,7 @@ def test_an_opaque_id_is_keyed_by_a_secret_of_this_blackbox_so_a_guest_can_not_g
 
 def test_the_s1_finding_names_either_key():
     scope = load_blackbox("dashboard.v1_routes.scope")
+    scope._last_written.clear()   # no earlier test's row for this pid merges this one (one row per process a minute)
     recorded = []
     audit = load_blackbox("audit")
     original = audit.record
