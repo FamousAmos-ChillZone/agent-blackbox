@@ -846,34 +846,96 @@ export interface OpenPlaceChange {
 export interface AgentStop {
     instance: string;
 }
-/** One mounted disk: where it is mounted and how full it is (percent). */
+/** One mounted disk: where it is mounted, how full it is (percent), and its size, used and free space (bytes). */
 export interface DiskUse {
     mount: string;
     percent?: number;
+    total?: number;
+    used?: number;
+    free?: number;
 }
-/** The machine now: CPU and memory use (percent), its disks, and how long it has been up (seconds). */
+/** Memory in detail (bytes): all of it, what is available, used, wired, active, inactive and free (0 where this system does not say), and swap: its size, what is used and that in percent. */
+export interface MemoryUse {
+    total?: number;
+    available?: number;
+    used?: number;
+    wired?: number;
+    active?: number;
+    inactive?: number;
+    free?: number;
+    swap_total?: number;
+    swap_used?: number;
+    swap_percent?: number;
+}
+/** One network interface: its name, whether it is up, its speed (Mb/s, 0 unknown), whether it is the loopback, its bytes and packets in and out since boot, errors and drops, and its bytes per second now. */
+export interface NetworkInterface {
+    name: string;
+    up?: boolean;
+    speed_mbps?: number;
+    loopback?: boolean;
+    bytes_in?: number;
+    bytes_out?: number;
+    packets_in?: number;
+    packets_out?: number;
+    errors?: number;
+    drops?: number;
+    rate_in?: number;
+    rate_out?: number;
+}
+/** The battery: how full (percent), whether it is plugged in, and the seconds left (None when it can not tell). */
+export interface Battery {
+    percent?: number;
+    plugged?: boolean;
+    seconds_left?: number | null;
+}
+/** The machine now: CPU use (percent; per core, the load averages, logical and physical cores), memory use (percent, and in detail), its disks, the disks' read and write bytes per second, the network interfaces, how many processes run, the battery (None without one), and how long it has been up (seconds). */
 export interface SystemStatus {
     taken_at?: number;
     cpu_percent?: number;
     memory_percent?: number;
     disks?: readonly DiskUse[];
     uptime_seconds?: number;
+    cpu_cores?: readonly number[];
+    cpu_load?: readonly number[];
+    cpu_logical?: number;
+    cpu_physical?: number;
+    memory?: MemoryUse;
+    disk_read_rate?: number;
+    disk_write_rate?: number;
+    interfaces?: readonly NetworkInterface[];
+    processes?: number;
+    battery?: Battery | null;
 }
-/** One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8, ::1); the remote address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote address ("" none). */
+/** One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8, ::1); the remote address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote address ("" none); its protocol, bytes and bytes per second; whether the Threat Firewall drops it (``dropped``) and whether the helper cut it in the last ten minutes (``cut``). */
 export interface AppConnection {
     remote_ip: string;
     remote_port?: number;
     direction?: "out" | "in";
     local?: boolean;
     threat?: string;
+    protocol?: string;
+    bytes_in?: number;
+    bytes_out?: number;
+    rate_in?: number;
+    rate_out?: number;
+    dropped?: boolean;
+    cut?: boolean;
 }
-/** One program with open connections: its name, the AI agent it belongs to ("" none) and its connections. */
+/** One program with open connections: its name, the AI agent it belongs to ("" none), its process, whether it is Blackbox's own, its bytes and bytes per second (internet; loopback apart), and its connections. */
 export interface AppTraffic {
     name: string;
     agent?: string;
     connections?: readonly AppConnection[];
+    pid?: number;
+    blackbox?: boolean;
+    bytes_in?: number;
+    bytes_out?: number;
+    rate_in?: number;
+    rate_out?: number;
+    local_rate_in?: number;
+    local_rate_out?: number;
 }
-/** Which programs talk to the internet now: bytes per second in and out (internet, then loopback) and each program. ``available`` False with ``reason`` when the system can not be read (then nothing else is filled). */
+/** Which programs talk to the internet now: bytes per second in and out (internet, then loopback), each program, and how many connections reach a listed address (``threats``). ``available`` False with ``reason`` when the system can not be read (then nothing else is filled). */
 export interface NetworkTraffic {
     taken_at?: number;
     available?: boolean;
@@ -883,6 +945,7 @@ export interface NetworkTraffic {
     local_rate_in?: number;
     local_rate_out?: number;
     apps?: readonly AppTraffic[];
+    threats?: number;
 }
 /** One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), whether its new size is ``refused`` until the person accepts it, and the date of the copy in use. */
 export interface PublicList {

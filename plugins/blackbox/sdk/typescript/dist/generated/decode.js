@@ -1061,9 +1061,52 @@ export function decodeAgentStop(body) {
 const DISKUSE_FIELDS = [
     ["mount", null],
     ["percent", () => 0.0],
+    ["total", () => 0],
+    ["used", () => 0],
+    ["free", () => 0],
 ];
 export function decodeDiskUse(body) {
     return decodeWith(body, "DiskUse", DISKUSE_FIELDS);
+}
+const MEMORYUSE_FIELDS = [
+    ["total", () => 0],
+    ["available", () => 0],
+    ["used", () => 0],
+    ["wired", () => 0],
+    ["active", () => 0],
+    ["inactive", () => 0],
+    ["free", () => 0],
+    ["swap_total", () => 0],
+    ["swap_used", () => 0],
+    ["swap_percent", () => 0.0],
+];
+export function decodeMemoryUse(body) {
+    return decodeWith(body, "MemoryUse", MEMORYUSE_FIELDS);
+}
+const NETWORKINTERFACE_FIELDS = [
+    ["name", null],
+    ["up", () => false],
+    ["speed_mbps", () => 0],
+    ["loopback", () => false],
+    ["bytes_in", () => 0],
+    ["bytes_out", () => 0],
+    ["packets_in", () => 0],
+    ["packets_out", () => 0],
+    ["errors", () => 0],
+    ["drops", () => 0],
+    ["rate_in", () => 0],
+    ["rate_out", () => 0],
+];
+export function decodeNetworkInterface(body) {
+    return decodeWith(body, "NetworkInterface", NETWORKINTERFACE_FIELDS);
+}
+const BATTERY_FIELDS = [
+    ["percent", () => 0.0],
+    ["plugged", () => false],
+    ["seconds_left", () => null],
+];
+export function decodeBattery(body) {
+    return decodeWith(body, "Battery", BATTERY_FIELDS);
 }
 const SYSTEMSTATUS_FIELDS = [
     ["taken_at", () => 0.0],
@@ -1071,6 +1114,16 @@ const SYSTEMSTATUS_FIELDS = [
     ["memory_percent", () => 0.0],
     ["disks", () => [], decodeDiskUse],
     ["uptime_seconds", () => 0.0],
+    ["cpu_cores", () => []],
+    ["cpu_load", () => []],
+    ["cpu_logical", () => 0],
+    ["cpu_physical", () => 0],
+    ["memory", () => decodeMemoryUse({}), decodeMemoryUse],
+    ["disk_read_rate", () => 0],
+    ["disk_write_rate", () => 0],
+    ["interfaces", () => [], decodeNetworkInterface],
+    ["processes", () => 0],
+    ["battery", () => null, decodeBattery],
 ];
 export function decodeSystemStatus(body) {
     return decodeWith(body, "SystemStatus", SYSTEMSTATUS_FIELDS);
@@ -1081,6 +1134,13 @@ const APPCONNECTION_FIELDS = [
     ["direction", () => "out"],
     ["local", () => false],
     ["threat", () => ""],
+    ["protocol", () => ""],
+    ["bytes_in", () => 0],
+    ["bytes_out", () => 0],
+    ["rate_in", () => 0],
+    ["rate_out", () => 0],
+    ["dropped", () => false],
+    ["cut", () => false],
 ];
 export function decodeAppConnection(body) {
     return decodeWith(body, "AppConnection", APPCONNECTION_FIELDS);
@@ -1089,6 +1149,14 @@ const APPTRAFFIC_FIELDS = [
     ["name", null],
     ["agent", () => ""],
     ["connections", () => [], decodeAppConnection],
+    ["pid", () => 0],
+    ["blackbox", () => false],
+    ["bytes_in", () => 0],
+    ["bytes_out", () => 0],
+    ["rate_in", () => 0],
+    ["rate_out", () => 0],
+    ["local_rate_in", () => 0],
+    ["local_rate_out", () => 0],
 ];
 export function decodeAppTraffic(body) {
     return decodeWith(body, "AppTraffic", APPTRAFFIC_FIELDS);
@@ -1102,6 +1170,7 @@ const NETWORKTRAFFIC_FIELDS = [
     ["local_rate_in", () => 0],
     ["local_rate_out", () => 0],
     ["apps", () => [], decodeAppTraffic],
+    ["threats", () => 0],
 ];
 export function decodeNetworkTraffic(body) {
     return decodeWith(body, "NetworkTraffic", NETWORKTRAFFIC_FIELDS);
@@ -1485,6 +1554,9 @@ export const DECODERS = {
     OpenPlaceChange: decodeOpenPlaceChange,
     AgentStop: decodeAgentStop,
     DiskUse: decodeDiskUse,
+    MemoryUse: decodeMemoryUse,
+    NetworkInterface: decodeNetworkInterface,
+    Battery: decodeBattery,
     SystemStatus: decodeSystemStatus,
     AppConnection: decodeAppConnection,
     AppTraffic: decodeAppTraffic,

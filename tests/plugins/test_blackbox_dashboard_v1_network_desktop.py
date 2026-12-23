@@ -26,6 +26,14 @@ Batch 3, remote access:
 * the owner ends a session and blocks an address: each reaches the shield with exactly its own body and applies at
   once (both only protect more: Network Shield's judge holds neither); an unknown session is the shield's own 404;
   an agent is refused both and nothing reaches the shield.
+
+Batch 4, system status and traffic, as the companion app's System and Traffic screens draw them:
+
+* the machine's CPU per core, its load and core counts, memory in detail with swap, each disk's sizes, the disks'
+  read and write rates, each network interface, how many processes run, and the battery (None without one);
+* each app's process, bytes and rates (internet and loopback apart) and whether it is Blackbox's own; each
+  connection's protocol, bytes and rates, and whether the Threat Firewall drops it or the helper cut it; how many
+  connections reach a listed address.
 """
 
 from __future__ import annotations
@@ -33,7 +41,7 @@ from __future__ import annotations
 import pytest
 from _blackbox_loader import load_blackbox
 from _v1_app import as_agent, as_plain_program
-from _v1_network import FREEZE, REMOTE, SSH_VIEW, network_v1
+from _v1_network import CONNECTIONS, FREEZE, REMOTE, SSH_VIEW, network_v1
 
 BASE = "/api/v1/shields/network-shield/"
 
@@ -210,3 +218,54 @@ def test_an_agent_is_refused_ending_a_session_and_blocking_an_address(remote_v1)
         as_agent(remote_v1)
         assert remote_v1.client.post(BASE + path, json=body).status_code == 403, path
     assert remote_v1.sent == []
+
+
+SYSTEM_FULL = {"taken_at": 5.0, "cpu": {"percent": 12.5, "cores": [10.0, 15.0], "load": [1.5, 1.2, 1.0], "logical": 2,
+                                        "physical": 1},
+               "memory": {"total": 8, "available": 4, "used": 3, "percent": 40.0, "wired": 1, "active": 2, "inactive": 1,
+                          "free": 1, "swap": {"total": 2, "used": 1, "percent": 50.0}},
+               "disks": [{"mount": "/", "total": 100, "used": 61, "free": 39, "percent": 61.0}],
+               "disk_io": {"read": 300, "write": 200},
+               "interfaces": [{"name": "en0", "up": True, "speed_mbps": 1000, "loopback": False, "bytes_in": 9,
+                               "bytes_out": 8, "packets_in": 7, "packets_out": 6, "errors": 1, "drops": 2, "rate_in": 50,
+                               "rate_out": 40}],
+               "uptime_seconds": 3600, "boot_time": 1.0, "processes": 321,
+               "battery": {"percent": 80.0, "plugged": False, "seconds_left": 7200}}
+TRAFFIC_FULL = {**CONNECTIONS, "threats": 1, "processes": [{
+    "pid": 4242, "name": "node", "agent": "Codex", "blackbox": False, "bytes_in": 1000, "bytes_out": 500, "rate_in": 90,
+    "rate_out": 45, "local_rate_in": 3, "local_rate_out": 2, "cpu": 1.0,
+    "connections": [{"protocol": "tcp", "remote_ip": "198.51.100.7", "remote_port": 443, "local_port": 51000,
+                     "direction": "out", "local": False, "threat": "malware", "bytes_in": 700, "bytes_out": 300,
+                     "rate_in": 60, "rate_out": 30, "dropped": True, "cut": False}]}]}
+
+
+def test_the_system_status_carries_what_the_system_screen_draws(tmp_path, monkeypatch):
+    v1 = network_v1(tmp_path, monkeypatch, reads={"system": SYSTEM_FULL})
+    system = _send(v1, "GET", "system").json()
+    assert (system["cpu_cores"], system["cpu_load"], system["cpu_logical"], system["cpu_physical"]) == \
+        ([10.0, 15.0], [1.5, 1.2, 1.0], 2, 1)
+    assert system["memory"] == {"total": 8, "available": 4, "used": 3, "wired": 1, "active": 2, "inactive": 1,
+                                "free": 1, "swap_total": 2, "swap_used": 1, "swap_percent": 50.0}
+    assert system["disks"] == [{"mount": "/", "percent": 61.0, "total": 100, "used": 61, "free": 39}]
+    assert (system["disk_read_rate"], system["disk_write_rate"], system["processes"]) == (300, 200, 321)
+    assert system["interfaces"] == [{"name": "en0", "up": True, "speed_mbps": 1000, "loopback": False, "bytes_in": 9,
+                                     "bytes_out": 8, "packets_in": 7, "packets_out": 6, "errors": 1, "drops": 2,
+                                     "rate_in": 50, "rate_out": 40}]
+    assert system["battery"] == {"percent": 80.0, "plugged": False, "seconds_left": 7200}
+
+
+def test_a_machine_with_no_battery_says_none(tmp_path, monkeypatch):
+    v1 = network_v1(tmp_path, monkeypatch, reads={"system": {**SYSTEM_FULL, "battery": None}})
+    assert _send(v1, "GET", "system").json()["battery"] is None
+
+
+def test_the_traffic_carries_each_apps_and_connections_bytes_rates_and_enforcement(tmp_path, monkeypatch):
+    v1 = network_v1(tmp_path, monkeypatch, reads={"connections": TRAFFIC_FULL})
+    traffic = _send(v1, "GET", "traffic").json()
+    assert traffic["threats"] == 1
+    [app] = traffic["apps"]
+    assert (app["pid"], app["blackbox"], app["bytes_in"], app["bytes_out"], app["rate_in"], app["rate_out"],
+            app["local_rate_in"], app["local_rate_out"]) == (4242, False, 1000, 500, 90, 45, 3, 2)
+    [connection] = app["connections"]
+    assert (connection["protocol"], connection["bytes_in"], connection["bytes_out"], connection["rate_in"],
+            connection["rate_out"], connection["dropped"], connection["cut"]) == ("tcp", 700, 300, 60, 30, True, False)

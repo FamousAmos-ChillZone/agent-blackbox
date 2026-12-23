@@ -57,12 +57,20 @@ def test_an_agent_is_refused_every_network_shield_route(v1):
 
 
 def test_the_reads_keep_what_the_page_shows_and_nothing_else(v1):
-    assert _send(v1, "GET", "system").json() == {"taken_at": 5.0, "cpu_percent": 12.5, "memory_percent": 40.0,
-                                                 "disks": [{"mount": "/", "percent": 61.0}], "uptime_seconds": 3600.0}
-    assert _send(v1, "GET", "traffic").json() == {
-        "taken_at": 6.0, "available": True, "reason": "", "rate_in": 100, "rate_out": 50, "local_rate_in": 7,
-        "local_rate_out": 8, "apps": [{"name": "node", "agent": "Codex", "connections": [
-            {"remote_ip": "198.51.100.7", "remote_port": 443, "direction": "out", "local": False, "threat": "malware"}]}]}
+    system = _send(v1, "GET", "system").json()   # the page's fields (the companion app's: ..._network_desktop)
+    assert {key: system[key] for key in ("taken_at", "cpu_percent", "memory_percent", "uptime_seconds")} == \
+        {"taken_at": 5.0, "cpu_percent": 12.5, "memory_percent": 40.0, "uptime_seconds": 3600.0}
+    assert [(disk["mount"], disk["percent"]) for disk in system["disks"]] == [("/", 61.0)]
+    traffic = _send(v1, "GET", "traffic").json()
+    assert {key: traffic[key] for key in ("taken_at", "available", "reason", "rate_in", "rate_out", "local_rate_in",
+                                          "local_rate_out")} == {"taken_at": 6.0, "available": True, "reason": "",
+                                                                 "rate_in": 100, "rate_out": 50, "local_rate_in": 7,
+                                                                 "local_rate_out": 8}
+    [app] = traffic["apps"]
+    [connection] = app["connections"]
+    assert (app["name"], app["agent"]) == ("node", "Codex") and {
+        key: connection[key] for key in ("remote_ip", "remote_port", "direction", "local", "threat")} == {
+        "remote_ip": "198.51.100.7", "remote_port": 443, "direction": "out", "local": False, "threat": "malware"}
     assert _send(v1, "GET", "lists").json() == {"items": LISTS, "next_cursor": None}
     remote = _send(v1, "GET", "remote").json()
     assert remote == {"watching": True, "lock": False, "lock_active": False, "brute_force": REMOTE["brute_force"],
