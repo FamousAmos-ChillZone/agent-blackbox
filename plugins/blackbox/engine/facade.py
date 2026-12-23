@@ -271,13 +271,13 @@ class Engine:
         return tuple(readings.shield_record(status, shields.shield_name(status.shield_id), shields.get(status.shield_id))
                      for status in shields.statuses())
 
-    def shield_events(self, shield_id: str) -> Optional[tuple[models.ShieldEvent, ...]]:
+    def shield_events(self, shield_id: str, *, playground: bool = False) -> Optional[tuple[models.ShieldEvent, ...]]:
         """A shield's local events report, newest first, as the list serves it (no request: ``readings``); None for an
-        unknown shield."""
+        unknown shield. *playground* (the owner's list only): with the Playground's tests, marked, while sandbox mode is on."""
         from .. import shields
         if shields.get(shield_id) is None:
             return None
-        return tuple(readings.shield_event_record(event, shield_id) for event in shields.events(shield_id))
+        return readings.shield_event_records(shield_id, playground=playground and self.wiring.config().community_sandbox)
 
     def shield(self, shield_id: str) -> Optional[models.ShieldStatus]:
         return next((each for each in self.shields() if each.id == shield_id), None)

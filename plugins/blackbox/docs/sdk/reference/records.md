@@ -1212,7 +1212,7 @@ The settings to change; a field left out stays as it is. Lowering protection wai
 
 ## ShieldEvent
 
-One event of a shield's local report (the shields screen's events): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. A LIST never serves the person's request: ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until its prose is built without it). ``event_id``: the event's one id (``shields.event_id``: derived from the event, never its place); the one-event read takes it.
+One event of a shield's local report (the shields screen's events): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. A LIST never serves the person's request: ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until its prose is built without it). ``event_id``: the event's one id (``shields.event_id``: derived from the event, never its place); the one-event read takes it. ``sandbox``: a Playground test, read from the sandbox's own logs (the old page's ``"sandbox": true``, its SANDBOX tag) — only in the owner's list while sandbox mode is on; never a real event, and the one-event read never answers one.
 
 | Field | Type | Always there |
 |---|---|---|
@@ -1224,6 +1224,7 @@ One event of a shield's local report (the shields screen's events): what happene
 | `identifier` | text | yes |
 | `logo` | text | no |
 | `outcome` | text | no |
+| `sandbox` | true or false | no |
 | `session` | [ShieldEventSession](records.md#shieldeventsession) | no |
 | `severity` | text | no |
 | `story` | text | no |

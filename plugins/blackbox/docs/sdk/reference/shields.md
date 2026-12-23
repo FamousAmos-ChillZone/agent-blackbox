@@ -23,7 +23,7 @@ One event of a shield's report by its event_id, WHOLE: the person's request (ask
 
 `GET /api/v1/shields/{id}/events`
 
-A shield's local events report, newest first: what happened, what to do, the facts and the session's steps (never the person's request in a list).
+A shield's local events report, newest first: what happened, what to do, the facts and the session's steps (never the person's request in a list); while sandbox mode is on, the Playground's tests too, merged by time, each marked sandbox.
 
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads

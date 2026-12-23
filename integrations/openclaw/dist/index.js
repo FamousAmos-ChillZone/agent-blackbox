@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:e413d49486fc7f9ac87554174eb34fe03af9809d791b0bcd094a6d31921987a6 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:a9f7c3defa054a413080abc0d5de3cf14701e15948b0d467013b46c9bc5c300b */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4777,7 +4777,8 @@ var SHIELDEVENT_FIELDS = [
   ["what_to_do", () => []],
   ["facts", () => [], decodeShieldEventFact],
   ["timeline", () => [], decodeShieldEventStep],
-  ["event_id", () => ""]
+  ["event_id", () => ""],
+  ["sandbox", () => false]
 ];
 function decodeShieldEvent(body) {
   return decodeWith(body, "ShieldEvent", SHIELDEVENT_FIELDS);

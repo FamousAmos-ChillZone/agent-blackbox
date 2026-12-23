@@ -792,6 +792,7 @@ const SHIELDEVENT_FIELDS = [
     ["facts", () => [], decodeShieldEventFact],
     ["timeline", () => [], decodeShieldEventStep],
     ["event_id", () => ""],
+    ["sandbox", () => false],
 ];
 export function decodeShieldEvent(body) {
     return decodeWith(body, "ShieldEvent", SHIELDEVENT_FIELDS);

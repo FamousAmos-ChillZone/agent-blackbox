@@ -928,6 +928,7 @@ const SHIELDEVENT_FIELDS: readonly Field[] = [
   ["facts", () => [], decodeShieldEventFact],
   ["timeline", () => [], decodeShieldEventStep],
   ["event_id", () => ""],
+  ["sandbox", () => false],
 ];
 
 export function decodeShieldEvent(body: unknown): m.ShieldEvent {

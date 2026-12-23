@@ -57,7 +57,8 @@ def _catalogue(call: Call) -> Any:
 
 
 def _shield_events(call: Call) -> Any:
-    found = call.front.shield_events(call.ident)
+    # The Playground's tests go to the owner only (the route is the owner's; said here too, so no other scope gets them).
+    found = call.front.shield_events(call.ident, playground=call.caller.scope == engine.contract.OWNER)
     return answers.page(found, None) if found is not None else answers.error(call.request, 404, "not_found",
                                                                               "no such shield")
 

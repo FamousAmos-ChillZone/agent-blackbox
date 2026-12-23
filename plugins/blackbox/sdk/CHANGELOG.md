@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- `ShieldEvent.sandbox`: the owner's `shields.events` list, while sandbox mode is on, also holds the Playground's
+  tests (the shield's report read from the sandbox's own logs), merged by time, each marked `sandbox: true` as the
+  old page marks them; every real event is `false`. Owner only: no other reader gets a test event, and the
+  one-event read answers only real ones.
 - The sandbox permissions' last fields and write: `POST /api/v1/permissions/folders` (`permissions.folders_set`,
   a `FolderSet` {path, access none|read, agent, project}: a new rule or a narrowing applies at once, a widening
   waits for the person; answers the card); `PermissionChange.ports` (local-ports: the ports still reachable while

@@ -298,7 +298,8 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/shields/{id}", "shields.get", "shields", "One shield.", _OWNER, "ShieldStatus"),
     Route("GET", "/api/v1/shields/{id}/events", "shields.events", "shields",
           "A shield's local events report, newest first: what happened, what to do, the facts and the session's steps "
-          "(never the person's request in a list).", _OWNER, "ShieldEvent", many=True),
+          "(never the person's request in a list); while sandbox mode is on, the Playground's tests too, merged by time, "
+          "each marked sandbox.", _OWNER, "ShieldEvent", many=True),
     Route("GET", "/api/v1/shields/{id}/event", "shields.event", "shields",
           "One event of a shield's report by its event_id, WHOLE: the person's request (asked) and the story that "
           "quotes it, while the person's conversation-text switch allows this caller (owner only, every read audited "

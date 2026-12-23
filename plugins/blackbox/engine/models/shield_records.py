@@ -209,7 +209,9 @@ class ShieldEvent:
     the session's steps. ``story`` is HTML-safe text with a few bold spans. A LIST never serves the person's request:
     ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until
     its prose is built without it). ``event_id``: the event's one id (``shields.event_id``: derived from the event,
-    never its place); the one-event read takes it."""
+    never its place); the one-event read takes it. ``sandbox``: a Playground test, read from the sandbox's own logs
+    (the old page's ``"sandbox": true``, its SANDBOX tag) — only in the owner's list while sandbox mode is on; never
+    a real event, and the one-event read never answers one."""
 
     at: float
     identifier: str
@@ -226,6 +228,7 @@ class ShieldEvent:
     facts: tuple[ShieldEventFact, ...] = ()
     timeline: tuple[ShieldEventStep, ...] = ()
     event_id: str = ""
+    sandbox: bool = False
 
 __all__ = ["FreezeStatus", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection",
            "ShieldStatus", "SshAccessStatus", "SshControl", "SshKey", "SshLogin", "SshNote", "SshOrganisation", "SshUnreadable"]
