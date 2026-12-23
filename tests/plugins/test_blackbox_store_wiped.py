@@ -130,7 +130,8 @@ def test_a_lost_list_leaves_every_lookup_asking_and_keeping_its_hits(verified, t
 def test_status_the_dashboard_and_health_say_checks_still_run_and_name_the_missing_assets(verified, monkeypatch):
     """BB-095: while the store answers, no surface says verified checks are paused or the graph is down."""
     from plugins.blackbox import cli
-    from plugins.blackbox.dashboard.sync_meter import lookup_alarm, lookup_status
+    from plugins.blackbox.dashboard.sync_meter import lookup_alarm
+    from plugins.blackbox.sync.meter import lookup_status
     from plugins.blackbox.kernel import health as operator
     from plugins.blackbox.ruleset.live import health
     lost = _refreshed(verified, GRAPHS, [PART_A])

@@ -4,7 +4,7 @@ sandbox, part 5; DEC-257; the go-betweens ``brokered.keychain_items`` and ``brok
 Contracts:
 * ``platform.run_security(argv) -> (code, out, err)``: runs ``/usr/bin/security`` with exactly *argv*, a clean
   environment, stdin closed, bounded in words, time and output; a malformed *argv* runs nothing.
-* ``platform.run_as_admin(argv, prompt) -> (code, output)``: the system's own administrator dialog through
+* ``kernel.admin_prompt.run_as_admin(argv, prompt) -> (code, output)``: the system's own administrator dialog through
   AppleScript ``do shell script … with administrator privileges``. The command and the prompt reach AppleScript
   as ARGUMENTS, never inside the script text, so no quote in them can become AppleScript. Refused before anything
   runs: sudo's own options, a second sudo/su/doas/login, a control or hidden character the dialog would not show,
@@ -26,6 +26,7 @@ from pathlib import Path
 
 import pytest
 
+from plugins.blackbox.kernel import admin_prompt
 from plugins.blackbox.shields.files import mode as files_mode, sandbox
 from plugins.blackbox.shields.files.sandbox import platform
 
@@ -66,8 +67,8 @@ def keychain_tool(home, monkeypatch):
     return keychain_tool
 
 
-def test_the_platform_facade_offers_both_runs():
-    assert callable(getattr(platform, "run_security", None)) and callable(getattr(platform, "run_as_admin", None))
+def test_both_outside_runs_are_offered_here():
+    assert callable(getattr(platform, "run_security", None)) and callable(admin_prompt.run_as_admin)
 
 
 def test_security_runs_exactly_the_words_given_with_a_clean_environment_and_stdin_closed(keychain_tool):
@@ -343,7 +344,7 @@ RAN_AND_FAILED_OUTPUT = "7:45: execution error: x (-128) (1)\n"
 def test_only_osascripts_own_cancel_counts_as_the_person_cancelling(code, output, cancelled):
     """``brokered.admin``'s one-hour cool-down starts only when the PERSON cancelled the dialog (AppleScript -128),
     never when the command ran and failed, was refused, or nobody answered."""
-    assert platform.admin_dialog_cancelled(code, output) is cancelled
+    assert admin_prompt.admin_dialog_cancelled(code, output) is cancelled
 
 
 def test_the_admin_go_between_reads_the_macos_cancel():
@@ -361,8 +362,8 @@ def test_live_osascripts_cancel_and_a_failed_command_are_told_apart():
         done = subprocess.run(["/usr/bin/osascript", "-l", "AppleScript", *lines, *argv], capture_output=True, text=True,
                               timeout=30, check=False)
         return done.returncode, done.stdout + done.stderr
-    assert platform.admin_dialog_cancelled(*run("error number -128")) is True
-    assert platform.admin_dialog_cancelled(*run("do shell script (item 1 of argv)", argv=('echo "(-128)" >&2; exit 1',))) is False
+    assert admin_prompt.admin_dialog_cancelled(*run("error number -128")) is True
+    assert admin_prompt.admin_dialog_cancelled(*run("do shell script (item 1 of argv)", argv=('echo "(-128)" >&2; exit 1',))) is False
 
 
 def test_every_program_the_kernels_one_list_refuses_is_refused_on_macos(ran):

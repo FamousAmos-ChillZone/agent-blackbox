@@ -2,7 +2,8 @@
 
 The map is plugins/blackbox/ARCHITECTURE.md; these tests hold the code to it:
 
-* MANIFEST — every package on disk is in the map, every mapped path exists.
+* MANIFEST — every package on disk is in the map, every mapped path exists, and
+  every Python file a row names is on disk.
 * BOUNDARIES — a package depends only on the modules its row allows; no
   cycles; outside a package, only its entry (or a name in its ``__all__``)
   is imported; every relative import — lazy ones included — resolves
@@ -117,6 +118,54 @@ def test_every_package_on_disk_is_in_the_map():
 def test_every_mapped_module_exists_on_disk():
     absent = set(_mapped_modules()) - _packages_on_disk()
     assert not absent, f"ARCHITECTURE.md lists modules that do not exist: {sorted(absent)}"
+
+
+#: Python files a row names that are WRITTEN at run time, not shipped: the hook runner's copy of this OS's listener
+#: lookup (``agent_hooks.protect.runner.install_runner`` writes it beside the runner).
+WRITTEN_AT_RUN_TIME = frozenset({"dashboard_lookup.py"})
+#: A `` `name.py` `` or `` `folder/name.py` `` in a row's text.
+NAMED_PYTHON_FILE = re.compile(r"`([\w./-]+\.py)`")
+
+
+def _absent_named_files(row_module: str, text: str) -> list[str]:
+    """The Python files *text* (one row's "owns" and "entry" cells) names that are not on disk.
+
+    A path whose first folder is a plugin package (``dashboard/graph_routes/__init__.py``) is read from the plugin
+    root. Any other (``lookup_alarm.py``, ``protect/events.py``) is looked up as a path ending under the row's own
+    package or under the folder of a root path the same row names (the engine row's ``sdk/python/blackbox/…``)."""
+    named = NAMED_PYTHON_FILE.findall(text)
+    rooted = {name for name in named if "/" in name and (PLUGIN / name.split("/")[0]).is_dir()}
+    homes = [home for home in {PLUGIN / row_module, *((PLUGIN / name).parent for name in rooted)} if home.is_dir()]
+    absent = []
+    for name in named:
+        if name in WRITTEN_AT_RUN_TIME:
+            continue
+        if name in rooted:
+            found = (PLUGIN / name).is_file()
+        else:
+            found = any(path.as_posix().endswith("/" + name) for home in homes for path in home.rglob(name.rsplit("/", 1)[-1]))
+        if not found:
+            absent.append(f"{row_module}: {name}")
+    return absent
+
+
+def test_every_python_file_a_row_names_exists():
+    """The review of the engine SDK moves: the ``dashboard`` row still named ``agent_coverage_routes/rescan.py`` and
+    ``sync_meter/progress.py`` / ``download_counts.py`` after they moved to ``attach`` and ``sync.meter``."""
+    absent = []
+    for line in MAP.read_text(encoding="utf-8").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if len(cells) == 4 and re.fullmatch(r"`[a-z_]+`", cells[0]):
+            absent += _absent_named_files(cells[0].strip("`"), " ".join(cells[1:3]))
+    assert not absent, "ARCHITECTURE.md names Python files that are not on disk:\n" + "\n".join(absent)
+
+
+def test_the_named_file_guard_reads_rooted_and_row_relative_paths():
+    """Self-test: a rooted path, a row-relative one and one under a rooted path's folder are each checked."""
+    assert _absent_named_files("dashboard", "`dashboard/nowhere.py`") == ["dashboard: dashboard/nowhere.py"]
+    assert _absent_named_files("dashboard", "`sync_meter/progress.py`") == ["dashboard: sync_meter/progress.py"]
+    assert _absent_named_files("dashboard", "`sync_meter/lookup_alarm.py`, `dashboard/server.py`") == []
+    assert _absent_named_files("engine", "`sdk/python/blackbox/models.py` (`_record.py`)") == []
 
 
 def test_root_holds_only_the_composition_layer():

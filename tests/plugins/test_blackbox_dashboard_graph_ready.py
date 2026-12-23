@@ -78,11 +78,11 @@ def test_once_ready_the_community_read_runs_and_is_reused_for_fifteen_minutes(mo
 
 def test_the_graph_totals_are_not_read_while_the_node_does_not_list_the_graph_subscribed(monkeypatch):
     from plugins.blackbox import ruleset
-    from plugins.blackbox.dashboard import sync_meter
+    from plugins.blackbox.sync import meter as the_meter
     from plugins.blackbox.sync.meter.download_counts import DownloadCountReader
     totals: list = []
     monkeypatch.setattr(ruleset, "verified_download_totals", lambda *args, **kwargs: totals.append(1))
-    monkeypatch.setattr(sync_meter.meter, "DownloadCountReader", lambda: DownloadCountReader(start=lambda work: work()))
+    monkeypatch.setattr(the_meter, "DownloadCountReader", lambda: DownloadCountReader(start=lambda work: work()))
     app, _asked = _app_with_a_synchronous_cache(monkeypatch, [])
     _listing(monkeypatch, [{"id": GRAPH, "subscribed": False}])
     dashboard_client(app, base_url="http://127.0.0.1:9700").get("/api/verified-sync")

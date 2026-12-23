@@ -16,7 +16,7 @@ from ... import audit
 from ...kernel.config import mode_answer
 from ...kernel.node_probe import node_sync_probe
 from ...sync import meter   # the sync's progress (moved from here: DEC-PENDING-3d1ae9)
-from .. import direct_reads, sync_meter
+from .. import direct_reads
 
 
 def status_payload(wiring: Any, _swr: Callable[..., Any], _node_reachable: Callable[[Any], bool]) -> Any:
@@ -33,7 +33,7 @@ def status_payload(wiring: Any, _swr: Callable[..., Any], _node_reachable: Calla
     g = _swr(meter.SYNC_PROBE_KEY, lambda: node_sync_probe(cfg, reachable=_node_reachable(cfg)),
              {"node_reachable": False, "catchup": {}, "subscribed": True}, ttl=meter.SYNC_PROBE_TTL_SECONDS)
     sightings = 0
-    progress = meter.graph_progress(cfg, rs, counts, g, still_arriving=lambda: sync_meter.verified_graph_still_arriving(cfg))
+    progress = meter.graph_progress(cfg, rs, counts, g, still_arriving=lambda: meter.verified_graph_still_arriving(cfg))
     public, community, connection = progress["public"], progress["community"], progress["connection"]
     return {
         "mode": mode_answer(cfg),

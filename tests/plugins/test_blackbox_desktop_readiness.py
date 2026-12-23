@@ -28,6 +28,7 @@ import pytest
 
 from plugins.blackbox import desktop
 from plugins.blackbox.dashboard import sync_meter
+from plugins.blackbox.sync import meter as the_meter
 from plugins.blackbox.sync.meter import progress as sync_progress
 from plugins.blackbox.desktop import readiness
 from plugins.blackbox.desktop.readiness import ReadinessFacts, SetupRun, stage_of, step_states
@@ -293,7 +294,7 @@ def test_an_agent_aimed_at_the_setup_route_is_flagged():
 
 
 def _syncing_meter():
-    return sync_meter.SyncMeter(state="unknown", graph_assets=None, downloaded_assets=0, downloaded_triples=0,
+    return the_meter.SyncMeter(state="unknown", graph_assets=None, downloaded_assets=0, downloaded_triples=0,
                                 compiled_assets=None, verified_rules=0, percent_downloaded=None,
                                 percent_compiled=None, checked_at="")
 
@@ -302,7 +303,7 @@ def test_the_health_check_reads_the_meter_before_judging_the_first_sync(monkeypa
     """KI-475: the first health poll of a fresh dashboard came before any meter reading, read "" and
     said UNPROTECTED while setup's first sync was running. Now it reads the meter once first."""
     watch = sync_progress.SyncProgressWatch()
-    monkeypatch.setattr(sync_meter.meter, "WATCH", watch)
+    monkeypatch.setattr(the_meter, "WATCH", watch)
     reads = []
     monkeypatch.setattr(sync_meter._READER, "handler", lambda: reads.append(1) or watch.observe(_syncing_meter()))
     assert sync_meter.first_sync_state() == "running"
@@ -312,7 +313,7 @@ def test_the_health_check_reads_the_meter_before_judging_the_first_sync(monkeypa
 
 
 def test_with_no_meter_route_the_health_check_is_unchanged(monkeypatch):
-    monkeypatch.setattr(sync_meter.meter, "WATCH", sync_progress.SyncProgressWatch())
+    monkeypatch.setattr(the_meter, "WATCH", sync_progress.SyncProgressWatch())
     monkeypatch.setattr(sync_meter._READER, "handler", None)
     assert sync_meter.first_sync_state() == ""
 

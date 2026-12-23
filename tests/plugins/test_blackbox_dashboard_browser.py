@@ -170,12 +170,12 @@ def fixture_app(monkeypatch, tmp_path):
     monkeypatch.setattr(ruleset_pkg, "get", lambda cfg=None: rs)
     monkeypatch.setattr(community, "read_verified_reports", lambda client, cfg: read)
     # The verified-sync meter mid-sync: 137 of 564 assets downloaded, 124 compiled.
-    from plugins.blackbox.dashboard import sync_meter
+    from plugins.blackbox.sync import meter as the_meter
     from plugins.blackbox.sync.progress import RecoveryBacklog
     monkeypatch.setattr(ruleset_pkg, "verified_download_totals",
                         lambda client, graph, timeout=None: ruleset_pkg.DownloadTotals(assets=137, triples=1_531_200))
     monkeypatch.setattr(ruleset_pkg, "verified_progress", lambda graph: {"assets_compiled": 124})
-    monkeypatch.setattr(sync_meter.meter, "read_recovery_backlog", lambda home, graph: RecoveryBacklog(427, "2026-10-08 06:53:37"))
+    monkeypatch.setattr(the_meter, "read_recovery_backlog", lambda home, graph: RecoveryBacklog(427, "2026-10-08 06:53:37"))
     from plugins.blackbox.dashboard import server
     return server.create_app()
 

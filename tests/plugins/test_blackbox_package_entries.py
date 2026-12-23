@@ -5,7 +5,7 @@ what the entry gives.
 Contracts (one block per entry):
 - ``attach.agents()``: every agent target Blackbox can attach to, as ``/api/attach-targets`` lists them (a
   Hermes and an OpenClaw row even when neither is found, with the reason); ``attach.AgentRescan`` is the
-  dashboard's sweep, now owned by ``attach``;
+  sweep the dashboard and the engine run;
 - ``ruleset.lookup_value(value)``: what the threat graph says about one exact value — the IOC types it can be
   (a domain, an address, a URL…) or a package ``eco:name@version`` — through the compiled ruleset (the live
   lookup first, the compiled rules after); "could not tell" is said, never read as clean; a value that is
@@ -59,10 +59,6 @@ def test_the_attach_targets_route_answers_what_the_entry_gives(client, monkeypat
     attach = load_blackbox("attach")
     monkeypatch.setattr(attach, "attach_all", lambda **_: {})
     assert client.get("/api/attach-targets").json() == {"targets": attach.agents()}
-
-
-def test_the_dashboards_rescan_is_attachs():
-    assert load_blackbox("dashboard.agent_coverage_routes").AgentRescan is load_blackbox("attach").AgentRescan
 
 
 # -- ruleset ------------------------------------------------------------------------------------------------
