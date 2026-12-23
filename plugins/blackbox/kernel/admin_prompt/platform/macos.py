@@ -33,6 +33,7 @@ dialog. WHY it is safe to hand it an agent's words:
 Usage::
 
     run_as_admin(["chown", "-R", "root", "/Library/Thing"], "Blackbox: Codex wants …", folder="/Users/me/proj")   # (exit code, output)
+    run_fixed(["/bin/sh", "-c", script, ...], "Blackbox wants to install …")   # Blackbox's own command (setup.elevate only)
 """
 from __future__ import annotations
 
@@ -47,8 +48,10 @@ from ...display_safety import show_hidden
 
 OSASCRIPT = "/usr/bin/osascript"
 MAX_OUTPUT_CHARS = 64 * 1024
-#: Long enough for the person to read the dialog and type their password.
-ADMIN_TIMEOUT_SECONDS = 300
+#: How long the system's dialog waits for the person (long enough to read it and type their password); a dialog
+#: nobody answers is then closed (osascript is stopped), and the command may not have run.
+DIALOG_SECONDS = 300
+ADMIN_TIMEOUT_SECONDS = DIALOG_SECONDS
 #: The most characters the dialog shows whole: the go-between's own limit (``brokered.admin.MAX_COMMAND_CHARS``),
 #: kept here too so no caller can hand the dialog more.
 MAX_ADMIN_COMMAND_CHARS = 600
@@ -209,14 +212,61 @@ def run_as_admin(argv: list[str], prompt: str, folder: Optional[str] = None) -> 
     refusal = _folder_refusal(asker) or admin_refusal(argv, prompt, asker)
     if refusal:
         return NOT_RUN, f"blackbox: {refusal}"
+    return _through_dialog([program_of(argv[0]), *argv[1:]], prompt)
+
+
+def _through_dialog(argv: list[str], prompt: str) -> tuple[int, str]:
+    """Runs the checked *argv* in :data:`RUN_FOLDER` through the system's administrator dialog showing *prompt*: the
+    line and the prompt are osascript's ARGUMENTS (``on run argv``), never script text; ``(exit code, output)``."""
     env = {"HOME": os.path.expanduser("~"), "USER": os.environ.get("USER", ""), "PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"}
-    line = f"cd {RUN_FOLDER} && {shlex.join([program_of(argv[0]), *argv[1:]])}"
+    line = f"cd {RUN_FOLDER} && {shlex.join(argv)}"
     try:
         done = subprocess.run([*admin_command_lines(), line, prompt], stdin=subprocess.DEVNULL, capture_output=True,
-                              text=True, encoding="utf-8", errors="replace", env=env, timeout=ADMIN_TIMEOUT_SECONDS, check=False)
+                              text=True, encoding="utf-8", errors="replace", env=env, timeout=DIALOG_SECONDS, check=False)
     except subprocess.TimeoutExpired:
-        return 124, "blackbox: nobody answered the password dialog; nothing ran"
+        # WHY "may not have run", never "nothing ran": osascript is stopped, but a root shell the person approved
+        # just before the wait ended may already be running (review CR2); the caller checks the real state.
+        return 124, (f"blackbox: nobody answered the password dialog within {DIALOG_SECONDS} seconds and it was closed; "
+                     "the command may not have run, or may have started just before: check what it was to do")
     return done.returncode, (done.stdout + done.stderr)[:MAX_OUTPUT_CHARS]
+
+#: The one program :func:`run_fixed` runs, by this exact path: Blackbox's own command is a script for it.
+FIXED_SHELL = "/bin/sh"
+
+
+def fixed_refusal(argv: object, prompt: object) -> str:
+    """Why :func:`run_fixed` would not run *argv* with *prompt*, or "" when it would."""
+    if not isinstance(argv, list) or not argv or not all(isinstance(word, str) and "\0" not in word for word in argv):
+        return "one command, as words"
+    if argv[0] != FIXED_SHELL:
+        return f"runs only {FIXED_SHELL} by its full path, not {argv[0]}"
+    if not _held_by_root(FIXED_SHELL):
+        return f"{FIXED_SHELL} is not held by root here, so it is not run as an administrator"
+    if not isinstance(prompt, str) or not prompt:
+        return "the dialog's text is missing"
+    if show_hidden(prompt, limit=len(prompt)) != prompt:
+        return "the dialog's text holds characters the dialog would not show as themselves"
+    if len(prompt) > MAX_ADMIN_PROMPT_CHARS:
+        return f"the dialog's text is longer than {MAX_ADMIN_PROMPT_CHARS} characters, too long to show whole"
+    return ""
+
+
+def run_fixed(argv: list[str], prompt: str) -> tuple[int, str]:
+    """Runs Blackbox's OWN fixed command *argv* (``["/bin/sh", "-c", script, ...]``, built by ``setup.elevate`` and by
+    nothing an agent says) as an administrator, in /, once the person types their password in the system's dialog
+    showing *prompt*; ``(exit code, output)`` (DEC-355). Only ``setup.elevate`` calls it.
+
+    WHY without :func:`admin_refusal`'s checks: they judge an AGENT's words (a system program, no shell, every value
+    held by root) and would refuse ``/bin/sh`` and the helper's download folder; what keeps this safe is that the
+    caller builds every word itself. Still: only :data:`FIXED_SHELL`, held by root, by that exact path; the prompt
+    must be shown whole and honestly; the line and the prompt reach AppleScript as arguments; a dialog nobody
+    answers is closed after :data:`DIALOG_SECONDS` (exit 124: the command MAY not have run; a root shell approved just
+    before may still run, so the caller checks the real state). A refused request runs nothing (:data:`NOT_RUN`); a cancel reads
+    as :func:`admin_dialog_cancelled`."""
+    refusal = fixed_refusal(argv, prompt)
+    if refusal:
+        return NOT_RUN, f"blackbox: {refusal}"
+    return _through_dialog(argv, prompt)
 
 #: The exit code osascript ends with when its script raised an error, the person's cancel included.
 OSASCRIPT_ERROR = 1
@@ -226,7 +276,7 @@ CANCELLED = "(-128)"
 
 
 def admin_dialog_cancelled(code: int, output: str) -> bool:
-    """Whether :func:`run_as_admin`'s ``(code, output)`` says the person cancelled the password dialog (nothing ran).
+    """Whether :func:`run_as_admin`'s or :func:`run_fixed`'s ``(code, output)`` says the person cancelled the password dialog (nothing ran).
 
     osascript ends a failed ``do shell script`` with the error's number in brackets: a command that ran and failed
     ends ``(<its exit code>)``, 0 to 255, so only the dialog's own cancel ends ``(-128)``. A refusal (:data:`NOT_RUN`), a
@@ -239,6 +289,8 @@ __all__ = [
     "ADMIN_TIMEOUT_SECONDS",
     "CANCELLED",
     "CHANGEABLE",
+    "DIALOG_SECONDS",
+    "FIXED_SHELL",
     "MAX_ADMIN_COMMAND_CHARS",
     "MAX_ADMIN_PROMPT_CHARS",
     "NOT_RUN",
@@ -252,6 +304,8 @@ __all__ = [
     "admin_command_lines",
     "admin_dialog_cancelled",
     "admin_refusal",
+    "fixed_refusal",
     "program_of",
     "run_as_admin",
+    "run_fixed",
 ]
