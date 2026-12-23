@@ -60,7 +60,7 @@ import logging
 import random
 import time
 from dataclasses import replace
-from typing import Iterable, Mapping, Optional
+from typing import Any, Collection, Iterable, Mapping, Optional, Sequence
 
 from ...kernel import constants, sparql_text
 from ...kernel.bounded_files import atomic_write, read_small_text
@@ -152,12 +152,23 @@ def missing_from_store(store: StoreClient, facts: Mapping[str, AssetFacts], grap
     answer = store.select(present_sparql(asked))
     if not answer.known:
         return answer.reason, False
-    gone = set(asked) - {extract_binding(row.get("g")) for row in answer.rows or []}
+    gone = gone_from(asked, answer.rows)
     if gone:
-        return f"{len(gone)} of {len(asked)} verified assets asked for are gone from the local store", True
+        return gone_reason(gone, asked), True
     _all_there.clear()   # one entry: this process reads one store, and an old scope's answer is of no use
     _all_there[key] = time.monotonic()
     return "", True
+
+
+def gone_from(asked: Sequence[str], rows: Optional[Sequence[Mapping[str, Any]]]) -> set[str]:
+    """The assets of *asked* that the presence read (:func:`present_sparql`) did not return: a row naming any other
+    graph proves nothing about the ones asked."""
+    return set(asked) - {extract_binding(row.get("g")) for row in rows or []}
+
+
+def gone_reason(gone: Collection[str], asked: Collection[str]) -> str:
+    """What every surface says about verified assets *gone* from the store that answered for *asked*."""
+    return f"{len(gone)} of {len(asked)} verified assets asked for are gone from the local store"
 
 
 def _values(batch: list[str]) -> str:

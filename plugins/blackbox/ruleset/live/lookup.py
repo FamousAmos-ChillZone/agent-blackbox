@@ -25,6 +25,7 @@ Safety:
 from __future__ import annotations
 
 import logging
+import random
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -35,10 +36,10 @@ from ...kernel import constants
 from ...kernel import crypto_secrets, threat_ids
 from ...kernel.dkg_client import extract_binding
 from ...kernel.sparql_text import sparql_string_literal as literal
-from ...kernel.store import StoreClient, explain_failure
+from ...kernel.store import StoreClient, current_store_url, explain_failure
 from .. import row_adapters
 from ..partitions import rows_from_triples, superseded
-from .asset_integrity import changed_reason, missing_from_store
+from .asset_integrity import WITNESSES, changed_reason, gone_from, gone_reason, missing_from_store, present_sparql
 from .health import HEALTH, LookupHealth
 from .scope import VerifiedScope
 
@@ -67,6 +68,8 @@ CHECKSUM_SPELLINGS = 64
 #: could-not-tell at once. Why: a wedged store (port open, not answering — the restart-recovery
 #: window) otherwise costs every tool call the 2 s timeout per chunk, dependency and IOC each.
 RETRY_AFTER_SECONDS = 10.0
+#: The longest a re-measure (:func:`remeasure`) waits for the store.
+REMEASURE_TIMEOUT_SECONDS = 5.0
 
 _DP = constants.DEFENDER_PREDICATES
 _BP = constants.BLACKBOX_PREDICATES
@@ -318,3 +321,35 @@ def _ioc_sparql(values: Sequence[str]) -> str:
     ?t ?p ?o .
   }}
 }} LIMIT {ROW_LIMIT}"""
+
+
+def remeasure(scope: Any, *, store: Optional[Any] = None, health: LookupHealth = HEALTH) -> Optional[bool]:
+    """Ask the store once whether it answers again, while lookups are paused because it did not;
+    True / False is what it said (recorded like a lookup), None when nothing was due or a lookup recorded something newer
+    while the store was asked (:meth:`LookupHealth.record_measured`).
+
+    BB-098 (LES-166): the breaker re-asked the store only when an agent's action made a lookup,
+    so after a store restart with no action, status and the dashboard said "paused" (and the
+    DEGRADED banner showed) for as long as nothing happened. A beat calls this. It asks only when
+    the breaker would (the store did not answer, the last try is :data:`RETRY_AFTER_SECONDS` old),
+    never for a store that answers while assets are distrusted (BB-095, the listing and integrity
+    proofs end that one), and reads the presence of :data:`WITNESSES` verified assets chosen at random, a shape the read
+    front relays. It reads the state every process shares (an agent's lookup may have paused them since this process
+    last looked), and ends a pause only when every asset asked is there: a store that answers without them (emptied)
+    is still not the graph (LES-159), and is recorded as the assets-missing state a lookup records (BB-095)."""
+    state = health.reload()
+    graphs = sorted(getattr(scope, "assertion_graphs", None) or ())
+    store_url = getattr(scope, "store_url", "") or ""
+    if (not state.degraded or state.store_answers or time.time() - state.last_at < RETRY_AFTER_SECONDS
+            or not getattr(scope, "ready", False) or not graphs or not (store or store_url)):
+        return None
+    asked = random.sample(graphs, min(WITNESSES, len(graphs)))
+    answer = (store or StoreClient(current_store_url(store_url))).select(present_sparql(asked),
+                                                                          timeout=REMEASURE_TIMEOUT_SECONDS)
+    if not answer.known:
+        recorded = health.record_measured(state, False, explain_failure(store_url, answer.reason))
+        return False if recorded else None
+    gone = gone_from(asked, answer.rows)
+    recorded = (health.record_measured(state, False, gone_reason(gone, asked), store_answers=True) if gone
+                else health.record_measured(state, True))
+    return (not gone) if recorded else None
