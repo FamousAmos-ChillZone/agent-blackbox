@@ -20,6 +20,7 @@ Usage::
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping, Optional
 
@@ -119,7 +120,8 @@ def live(agent: Optional[str] = None, instance: str = "", cursor: str = "",
     sub-agents, and the cursor of this view. With *wait* and the *cursor* a previous view answered, it first waits up
     to that many seconds (at most :data:`MAX_WAIT_SECONDS`) for the next change (the dashboard's live long-poll)."""
     from .. import agent_hooks
-    seconds = min(max(float(wait), 0.0), MAX_WAIT_SECONDS)
+    # WHY finite: a NaN wait is truthy and never reaches the tracker's deadline (a thread spun); inf waits not at all
+    seconds = min(max(float(wait), 0.0), MAX_WAIT_SECONDS) if math.isfinite(float(wait)) else 0.0
     if cursor.isdigit() and seconds:
         agent_hooks.tracking.wait(int(cursor), seconds)
     tree = agent_hooks.tracking.live()
