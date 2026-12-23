@@ -7,6 +7,9 @@ finding 4, the engine's half; the key-replacement rule is a separate change).
 * An app signed with ``get-task-allow``, ``disable-library-validation`` or ``allow-dyld-environment-variables`` lets
   another program change its running code: it is never pinned, and never holds a pin
   (``kernel.code_signing.pinned``).
+* The pinned app itself, signed by an older build without the hardened runtime, is refused with "update the companion
+  app" (the person's next step), and NOT recorded as the HIGH "another program" alarm: it is the person's own app,
+  out of date (the security review's condition for shipping the runtime requirement in 1.10.0).
 """
 
 from __future__ import annotations
@@ -30,3 +33,87 @@ def test_a_loader_variable_the_login_session_set_itself_is_the_persons(monkeypat
     monkeypatch.setattr(asker.platform, "process_variable", lambda pid, variable: "/opt/lib" if variable == name else "")
     monkeypatch.setattr(asker.os, "getsid", lambda pid: LEADER)
     assert asker.automation_of([PID], []) == ""
+
+
+# -- the pinned app, signed without the hardened runtime: "update", never the alarm --------------------------------
+
+APP = "/Applications/Companion.app"
+KEY = bytes([5] * 32)
+FRESH = bytes([6] * 32)
+STARTED = 1_700_000_000.5
+
+
+@pytest.fixture()
+def outdated(tmp_path, monkeypatch):
+    """The v1 app with a paired store whose pin check finds the pinned app built without the hardened runtime."""
+    from _blackbox_loader import load_blackbox
+    from _v1_app import build_v1
+    v1 = build_v1(tmp_path, monkeypatch)
+    approvals = load_blackbox("approvals")
+    monkeypatch.setattr(load_blackbox("agent_hooks"), "process_started", lambda pid: STARTED)
+
+    class OutdatedStandIn(approvals.CompanionPin):
+        def caller(self, program, pid=0, started=None, started_of=None):
+            return approvals.Caller(program or "", True, None, False, outdated=bool(program))
+
+    store = approvals.Approvals(companion=OutdatedStandIn())
+    v1.alarms = []
+    store.companion.alarm = lambda program, why: v1.alarms.append(program)
+    store._key = KEY   # paired (tests may reach the store's internals)
+    monkeypatch.setattr(approvals, "STORE", store)
+    v1.approvals, v1.store = approvals, store
+    v1.caller["asker"] = v1.asker(pid=4243, program=APP + "/Contents/MacOS/Companion", signer="", agent="", read=True,
+                                  started=STARTED)
+    v1.headers = {"X-Blackbox-Token": v1.bearer}
+    return v1
+
+
+def test_the_outdated_app_is_refused_with_update_the_companion_app_and_no_alarm(outdated):
+    approvals = outdated.approvals
+    caller = approvals.Caller(APP, True, None, False, outdated=True)
+    assert not outdated.store.pair(FRESH.hex(), caller=caller)
+    assert outdated.store.hold_pair(FRESH.hex(), caller=caller) is None
+    assert not outdated.store.answer("any", True, "proof", caller=caller)
+    assert outdated.alarms == [] and "update the companion app" in approvals.UPDATE_THE_APP.lower()
+
+
+def test_v1_tells_the_outdated_app_to_update_on_pairing(outdated):
+    answer = outdated.client.post("/api/v1/pairing", headers=outdated.headers, json={"key": FRESH.hex()})
+    assert answer.status_code == 403 and "update the companion app" in answer.text.lower(), answer.text
+    assert outdated.alarms == []
+
+
+def test_v1_tells_the_outdated_app_to_update_on_an_answer(outdated):
+    held = outdated.client.post("/api/v1/permissions", headers=outdated.headers,
+                                json={"capability": "docker", "mode": "allow", "agents": ["codex"]})
+    assert held.status_code == 428
+    record = held.json()["approval"]
+    answer = outdated.client.post(f"/api/v1/approvals/{record['id']}/answer", headers=outdated.headers,
+                                  json={"approve": True, "proof": "0" * 64})
+    assert answer.status_code == 403 and "update the companion app" in answer.text.lower(), answer.text
+    assert outdated.alarms == []
+
+
+def test_the_older_pairing_route_tells_the_outdated_app_to_update(outdated, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from plugins.blackbox.dashboard import approval_routes
+    from plugins.blackbox.approvals import Approvals, Caller, CompanionPin
+
+    class OutdatedStandIn(CompanionPin):
+        def caller(self, program, pid=0, started=None, started_of=None):
+            return Caller(program or "", True, None, False, outdated=True)
+
+    store, alarms = Approvals(companion=OutdatedStandIn()), []
+    store._key = KEY
+    app = FastAPI()
+    approval_routes.register(app, store=store)
+    store.companion.alarm = lambda program, why: alarms.append(program)   # after register (it sets the HIGH record)
+    monkeypatch.setattr(approval_routes, "_caller", lambda request, store: store.companion.caller(APP))
+    client = TestClient(app)
+    for path, body in (("/api/companion/approvals/pair", {"key": FRESH.hex()}),
+                       ("/api/companion/approvals/answer", {"id": "any", "approve": True, "proof": "x"})):
+        answer = client.post(path, json=body)
+        assert answer.status_code == 403 and "update the companion app" in answer.text.lower(), (path, answer.text)
+    assert alarms == []

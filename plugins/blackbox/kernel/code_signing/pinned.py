@@ -83,30 +83,45 @@ def pin_of(path: str, run: Optional[Runner] = None) -> Optional[PinnedApp]:
     return PinnedApp(identifier, hashlib.sha256(leaf).hexdigest(), hashlib.sha1(leaf).hexdigest())
 
 
-def holds(path: str, pin: PinnedApp, run: Optional[Runner] = None) -> Optional[bool]:
-    """Whether the program at *path* (or a process id in digits, its running code) is the pinned app: True, False,
-    or None when it could not be checked."""
+#: :func:`verdict`'s answers: the pinned app; another program; the pinned app itself, signed without the hardened
+#: runtime (an older build: the person is told to update it, never alarmed); could not be checked (never trust).
+HOLDS, OTHER, UNHARDENED, UNKNOWN = "holds", "other", "unhardened", "unknown"
+
+
+def verdict(path: str, pin: PinnedApp, run: Optional[Runner] = None) -> str:
+    """Whether the program at *path* (or a process id in digits, its running code) is the pinned app: :data:`HOLDS`,
+    :data:`OTHER`, :data:`UNHARDENED` (everything else is the pinned app's: intact, its identifier and certificate,
+    nothing opening its code) or :data:`UNKNOWN`."""
     run = run or platform.run
     intact = run(platform.intact_command(path))
     if intact is None:
-        return None
+        return UNKNOWN
     if intact[0] != 0 or not IDENTIFIER.fullmatch(pin.identifier):
-        return False
+        return OTHER
     meets = run(platform.requirement_command(path, pin.requirement()))
     if meets is None:
-        return None
+        return UNKNOWN
     if meets[0] != 0:
-        return False
+        return OTHER
     opens = _opens_its_code(path, run)
     if opens is not False:
-        return None if opens is None else False
-    hardened = _hardened(run(platform.display_command(path)))
-    if hardened is not True:
-        return hardened
+        return UNKNOWN if opens is None else OTHER
     leaf = _leaf(path, run)
     if leaf is None:
-        return None
-    return hashlib.sha256(leaf).hexdigest() == pin.leaf_sha256
+        return UNKNOWN
+    if hashlib.sha256(leaf).hexdigest() != pin.leaf_sha256:
+        return OTHER
+    hardened = _hardened(run(platform.display_command(path)))
+    if hardened is None:
+        return UNKNOWN
+    return HOLDS if hardened else UNHARDENED
+
+
+def holds(path: str, pin: PinnedApp, run: Optional[Runner] = None) -> Optional[bool]:
+    """Whether the program at *path* (or a process id in digits, its running code) is the pinned app: True, False
+    (another program, or the pinned app signed without the hardened runtime), or None when it could not be checked."""
+    found = verdict(path, pin, run)
+    return True if found == HOLDS else None if found == UNKNOWN else False
 
 
 def _hardened(shown: Optional[tuple[int, str]]) -> Optional[bool]:
@@ -157,4 +172,5 @@ def _leaf(path: str, run: Runner) -> Optional[bytes]:
             return None
 
 
-__all__ = ["HARDENED_RUNTIME", "IDENTIFIER", "MAX_CERTIFICATE_BYTES", "OPENS_ITS_CODE", "SUPPORTED", "PinnedApp", "holds", "pin_of"]
+__all__ = ["HARDENED_RUNTIME", "HOLDS", "IDENTIFIER", "MAX_CERTIFICATE_BYTES", "OPENS_ITS_CODE", "OTHER", "SUPPORTED",
+           "UNHARDENED", "UNKNOWN", "PinnedApp", "holds", "pin_of", "verdict"]

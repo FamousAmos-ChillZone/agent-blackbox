@@ -125,6 +125,8 @@ class Approvals:
         nothing is raised) (hold the lock)."""
         if not caller.enforced:   # nothing pinned here: the current key's proof, or the person's confirmation
             return proved or self._take_approved(PAIRING_ROUTE, body), ""
+        if caller.outdated:   # the person's own app, an older build: told to update it, never raised as another program
+            return False, ""
         if self._approved(PAIRING_ROUTE, body, caller.held_as) is not None and caller.identity is not None:
             self.companion.save(caller.identity)   # the person confirmed this key from this program (AO2)
             return self._take_approved(PAIRING_ROUTE, body, caller.held_as), ""
@@ -219,7 +221,8 @@ class Approvals:
         already-answered request, an unpaired store, or a proof that does not match — and, where apps
         are pinned, for an answer from any program but the pinned one (raised through ``companion.alarm``)."""
         if caller.enforced and caller.holds is not True:
-            self.companion.alarm(caller.program, "an answer from a program that is not the pinned companion app")
+            if not caller.outdated:   # an older build of the person's own app is told to update, never raised
+                self.companion.alarm(caller.program, "an answer from a program that is not the pinned companion app")
             return False
         with self._lock:
             self._expire()

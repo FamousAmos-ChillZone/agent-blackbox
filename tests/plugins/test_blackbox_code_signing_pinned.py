@@ -164,3 +164,19 @@ def test_the_hardened_runtime_among_other_flags_still_pins():
     both = _runner(code_directory="CodeDirectory v=20500 size=1 flags=0x10002(adhoc,runtime) hashes=1 location=embedded")
     pin = pinned.pin_of(APP, both)
     assert pin is not None and pinned.holds(APP, pin, both) is True
+
+
+def test_the_verdict_names_the_pinned_app_signed_without_the_hardened_runtime():
+    """Only the pinned app itself (its identifier, its certificate, intact, nothing opening its code) lacking the
+    runtime is "unhardened": the dashboard then says "update the companion app" instead of raising the alarm."""
+    pinned = _pinned()
+    pin = pinned.pin_of(APP, _runner())
+    plain = "CodeDirectory v=20500 size=1234 flags=0x0(none) hashes=28+7 location=embedded"
+    assert pinned.verdict(APP, pin, _runner()) == pinned.HOLDS
+    assert pinned.verdict(APP, pin, _runner(code_directory=plain)) == pinned.UNHARDENED
+    assert pinned.verdict(APP, pin, _runner(code_directory=plain, leaf=OTHER)) == pinned.OTHER
+    assert pinned.verdict(APP, pin, _runner(code_directory=plain, requirement=1)) == pinned.OTHER
+    assert pinned.verdict(APP, pin, _runner(code_directory=plain, intact=1)) == pinned.OTHER
+    opened = _plist(**{"com.apple.security.get-task-allow": True})
+    assert pinned.verdict(APP, pin, _runner(code_directory=plain, entitlements=opened)) == pinned.OTHER
+    assert pinned.verdict(APP, pin, _runner(down=("--strict",))) == pinned.UNKNOWN

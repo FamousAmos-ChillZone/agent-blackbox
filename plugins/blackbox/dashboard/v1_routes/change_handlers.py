@@ -124,20 +124,23 @@ def _answer_approval(call: Call) -> Any:
         return answers.error(call.request, 404, "not_found", "no such held change")
     if held.state != "waiting":
         return answers.error(call.request, 409, "invalid_request", "this change was already answered")
-    result = call.front.asks.answer_approval(call.ident, answer, companion_caller(call.caller.asker, approvals.STORE))
+    caller = companion_caller(call.caller.asker, approvals.STORE)
+    result = call.front.asks.answer_approval(call.ident, answer, caller)
     return answers.ok(result) if result else answers.error(
-        call.request, 403, "not_authorized", "the answer's proof does not fit the paired companion app, or it was not "
-                                             "sent by that app", param="proof")
+        call.request, 403, "not_authorized", approvals.UPDATE_THE_APP if caller.outdated else
+        "the answer's proof does not fit the paired companion app, or it was not sent by that app", param="proof")
 
 
 def _pair(call: Call) -> Any:
     """A companion app pairs its key: paired now, held for the person (428), or refused. Its process is checked by the
     one :func:`companion_caller` the old pairing route and :func:`_answer_approval` use (DEC-314, AO1)."""
     request = record(call, engine.models.PairingRequest)
-    result = call.front.asks.pair(request, companion_caller(call.caller.asker, approvals.STORE))
+    caller = companion_caller(call.caller.asker, approvals.STORE)
+    result = call.front.asks.pair(request, caller)
     if result is None:
-        return answers.error(call.request, 403, "not_authorized", "this key can not be paired: not a key, a proof that "
-                                                                  "does not fit the key in force, or not sent by the app", param="key")
+        return answers.error(call.request, 403, "not_authorized", approvals.UPDATE_THE_APP if caller.outdated else
+                             "this key can not be paired: not a key, a proof that does not fit the key in force, or not "
+                             "sent by the app", param="key")
     return outcome(call, result)
 
 

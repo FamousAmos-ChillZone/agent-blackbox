@@ -184,7 +184,8 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
         if paired:
             return JSONResponse({"ok": True})
         if held is None:
-            return JSONResponse({"ok": False}, status_code=403)
+            return JSONResponse({"ok": False, "error": approvals.UPDATE_THE_APP} if caller.outdated else {"ok": False},
+                                status_code=403)
         return JSONResponse({"ok": False, "approval": held.as_json(), "errors": [not_paired(), *held.reasons]},
                             status_code=HELD_STATUS)
 
@@ -193,7 +194,8 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
         body = await _small_json(request)
         caller = await run_in_threadpool(_caller, request, store)
         ok = store.answer(str(body.get("id") or ""), body.get("approve") is True, str(body.get("proof") or ""), caller=caller)
-        return JSONResponse({"ok": ok}, status_code=200 if ok else 403)
+        refused = {"ok": False, "error": approvals.UPDATE_THE_APP} if caller.outdated else {"ok": ok}
+        return JSONResponse({"ok": ok} if ok else refused, status_code=200 if ok else 403)
 
 
 def _register_waiting(app: Any, store: Approvals, gate: approvals.Gate) -> None:
