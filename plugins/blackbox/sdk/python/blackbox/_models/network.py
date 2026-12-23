@@ -156,10 +156,11 @@ class SshSettingsChange(_Record):
 
 @dataclass(frozen=True)
 class SshKeyApproval(_Record):
-    """Approve the key with this fingerprint for these users (that waits for the person)."""
+    """Approve the key with this fingerprint for these users, with a label the person gives it (that waits for the person; "" lets the shield label it with the key's comment)."""
 
     fingerprint: str = ""
     users: tuple[str, ...] = ()
+    label: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

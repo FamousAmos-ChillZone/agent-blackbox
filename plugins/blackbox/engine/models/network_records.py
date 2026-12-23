@@ -168,10 +168,12 @@ class SshSettingsChange:
 
 @dataclass(frozen=True)
 class SshKeyApproval:
-    """Approve the key with this fingerprint for these users (that waits for the person)."""
+    """Approve the key with this fingerprint for these users, with a label the person gives it (that waits for the
+    person; "" lets the shield label it with the key's comment)."""
 
     fingerprint: str
     users: tuple[str, ...] = ()
+    label: str = ""
 
 
 @dataclass(frozen=True)

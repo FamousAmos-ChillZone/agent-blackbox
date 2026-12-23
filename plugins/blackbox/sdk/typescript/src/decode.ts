@@ -265,6 +265,7 @@ const SSHKEY_FIELDS: readonly Field[] = [
   ["comment", () => ""],
   ["approved", () => false],
   ["cert_authority", () => false],
+  ["file", () => ""],
 ];
 
 export function decodeSshKey(body: unknown): m.SshKey {
@@ -278,6 +279,11 @@ const SSHLOGIN_FIELDS: readonly Field[] = [
   ["program", () => ""],
   ["method", () => ""],
   ["approved", () => null],
+  ["remote_port", () => 0],
+  ["local_port", () => 0],
+  ["pid", () => 0],
+  ["started", () => 0.0],
+  ["fingerprint", () => ""],
 ];
 
 export function decodeSshLogin(body: unknown): m.SshLogin {
@@ -318,10 +324,23 @@ export function decodeSshControl(body: unknown): m.SshControl {
 const SSHORGANISATION_FIELDS: readonly Field[] = [
   ["name", null],
   ["level", () => null],
+  ["local_entries_allowed", () => false],
 ];
 
 export function decodeSshOrganisation(body: unknown): m.SshOrganisation {
   return decodeWith(body, "SshOrganisation", SSHORGANISATION_FIELDS) as unknown as m.SshOrganisation;
+}
+
+const SSHAPPROVAL_FIELDS: readonly Field[] = [
+  ["fingerprint", null],
+  ["kind", () => "key"],
+  ["users", () => []],
+  ["label", () => ""],
+  ["origin", () => "local"],
+];
+
+export function decodeSshApproval(body: unknown): m.SshApproval {
+  return decodeWith(body, "SshApproval", SSHAPPROVAL_FIELDS) as unknown as m.SshApproval;
 }
 
 const FREEZESTATUS_FIELDS: readonly Field[] = [
@@ -350,7 +369,9 @@ const SSHACCESSSTATUS_FIELDS: readonly Field[] = [
   ["control", () => decodeSshControl({}), decodeSshControl],
   ["keys_complete", () => true],
   ["keys_reason", () => ""],
+  ["keys_read_at", () => null],
   ["keys", () => [], decodeSshKey],
+  ["approved", () => [], decodeSshApproval],
   ["own_approvals", () => []],
   ["unreadable", () => [], decodeSshUnreadable],
   ["logins", () => [], decodeSshLogin],
@@ -1375,6 +1396,7 @@ export function decodeSshSettingsChange(body: unknown): m.SshSettingsChange {
 const SSHKEYAPPROVAL_FIELDS: readonly Field[] = [
   ["fingerprint", null],
   ["users", () => []],
+  ["label", () => ""],
 ];
 
 export function decodeSshKeyApproval(body: unknown): m.SshKeyApproval {
@@ -1550,6 +1572,7 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   SshNote: decodeSshNote,
   SshControl: decodeSshControl,
   SshOrganisation: decodeSshOrganisation,
+  SshApproval: decodeSshApproval,
   FreezeStatus: decodeFreezeStatus,
   SshAccessStatus: decodeSshAccessStatus,
   ProtectionState: decodeProtectionState,

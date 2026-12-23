@@ -223,6 +223,7 @@ const SSHKEY_FIELDS = [
     ["comment", () => ""],
     ["approved", () => false],
     ["cert_authority", () => false],
+    ["file", () => ""],
 ];
 export function decodeSshKey(body) {
     return decodeWith(body, "SshKey", SSHKEY_FIELDS);
@@ -234,6 +235,11 @@ const SSHLOGIN_FIELDS = [
     ["program", () => ""],
     ["method", () => ""],
     ["approved", () => null],
+    ["remote_port", () => 0],
+    ["local_port", () => 0],
+    ["pid", () => 0],
+    ["started", () => 0.0],
+    ["fingerprint", () => ""],
 ];
 export function decodeSshLogin(body) {
     return decodeWith(body, "SshLogin", SSHLOGIN_FIELDS);
@@ -266,9 +272,20 @@ export function decodeSshControl(body) {
 const SSHORGANISATION_FIELDS = [
     ["name", null],
     ["level", () => null],
+    ["local_entries_allowed", () => false],
 ];
 export function decodeSshOrganisation(body) {
     return decodeWith(body, "SshOrganisation", SSHORGANISATION_FIELDS);
+}
+const SSHAPPROVAL_FIELDS = [
+    ["fingerprint", null],
+    ["kind", () => "key"],
+    ["users", () => []],
+    ["label", () => ""],
+    ["origin", () => "local"],
+];
+export function decodeSshApproval(body) {
+    return decodeWith(body, "SshApproval", SSHAPPROVAL_FIELDS);
 }
 const FREEZESTATUS_FIELDS = [
     ["frozen", () => false],
@@ -294,7 +311,9 @@ const SSHACCESSSTATUS_FIELDS = [
     ["control", () => decodeSshControl({}), decodeSshControl],
     ["keys_complete", () => true],
     ["keys_reason", () => ""],
+    ["keys_read_at", () => null],
     ["keys", () => [], decodeSshKey],
+    ["approved", () => [], decodeSshApproval],
     ["own_approvals", () => []],
     ["unreadable", () => [], decodeSshUnreadable],
     ["logins", () => [], decodeSshLogin],
@@ -1161,6 +1180,7 @@ export function decodeSshSettingsChange(body) {
 const SSHKEYAPPROVAL_FIELDS = [
     ["fingerprint", null],
     ["users", () => []],
+    ["label", () => ""],
 ];
 export function decodeSshKeyApproval(body) {
     return decodeWith(body, "SshKeyApproval", SSHKEYAPPROVAL_FIELDS);
@@ -1306,6 +1326,7 @@ export const DECODERS = {
     SshNote: decodeSshNote,
     SshControl: decodeSshControl,
     SshOrganisation: decodeSshOrganisation,
+    SshApproval: decodeSshApproval,
     FreezeStatus: decodeFreezeStatus,
     SshAccessStatus: decodeSshAccessStatus,
     ProtectionState: decodeProtectionState,

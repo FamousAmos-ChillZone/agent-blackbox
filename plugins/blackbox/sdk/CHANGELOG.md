@@ -21,7 +21,10 @@ each release.
 - Network Shield, for the companion app's screens: `FreezeStatus.auto_release_at` (when a freeze lifts by itself),
   `RemoteAccess.lock_active` (the remote lock in force now, as the helper measured it), and the automatic block's
   rules in `remote_settings` / `remoteSettings` (`failures`, `window_minutes`, `block_minutes`; a looser rule waits
-  for the person).
+  for the person). SSH access: the approvals in force (`SshAccessStatus.approved`: `SshApproval` fingerprint, kind,
+  users, label, origin), when the keys were read (`keys_read_at`), `SshOrganisation.local_entries_allowed`,
+  `SshKey.file`, each session's `remote_port`, `local_port`, `pid`, `started` and `fingerprint`, and a label when
+  approving a key (`approve_key(..., label=)` / `approveKey(..., label)`).
 - Jobs say how they are going and can be waited for: `Job.progress` (0 to 1, null when it can not tell) and
   `Job.message`; the engine's threats sync and agent rescan report what they are doing. `bb.jobs.wait(id,
   timeout=, poll_every=, max_poll=, on_progress=)` / `bb.jobs.wait(id, { timeoutMs, pollMs, maxPollMs, onProgress })`

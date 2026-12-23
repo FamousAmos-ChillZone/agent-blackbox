@@ -241,7 +241,9 @@ export declare class NetworkShield extends Namespace {
         removeUnreadable?: string[];
     }): Promise<Change<m.SshAccessStatus>>;
     /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
-    approveKey(fingerprint: string, users?: string[]): Promise<Change<m.SshAccessStatus>>;
+    /** Let the key with this SHA256 fingerprint log in as `users`, under `label` ("" names it by the key's comment);
+     * that waits for the person. */
+    approveKey(fingerprint: string, users?: string[], label?: string): Promise<Change<m.SshAccessStatus>>;
     unapproveKey(fingerprint: string): Promise<Change<m.SshAccessStatus>>;
     /** Remove a key from `user`'s authorized-keys file (the system protection helper does it). */
     removeKey(user: string, fingerprint: string): Promise<Change<m.SshKeyRemovalRequested>>;

@@ -52,10 +52,11 @@ class NetworkShield(_Namespace):
             body["level"] = level
         return self._change(_op("shields.network.ssh_settings"), body, models.SshAccessStatus)
 
-    def approve_key(self, fingerprint: str, users: Sequence[str] = ()) -> Change[models.SshAccessStatus]:
-        """Let the key with this SHA256 fingerprint log in as *users* (that waits for the person)."""
-        return self._change(_op("shields.network.approve_key"), {"fingerprint": fingerprint, "users": list(users)},
-                            models.SshAccessStatus)
+    def approve_key(self, fingerprint: str, users: Sequence[str] = (), *, label: str = "") -> Change[models.SshAccessStatus]:
+        """Let the key with this SHA256 fingerprint log in as *users*, under *label* ("" names it by the key's comment);
+        that waits for the person."""
+        body = {"fingerprint": fingerprint, "users": list(users), **({"label": label} if label else {})}
+        return self._change(_op("shields.network.approve_key"), body, models.SshAccessStatus)
 
     def unapprove_key(self, fingerprint: str) -> Change[models.SshAccessStatus]:
         return self._change(_op("shields.network.unapprove_key"), {"fingerprint": fingerprint}, models.SshAccessStatus)
