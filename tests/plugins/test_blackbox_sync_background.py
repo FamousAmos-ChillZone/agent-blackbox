@@ -44,7 +44,7 @@ def test_the_threat_status_counts_the_community_rules_the_graph_holds(v1):
     answer = built.client.get("/api/v1/threats").json()
     assert answer["verified_rules"] == 2
     assert answer["community_rules"] == len(rs.community) == 3, "threats.status says 0 community rules"
-    meter = load_blackbox("sync").meter.graph_progress(built.app.state.wiring.config(), rs, rs.counts(), {},
+    meter = load_blackbox("sync").meter.graph_progress(built.app.state.wiring.config(), rs, rs.counts(), {"node_reachable": True},
                                                        still_arriving=lambda: False)
     assert meter["community"] == answer["community_rules"], "two numbers for one tier"
 
