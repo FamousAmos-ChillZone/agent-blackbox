@@ -99,6 +99,19 @@ function healthOf(body: unknown): m.Health | null {
   try { return decodeHealth(body); } catch { return null; }
 }
 
+/** The health answer (`healthOf`), or EngineTooOld when the program on the port serves no /api/v1. WHY a bare 403 is
+ * too old: a released 1.9 engine's gate refuses every /api/v1 path with an un-enveloped 403 before any router, and a
+ * current engine's own refusal is always enveloped. WHY no baseUrl: the program that answered may not yet be proven
+ * Blackbox, and an error's help link never points at it (the identity errors' rule). */
+async function readHealth(transport: Transport, owner: OwnerProof | null): Promise<m.Health | null> {
+  try {
+    return healthOf((await transport.send("GET", HEALTH_PATH, { owner })).body);
+  } catch (error) {
+    if (!(error instanceof BlackboxError) || error.status !== 403 || error.enveloped) throw error;
+    throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); this Blackbox serves no /api/${API}: it is older`);
+  }
+}
+
 function unchecked(decision: "allow" | "block", reason: string): m.Verdict {
   return { decision, checked: false, reason, findings: [], overridden: false, ask_id: null, doc_url: "",
            message: "Blackbox could not judge this call" + (decision === "block" ? ": refused" : "") };
@@ -144,7 +157,7 @@ class Link {
     let home = this.home;
     let expected: number | undefined;
     if (!home) {
-      const named = healthOf((await new Transport("127.0.0.1", this.port, this.options.timeoutMs).send("GET", HEALTH_PATH)).body)?.home;
+      const named = (await readHealth(new Transport("127.0.0.1", this.port, this.options.timeoutMs), null))?.home;
       if (!named) throw new EngineIdentityUnproven(`the program on port ${this.port} does not name an engine home`);
       home = named; expected = this.port;
       // J14: an owner believes only the expected home; any program can set up a home and a key of its own.
@@ -164,7 +177,7 @@ class Link {
       console.warn(`blackbox: ${discovery.NOT_SUPPORTED}`);
     }
     const owner = key ? { key, port: record.port, instanceId: record.instanceId } : null;
-    const health = healthOf((await transport.send("GET", HEALTH_PATH, { owner })).body) ?? ({} as m.Health);   // proven first when owner
+    const health = (await readHealth(transport, owner)) ?? ({} as m.Health);   // proven first when owner
     if (health?.api !== API || older(version(String(health.engine_version ?? "")), version(MIN_ENGINE_VERSION))) {
       throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); you have ${health?.engine_version || "an unknown version"}`, { baseUrl: transport.baseUrl });
     }

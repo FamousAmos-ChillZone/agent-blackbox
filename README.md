@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,086 Python files, 161,411 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,087 Python files, 161,450 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -939,8 +939,8 @@ plugins/blackbox/
 | `engine/` | 66 | 9,361 | `██████` |
 | `ruleset/` | 48 | 8,923 | `██████` |
 | `dashboard/` | 68 | 8,212 | `█████` |
-| `sdk/` | 59 | 7,329 | `█████` |
-| `sync/` | 41 | 7,106 | `█████` |
+| `sdk/` | 60 | 7,366 | `█████` |
+| `sync/` | 41 | 7,108 | `█████` |
 | `setup/` | 20 | 2,811 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
@@ -1444,7 +1444,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 41 files · 7,106 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 41 files · 7,108 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -2145,13 +2145,14 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 59 files · 7,329 lines</summary>
+<summary><b><code>sdk/</code></b> · 60 files · 7,366 lines</summary>
 
 | File | What it does |
 |---|---|
 | `example_apps/python/findings_monitor.py` | A live findings monitor: prints every finding Blackbox makes, as it happens |
 | `example_apps/python/guarded_bot.py` | A guarded bot: your own agent, protected by Blackbox with a few lines |
 | `python/blackbox/__init__.py` | The Blackbox engine client for Python: the standard way an application uses the local Blackbox engine |
+| `python/blackbox/_engine_floor/__init__.py` | Whether the engine is one this SDK works with: the API it speaks and the oldest engine version it accepts |
 | `python/blackbox/_models/__init__.py` | The generated parts of ``blackbox.models`` (one per engine records module). Import the records from |
 | `python/blackbox/_models/addition.py` | The engine SDK's addition screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_models/agent.py` | The engine SDK's agent screen's records, as the client receives them: a part of ``models.py``, which re-exports them |

@@ -51,6 +51,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Iterator, Literal, Mapping, Optional, overload
 
 from . import discovery, errors, events, namespaces
+from ._engine_floor import API, HEALTH_PATH, MIN_ENGINE_VERSION, check_version, read_health
 from .errors import MAX_BACKOFF
 from .models import Health, Verdict
 from .transport import IDEMPOTENCY_KEY_HEADER, Answer, OwnerProof, Transport
@@ -58,12 +59,7 @@ from .transport import IDEMPOTENCY_KEY_HEADER, Answer, OwnerProof, Transport
 if TYPE_CHECKING:
     from .agent import Agent
 
-#: The API this client speaks, and the oldest engine that serves it.
-API = "v1"
-#: The oldest engine this client works with: the engine its own install runs (the release raises both, and a
-#: guard test keeps the minimum never above the tree's engine). An engine that serves no /api/v1 fails the API check.
-MIN_ENGINE_VERSION = "1.9.1"
-HEALTH_PATH, CHECK_PATH = namespaces._op("health.get").path, namespaces._op("check.run").path   # the route table (S1)
+CHECK_PATH = namespaces._op("check.run").path   # the route table (S1)
 ALLOW, BLOCK = "allow", "block"
 #: The decisions a verdict may carry; anything else is not a verdict.
 DECISIONS = frozenset({"allow", "flag", "ask", "block"})
@@ -102,10 +98,6 @@ def new_idempotency_key() -> str:
     return uuid.uuid4().hex
 
 
-def _version(text: str) -> tuple[int, ...]:
-    return tuple(int(piece) if piece.isdigit() else 0 for piece in text.split("+")[0].split("-")[0].split("."))
-
-
 
 class _Link:
     """The connection state one client keeps: where the engine is, and — once it answered and proved itself
@@ -124,7 +116,7 @@ class _Link:
         timeout, expected = self.options.timeout, None
         home = self.home
         if home is None:
-            named = Health.from_json(Transport("127.0.0.1", self.port, timeout=timeout).send("GET", HEALTH_PATH).body).home
+            named = read_health(Transport("127.0.0.1", self.port, timeout=timeout)).home
             if not named:
                 # WHY no base_url on an identity error: its help link must never point at the program that could
                 # not prove it is Blackbox (an impostor serves what it likes); it names the default engine's page.
@@ -146,8 +138,7 @@ class _Link:
             self.owner_unavailable = discovery.NOT_SUPPORTED
             log.warning("blackbox: %s", discovery.NOT_SUPPORTED)
         owner = OwnerProof(key, record.port, record.instance_id) if key else None
-        health = Health.from_json(transport.send("GET", HEALTH_PATH, owner=owner).body)   # proven first when owner
-        _check_version(health, transport.base_url)
+        check_version(read_health(transport, owner), transport.base_url)   # proven first when owner
         self.home, self.record, self.transport, self.token = home, record, transport, key
 
     def owner(self) -> Optional[OwnerProof]:
@@ -351,13 +342,6 @@ class Client(AgentClient):
 def _unchecked(decision: str, reason: str) -> Verdict:
     return Verdict(decision=decision, checked=False, reason=reason,
                    message="Blackbox could not judge this call" + (": refused" if decision == BLOCK else ""))
-
-
-def _check_version(health: Health, base_url: str) -> None:
-    if health.api != API or _version(health.engine_version) < _version(MIN_ENGINE_VERSION):
-        raise errors.EngineTooOld(
-            f"this SDK needs Blackbox {MIN_ENGINE_VERSION} or newer (API {API}); "
-            f"you have {health.engine_version or 'an unknown version'}", base_url=base_url)
 
 
 # WHY overloads: the owner's calls (``bb.settings``, ``bb.approvals``) must type-check from the plain ``connect()``

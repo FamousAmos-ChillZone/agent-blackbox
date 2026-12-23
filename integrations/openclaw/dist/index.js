@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:704af73365d06f4a88b2c89c5777e4dd3b537b5aac08626694397d125108fd22 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:d69aa28e339de35b764f57f0a25168848a09e1bd020f111968d2d79e2db0a075 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -7594,6 +7594,15 @@ function healthOf(body) {
     return null;
   }
 }
+async function readHealth(transport, owner) {
+  try {
+    return healthOf((await transport.send("GET", HEALTH_PATH2, { owner })).body);
+  } catch (error) {
+    if (!(error instanceof BlackboxError) || error.status !== 403 || error.enveloped)
+      throw error;
+    throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); this Blackbox serves no /api/${API}: it is older`);
+  }
+}
 function unchecked(decision, reason) {
   return {
     decision,
@@ -7652,7 +7661,7 @@ var Link = class {
     let home = this.home;
     let expected;
     if (!home) {
-      const named = healthOf((await new Transport("127.0.0.1", this.port, this.options.timeoutMs).send("GET", HEALTH_PATH2)).body)?.home;
+      const named = (await readHealth(new Transport("127.0.0.1", this.port, this.options.timeoutMs), null))?.home;
       if (!named)
         throw new EngineIdentityUnproven(`the program on port ${this.port} does not name an engine home`);
       home = named;
@@ -7673,7 +7682,7 @@ var Link = class {
       console.warn(`blackbox: ${NOT_SUPPORTED}`);
     }
     const owner = key ? { key, port: record.port, instanceId: record.instanceId } : null;
-    const health = healthOf((await transport.send("GET", HEALTH_PATH2, { owner })).body) ?? {};
+    const health = await readHealth(transport, owner) ?? {};
     if (health?.api !== API || older(version(String(health.engine_version ?? "")), version(MIN_ENGINE_VERSION))) {
       throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); you have ${health?.engine_version || "an unknown version"}`, { baseUrl: transport.baseUrl });
     }
