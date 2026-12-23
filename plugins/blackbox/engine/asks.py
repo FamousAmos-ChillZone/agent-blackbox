@@ -20,14 +20,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Optional
 
 from . import models
-from .changes import Outcome, approval_record, through_approvals
+from .changes import Outcome, approval_record, judged_as, through_approvals
 
 if TYPE_CHECKING:   # imported lazily inside the functions
     from .. import approvals, shields
 
 FILES = "file-shield"
-PERMISSION_SET_ROUTE = f"/api/shields/{FILES}/api/permission-set"
-PERMISSION_ANSWER_ROUTE = f"/api/shields/{FILES}/api/permission-answer"
 #: The public answer to an ask, as the shield's choice (``always`` keeps its meaning: this agent in this project).
 CHOICES = {"once": "once", "agent": "agent", "all": "all", "always": "always", "deny": "keep-blocked"}
 #: The answers a ``project`` flag may keep to the ask's project (a lasting allow for an agent type or for every agent).
@@ -59,7 +57,7 @@ def set_permission(change: models.PermissionChange) -> Outcome:
         shields.set_permission(payload)
         return tuple(models.Permission(capability=change.capability, mode=change.mode, agent=agent,
                                        project=change.project) for agent in (change.agents or (None,)))
-    return through_approvals(PERMISSION_SET_ROUTE, payload, apply)
+    return through_approvals(judged_as("permissions.set"), payload, apply)
 
 
 def _ask(row: shields.front.OpenAsk, state: str = "waiting", *, owner: bool = True) -> models.Ask:
@@ -109,7 +107,7 @@ def answer_ask(ask_id: str, answer: models.AskAnswer) -> Optional[Outcome]:
     def apply() -> models.Ask:
         shields.answer_permission(payload)
         return _ask(row, "denied" if answer.answer == "deny" else "allowed")
-    return through_approvals(PERMISSION_ANSWER_ROUTE, payload, apply)
+    return through_approvals(judged_as("permissions.answer"), payload, apply)
 
 
 def held_back() -> tuple[models.AskHeldBack, ...]:

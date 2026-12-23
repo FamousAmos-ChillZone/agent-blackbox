@@ -28,15 +28,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Optional
 
 from . import models, protection_settings, readings
-from .changes import Outcome, through_approvals
+from .changes import Outcome, judged_as, through_approvals
 
 if TYPE_CHECKING:
     from .wiring import Wiring
 
-SETTINGS_ROUTE = "/api/settings"
-AGENTS_ROUTE = "/api/agents/protection"
-#: The dashboard's switch of a coding agent's hooks, whose judge a v1 hooks change goes through.
-HOOKS_ROUTE = "/api/agent-hooks/protection"
 #: The notification policy's fields, as ``models.NotificationPolicy`` and ``notify.Policy`` both name them.
 NOTIFICATION_FIELDS = ("enabled", "security", "lifecycle", "digest", "watched", "details", "quiet_hours", "per_minute",
                        "muted_agents", "digest_minutes")
@@ -145,7 +141,7 @@ def update_settings(change: models.SettingsChange, wiring: Optional[Wiring] = No
             # WHY say so: "on" without its stamp reads off (the gate's protective branch) — never on without an end
             raise NotApplied("the conversation-text switch was saved, but its end time could not be: it reads off")
         return settings(wiring)
-    return through_approvals(SETTINGS_ROUTE, payload, apply)
+    return through_approvals(judged_as("settings.update"), payload, apply)
 
 
 def shield_settings(shield_id: str) -> Optional[models.ShieldSettingsForm]:
@@ -199,7 +195,7 @@ def update_shield_settings(shield_id: str, change: models.ShieldSettingsChange) 
         if not result.get("ok"):
             raise NotApplied("; ".join(result.get("errors") or ["the settings could not be saved"]))
         return shield_settings(shield_id) or form
-    return through_approvals(SETTINGS_ROUTE, payload, apply)
+    return through_approvals(judged_as("shields.update_settings"), payload, apply)
 
 
 def protect_agent(agent_id: str, change: models.AgentProtection) -> Optional[Outcome]:
@@ -217,14 +213,13 @@ def protect_agent(agent_id: str, change: models.AgentProtection) -> Optional[Out
             raise NotApplied(next((str(each.get("error")) for each in done if each.get("error")),
                                   "the agent's protection could not be changed"))
         return readings.agent_record({**row, "protected": bool(change.on)})
-    return through_approvals(AGENTS_ROUTE, payload, apply)
+    return through_approvals(judged_as("agents.protect"), payload, apply)
 
 
 def forget_custom(agent_id: str) -> Optional[Outcome]:
     """The person re-trusts the developer's agent *agent_id* (``custom:<name>``): its binding is forgotten, so the
     next use from the person's own program binds it again — held for the person (``approvals.CUSTOM_FORGET_ROUTE``).
     None when no such name is bound."""
-    from .. import approvals
     from . import custom_agents
     name = agent_id[len(custom_agents.PREFIX):] if agent_id.startswith(custom_agents.PREFIX) else ""
     if name not in custom_agents.bound():
@@ -234,7 +229,7 @@ def forget_custom(agent_id: str) -> Optional[Outcome]:
     def apply() -> models.Agent:
         custom_agents.forget(name)
         return models.Agent(id=agent_id, name=name, installed=False, protected=False, custom=True, kind="custom")
-    return through_approvals(approvals.CUSTOM_FORGET_ROUTE, payload, apply)
+    return through_approvals(judged_as("agents.forget"), payload, apply)
 
 
 def set_agent_hooks(agent: str, change: models.AgentProtection) -> Optional[Outcome]:
@@ -252,10 +247,7 @@ def set_agent_hooks(agent: str, change: models.AgentProtection) -> Optional[Outc
             raise NotApplied(str(done.get("note") or done.get("error") or "the agent's hooks could not be changed"))
         return models.AgentHooksChanged(agent=agent, enabled=bool(change.on), target=str(done.get("target") or ""),
                                         note=str(done.get("note") or ""), trust_required=done.get("trust_required") is True)
-    return through_approvals(HOOKS_ROUTE, payload, apply)
-
-
-STOP_ROUTE, ACCEPT_LISTING_ROUTE = "/api/protection/stop", "/api/verified/accept-listing"
+    return through_approvals(judged_as("agents.set_hooks"), payload, apply)
 
 
 def protection_state() -> models.ProtectionState:
@@ -275,7 +267,7 @@ def set_protection(change: models.ProtectionChange) -> Outcome:
         else:
             protection_stop.start()
         return protection_state()
-    return through_approvals(STOP_ROUTE, payload, apply)
+    return through_approvals(judged_as("protection.set"), payload, apply)
 
 
 def accept_listing() -> Outcome:
@@ -285,16 +277,11 @@ def accept_listing() -> Outcome:
     def apply() -> models.ListingAccepted:
         done = ruleset.live.asset_listing.accept_all()
         return models.ListingAccepted(accepted=int(done.accepted), still_listed=int(done.still_listed))
-    return through_approvals(ACCEPT_LISTING_ROUTE, {}, apply)
+    return through_approvals(judged_as("threats.accept_listing"), {}, apply)
 
 
 __all__ = [
-    "ACCEPT_LISTING_ROUTE",
-    "AGENTS_ROUTE",
-    "HOOKS_ROUTE",
     "NOTIFICATION_FIELDS",
-    "SETTINGS_ROUTE",
-    "STOP_ROUTE",
     "NotApplied",
     "NotRead",
     "accept_listing",

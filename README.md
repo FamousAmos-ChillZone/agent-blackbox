@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,093 Python files, 162,234 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,094 Python files, 162,288 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,7 +936,7 @@ plugins/blackbox/
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,792 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
-| `engine/` | 66 | 9,433 | `██████` |
+| `engine/` | 66 | 9,443 | `██████` |
 | `ruleset/` | 48 | 8,925 | `██████` |
 | `dashboard/` | 68 | 8,240 | `█████` |
 | `sdk/` | 60 | 7,401 | `█████` |
@@ -945,7 +945,7 @@ plugins/blackbox/
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
 | `audit/` | 15 | 2,364 | `██` |
-| `approvals/` | 13 | 1,856 | `█` |
+| `approvals/` | 14 | 1,900 | `█` |
 | `notify/` | 12 | 1,621 | `█` |
 | `desktop/` | 4 | 896 | `█` |
 | `devtools/` | 2 | 683 | `█` |
@@ -1961,7 +1961,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 13 files · 1,856 lines</summary>
+<summary><b><code>approvals/</code></b> · 14 files · 1,900 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1973,6 +1973,7 @@ Click a module to open its file list.
 | `forget_agent_command.py` | ``blackbox forget-agent <name>``: the person re-trusts a developer's own agent |
 | `gate.py` | ``Gate``: what a caller outside the approvals package may do with the held changes — list |
 | `held.py` | One change held for the person, and what the paired companion app signs about it (moved out of:mod:`.store`) |
+| `judged_routes.py` | The routes a change is judged as: the ONE definition of each (the dashboard's own route for the change) |
 | `stop_command.py` | ``blackbox stop`` and ``blackbox start`` — the person's Stop from a terminal |
 | `store.py` | Pending approvals of changes that turn protection DOWN, and the paired companion app's key |
 | `system_prompt.py` | Confirming a held change WITHOUT a paired companion app: the operating system asks for the user's |
@@ -2031,7 +2032,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,433 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,443 lines</summary>
 
 | File | What it does |
 |---|---|

@@ -30,7 +30,6 @@ Usage::
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Mapping, Optional
 
@@ -38,6 +37,8 @@ from ..kernel.agent_hosts import product_name
 from ..kernel.display_safety import Worded, counted, named
 from ..kernel.settings import CATEGORY_LABELS
 from .held import PrivacyReason, meaning_of
+from .judged_routes import (ACCEPT_LISTING_ROUTE, AGENTS_ROUTE, CUSTOM_FORGET_ROUTE, HOOKS_ROUTE, SETTINGS_ROUTE, STOP_ROUTE,
+                            shield_write)
 
 #: Stronger modes rank higher.
 MODE_RANK = {"audit": 0, "block": 1}
@@ -314,10 +315,6 @@ def _accept_listing(_body: Mapping[str, Any], _current: Current) -> list[str]:
     return [ACCEPT_LISTING_REASON]
 
 
-#: The change a developer's own agent's re-trust is judged as (``engine.custom_agents.forget``; v1 ``agents.forget``).
-CUSTOM_FORGET_ROUTE = "/api/agents/custom-forget"
-
-
 def _custom_forget(body: Mapping[str, Any], _current: Current) -> list[str]:
     """Forgetting which program a ``custom:<name>`` agent is bound to lets the NEXT program that uses the name become
     it (its permissions and rules): always the person's to confirm. The engine checks the name is bound first."""
@@ -328,26 +325,20 @@ def _custom_forget(body: Mapping[str, Any], _current: Current) -> list[str]:
 
 Judge = Callable[[Mapping[str, Any], Current], list[str]]
 JUDGES: dict[str, Judge] = {
-    "/api/settings": _settings,
-    "/api/agents/protection": _agents,
-    "/api/agent-hooks/protection": _agent_hooks,
-    "/api/protection/stop": _protection_stop,
-    "/api/verified/accept-listing": _accept_listing,
+    SETTINGS_ROUTE: _settings,
+    AGENTS_ROUTE: _agents,
+    HOOKS_ROUTE: _agent_hooks,
+    STOP_ROUTE: _protection_stop,
+    ACCEPT_LISTING_ROUTE: _accept_listing,
     CUSTOM_FORGET_ROUTE: _custom_forget,
 }
-SHIELD_API = re.compile(r"/api/shields/([a-z0-9-]{1,48})/api/([a-z][a-z0-9-]{0,47})")
-
-
-def _shield_write(route: str) -> Optional[tuple[str, str]]:
-    match = SHIELD_API.fullmatch(route)
-    return (match.group(1), match.group(2)) if match else None
 
 
 def gated(route: str) -> bool:
     """True when a POST to *route* may turn protection down (it is then judged)."""
     if route in JUDGES:
         return True
-    write = _shield_write(route)
+    write = shield_write(route)
     if write is None:
         return False
     from .. import shields
@@ -357,7 +348,7 @@ def gated(route: str) -> bool:
 def bound_body(route: str, payload: Any, body: bytes) -> bytes:
     """The bytes an approval of the change on *route* binds: *body*, or — for a shield write with fields it never lets
     an approval keep (``ShieldApi.unbound``: a release code) — the payload without them, as canonical JSON."""
-    write = _shield_write(route)
+    write = shield_write(route)
     if write is None or not isinstance(payload, Mapping):
         return body
     from .. import shields
@@ -389,7 +380,7 @@ def _reasons(route: str, body: Any, current: Current) -> list[str]:
     route_judge = JUDGES.get(route)
     if route_judge is not None:
         return route_judge(body, current)
-    write = _shield_write(route)
+    write = shield_write(route)
     if write is None:
         return []
     from .. import shields

@@ -10,7 +10,8 @@ Usage::
 
 from __future__ import annotations
 
-from .route_shape import Param, Route, _OWNER, _OWNER_VIEWER
+from ...approvals import shield_route
+from .route_shape import Param, Route, _NETWORK_SHIELD, _OWNER, _OWNER_VIEWER
 
 _NETWORK = "/api/v1/shields/network-shield/"
 #: The Network Shield page's operations (A4, §20; DEC-298). Each change is judged by Network Shield's own rule of
@@ -24,34 +25,34 @@ NETWORK_ROUTES: tuple[Route, ...] = (
           "Which programs talk to the internet now, and how fast.", _OWNER, "NetworkTraffic"),
     Route("POST", _NETWORK + "ssh/settings", "shields.network.ssh_settings", "shields",
           "Set SSH access's level (lowering it waits for the person) or remove stored approvals not in force.", _OWNER,
-          "SshAccessStatus", "SshSettingsChange", changes=True, may_hold=True),
+          "SshAccessStatus", "SshSettingsChange", changes=True, judged_as=shield_route(_NETWORK_SHIELD, "ssh-settings"), may_hold=True),
     Route("POST", _NETWORK + "ssh/keys/approve", "shields.network.approve_key", "shields",
           "Let a key that can log in here log in over SSH (that waits for the person).", _OWNER, "SshAccessStatus",
-          "SshKeyApproval", changes=True, may_hold=True),
+          "SshKeyApproval", changes=True, judged_as=shield_route(_NETWORK_SHIELD, "ssh-key-approve"), may_hold=True),
     Route("POST", _NETWORK + "ssh/keys/unapprove", "shields.network.unapprove_key", "shields",
           "Take back the person's own approval of a key (at once).", _OWNER, "SshAccessStatus", "SshKeyChoice",
-          changes=True),
+          changes=True, judged_as=shield_route(_NETWORK_SHIELD, "ssh-key-unapprove")),
     Route("POST", _NETWORK + "ssh/keys/remove", "shields.network.remove_key", "shields",
           "Remove a key from one user's authorized-keys file (the system protection helper does it).", _OWNER,
-          "SshKeyRemovalRequested", "SshKeyRemoval", changes=True),
+          "SshKeyRemovalRequested", "SshKeyRemoval", changes=True, judged_as=shield_route(_NETWORK_SHIELD, "ssh-key-remove")),
     Route("POST", _NETWORK + "freeze", "shields.network.freeze_machine", "shields",
           "Freeze this machine now, at the trusted level: only approved SSH keys and the organisation's addresses stay "
-          "reachable, and the person can lift it.", _OWNER, "FreezeStatus", "Freeze", changes=True),
+          "reachable, and the person can lift it.", _OWNER, "FreezeStatus", "Freeze", changes=True, judged_as=shield_route(_NETWORK_SHIELD, "freeze")),
     Route("POST", _NETWORK + "freeze/lift", "shields.network.unfreeze", "shields",
           "Lift this machine's freeze: the person's own yes (that waits for them) or the organisation's release code.",
-          _OWNER, "FreezeStatus", "Unfreeze", changes=True, may_hold=True),
+          _OWNER, "FreezeStatus", "Unfreeze", changes=True, judged_as=shield_route(_NETWORK_SHIELD, "unfreeze"), may_hold=True),
     Route("GET", _NETWORK + "lists", "shields.network.lists", "shields",
           "The public blocklists Network Shield reads, and whether a new size waits for the person.", _OWNER_VIEWER,
           "PublicList", many=True),
     Route("POST", _NETWORK + "lists/accept-size", "shields.network.accept_list_size", "shields",
           "Accept a public list's new size (that waits for the person); answers every list.", _OWNER, "PublicList",
-          "ListSizeAcceptance", many=True, changes=True, may_hold=True),
+          "ListSizeAcceptance", many=True, changes=True, judged_as=shield_route(_NETWORK_SHIELD, "list-accept-size"), may_hold=True),
     Route("GET", _NETWORK + "remote", "shields.network.remote", "shields",
           "Remote access to this machine: its lock, the automatic block, blocked addresses and failed logins.", _OWNER,
           "RemoteAccess"),
     Route("POST", _NETWORK + "remote/settings", "shields.network.remote_settings", "shields",
           "Lock or unlock remote access, or switch the automatic block (unlocking and switching it off wait for the "
-          "person).", _OWNER, "RemoteLock", "RemoteSettingsChange", changes=True, may_hold=True),
+          "person).", _OWNER, "RemoteLock", "RemoteSettingsChange", changes=True, judged_as=shield_route(_NETWORK_SHIELD, "remote-settings"), may_hold=True),
     Route("GET", _NETWORK + "overview", "shields.network.overview", "shields",
           "The page's top: the protections in force, the system protection helper's report, the threat graph's state, "
           "the busiest refused names and the shield's alerts.", _OWNER, "NetworkOverview"),
@@ -63,25 +64,25 @@ NETWORK_ROUTES: tuple[Route, ...] = (
           "PostureView"),
     Route("POST", _NETWORK + "posture/fix", "shields.network.posture_fix", "shields",
           "Ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person).", _OWNER,
-          "PostureFixes", "PostureFix", changes=True, may_hold=True),
+          "PostureFixes", "PostureFix", changes=True, judged_as=shield_route(_NETWORK_SHIELD, "posture-fix"), may_hold=True),
     Route("POST", _NETWORK + "posture/refresh", "shields.network.posture_refresh", "shields",
           "Ask the system protection helper for a fresh posture look (at once).", _OWNER, "PostureRefreshRequested",
-          changes=True),
+          changes=True, judged_as=shield_route(_NETWORK_SHIELD, "posture-refresh")),
     Route("POST", _NETWORK + "tamper-guard", "shields.network.tamper_guard", "shields",
           "Switch the tamper guard on (at once) or off (while it is on, that waits for the person).", _OWNER,
-          "TamperGuardState", "TamperGuardChange", changes=True, may_hold=True),
+          "TamperGuardState", "TamperGuardChange", changes=True, judged_as=shield_route(_NETWORK_SHIELD, "tamper-guard"), may_hold=True),
     Route("GET", _NETWORK + "blocks", "shields.network.blocks", "shields",
           "The latest names the helper refused, newest first.", _OWNER, "BlockedName", many=True,
           params=(Param("limit", "How many (at most 300; 100 when not given).", kind="integer"),)),
     Route("POST", _NETWORK + "remote/sessions/end", "shields.network.end_session", "shields",
           "End a live remote session (the system protection helper ends it; at once: it only protects more).", _OWNER,
-          "SessionEndRequested", "SessionEnd", changes=True),
+          "SessionEndRequested", "SessionEnd", changes=True, judged_as=shield_route(_NETWORK_SHIELD, "end-session")),
     Route("POST", _NETWORK + "remote/block", "shields.network.block_address", "shields",
           "Refuse an address inbound for some minutes (at once: it only protects more); answers the remote lock.",
-          _OWNER, "RemoteLock", "AddressBlock", changes=True),
+          _OWNER, "RemoteLock", "AddressBlock", changes=True, judged_as=shield_route(_NETWORK_SHIELD, "block-address")),
     Route("POST", _NETWORK + "remote/unblock", "shields.network.unblock", "shields",
           "Unblock an address the automatic block blocked (that waits for the person).", _OWNER, "RemoteLock",
-          "AddressUnblock", changes=True, may_hold=True),
+          "AddressUnblock", changes=True, judged_as=shield_route(_NETWORK_SHIELD, "unblock-address"), may_hold=True),
 )
 
 _NOTIFY = "/api/v1/notifications/"

@@ -22,9 +22,12 @@ spec lists such a row (``x-internal``), the generated Python and TypeScript clie
 
 from __future__ import annotations
 
+from ...approvals import (ACCEPT_LISTING_ROUTE, AGENTS_ROUTE, CUSTOM_FORGET_ROUTE, HOOKS_ROUTE, SETTINGS_ROUTE, STOP_ROUTE,
+                          shield_route)
 from .route_groups import NETWORK_ROUTES, NOTIFICATION_ROUTES
 from .route_shape import (AGENT, IDEMPOTENCY_KEY, IDEMPOTENCY_KEY_FORM, OWNER, RAW, UNIDENTIFIED, VIEWER, Param, Route,
-                          _ANYONE, _ANYONE_VIEWER, _CURSOR, _LIMIT, _OWNER, _OWNER_AGENT, _OWNER_AGENT_VIEWER, _OWNER_VIEWER, _helper)
+                          _ANYONE, _ANYONE_VIEWER, _CURSOR, _FILE_SHIELD, _LIMIT, _OWNER, _OWNER_AGENT,
+                          _OWNER_AGENT_VIEWER, _OWNER_VIEWER, _helper)
 
 ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/health", "health.get", "health",
@@ -86,7 +89,7 @@ ROUTES: tuple[Route, ...] = (
           many=True, params=(Param("agent", "Only this agent's settings."),)),
     Route("POST", "/api/v1/permissions", "permissions.set", "permissions",
           "Set a capability for some agents: tightening applies, loosening waits for the person.", _OWNER,
-          "Permission", "PermissionChange", many=True, changes=True, may_hold=True),
+          "Permission", "PermissionChange", many=True, changes=True, judged_as=shield_route(_FILE_SHIELD, "permission-set"), may_hold=True),
     # -- the permissions card (A2 F2, DEC-302): everything the card draws and the changes it makes, the owner's ------
     Route("GET", "/api/v1/permissions/catalogue", "permissions.catalogue", "permissions",
           "The permissions card: each permission explained where it is set, the exceptions, the agents waiting for a "
@@ -95,23 +98,23 @@ ROUTES: tuple[Route, ...] = (
                                          Param("project", "Only this project folder's view."))),
     Route("POST", "/api/v1/permissions/clear", "permissions.clear", "permissions",
           "Remove one rule (removing a block or an ask waits for the person); answers the card.", _OWNER,
-          "PermissionCatalogue", "PermissionClear", changes=True, may_hold=True),
+          "PermissionCatalogue", "PermissionClear", changes=True, judged_as=shield_route(_FILE_SHIELD, "permission-clear"), may_hold=True),
     Route("POST", "/api/v1/permissions/folders", "permissions.folders_set", "permissions",
           "Keep a folder from agents (no access, or read only) for an agent and/or a project: a new rule or a narrowing "
           "applies at once, a widening waits for the person; answers the card.", _OWNER, "PermissionCatalogue",
-          "FolderSet", changes=True, may_hold=True),
+          "FolderSet", changes=True, judged_as=shield_route(_FILE_SHIELD, "folder-set"), may_hold=True),
     Route("POST", "/api/v1/permissions/folders/clear", "permissions.folders_clear", "permissions",
           "Remove one folder rule (that waits for the person); answers the card.", _OWNER, "PermissionCatalogue",
-          "FolderClear", changes=True, may_hold=True),
+          "FolderClear", changes=True, judged_as=shield_route(_FILE_SHIELD, "folder-clear"), may_hold=True),
     Route("POST", "/api/v1/permissions/open-places", "permissions.open_place_accept", "permissions",
           "Accept a place this machine could not close to agents as open; that waits for the person.", _OWNER,
-          "PermissionCatalogue", "OpenPlaceChange", changes=True, may_hold=True),
+          "PermissionCatalogue", "OpenPlaceChange", changes=True, judged_as=shield_route(_FILE_SHIELD, "open-place-accept"), may_hold=True),
     Route("POST", "/api/v1/permissions/open-places/clear", "permissions.open_place_clear", "permissions",
           "Stop accepting a place as open; answers the card.", _OWNER, "PermissionCatalogue", "OpenPlaceChange",
-          changes=True, may_hold=True),
+          changes=True, judged_as=shield_route(_FILE_SHIELD, "open-place-clear"), may_hold=True),
     Route("POST", "/api/v1/permissions/restart-needed/stop", "permissions.stop_for_restart", "permissions",
           "Stop a running agent that still has its old permissions, so it restarts with the new ones (the person "
-          "confirms it).", _OWNER, "PermissionCatalogue", "AgentStop", changes=True, may_hold=True),
+          "confirms it).", _OWNER, "PermissionCatalogue", "AgentStop", changes=True, judged_as=shield_route(_FILE_SHIELD, "stop-agent"), may_hold=True),
     Route("GET", "/api/v1/asks/held-back", "permissions.held_back", "permissions",
           "The permissions Blackbox stopped asking an agent about after several denials (it refuses them meanwhile).",
           _OWNER, "AskHeldBack", many=True),
@@ -122,7 +125,7 @@ ROUTES: tuple[Route, ...] = (
           changes=True),
     Route("POST", "/api/v1/asks/{id}/answer", "permissions.answer", "permissions",
           "Answer an agent's ask: once, always or deny (allowing may wait for the person).", _OWNER, "Ask",
-          "AskAnswer", changes=True, may_hold=True),
+          "AskAnswer", changes=True, judged_as=shield_route(_FILE_SHIELD, "permission-answer"), may_hold=True),
     Route("GET", "/api/v1/agents", "agents.list", "agents",
           "The agents on this machine and whether each is protected.", _OWNER_VIEWER, "Agent", many=True),
     Route("GET", "/api/v1/agents/instances", "agents.instances", "agents",
@@ -180,17 +183,17 @@ ROUTES: tuple[Route, ...] = (
           "session now, its hook config, recent sessions and trust step.", _OWNER_VIEWER, "AgentCoverage", many=True),
     Route("POST", "/api/v1/agents/coverage/{id}/hooks", "agents.set_hooks", "agents",
           "Install a coding agent's hooks (at once), or remove them (that waits for the person).", _OWNER,
-          "AgentHooksChanged", "AgentProtection", changes=True, may_hold=True),
+          "AgentHooksChanged", "AgentProtection", changes=True, judged_as=HOOKS_ROUTE, may_hold=True),
     Route("GET", "/api/v1/agents/unprotected", "agents.unprotected", "agents",
           "Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why.",
           _OWNER_VIEWER, "AgentUnprotectedRun", many=True),
     Route("POST", "/api/v1/agents/{id}/protection", "agents.protect", "agents",
           "Protect an agent, or stop protecting it (that waits for the person).", _OWNER, "Agent",
-          "AgentProtection", changes=True, may_hold=True),
+          "AgentProtection", changes=True, judged_as=AGENTS_ROUTE, may_hold=True),
     Route("POST", "/api/v1/agents/{id}/forget", "agents.forget", "agents",
           "Re-trust a developer's own agent (custom:<name>): forget which program its name is bound to, so the next "
           "use from the person's own program binds it again (that waits for the person).", _OWNER, "Agent",
-          changes=True, may_hold=True),
+          changes=True, judged_as=CUSTOM_FORGET_ROUTE, may_hold=True),
     Route("GET", "/api/v1/agents/map", "agents.map", "agents",
           "What Blackbox protects, per coding agent: the platform map and test registry, what is installed here and "
           "the newer-than-tested notice.", _OWNER, "AgentMap"),
@@ -237,10 +240,10 @@ ROUTES: tuple[Route, ...] = (
           "ProtectedItem", many=True),
     Route("POST", "/api/v1/shields/file-shield/protected", "shields.files.protect", "shields",
           "Protect one more file or folder (at once); answers the protected list.", _OWNER, "ProtectedItem",
-          "ProtectRequest", many=True, changes=True),
+          "ProtectRequest", many=True, changes=True, judged_as=shield_route(_FILE_SHIELD, "protect")),
     Route("POST", "/api/v1/shields/file-shield/protected/remove", "shields.files.unprotect", "shields",
           "Stop protecting a file or folder (that waits for the person); answers the protected list.", _OWNER,
-          "ProtectedItem", "ProtectRequest", many=True, changes=True, may_hold=True),
+          "ProtectedItem", "ProtectRequest", many=True, changes=True, judged_as=shield_route(_FILE_SHIELD, "unprotect"), may_hold=True),
     Route("GET", "/api/v1/shields/file-shield/refusals", "shields.files.refusals", "shields",
           "The newest times an agent was refused a protected item, newest first.", _OWNER, "FileRefusal", many=True,
           params=(Param("limit", "How many (at most 200; 50 when not given).", kind="integer"),)),
@@ -251,7 +254,7 @@ ROUTES: tuple[Route, ...] = (
           "The OS sandbox agents run in: its layers, agents, launchers and editors.", _OWNER, "SandboxStatus"),
     Route("POST", "/api/v1/shields/file-shield/sandbox/open", "shields.files.open", "shields",
           "Relaunch a GUI editor (cursor or windsurf) inside the sandbox.", _OWNER, "SandboxOpened", "OpenInSandbox",
-          changes=True),
+          changes=True, judged_as=shield_route(_FILE_SHIELD, "open-protected")),
     Route("GET", "/api/v1/threats", "threats.status", "threats",
           "How current the local threat graph is.", _ANYONE_VIEWER, "ThreatStatus"),
     Route("GET", "/api/v1/threats/lookup", "threats.lookup", "threats",
@@ -293,19 +296,19 @@ ROUTES: tuple[Route, ...] = (
           "Whether the person stopped Blackbox, and since when.", _OWNER_VIEWER, "ProtectionState"),
     Route("POST", "/api/v1/protection", "protection.set", "protection",
           "Stop Blackbox (that waits for the person) or turn protection back on (at once).", _OWNER,
-          "ProtectionState", "ProtectionChange", changes=True, may_hold=True),
+          "ProtectionState", "ProtectionChange", changes=True, judged_as=STOP_ROUTE, may_hold=True),
     Route("POST", "/api/v1/threats/accept-listing", "threats.accept_listing", "threats",
           "Accept that verified records the DKG node listed before are gone (that waits for the person).", _OWNER,
-          "ListingAccepted", changes=True, may_hold=True),
+          "ListingAccepted", changes=True, judged_as=ACCEPT_LISTING_ROUTE, may_hold=True),
     Route("GET", "/api/v1/settings", "settings.get", "settings", "The protection settings.", _OWNER, "Settings"),
     Route("GET", "/api/v1/shields/{id}/settings", "shields.settings", "shields",
           "One shield's settings form, as Settings draws it, and its saved values.", _OWNER, "ShieldSettingsForm"),
     Route("POST", "/api/v1/shields/{id}/settings", "shields.update_settings", "shields",
           "Switch a shield on or off and change its settings (turning protection down waits for the person).",
-          _OWNER, "ShieldSettingsForm", "ShieldSettingsChange", changes=True, may_hold=True),
+          _OWNER, "ShieldSettingsForm", "ShieldSettingsChange", changes=True, judged_as=SETTINGS_ROUTE, may_hold=True),
     Route("POST", "/api/v1/settings", "settings.update", "settings",
           "Change protection settings (lowering protection waits for the person).", _OWNER, "Settings",
-          "SettingsChange", changes=True, may_hold=True),
+          "SettingsChange", changes=True, judged_as=SETTINGS_ROUTE, may_hold=True),
     Route("POST", "/api/v1/settings/prompt-text/delete", "settings.delete_prompt_text", "settings",
           "Delete every kept prompt text now (it can not be undone; the timeline entries, the findings and the audit "
           "trail stay, and the delete writes one audit row: how many entries, by whom, when, never any text). The person's own data: it applies at once, as on the dashboard. The answer says only how many "
