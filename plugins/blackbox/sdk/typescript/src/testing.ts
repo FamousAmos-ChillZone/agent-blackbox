@@ -49,7 +49,8 @@ export const NOT_SERVED: Readonly<Record<string, string>> = {
 /** Every public operation it serves: all but those NOT_SERVED. */
 export const SERVED: readonly string[] = m.ROUTES.map((route) => route.operation).filter((op) => !(op in NOT_SERVED));
 /** What `troubleOnCheck` can make a check answer (the client must block on each, security review S3). */
-export const TROUBLES = ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"] as const;
+export const TROUBLES = ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage",
+  "half-formed"] as const;
 
 /** The statuses whose answer is final for a repeated change (as the engine's router keeps them). */
 const KEPT_STATUSES: ReadonlySet<number> = new Set([400, 403, 404, 409, 413]);
@@ -287,6 +288,9 @@ export class FakeEngine {
     }
     if (this.troubleOnCheck === "not-a-verdict") return { hello: "this is not a verdict" };
     if (this.troubleOnCheck === "unknown-decision") return { ...this.#verdict, decision: "maybe" };
+    if (this.troubleOnCheck === "half-formed") {   // an allow whose finding has no id, category or severity
+      return { ...this.#verdict, decision: "allow", findings: [{ title: "a finding without an id" }] };
+    }
     if (this.#verdict.decision === "ask") {
       const ask = this.newAsk(String(body.agent ?? "fake-agent"), String(body.tool ?? ""), "", this.answerAsks ?? "waiting");
       return { ...this.#verdict, ask_id: ask.id };

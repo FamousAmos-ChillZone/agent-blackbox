@@ -128,6 +128,10 @@ const scenarios: Record<string, () => Promise<void>> = {
   trouble_cut: trouble,
   trouble_malformed: trouble,
   trouble_garbage: trouble,
+  async trouble_half_formed() {   // a finding without its id is a block, never a throw (check() always answers)
+    const verdict = await (await connect({ asAgent: true })).check("bash", { command: "ls" }, { timeoutMs: 300 });
+    assert.deepEqual([verdict.decision, verdict.checked, verdict.reason], ["block", false, "not_a_verdict"]);
+  },
   async agent_label() {
     const agent = (await connect({ asAgent: true })).agent("my-bot");
     await agent.check("http", { url: "https://example.invalid" });
