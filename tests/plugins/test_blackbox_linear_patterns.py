@@ -21,7 +21,7 @@ from typing import Any, Callable
 import pytest
 
 from plugins.blackbox.agent_hooks.protect.event_fields import own_prompt
-from plugins.blackbox.detection import shell_shapes
+from plugins.blackbox.detection import hidden_commands, shell_shapes
 from plugins.blackbox.detection.command_line import heredocs, parameters, quoted
 from plugins.blackbox.detection.paths import guard_commands, guard_patch, shell_words
 from plugins.blackbox.detection.script_files import shell_writes
@@ -37,6 +37,10 @@ from tests.plugins._blackbox_linear_references import GROUPS, Same
 CHILD_SECONDS = 200
 #: Cost at four times the text over the cost at once the text: 4 follows it, 16 is its square.
 STEEPEST = 8.0
+#: How many more times a pattern that reads steeper than :data:`STEEPEST` is measured; its gentlest reading counts.
+#: WHY: on a loaded machine one reading of a linear pattern came out at 8 to 10 times (4.1 to 4.8 alone), while a
+#: cost that grows as the square reads about 16 times every time, so a reading that does not repeat is the load.
+REMEASURE = 2
 #: Patterns measured through their caller (:data:`CALLERS`) or owned by another change: file -> why.
 NOT_ALONE = {
     "detection/command_line/parameters.py": "put_in cuts the text at its last closing brace and bracket",
@@ -124,8 +128,20 @@ def _measure(task: str) -> None:
         named = [(name, _Caller(run, units), "search") for name, (run, units) in CALLERS.items()]
     for where, engine, apply in named:
         print(json.dumps({"where": where, "reading": engine.pattern[:120]}), flush=True)
-        worst = engine.steepest() if isinstance(engine, _Caller) else growth.steepest(engine, apply)
+        worst = _gentlest(engine, apply)
         print(json.dumps({"where": where, "factor": worst.factor, "seconds": worst.seconds, "text": worst.text[:200]}), flush=True)
+
+
+def _gentlest(engine: Any, apply: str) -> growth.Growth:
+    """*engine*'s steepest growth, measured again (:data:`REMEASURE`) while it reads steeper than :data:`STEEPEST`."""
+    def measure() -> growth.Growth:
+        return engine.steepest() if isinstance(engine, _Caller) else growth.steepest(engine, apply)
+    worst = measure()
+    for _ in range(REMEASURE):
+        if worst.factor <= STEEPEST:
+            break
+        worst = min(worst, measure(), key=lambda reading: reading.factor)
+    return worst
 
 
 class _Caller:
@@ -163,6 +179,7 @@ CALLERS: dict[str, tuple[Callable[[str], Any], tuple[str, ...]]] = {
     "messages": (lambda text: list(heredocs.messages(text)), ("git commit -F - <<A\n", "git commit -F - ", "<<A ", "; git tag -F - <<A")),
     "written files": (lambda text: list(heredocs.written_files(text)), ("cat <<A\n", "cat ", "cat <<A > b ", "; cat <<A", "<<")),
     "code fed": (lambda text: list(heredocs.interpreted(text)), ("python3 <<A\n", "python3 ", "node <<A ", "A\n", "<<AAAA\n")),
+    "argv lists": (hidden_commands._argv_commands, ("spawn('\\ ',[/", "run([/", "spawn('a',[", "execv(p, [", "]", "spawn('a', ['b']")),
     "patches": (guard_patch.split, ("apply_patch <<A\n", "apply_patch ", "apply_patch *** Begin Patch\n", "\n*** End Patch", "*** Begin Patch\n")),
 }
 
@@ -214,6 +231,30 @@ def test_every_pattern_costs_what_its_text_is_long():
     assert len(measured) > 400   # the collector still finds them
     steep = [line for line in measured if line["factor"] > STEEPEST]
     assert not steep, "\n".join(f"{line['where']}: {line['factor']:.1f} times for 4 times {line['text']}" for line in steep)
+
+
+#: The longest program list :func:`hidden_commands._argv_commands` reads is 2000 characters, so a list that never
+#: closes costs its square only below that: measure both sizes under it.
+ARGV_SIZES = (480, 1920)
+
+
+def _cpu_seconds(run: Callable[[str], Any], text: str) -> float:
+    """The best of three CPU times of 40 runs: CPU time, not the wall clock, so a loaded machine does not count."""
+    best = float("inf")
+    for _ in range(3):
+        started = time.process_time()
+        for _ in range(40):
+            run(text)
+        best = min(best, time.process_time() - started)
+    return best
+
+
+@pytest.mark.parametrize("unit", ["run([/", "spawn('\\ ',[/"])
+def test_a_program_list_that_never_closes_is_read_once(unit):
+    """``spawn('x',[`` again and again read every following character for each start (14 times the cost for 4 times
+    the text): the list's end is looked up, never searched for again from each start."""
+    small, large = (_cpu_seconds(hidden_commands._argv_commands, unit * (size // len(unit))) for size in ARGV_SIZES)
+    assert large / small < STEEPEST, f"{large / small:.1f} times for 4 times {unit!r}"
 
 
 def test_every_function_that_builds_a_pattern_is_named_here():
