@@ -165,16 +165,9 @@ def read_findings(limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
 
 def finding_by_occurrence(occurrence: str) -> Optional[dict[str, Any]]:
     """A COPY of the one finding row met as *occurrence* (with its local ``context``); None for "" or no such row
-    (DEC-290). A copy: the rows are one cached list every reader shares. Its ``context`` is cleaned again here
-    (:func:`_bounded_context`, today's redaction): a row an older build wrote, before a rule it lacked, is never
-    served with what that build kept."""
+    (DEC-290). A copy: the rows are one cached list every reader shares."""
     row = next((row for row in _all_findings() if occurrence and row.get("occurrence") == occurrence), None)
-    if row is None:
-        return None
-    found = copy.deepcopy(row)
-    if "context" in found:
-        found["context"] = _bounded_context(found["context"])
-    return found
+    return copy.deepcopy(row) if row is not None else None
 
 
 def record_strict(event: str, detail: dict[str, Any]) -> bool:
