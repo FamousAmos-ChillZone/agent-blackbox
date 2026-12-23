@@ -80,7 +80,7 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", "/api/v1/pairing", "approvals.pair", "approvals",
           "A companion app pairs its key: proved with the key in force it pairs at once; a first or fresh key is held "
           "for the person. Sent by the app the person paired, checked as an answer is.", _OWNER, "Pairing",
-          "PairingRequest", changes=True),
+          "PairingRequest", changes=True, may_hold=True),
     Route("GET", "/api/v1/permissions", "permissions.list", "permissions",
           "Each capability's setting for an agent (an agent may read its own).", _OWNER_AGENT, "Permission",
           many=True, params=(Param("agent", "Only this agent's settings."),)),
