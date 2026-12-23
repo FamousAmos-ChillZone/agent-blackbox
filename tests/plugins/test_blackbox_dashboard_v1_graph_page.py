@@ -175,3 +175,79 @@ def test_the_owner_reads_the_community_pages_counts_as_the_dashboard_shows_them(
 def test_an_agent_is_refused_the_community_page(with_community):
     as_agent(with_community)
     assert with_community.client.get("/api/v1/threats/community").status_code == 403
+
+
+# ---------------------------------------------- the graph browse page (threats.browse)
+#
+# The Graph page's threat lists read the old GET /api/graph. v1's threats.browse builds the same page
+# (ruleset.browse_page.browse): the tier's rows after the filters, totals for the whole filtered result, and a note
+# when the public tier's live part did not answer. Owner only: a rule list would let an agent map the rules.
+
+PATTERN = "ignore (all )?previous instructions"
+
+
+def _graph_rules():
+    from types import SimpleNamespace
+    public = [{"identifier": f"dep:npm:left-pad{n}@1.0.0", "severity": "high", "name": f"left-pad {n}", "source": "public"}
+              for n in range(3)] + [{"identifier": "injection:abc", "severity": "critical", "name": "override",
+                                     "source": "public", "pattern_src": PATTERN}]
+    community = [{"identifier": "ioc:domain:phish.example", "severity": "medium", "name": "phish\x1b[31m kit",
+                  "source": "community", "stage": "corroborated", "stageReason": "3 reporters", "enforcement": "flag",
+                  "reporterCount": 3, "pattern": PATTERN}]
+    return SimpleNamespace(graph_entries=lambda source: public if source == "public" else community,
+                           community={row["identifier"]: row for row in community})
+
+
+@pytest.fixture()
+def with_graph(v1, monkeypatch):
+    monkeypatch.setattr(load_blackbox("ruleset"), "peek", lambda cfg=None: _graph_rules())
+    return v1
+
+
+def _browse(v1, **params):
+    as_plain_program(v1)
+    return v1.client.get("/api/v1/threats/browse", params=params, headers={"X-Blackbox-Token": v1.bearer})
+
+
+def test_the_owner_browses_a_tier_as_the_dashboards_graph_page_shows_it(with_graph):
+    page = _browse(with_graph, tier="public", category="dependency", limit=2, offset=0).json()
+    assert page["tier"] == "public" and page["total"] == 3 and page["partial"] is True
+    assert [row["identifier"] for row in page["rows"]] == ["dep:npm:left-pad0@1.0.0", "dep:npm:left-pad1@1.0.0"]
+    assert {count["name"]: count["count"] for count in page["category_totals"]} == {"dependency": 3}
+    assert {count["name"]: count["count"] for count in page["ecosystem_totals"]} == {"npm": 3}
+    shown = load_blackbox("ruleset").browse_page.browse(_graph_rules(), "public", limit=2, offset=0, category="dependency")
+    assert [row["identifier"] for row in page["rows"]] == [row["identifier"] for row in shown["threats"]]
+
+
+def test_a_community_row_carries_its_stage_and_no_tier_carries_a_pattern(with_graph):
+    for tier in ("public", "community"):
+        answer = _browse(with_graph, tier=tier, limit=50)
+        assert answer.status_code == 200, answer.text
+        assert PATTERN not in answer.text and "pattern" not in answer.text
+    row = _browse(with_graph, tier="community", limit=50).json()["rows"][0]
+    assert (row["stage"], row["stage_reason"], row["enforcement"], row["reporter_count"]) == ("corroborated", "3 reporters",
+                                                                                              "flag", 3)
+    assert "\x1b" not in row["name"]
+
+
+@pytest.mark.parametrize("params, named", [({"tier": "local"}, "tier"), ({"limit": 501}, "limit"), ({"limit": 0}, "limit"),
+                                           ({"offset": -1}, "offset"), ({"search": "x" * 201}, "search"),
+                                           ({"category": "x" * 41}, "category"), ({"ecosystem": "x" * 81}, "ecosystem")])
+def test_an_unreadable_or_oversized_parameter_is_refused_naming_it(with_graph, params, named):
+    answer = _browse(with_graph, **params)
+    assert answer.status_code == 400 and answer.json()["error"]["param"] == named, answer.text
+
+
+def test_an_agent_is_refused_the_browse_page(with_graph):
+    as_agent(with_graph)
+    assert with_graph.client.get("/api/v1/threats/browse").status_code == 403
+
+
+def test_a_direct_graph_read_that_fails_is_unavailable_never_an_empty_page(with_graph, monkeypatch):
+    ruleset, config = load_blackbox("ruleset"), load_blackbox("kernel.config")
+    monkeypatch.setattr(config, "reads_graph_directly", lambda cfg: True)
+    def down(cfg, **kwargs):
+        raise load_blackbox("kernel.dkg_client").DkgError("store down")
+    monkeypatch.setattr(ruleset, "graph_page", down)
+    answer = _browse(with_graph, tier="public")
+    assert answer.status_code == 503 and answer.json()["error"]["code"] == "graph_unavailable"
