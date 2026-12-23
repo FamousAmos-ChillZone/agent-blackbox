@@ -244,6 +244,12 @@ def _create_time(pid: int) -> Optional[float]:
         return None
 
 
+def process_started(pid: int) -> Optional[float]:
+    """When process *pid* started, or None when it is gone or unreadable: :func:`_create_time`, the one definition, for
+    a caller that pins a pid across a check (the approvals routes: the companion app's running code, AO1)."""
+    return _create_time(pid)
+
+
 def launch_folder(pid: int, agent: str) -> str:
     """The working folder of the *agent* process that *pid* belongs to (``observe.agent_of``: the nearest ancestor that is
     that agent): where the agent was started, "" when no such process is found. A broker judges a request there, never
@@ -267,4 +273,4 @@ def agent_scope_of(pids: list[int]) -> tuple[str, bool]:
     return "", True
 
 
-__all__ = ["AUTOMATION_FLAGS", "AUTOMATION_VARIABLES", "INJECTION_VARIABLES", "PROFILE_FLAGS", "Asker", "agent_scope_of", "automation_of", "launch_folder", "session_process", "signer_of", "who_asks"]
+__all__ = ["AUTOMATION_FLAGS", "AUTOMATION_VARIABLES", "INJECTION_VARIABLES", "PROFILE_FLAGS", "Asker", "agent_scope_of", "automation_of", "launch_folder", "process_started", "session_process", "signer_of", "who_asks"]

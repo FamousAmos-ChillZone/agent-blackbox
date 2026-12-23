@@ -20,7 +20,7 @@ UNPINNED = Caller("", enforced=False)
 class NotPinned(CompanionPin):
     """The companion strategy of a system that pins nothing (and never writes a pin)."""
 
-    def caller(self, program: Optional[str]) -> Caller:
+    def caller(self, program: Optional[str], *_running) -> Caller:
         return UNPINNED
 
     def save(self, identity) -> None:
@@ -35,5 +35,5 @@ def unpinned_store(**kwargs) -> Approvals:
 def pair_confirmed(store: Approvals, key: bytes) -> bool:
     """Pair *key* as a first key after the person's confirmation (the system password prompt or
     ``blackbox approve``, here ``approve_confirmed``). True when it is paired."""
-    held = store.hold_pair(key.hex())
+    held = store.hold_pair(key.hex(), caller=UNPINNED)
     return held is not None and store.approve_confirmed(held.id) and store.pair(key.hex(), caller=UNPINNED)

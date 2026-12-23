@@ -926,17 +926,17 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,011 Python files, 150,932 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,011 Python files, 150,967 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 210 | 30,455 | `████████████████████` |
-| `kernel/` | 135 | 17,454 | `███████████` |
+| `kernel/` | 135 | 17,456 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
-| `agent_hooks/` | 58 | 11,711 | `████████` |
+| `agent_hooks/` | 58 | 11,717 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 67 | 8,742 | `██████` |
+| `dashboard/` | 67 | 8,747 | `██████` |
 | `ruleset/` | 46 | 8,410 | `██████` |
 | `engine/` | 37 | 5,805 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
@@ -945,7 +945,7 @@ plugins/blackbox/
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
 | `audit/` | 14 | 2,246 | `█` |
-| `approvals/` | 12 | 1,687 | `█` |
+| `approvals/` | 12 | 1,709 | `█` |
 | `notify/` | 12 | 1,614 | `█` |
 | `desktop/` | 4 | 886 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -1503,7 +1503,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 67 files · 8,742 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 67 files · 8,747 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1731,7 +1731,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 135 files · 17,454 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 135 files · 17,456 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1874,7 +1874,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 58 files · 11,711 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 58 files · 11,717 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1940,7 +1940,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 12 files · 1,687 lines</summary>
+<summary><b><code>approvals/</code></b> · 12 files · 1,709 lines</summary>
 
 | File | What it does |
 |---|---|

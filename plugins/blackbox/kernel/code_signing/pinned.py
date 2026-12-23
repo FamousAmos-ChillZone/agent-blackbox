@@ -53,7 +53,8 @@ class PinnedApp:
 
 def pin_of(path: str, run: Optional[Runner] = None) -> Optional[PinnedApp]:
     """The identity of the program at *path* as it is signed now, or None when it is not intact, names no
-    identifier this check accepts, or could not be read."""
+    identifier this check accepts, or could not be read. *path* may be a process id in digits: codesign then judges
+    that process's RUNNING code, not the file it started from."""
     run = run or platform.run
     intact = run(platform.intact_command(path))
     if intact is None or intact[0] != 0:
@@ -66,7 +67,8 @@ def pin_of(path: str, run: Optional[Runner] = None) -> Optional[PinnedApp]:
 
 
 def holds(path: str, pin: PinnedApp, run: Optional[Runner] = None) -> Optional[bool]:
-    """Whether the program at *path* is the pinned app: True, False, or None when it could not be checked."""
+    """Whether the program at *path* (or a process id in digits, its running code) is the pinned app: True, False,
+    or None when it could not be checked."""
     run = run or platform.run
     intact = run(platform.intact_command(path))
     if intact is None:

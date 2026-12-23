@@ -183,7 +183,7 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
         caller = await run_in_threadpool(_caller, request, store)
         if store.pair(key, proof, caller=caller):
             return JSONResponse({"ok": True})
-        held = store.hold_pair(key, proof)   # a first key, or a re-signed app's, waits for the person (M-A7, DEC-317)
+        held = store.hold_pair(key, proof, caller=caller)   # a first key, or a re-signed app's, waits for the person
         if held is None:
             return JSONResponse({"ok": False}, status_code=403)
         return JSONResponse({"ok": False, "approval": held.as_json(), "errors": [not_paired(), *held.reasons]},
@@ -198,14 +198,19 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
 
 
 def _caller(request: Any, store: Approvals) -> approvals.Caller:
-    """The program behind *request*'s connection, as the store checks it against the pinned companion app. A
-    process an agent started (or one whose parents could not be read, that runs automated or in an agent's
-    scope) is never the companion app: it is checked as no program at all (DEC-314)."""
+    """The process behind *request*'s connection, as the store checks it against the pinned companion app: its
+    running code by pid, pinned by its start time (AO1). A process an agent started (or one whose parents could
+    not be read, that runs automated or in an agent's scope) is never the companion app: it is checked as no
+    program at all (DEC-314)."""
+    from ... import agent_hooks
     from ...kernel import code_signing
     from ..session_gate import asker_of
     asker = asker_of(request)
     own = bool(asker.pid) and asker.read and not asker.agent and not asker.automated and not asker.scope
-    return store.companion.caller(code_signing.bundle_of(asker.program) if own and asker.program else None)
+    if not (own and asker.program):
+        return store.companion.caller(None)
+    return store.companion.caller(code_signing.bundle_of(asker.program), asker.pid,
+                                  agent_hooks.process_started(asker.pid), agent_hooks.process_started)
 
 
 def _record_other_program(program: str, why: str) -> None:

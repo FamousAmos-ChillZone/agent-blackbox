@@ -45,7 +45,7 @@ class StandIn(CompanionPin):
         self.unreadable, self.alarms = unreadable, []
         self.alarm = lambda program, why: self.alarms.append((program, why))
 
-    def caller(self, program: Optional[str]) -> Caller:
+    def caller(self, program: Optional[str], *_running) -> Caller:
         if not program:
             return Caller("", enforced=True)
         saved, identity = self.saved(), None if self.unreadable else PROGRAMS.get(program)
@@ -60,7 +60,7 @@ def pins(tmp_path):
 
 def _first_pairing(store: Approvals, key: bytes, program: str) -> bool:
     """The app's first pairing: held, confirmed by the person (their password, or ``blackbox approve``), sent again."""
-    held = store.hold_pair(key.hex())
+    held = store.hold_pair(key.hex(), caller=store.companion.caller(program))
     assert held is not None and store.approve_confirmed(held.id)
     return store.pair(key.hex(), caller=store.companion.caller(program))
 
@@ -80,12 +80,31 @@ def test_the_first_pairing_the_person_confirmed_pins_the_program_that_sent_it(pi
     assert saved.stat().st_mode & 0o777 == 0o600
 
 
-def test_a_confirmed_first_pairing_from_a_program_whose_signature_can_not_be_read_pins_nothing(tmp_path):
+def test_no_pairing_is_held_for_a_program_whose_signature_can_not_be_read(tmp_path):
+    """The security review, AO2: a person's password would otherwise confirm an identity nothing could read."""
     pins = StandIn(tmp_path, unreadable=True)
     store = Approvals(companion=pins)
-    assert not _first_pairing(store, FIRST_KEY, APP)
-    assert not store.paired() and pins.saved() is None
-    assert pins.alarms and pins.alarms[0][0] == APP
+    assert store.hold_pair(FIRST_KEY.hex(), caller=pins.caller(APP)) is None and store.waiting() == []
+    assert not store.pair(FIRST_KEY.hex(), caller=pins.caller(APP)) and pins.saved() is None
+
+
+def test_a_held_pairing_is_bound_to_the_program_that_asked_and_pins_only_that_one(pins):
+    """The security review, AO2: the person confirmed the app that asked. Another program sending the same key
+    once it was confirmed is not pinned, and it is recorded."""
+    store = Approvals(companion=pins)
+    held = store.hold_pair(FIRST_KEY.hex(), caller=pins.caller(APP))
+    assert "com.example.companion" in held.reasons[0] and ("a" * 16) in held.reasons[0]   # the person sees which app
+    assert store.approve_confirmed(held.id)
+    assert not store.pair(FIRST_KEY.hex(), caller=pins.caller(OTHER))
+    assert pins.saved() is None and [program for program, _why in pins.alarms] == [OTHER]
+    assert store.pair(FIRST_KEY.hex(), caller=pins.caller(APP)) and pins.saved() == COMPANION
+
+
+def test_one_key_held_for_two_programs_is_contested(pins):
+    store = Approvals(companion=pins)
+    mine = store.hold_pair(FIRST_KEY.hex(), caller=pins.caller(APP))
+    store.hold_pair(FIRST_KEY.hex(), caller=pins.caller(OTHER))
+    assert store.contested(mine.id) and not store.approve_confirmed(mine.id)
 
 
 def test_after_a_restart_the_pinned_app_pairs_again_without_asking_the_person(pins):
@@ -100,7 +119,7 @@ def test_after_a_restart_another_program_is_held_for_the_person_not_paired(pins)
     restarted = Approvals(companion=pins)
     assert not restarted.pair(PROGRAMS_KEY.hex(), caller=pins.caller(OTHER))
     assert not restarted.paired()
-    assert restarted.hold_pair(PROGRAMS_KEY.hex()) is not None   # what the pairing route does next
+    assert restarted.hold_pair(PROGRAMS_KEY.hex(), caller=pins.caller(OTHER)) is not None   # what the route does next
     assert pins.saved() == COMPANION
 
 
@@ -110,7 +129,7 @@ def test_an_app_signed_with_a_new_certificate_is_held_for_the_person_and_re_pinn
     proof = sign(FIRST_KEY, pair_message(SECOND_KEY.hex()))
     assert not store.pair(SECOND_KEY.hex(), proof, caller=pins.caller(RESIGNED))
     assert pins.saved() == COMPANION and pins.alarms
-    held = store.hold_pair(SECOND_KEY.hex(), proof)
+    held = store.hold_pair(SECOND_KEY.hex(), proof, caller=pins.caller(RESIGNED))
     assert held is not None and held.reasons[0].startswith(store_mod.REPIN_REASON)
     assert not store.pair(SECOND_KEY.hex(), proof, caller=pins.caller(RESIGNED))   # still not confirmed
     assert store.approve_confirmed(held.id)
@@ -120,8 +139,16 @@ def test_an_app_signed_with_a_new_certificate_is_held_for_the_person_and_re_pinn
 
 def test_a_re_pin_is_held_only_with_the_paired_keys_proof(pins):
     store = _paired(pins)
-    assert store.hold_pair(PROGRAMS_KEY.hex(), "00") is None
-    assert store.hold_pair(PROGRAMS_KEY.hex()) is None
+    assert store.hold_pair(PROGRAMS_KEY.hex(), "00", caller=pins.caller(OTHER)) is None
+    assert store.hold_pair(PROGRAMS_KEY.hex(), caller=pins.caller(OTHER)) is None
+
+
+def test_no_re_pin_is_held_for_a_program_whose_signature_can_not_be_read(tmp_path):
+    """The security review, AO2: never a re-pin prompt for an identity nothing could read."""
+    store = _paired(StandIn(tmp_path))
+    store.companion = StandIn(tmp_path, unreadable=True)
+    proof = sign(FIRST_KEY, pair_message(SECOND_KEY.hex()))
+    assert store.hold_pair(SECOND_KEY.hex(), proof, caller=store.companion.caller(RESIGNED)) is None
 
 
 def test_the_pinned_app_relaunching_with_a_fresh_key_pairs_it_with_the_old_keys_proof(pins):
@@ -160,7 +187,7 @@ def test_an_answer_whose_program_could_not_be_checked_is_never_trusted(tmp_path)
 def test_where_nothing_is_pinned_the_keys_proof_alone_decides(pins):
     store = Approvals(companion=pins)
     unpinned = Caller(OTHER, enforced=False)
-    held = store.hold_pair(FIRST_KEY.hex())
+    held = store.hold_pair(FIRST_KEY.hex(), caller=unpinned)
     assert store.approve_confirmed(held.id) and store.pair(FIRST_KEY.hex(), caller=unpinned)
     assert pins.saved() is None and pins.alarms == []
     change = store.hold("/api/settings", b"{}", ["x"])
@@ -185,15 +212,44 @@ def test_the_real_strategy_pins_nothing_where_the_system_reads_no_certificates(m
     assert CompanionPin(home=lambda: tmp_path).caller(APP) == Caller(APP, enforced=False)
 
 
-def test_the_real_strategy_checks_a_program_against_the_saved_pin(monkeypatch, tmp_path):
+APP_PID, OTHER_PID, STARTED = 4100, 4200, 1_700_000_000.25
+
+
+def _real_strategy(monkeypatch, tmp_path, started_now=lambda pid: STARTED):
+    """The real strategy with codesign stood in for: the app's RUNNING code is pid APP_PID; every target asked is kept."""
+    asked = []
+
+    def pin_of(target):
+        asked.append(target)
+        return COMPANION if target == str(APP_PID) else None
+
     monkeypatch.setattr(companion.code_signing.pinned, "SUPPORTED", True)
-    monkeypatch.setattr(companion.code_signing.pinned, "pin_of", lambda program: COMPANION if program == APP else None)
-    monkeypatch.setattr(companion.code_signing.pinned, "holds", lambda program, pin: program == APP and pin == COMPANION)
-    pins = CompanionPin(home=lambda: tmp_path)
-    assert pins.caller(APP) == Caller(APP, True, COMPANION, None)   # nothing pinned yet: never trust
-    assert pins.caller(None) == Caller("", enforced=True)
+    monkeypatch.setattr(companion.code_signing.pinned, "pin_of", pin_of)
+    monkeypatch.setattr(companion.code_signing.pinned, "holds", lambda target, pin: target == str(APP_PID) and pin == COMPANION)
+    return CompanionPin(home=lambda: tmp_path), asked, started_now
+
+
+def test_the_real_strategy_judges_the_running_process_by_its_pid_never_only_the_file(monkeypatch, tmp_path):
+    """The security review, AO1: a file replaced after the app started, or other code running under the app's path,
+    is not the app. codesign is asked about the pid, whose running code it judges."""
+    pins, asked, started_of = _real_strategy(monkeypatch, tmp_path)
+    assert pins.caller(APP, APP_PID, STARTED, started_of) == Caller(APP, True, COMPANION, None)   # nothing pinned yet
+    assert asked == [str(APP_PID)]
     pins.save(COMPANION)
-    assert pins.caller(APP).holds is True and pins.caller(OTHER).holds is False
+    assert pins.caller(APP, APP_PID, STARTED, started_of).holds is True
+    assert pins.caller(APP, OTHER_PID, STARTED, started_of).holds is False   # the app's path, another process's code
+
+
+@pytest.mark.parametrize("pid, started, started_of", [
+    (APP_PID, STARTED, lambda pid: STARTED + 5),   # the pid was reused while it was checked
+    (APP_PID, None, lambda pid: STARTED),          # its start time could not be read
+    (0, STARTED, lambda pid: STARTED),             # no process could be told
+    (APP_PID, STARTED, None),                      # nothing to read it again with
+])
+def test_the_real_strategy_trusts_nothing_it_could_not_pin_to_one_process(monkeypatch, tmp_path, pid, started, started_of):
+    pins, _asked, _ = _real_strategy(monkeypatch, tmp_path)
+    pins.save(COMPANION)
+    assert pins.caller(APP, pid, started, started_of) == Caller(APP, enforced=True)
 
 
 # ------------------------------------------------------------- the dashboard's side
@@ -221,8 +277,10 @@ def test_the_dashboard_records_a_refused_program_high(monkeypatch, pins):
 ])
 def test_the_dashboard_checks_the_program_behind_the_connection_and_never_an_agents(monkeypatch, pins, asker, program):
     """An agent's process (or one whose parents could not be read) is checked as no program at all (DEC-314)."""
+    from plugins.blackbox import agent_hooks
     from plugins.blackbox.agent_hooks import Asker
     from plugins.blackbox.dashboard import approval_routes, session_gate
     fields = {"signer": "", "agent": "", **asker}
     monkeypatch.setattr(session_gate, "asker_of", lambda _request: Asker(**fields))
+    monkeypatch.setattr(agent_hooks, "process_started", lambda pid: STARTED)
     assert approval_routes._caller(object(), Approvals(companion=pins)).program == program

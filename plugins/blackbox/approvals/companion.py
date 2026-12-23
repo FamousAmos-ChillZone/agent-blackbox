@@ -65,6 +65,18 @@ class Caller:
     identity: Optional[code_signing.pinned.PinnedApp] = None
     holds: Optional[bool] = None
 
+    @property
+    def held_as(self) -> str:
+        """What a pairing held for this caller is bound to: its identifier and certificate ("" when none was read).
+        Only a later caller with the same identity is pinned once the person confirms it (the security review, AO2)."""
+        return f"{self.identity.identifier}/{self.identity.leaf_sha256}" if self.identity else ""
+
+    @property
+    def shown(self) -> str:
+        """The app as the person is shown it in the pairing prompt ("" when nothing is pinned here)."""
+        found = self.identity
+        return f", app {found.identifier}, certificate {found.leaf_sha256[:16]}" if found else ""
+
 
 def _log_alarm(program: str, why: str) -> None:
     logger.warning("companion app refused: %s (%s)", why, program[:512])
@@ -78,15 +90,24 @@ class CompanionPin:
         #: Called for every refused program; the dashboard sets it to record the refusal HIGH.
         self.alarm: Alarm = _log_alarm
 
-    def caller(self, program: Optional[str]) -> Caller:
-        """Check *program* (the calling process's executable, None when it could not be told) against the pin."""
+    def caller(self, program: Optional[str], pid: int = 0, started: Optional[float] = None,
+               started_of: Optional[Callable[[int], Optional[float]]] = None) -> Caller:
+        """Check the calling process against the pin: *program* its executable (None when it could not be told, or
+        is an agent's), *pid* the process and *started* when it started, as *started_of* reads it.
+
+        The RUNNING code is judged, by its pid, never only the file on disk: a file replaced after the app started,
+        or a process running other code under the app's path, is not the app (the security review, AO1). The start
+        time is read again afterwards: a pid that now holds another process makes nothing read count."""
         if not code_signing.pinned.SUPPORTED:
             return Caller(program or "", enforced=False)
-        if not program:
-            return Caller("", enforced=True)
-        saved = self.saved()
-        holds = code_signing.pinned.holds(program, saved) if saved else None
-        return Caller(program, True, code_signing.pinned.pin_of(program), holds)
+        if not program or pid <= 0 or started is None or started_of is None:
+            return Caller(program or "", enforced=True)
+        running, saved = str(pid), self.saved()   # codesign reads a number as a process id
+        identity = code_signing.pinned.pin_of(running)
+        holds = code_signing.pinned.holds(running, saved) if saved else None
+        if started_of(pid) != started:
+            return Caller(program, enforced=True)
+        return Caller(program, True, identity, holds)
 
     def saved(self) -> Optional[code_signing.pinned.PinnedApp]:
         """The pinned app, or None when none is pinned or its file can not be read whole (then the next first
