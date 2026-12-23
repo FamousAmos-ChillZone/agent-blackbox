@@ -118,7 +118,10 @@ async def _once(request: Any, route: Any, caller: Any, key: str, body: bytes, ap
     if not idempotency.valid(key):
         return answers.error(request, 400, "invalid_request", "Idempotency-Key is 8 to 128 letters, digits or _ . : -",
                              param="Idempotency-Key")
-    claim = await run_in_threadpool(idempotency.BOOK.claim, f"{caller.scope}:{caller.agent}", key, route.operation, body)
+    # WHY the target: one key with the same body sent to another id (another agent, another ask) is another change
+    target = request.url.path + ("?" + request.url.query if request.url.query else "")
+    who = f"{caller.scope}:{caller.agent}"
+    claim = await run_in_threadpool(idempotency.BOOK.claim, who, key, route.operation, body, target)
     if claim.reused:
         return answers.error(request, 409, "idempotency_key_reused",
                              "this Idempotency-Key was sent with another change; use a new key for a new change")

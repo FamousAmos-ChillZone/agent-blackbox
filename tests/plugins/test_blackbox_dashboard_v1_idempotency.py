@@ -143,3 +143,53 @@ def test_a_key_is_forgotten_after_its_time_and_the_book_keeps_the_newest(monkeyp
         settle(f"k-000000{number:04d}")
     assert len(book._entries) <= 3 + 1
     assert book.claim("owner:", "k-0000000012", "settings.update", b"{}").replay is not None   # the newest is kept
+
+
+def test_one_key_on_a_second_target_is_refused_never_answered_with_the_first_targets_outcome(v1):
+    """The security review's AL1: the same key and body for another id is another change."""
+    first = _post(v1, {"on": True}, "k-0000000020", path="/api/v1/agents/first-agent/protection")
+    second = _post(v1, {"on": True}, "k-0000000020", path="/api/v1/agents/second-agent/protection")
+    assert first.status_code == 404   # no such agent: a final answer, kept for this target only
+    assert second.status_code == 409 and second.json()["error"]["code"] == "idempotency_key_reused"
+    assert "Idempotent-Replayed" not in second.headers
+
+
+def test_one_caller_never_pushes_out_another_callers_answers(monkeypatch):
+    """The security review's AL2: an agent sending many keys keeps at most its own share."""
+    idempotency = load_blackbox("dashboard.v1_routes.idempotency")
+    book = idempotency.Book()
+
+    def settle(who: str, key: str) -> None:
+        claim = book.claim(who, key, "settings.update", b"{}")
+        book.settle(claim, 200, b"{}")
+    settle("owner:", "k-owner-00001")
+    for number in range(idempotency.MAX_KEPT + 50):
+        settle("agent:codex", f"k-agent-{number:05d}")
+    assert book.claim("owner:", "k-owner-00001", "settings.update", b"{}").replay is not None
+    assert sum(1 for who, _key in book._entries if who == "agent:codex") <= idempotency.MAX_PER_CALLER
+
+
+def test_at_most_a_few_requests_wait_on_one_key(monkeypatch):
+    idempotency = load_blackbox("dashboard.v1_routes.idempotency")
+    monkeypatch.setattr(idempotency, "WAIT_SECONDS", 5.0)
+    book = idempotency.Book()
+    first = book.claim("owner:", "k-0000000030", "settings.update", b"{}")
+    claims, started = [], threading.Barrier(idempotency.MAX_WAITERS + 1)
+
+    def wait():
+        started.wait(5)
+        claims.append(book.claim("owner:", "k-0000000030", "settings.update", b"{}"))
+    threads = [threading.Thread(target=wait) for _ in range(idempotency.MAX_WAITERS)]
+    for thread in threads:
+        thread.start()
+    started.wait(5)
+    pause = threading.Event()
+    for _ in range(200):   # until every waiter is counted
+        if first.entry.waiters == idempotency.MAX_WAITERS:
+            break
+        pause.wait(0.01)
+    assert book.claim("owner:", "k-0000000030", "settings.update", b"{}").busy   # one too many: busy at once
+    book.settle(first, 200, b"{}")
+    for thread in threads:
+        thread.join(5)
+    assert len(claims) == idempotency.MAX_WAITERS and all(claim.replay is not None for claim in claims)
