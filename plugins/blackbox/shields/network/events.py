@@ -12,9 +12,9 @@ from html import escape
 from typing import Any
 
 from ... import audit
+from ...kernel.agent_hosts import UNKNOWN_AGENT
 from ..contract import EventFact, SessionSummary, ShieldEvent
 from .lockdown import BLOCKED_ID, LOCKDOWN_ID
-from ...kernel.agent_hosts import UNKNOWN_AGENT
 
 #: Findings scanned for the shield's own (the log holds every finding of every shield).
 FINDINGS_SCANNED = 500

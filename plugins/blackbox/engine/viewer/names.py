@@ -49,8 +49,9 @@ def is_catalogue_agent(agent_id: str) -> bool:
 
 
 def agent_name(name: str) -> str:
-    """*name* when a catalogue holds it (or it is empty), else :data:`CUSTOM_AGENT`."""
-    return name if not name or name in CATALOGUE_AGENT_NAMES else CUSTOM_AGENT
+    """*name* when a catalogue holds it, it is empty, or it is Blackbox's own word for an agent it could not name
+    (``kernel.agent_hosts.UNKNOWN_AGENT``: Blackbox's, not a name the person chose), else :data:`CUSTOM_AGENT`."""
+    return name if not name or name in CATALOGUE_AGENT_NAMES or name == agent_hosts.UNKNOWN_AGENT else CUSTOM_AGENT
 
 
 def agent_label(kind: str, label: str) -> str:

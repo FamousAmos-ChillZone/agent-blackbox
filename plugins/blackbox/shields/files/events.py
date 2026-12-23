@@ -17,11 +17,11 @@ from html import escape
 from typing import Any, Callable, Mapping, Optional
 
 from ... import audit
+from ...kernel.agent_hosts import UNKNOWN_AGENT
 from ..contract import EventFact, SessionSummary, ShieldEvent
 from ..shield_api import InstanceRef
 from . import changes
 from .protect import FILE_HIT_ID, FOLDER_HIT_ID, MENTION_ID, ROUTES, SANDBOX_AGENT
-from ...kernel.agent_hosts import UNKNOWN_AGENT
 
 FINDINGS_SCANNED = 500
 MAX_EVENTS = 100
