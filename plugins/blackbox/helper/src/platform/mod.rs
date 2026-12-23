@@ -57,6 +57,19 @@ pub use access::{AccessControl, InEffect};
 #[cfg(target_os = "linux")]
 pub use linux::sandbox::main as sandbox_main;
 
+/// Through the password dialog (Linux's pkexec), the one allowed call — Set up — or a refusal: `Some(exit code)`;
+/// None when this start did not come through it. Asked FIRST, before any other dispatch (review A2).
+#[cfg(target_os = "linux")]
+pub fn elevated(called: &str, args: &[String]) -> Option<i32> {
+    linux::setup_step::main(called, args)
+}
+
+/// Elsewhere there is no pkexec: nothing came through it.
+#[cfg(not(target_os = "linux"))]
+pub fn elevated(_called: &str, _args: &[String]) -> Option<i32> {
+    None
+}
+
 /// `blackbox-inspect`, the read-only collector investigators reach over SSH (`crate::inspect`):
 /// answers the one inspection asked (sshd's `SSH_ORIGINAL_COMMAND`, or the words given by hand)
 /// as JSON on stdout; 0 answered, 2 refused. Linux reads the system; elsewhere it says it can not.
