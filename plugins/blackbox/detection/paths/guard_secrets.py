@@ -13,8 +13,8 @@ they are built in (the person cannot drop them from a list) and a finding refuse
 
 * :func:`builtin_patterns` — the helper's key folder (``kernel.system_helper.user_key_folder``),
   the key files in Blackbox's data folders (:data:`KEY_FILES`) and the Set up click's single-use ticket
-  for setup's root step (``kernel.root_ticket``, DEC-355), and every agent's timeline with the prompt text the person
-  kept (``kernel.protected_defaults.AGENT_TIMELINES``: no agent reads another's). Blackbox's records beside
+  for setup's root step (``kernel.root_ticket``, DEC-355), and the agent records folder: every agent's timeline with the prompt text
+  the person kept (``kernel.protected_defaults.AGENT_TIMELINES``: no agent reads another's). Blackbox's records beside
   them (findings, audit) stay readable.
 * :func:`reads_a_secret` — the evidence when a call reaches one, else ``""``.
 
@@ -70,8 +70,8 @@ def _read_patterns() -> tuple[str, ...]:
     key_folders = [str(folder) for folder in system_helper.user_key_folders()]
     folders = (str(constants.blackbox_home()), *config.node_homes())
     ticket = root_ticket.ticket_file()   # the Set up click's (DEC-355): holding it is the click; taken, it is renamed
-    timelines = str(constants.blackbox_home().joinpath(*protected_defaults.AGENT_TIMELINES))   # other agents' (sweep 10)
-    return (*(folder for folder in [*key_folders, timelines] if os.path.isdir(folder)), str(ticket),
+    records = str(constants.blackbox_home().joinpath(*protected_defaults.AGENT_TIMELINES))   # other agents' (sweep 10)
+    return (*(folder for folder in [*key_folders, records] if os.path.isdir(folder)), str(ticket),
             str(ticket.with_name("root-ticket.taken-*.json")),
             *(os.path.join(folder, name) for folder in dict.fromkeys(folders) if os.path.isdir(folder) for name in KEY_FILES))
 

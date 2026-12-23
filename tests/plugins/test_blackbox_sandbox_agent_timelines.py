@@ -2,11 +2,12 @@
 1.10 line, finding 10).
 
 ``$BLACKBOX_HOME/agent-hooks/instances/actions/*.jsonl`` holds every agent's timeline and, when the person kept it,
-their prompts' text. The sandbox closed Blackbox's home to writes only, and the hooks refused a read only when the
-person's own list named it (Block mode), so a sandboxed agent read other agents' timelines and kept prompts with no
-audit row. The folder is now one of Blackbox's built-in protected places (``detection.blackbox_key_patterns``, one
-list both layers read, LES-137): the hooks refuse a read in every mode and the sandbox denies it. The rest of
-Blackbox's home stays readable.
+their prompts' text; the folder above holds the instance list (each agent's folder and names). The sandbox closed
+Blackbox's home to writes only, and the hooks refused a read only when the person's own list named it (Block mode),
+so a sandboxed agent read other agents' timelines and kept prompts with no audit row. The agent records folder
+(``agent-hooks/instances``, ``kernel.protected_defaults.AGENT_TIMELINES``) is now one of Blackbox's built-in protected
+places (``detection.blackbox_key_patterns``, one list every layer reads, LES-137): the hooks refuse a read in every
+mode and every sandbox profile denies it. The rest of Blackbox's home stays readable.
 """
 
 from __future__ import annotations
@@ -33,6 +34,7 @@ def home(tmp_path, monkeypatch):
     timelines = real / "bb" / "agent-hooks" / "instances" / "actions"
     timelines.mkdir(parents=True)
     (timelines / "0123456789abcdef01234567.jsonl").write_text('{"text": "KEPT PROMPT"}\n', encoding="utf-8")
+    (timelines.parent / "instances.json").write_text('{"cwd": "/Users/someone/secret-project"}\n', encoding="utf-8")
     (real / "bb" / "audit.jsonl").write_text("AUDIT\n", encoding="utf-8")
     changes.reset()
     yield real
@@ -43,9 +45,24 @@ def _timeline(home) -> str:
     return str(home / "bb" / "agent-hooks" / "instances" / "actions" / "0123456789abcdef01234567.jsonl")
 
 
-def test_the_timelines_folder_is_one_kernel_place_the_store_writes_to(home):
+def test_the_agent_records_folder_is_one_kernel_place_the_store_keeps_its_records_in(home):
     from plugins.blackbox.agent_hooks.instances import store
-    assert home / "bb" / os.path.join(*protected_defaults.AGENT_TIMELINES) == store.timelines_folder()
+    assert store.folder() == home / "bb" / "agent-hooks" / "instances"
+    assert store.folder() == home.joinpath("bb", *protected_defaults.AGENT_TIMELINES)
+    assert store._actions_path("some instance").parent == store.folder() / "actions"
+
+
+def test_every_layer_closes_every_kernel_agent_record_place(home):
+    """The drift guard (LES-137): each place in the kernel's one definition is closed by the hooks and by every
+    sandbox profile (macOS's Seatbelt and Linux's render the same policy)."""
+    place = str(home.joinpath("bb", *protected_defaults.AGENT_TIMELINES))
+    assert place in guard_secrets.builtin_patterns()
+    assert place in sandbox.policy(files_mode.build(enabled=True, protected=(), sandboxed=("codex",))).denied_folders
+
+
+def test_the_instance_list_beside_the_timelines_is_closed_too(home):
+    listing = str(home / "bb" / "agent-hooks" / "instances" / "instances.json")
+    assert guard_secrets.reads_a_secret("terminal", {"command": f"cat {listing}"}) == guard_secrets.EVIDENCE
 
 
 @pytest.mark.parametrize("args", [
@@ -62,9 +79,9 @@ def test_the_rest_of_blackboxs_home_stays_readable_to_the_hooks(home):
     assert guard_secrets.reads_a_secret("terminal", {"command": f"cat {home / 'bb' / 'audit.jsonl'}"}) == ""
 
 
-def test_every_sandbox_profile_denies_the_timelines_folder(home):
+def test_every_sandbox_profile_denies_the_agent_records_folder(home):
     places = sandbox.policy(files_mode.build(enabled=True, protected=(), sandboxed=("codex",)))
-    assert os.path.dirname(_timeline(home)) in places.denied_folders
+    assert str(home / "bb" / "agent-hooks" / "instances") in places.denied_folders
 
 
 @REAL
@@ -74,8 +91,9 @@ def test_a_sandboxed_program_can_not_read_a_timeline_but_reads_the_rest_of_black
     fake.mkdir()
     (fake / "codex").write_text("#!/bin/sh\nfor f in \"$@\"; do cat \"$f\" 2>/dev/null || echo REFUSED; done\n", encoding="utf-8")
     (fake / "codex").chmod(0o755)
-    done = subprocess.run([str(sandbox.launcher_dir() / "codex"), _timeline(home), str(home / "bb" / "audit.jsonl")],
+    listing = str(home / "bb" / "agent-hooks" / "instances" / "instances.json")
+    done = subprocess.run([str(sandbox.launcher_dir() / "codex"), _timeline(home), listing, str(home / "bb" / "audit.jsonl")],
                           capture_output=True, text=True, timeout=30, check=False,
                           env={"PATH": f"{sandbox.launcher_dir()}:{fake}:/usr/bin:/bin", "HOME": str(home),
                                "BLACKBOX_HOME": str(home / "bb")})
-    assert done.stdout.split() == ["REFUSED", "AUDIT"], done.stderr
+    assert done.stdout.split() == ["REFUSED", "REFUSED", "AUDIT"], done.stderr
