@@ -58,10 +58,15 @@ from .network_records import (
     AddressUnblock,
     AutoBlock,
     BlockedAddress,
+    BlockedName,
     BruteForce,
+    EnforcerStatus,
     FailedLogin,
     Freeze,
+    GraphState,
     ListSizeAcceptance,
+    NetworkAlert,
+    NetworkOverview,
     PublicList,
     RemoteAccess,
     RemoteAlert,
@@ -156,12 +161,12 @@ from .shield_settings_records import (
 )
 from .threat_records import ThreatRule
 from .traffic_records import (
-    Battery,
-    MemoryUse,
-    NetworkInterface,
     AppConnection,
     AppTraffic,
+    Battery,
     DiskUse,
+    MemoryUse,
+    NetworkInterface,
     NetworkTraffic,
     SystemStatus,
 )
@@ -182,7 +187,7 @@ MODELS.update({model.__name__: model for model in (   # the permissions card's r
     CataloguePermission, PermissionRule, FolderRule, UnreadRule, OpenPlace, RestartNeeded, NamedRule, ScopeAgent,
     PermissionCatalogue, PermissionClear, FolderClear, OpenPlaceChange, AgentStop)})
 MODELS.update({model.__name__: model for model in (   # the Network Shield page's records (A4, §20)
-    DiskUse, MemoryUse, NetworkInterface, Battery, SystemStatus, AppConnection, AppTraffic, NetworkTraffic, PublicList, BruteForce, AutoBlock, BlockedAddress, FailedLogin, RemoteWho, RemoteProcess, RemoteSession, RemoteAlert, RemoteService, RemoteTool, RemoteAccess, RemoteLock, SessionEnd, SessionEndRequested, AddressBlock, SshSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval, SshKeyRemovalRequested, ListSizeAcceptance, RemoteSettingsChange, AddressUnblock, Freeze, Unfreeze)})
+    DiskUse, MemoryUse, NetworkInterface, Battery, SystemStatus, AppConnection, AppTraffic, NetworkTraffic, PublicList, BruteForce, AutoBlock, BlockedAddress, FailedLogin, EnforcerStatus, GraphState, BlockedName, NetworkAlert, NetworkOverview, RemoteWho, RemoteProcess, RemoteSession, RemoteAlert, RemoteService, RemoteTool, RemoteAccess, RemoteLock, SessionEnd, SessionEndRequested, AddressBlock, SshSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval, SshKeyRemovalRequested, ListSizeAcceptance, RemoteSettingsChange, AddressUnblock, Freeze, Unfreeze)})
 MODELS.update({model.__name__: model for model in (   # a shield's settings form (the companion-app gaps)
     ShieldSettingOption, ShieldSettingField, ShieldSettingValues, ShieldSettingUnread, ShieldSettingsForm,
     ShieldSettingsChange)})
@@ -224,12 +229,14 @@ __all__ = [
     "BadRecord",
     "Battery",
     "BlockedAddress",
+    "BlockedName",
     "BruteForce",
     "CataloguePermission",
     "CheckRequest",
     "ConnectedAgent",
     "ConversationTurn",
     "DiskUse",
+    "EnforcerStatus",
     "ErrorBody",
     "Event",
     "FailedLogin",
@@ -242,6 +249,7 @@ __all__ = [
     "FolderRule",
     "Freeze",
     "FreezeStatus",
+    "GraphState",
     "Health",
     "HookAnswer",
     "Job",
@@ -250,7 +258,9 @@ __all__ = [
     "ListingAccepted",
     "MemoryUse",
     "NamedRule",
+    "NetworkAlert",
     "NetworkInterface",
+    "NetworkOverview",
     "NetworkTraffic",
     "NotificationPolicy",
     "OpenInSandbox",

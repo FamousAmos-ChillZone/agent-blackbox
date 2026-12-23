@@ -141,17 +141,18 @@ def freeze_status() -> JsonValue:
 
 #: The Network Shield page's own endpoints (engine SDK A4, §20): what the engine's v1 ``shields.network.*`` read and
 #: write. Every other Network Shield endpoint (the helper's signed plans and reports, the companion app's) is not one.
-NETWORK_READS = frozenset({"system", "connections", "ssh-access", "lists", "remote-access"})
+NETWORK_READS = frozenset({"system", "connections", "ssh-access", "lists", "remote-access", "overview", "blocks"})
 NETWORK_WRITES = frozenset({"ssh-settings", "ssh-key-approve", "ssh-key-unapprove", "ssh-key-remove", "freeze",
                             "unfreeze", "list-accept-size", "remote-settings", "unblock-address", "end-session",
                             "block-address"})
 
 
-def network_read(name: str) -> JsonValue:
-    """One of the page's reads (:data:`NETWORK_READS`); Network Shield's own refusal (a 409 while it is off) raised."""
+def network_read(name: str, params: Optional[Mapping[str, str]] = None) -> JsonValue:
+    """One of the page's reads (:data:`NETWORK_READS`), with its query *params* (``blocks``' limit); Network Shield's
+    own refusal (a 409 while it is off) raised."""
     if name not in NETWORK_READS:
         raise ValueError(f"not a Network Shield page read: {name}")
-    return call_api(NETWORK, "GET", name, quiet_context(), {})
+    return call_api(NETWORK, "GET", name, quiet_context(), dict(params or {}))
 
 
 def network_write(name: str, body: Mapping[str, Any]) -> JsonValue:

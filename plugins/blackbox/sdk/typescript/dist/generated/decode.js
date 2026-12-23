@@ -1219,6 +1219,71 @@ const FAILEDLOGIN_FIELDS = [
 export function decodeFailedLogin(body) {
     return decodeWith(body, "FailedLogin", FAILEDLOGIN_FIELDS);
 }
+const ENFORCERSTATUS_FIELDS = [
+    ["installed", () => false],
+    ["running", () => false],
+    ["dns_active", () => false],
+    ["firewall_active", () => false],
+    ["cut_active", () => false],
+    ["ssh_lockdown_active", () => false],
+    ["remote_lock_active", () => false],
+    ["errors", () => { }],
+    ["pf_enabled", () => null],
+    ["resolver_ok", () => null],
+    ["cut_total", () => 0],
+    ["reported_at", () => null],
+    ["queries", () => 0],
+    ["firewall_dropped", () => 0],
+    ["blocked_total", () => 0],
+];
+export function decodeEnforcerStatus(body) {
+    return decodeWith(body, "EnforcerStatus", ENFORCERSTATUS_FIELDS);
+}
+const GRAPHSTATE_FIELDS = [
+    ["ready", () => false],
+    ["reachable", () => null],
+    ["loading", () => false],
+    ["keeping_last_lists", () => false],
+    ["syncing", () => false],
+    ["complete", () => false],
+    ["domains", () => 0],
+    ["ips", () => 0],
+];
+export function decodeGraphState(body) {
+    return decodeWith(body, "GraphState", GRAPHSTATE_FIELDS);
+}
+const BLOCKEDNAME_FIELDS = [
+    ["domain", null],
+    ["list", () => ""],
+    ["count", () => 0],
+    ["at", () => 0.0],
+];
+export function decodeBlockedName(body) {
+    return decodeWith(body, "BlockedName", BLOCKEDNAME_FIELDS);
+}
+const NETWORKALERT_FIELDS = [
+    ["kind", null],
+    ["at", () => 0.0],
+    ["severity", () => "info"],
+    ["text", () => ""],
+    ["title", () => ""],
+];
+export function decodeNetworkAlert(body) {
+    return decodeWith(body, "NetworkAlert", NETWORKALERT_FIELDS);
+}
+const NETWORKOVERVIEW_FIELDS = [
+    ["protections", () => []],
+    ["blocking", () => false],
+    ["helper", () => false],
+    ["addons", () => false],
+    ["enforcer", () => decodeEnforcerStatus({}), decodeEnforcerStatus],
+    ["graph", () => decodeGraphState({}), decodeGraphState],
+    ["top_blocked", () => [], decodeBlockedName],
+    ["alerts", () => [], decodeNetworkAlert],
+];
+export function decodeNetworkOverview(body) {
+    return decodeWith(body, "NetworkOverview", NETWORKOVERVIEW_FIELDS);
+}
 const REMOTEWHO_FIELDS = [
     ["ip", null],
     ["tailscale_name", () => ""],
@@ -1566,6 +1631,11 @@ export const DECODERS = {
     AutoBlock: decodeAutoBlock,
     BlockedAddress: decodeBlockedAddress,
     FailedLogin: decodeFailedLogin,
+    EnforcerStatus: decodeEnforcerStatus,
+    GraphState: decodeGraphState,
+    BlockedName: decodeBlockedName,
+    NetworkAlert: decodeNetworkAlert,
+    NetworkOverview: decodeNetworkOverview,
     RemoteWho: decodeRemoteWho,
     RemoteProcess: decodeRemoteProcess,
     RemoteSession: decodeRemoteSession,

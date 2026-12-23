@@ -455,6 +455,17 @@ One address blocked from logging in: which, why, and until when (seconds since t
 | `reason` | text | no |
 | `until` | number | no |
 
+## BlockedName
+
+A name the helper refused: the name, which list refused it (``verified``, the public ``lists``, the person's ``block``), how many times, and when (the latest).
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | no |
+| `count` | whole number | no |
+| `domain` | text | yes |
+| `list` | text | no |
+
 ## BruteForce
 
 The automatic block of addresses that fail to log in: on or off, after how many failures within how many minutes, for how many minutes.
@@ -532,6 +543,28 @@ One mounted disk: where it is mounted, how full it is (percent), and its size, u
 | `percent` | number | no |
 | `total` | whole number | no |
 | `used` | whole number | no |
+
+## EnforcerStatus
+
+The system protection helper as it last reported (each protection ``*_active`` only while the person's settings want it AND a fresh report says it is in effect, never a saved flag): installed, running, DNS Shield, the firewall, the cut, SSH lockdown and the remote lock in force; why a protection is not applied (``errors``: protection -> the helper's words); whether pf is really enabled and the resolver answers (None: the helper did not say); connections cut in all; when it reported (None: never); and its counts: DNS queries, firewall drops and names refused in all.
+
+| Field | Type | Always there |
+|---|---|---|
+| `blocked_total` | whole number | no |
+| `cut_active` | true or false | no |
+| `cut_total` | whole number | no |
+| `dns_active` | true or false | no |
+| `errors` | map of text to text | no |
+| `firewall_active` | true or false | no |
+| `firewall_dropped` | whole number | no |
+| `installed` | true or false | no |
+| `pf_enabled` | true or false or null | no |
+| `queries` | whole number | no |
+| `remote_lock_active` | true or false | no |
+| `reported_at` | number or null | no |
+| `resolver_ok` | true or false or null | no |
+| `running` | true or false | no |
+| `ssh_lockdown_active` | true or false | no |
 
 ## ErrorBody
 
@@ -698,6 +731,21 @@ Whether this machine is frozen, since when and why; at which ``level`` (``truste
 | `reason` | text | no |
 | `since` | number or null | no |
 
+## GraphState
+
+The threat graph as Network Shield uses it: ``ready`` (lists in hand and the graph answering), ``reachable`` (None: not asked yet), ``loading`` (no lists yet), ``keeping_last_lists`` (the graph does not answer, so the lists last applied stay), ``syncing``, ``complete`` (the whole graph read), and how many domains and addresses it lists.
+
+| Field | Type | Always there |
+|---|---|---|
+| `complete` | true or false | no |
+| `domains` | whole number | no |
+| `ips` | whole number | no |
+| `keeping_last_lists` | true or false | no |
+| `loading` | true or false | no |
+| `reachable` | true or false or null | no |
+| `ready` | true or false | no |
+| `syncing` | true or false | no |
+
 ## Health
 
 The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine).
@@ -792,6 +840,18 @@ One entry of a list no setting relaxes (always on, never allowed, not controllab
 | `permission` | text | no |
 | `why` | text | no |
 
+## NetworkAlert
+
+One of the shield's alerts (SSH and login files, remote access, the system watch): its kind, when, how serious, one sentence, and a title ("" none).
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | no |
+| `kind` | text | yes |
+| `severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no |
+| `text` | text | no |
+| `title` | text | no |
+
 ## NetworkInterface
 
 One network interface: its name, whether it is up, its speed (Mb/s, 0 unknown), whether it is the loopback, its bytes and packets in and out since boot, errors and drops, and its bytes per second now.
@@ -810,6 +870,21 @@ One network interface: its name, whether it is up, its speed (Mb/s, 0 unknown), 
 | `rate_out` | whole number | no |
 | `speed_mbps` | whole number | no |
 | `up` | true or false | no |
+
+## NetworkOverview
+
+The Network Shield page's top: the protections in force, whether it blocks, whether the system protection helper is installed and an add-on is registered, the enforcer, the threat graph's state, the busiest refused names and the latest alerts. The shield's settings are ``shields.settings``'s.
+
+| Field | Type | Always there |
+|---|---|---|
+| `addons` | true or false | no |
+| `alerts` | list of [NetworkAlert](records.md#networkalert) | no |
+| `blocking` | true or false | no |
+| `enforcer` | [EnforcerStatus](records.md#enforcerstatus) | no |
+| `graph` | [GraphState](records.md#graphstate) | no |
+| `helper` | true or false | no |
+| `protections` | list of text | no |
+| `top_blocked` | list of [BlockedName](records.md#blockedname) | no |
 
 ## NetworkTraffic
 

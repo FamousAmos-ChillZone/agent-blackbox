@@ -117,6 +117,12 @@ _NETWORK_ROUTES: tuple[Route, ...] = (
     Route("POST", _NETWORK + "remote/settings", "shields.network.remote_settings", "shields",
           "Lock or unlock remote access, or switch the automatic block (unlocking and switching it off wait for the "
           "person).", _OWNER, "RemoteLock", "RemoteSettingsChange", changes=True, may_hold=True),
+    Route("GET", _NETWORK + "overview", "shields.network.overview", "shields",
+          "The page's top: the protections in force, the system protection helper's report, the threat graph's state, "
+          "the busiest refused names and the shield's alerts.", _OWNER, "NetworkOverview"),
+    Route("GET", _NETWORK + "blocks", "shields.network.blocks", "shields",
+          "The latest names the helper refused, newest first.", _OWNER, "BlockedName", many=True,
+          params=(Param("limit", "How many (at most 300; 100 when not given)."),)),
     Route("POST", _NETWORK + "remote/sessions/end", "shields.network.end_session", "shields",
           "End a live remote session (the system protection helper ends it; at once: it only protects more).", _OWNER,
           "SessionEndRequested", "SessionEnd", changes=True),

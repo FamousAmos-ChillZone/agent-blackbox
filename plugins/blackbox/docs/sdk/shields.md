@@ -68,6 +68,8 @@ less waits for the person, and comes back as a held change (see
 
 | Python | TypeScript | What it does |
 |---|---|---|
+| `bb.shields.network.overview()` | `bb.shields.network.overview()` | the page's top: the protections in force, the helper's report (each protection active only when wanted and freshly reported), the threat graph's state, the busiest refused names, the shield's alerts, and whether an add-on is registered |
+| `bb.shields.network.blocks(limit=100)` | `bb.shields.network.blocks(limit)` | the latest names the helper refused, newest first |
 | `bb.shields.network.system()` | `bb.shields.network.system()` | the machine now: CPU (per core, load, cores), memory (in detail, swap), disks (sizes, read and write rates), network interfaces, processes, battery, uptime |
 | `bb.shields.network.traffic()` | `bb.shields.network.traffic()` | which programs talk to the internet now, and how fast: each program's process, bytes and rates, each connection's protocol, bytes and rates and whether it is dropped or was cut, and how many reach a listed address |
 | `bb.shields.network.ssh()` | `bb.shields.network.ssh()` | SSH access, as Network Shield sees it: the level, the keys (each with its file) and when they were read, the approvals in force (`approved`), the sessions (ports, process, start, key) |

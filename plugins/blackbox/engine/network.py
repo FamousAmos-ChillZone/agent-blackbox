@@ -202,6 +202,56 @@ def remote() -> models.RemoteAccess:
         **_remote_live(view))
 
 
+def _optional_bool(value: Any) -> Optional[bool]:
+    return value if isinstance(value, bool) else None
+
+
+def _enforcer(found: Mapping[str, Any]) -> models.EnforcerStatus:
+    """The helper as it last reported; its authentication and last error stay the page's own (not shown here)."""
+    flags = ("installed", "running", "dns_active", "firewall_active", "cut_active", "ssh_lockdown_active",
+             "remote_lock_active")
+    return models.EnforcerStatus(
+        **{flag: bool(found.get(flag)) for flag in flags},
+        errors={str(name): str(words) for name, words in _map(found.get("errors")).items()},
+        pf_enabled=_optional_bool(found.get("pf_enabled")), resolver_ok=_optional_bool(found.get("resolver_ok")),
+        cut_total=int(found.get("cut_total") or 0), reported_at=float(found["reported_at"]) if isinstance(
+            found.get("reported_at"), (int, float)) and not isinstance(found.get("reported_at"), bool) else None,
+        queries=int(found.get("queries") or 0), firewall_dropped=int(found.get("firewall_dropped") or 0),
+        blocked_total=int(found.get("blocked_total") or 0))
+
+
+def _blocked_names(rows: Any, when: str) -> tuple[models.BlockedName, ...]:
+    """Refused names; *when* is the row's time field (the busiest: ``last``, the recent: ``ts``)."""
+    return tuple(models.BlockedName(domain=str(row.get("domain") or ""), list=str(row.get("list") or ""),
+                                    count=int(row.get("count") or 0), at=float(row.get(when) or 0))
+                 for row in map(_map, _list(rows)))
+
+
+def overview() -> models.NetworkOverview:
+    view = _read("overview")
+    graph = _map(view.get("graph"))
+    return models.NetworkOverview(
+        protections=tuple(str(each) for each in _list(view.get("protections"))), blocking=bool(view.get("blocking")),
+        helper=bool(view.get("helper")), addons=bool(view.get("addons")), enforcer=_enforcer(_map(view.get("enforcer"))),
+        graph=models.GraphState(**{flag: bool(graph.get(flag)) for flag in
+                                   ("ready", "loading", "keeping_last_lists", "syncing", "complete")},
+                                reachable=_optional_bool(graph.get("reachable")), domains=int(graph.get("domains") or 0),
+                                ips=int(graph.get("ips") or 0)),
+        top_blocked=_blocked_names(view.get("top_blocked"), "last"),
+        alerts=tuple(models.NetworkAlert(kind=str(row.get("kind") or ""), at=float(row.get("ts") or 0),
+                                         severity=row.get("severity") if row.get("severity") in _SEVERITIES else "info",
+                                         text=str(row.get("text") or ""), title=str(row.get("title") or ""))
+                     for row in map(_map, _list(view.get("alerts")))))
+
+
+def recent_blocks(limit: int = 100) -> tuple[models.BlockedName, ...]:
+    """The latest refused names, newest first (at most *limit*)."""
+    from .. import shields
+    limit = max(0, limit)
+    found = _blocked_names(_map(shields.front.network_read("blocks", {"limit": str(limit)})).get("recent"), "ts")
+    return found[:limit]   # the shield slices too; the answer holds to the limit whatever it sent
+
+
 def _remote_lock(answer: Any) -> models.RemoteLock:
     found = _map(answer)
     return models.RemoteLock(lock=bool(found.get("lock")), brute_force=_brute_force(found.get("brute_force")),
@@ -301,7 +351,28 @@ def unblock(change: models.AddressUnblock) -> Outcome:
     return _write("unblock-address", {"ip": change.ip}, _remote_lock)
 
 
-__all__ = ["CLIENT_FREEZE_LEVEL", "NETWORK_API", "accept_list_size", "approve_key", "block_address", "end_session",
-           "freeze", "freeze_machine",
-           "freeze_record", "lists", "remote", "remote_settings", "remove_key", "ssh", "ssh_record", "ssh_settings",
-           "system", "traffic", "unapprove_key", "unblock", "unfreeze"]
+__all__ = [
+    "CLIENT_FREEZE_LEVEL",
+    "NETWORK_API",
+    "accept_list_size",
+    "approve_key",
+    "block_address",
+    "end_session",
+    "freeze",
+    "freeze_machine",
+    "freeze_record",
+    "lists",
+    "overview",
+    "recent_blocks",
+    "remote",
+    "remote_settings",
+    "remove_key",
+    "ssh",
+    "ssh_record",
+    "ssh_settings",
+    "system",
+    "traffic",
+    "unapprove_key",
+    "unblock",
+    "unfreeze",
+]

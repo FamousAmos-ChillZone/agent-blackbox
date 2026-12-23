@@ -62,6 +62,78 @@ class FailedLogin(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
+class EnforcerStatus(_Record):
+    """The system protection helper as it last reported (each protection ``*_active`` only while the person's settings want it AND a fresh report says it is in effect, never a saved flag): installed, running, DNS Shield, the firewall, the cut, SSH lockdown and the remote lock in force; why a protection is not applied (``errors``: protection -> the helper's words); whether pf is really enabled and the resolver answers (None: the helper did not say); connections cut in all; when it reported (None: never); and its counts: DNS queries, firewall drops and names refused in all."""
+
+    installed: bool = False
+    running: bool = False
+    dns_active: bool = False
+    firewall_active: bool = False
+    cut_active: bool = False
+    ssh_lockdown_active: bool = False
+    remote_lock_active: bool = False
+    errors: Mapping[str, str] = field(default_factory=dict)
+    pf_enabled: Optional[bool] = None
+    resolver_ok: Optional[bool] = None
+    cut_total: int = 0
+    reported_at: Optional[float] = None
+    queries: int = 0
+    firewall_dropped: int = 0
+    blocked_total: int = 0
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class GraphState(_Record):
+    """The threat graph as Network Shield uses it: ``ready`` (lists in hand and the graph answering), ``reachable`` (None: not asked yet), ``loading`` (no lists yet), ``keeping_last_lists`` (the graph does not answer, so the lists last applied stay), ``syncing``, ``complete`` (the whole graph read), and how many domains and addresses it lists."""
+
+    ready: bool = False
+    reachable: Optional[bool] = None
+    loading: bool = False
+    keeping_last_lists: bool = False
+    syncing: bool = False
+    complete: bool = False
+    domains: int = 0
+    ips: int = 0
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class BlockedName(_Record):
+    """A name the helper refused: the name, which list refused it (``verified``, the public ``lists``, the person's ``block``), how many times, and when (the latest)."""
+
+    domain: str = ""
+    list: str = ''
+    count: int = 0
+    at: float = 0.0
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class NetworkAlert(_Record):
+    """One of the shield's alerts (SSH and login files, remote access, the system watch): its kind, when, how serious, one sentence, and a title ("" none)."""
+
+    kind: str = ""
+    at: float = 0.0
+    severity: str = 'info'
+    text: str = ''
+    title: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class NetworkOverview(_Record):
+    """The Network Shield page's top: the protections in force, whether it blocks, whether the system protection helper is installed and an add-on is registered, the enforcer, the threat graph's state, the busiest refused names and the latest alerts. The shield's settings are ``shields.settings``'s."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"enforcer": EnforcerStatus, "graph": GraphState, "top_blocked": BlockedName, "alerts": NetworkAlert}
+
+    protections: tuple[str, ...] = ()
+    blocking: bool = False
+    helper: bool = False
+    addons: bool = False
+    enforcer: EnforcerStatus = field(default_factory=EnforcerStatus)
+    graph: GraphState = field(default_factory=GraphState)
+    top_blocked: tuple[BlockedName, ...] = ()
+    alerts: tuple[NetworkAlert, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
 class RemoteWho(_Record):
     """Who a remote session comes from: its address, and the names this machine knows for it (its Tailscale name, its host name; "" when none)."""
 
@@ -273,4 +345,4 @@ class Unfreeze(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["AddressBlock", "AddressUnblock", "AutoBlock", "BlockedAddress", "BruteForce", "FailedLogin", "Freeze", "ListSizeAcceptance", "PublicList", "RemoteAccess", "RemoteAlert", "RemoteLock", "RemoteProcess", "RemoteService", "RemoteSession", "RemoteSettingsChange", "RemoteTool", "RemoteWho", "SessionEnd", "SessionEndRequested", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshSettingsChange", "Unfreeze"]
+__all__ = ["AddressBlock", "AddressUnblock", "AutoBlock", "BlockedAddress", "BlockedName", "BruteForce", "EnforcerStatus", "FailedLogin", "Freeze", "GraphState", "ListSizeAcceptance", "NetworkAlert", "NetworkOverview", "PublicList", "RemoteAccess", "RemoteAlert", "RemoteLock", "RemoteProcess", "RemoteService", "RemoteSession", "RemoteSettingsChange", "RemoteTool", "RemoteWho", "SessionEnd", "SessionEndRequested", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshSettingsChange", "Unfreeze"]
