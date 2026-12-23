@@ -17,40 +17,14 @@ These tests drive the store with a stand-in for the signature check (the real on
 from __future__ import annotations
 
 import json
-from typing import Optional
 
 import pytest
 
 from plugins.blackbox.approvals import companion, store as store_mod
 from plugins.blackbox.approvals.companion import Caller, CompanionPin
 from plugins.blackbox.approvals.store import Approvals, answer_message, pair_message, sign
-from plugins.blackbox.kernel.code_signing.pinned import PinnedApp
-
-APP = "/Applications/Companion.app"
-OTHER = "/tmp/not-the-app"
-RESIGNED = "/Applications/Companion-resigned.app"
-COMPANION = PinnedApp("com.example.companion", "a" * 64, "b" * 40)
-#: The same app signed with a new key: same identifier, another certificate.
-NEW_CERTIFICATE = PinnedApp("com.example.companion", "c" * 64, "d" * 40)
-PROGRAMS = {APP: COMPANION, RESIGNED: NEW_CERTIFICATE, OTHER: PinnedApp("org.example.other", "e" * 64, "f" * 40)}
-FIRST_KEY, SECOND_KEY, PROGRAMS_KEY = bytes([1] * 32), bytes([2] * 32), bytes([7] * 32)
-
-
-class StandIn(CompanionPin):
-    """The real pin file in *home*; each program's signature read from :data:`PROGRAMS` (``unreadable``: none can
-    be checked), and every alarm kept."""
-
-    def __init__(self, home, unreadable: bool = False) -> None:
-        super().__init__(home=lambda: home)
-        self.unreadable, self.alarms = unreadable, []
-        self.alarm = lambda program, why: self.alarms.append((program, why))
-
-    def caller(self, program: Optional[str], *_running) -> Caller:
-        if not program:
-            return Caller("", enforced=True)
-        saved, identity = self.saved(), None if self.unreadable else PROGRAMS.get(program)
-        holds = None if self.unreadable or saved is None else identity == saved
-        return Caller(program, True, identity, holds)
+from tests.plugins._companion_pins import (APP, COMPANION, FIRST_KEY, NEW_CERTIFICATE, OTHER, PROGRAMS_KEY, RESIGNED,
+                                           SECOND_KEY, StandIn, paired_store)
 
 
 @pytest.fixture
@@ -58,21 +32,8 @@ def pins(tmp_path):
     return StandIn(tmp_path)
 
 
-def _first_pairing(store: Approvals, key: bytes, program: str) -> bool:
-    """The app's first pairing: held, confirmed by the person (their password, or ``blackbox approve``), sent again."""
-    held = store.hold_pair(key.hex(), caller=store.companion.caller(program))
-    assert held is not None and store.approve_confirmed(held.id)
-    return store.pair(key.hex(), caller=store.companion.caller(program))
-
-
-def _paired(pins: StandIn) -> Approvals:
-    store = Approvals(companion=pins)
-    assert _first_pairing(store, FIRST_KEY, APP)
-    return store
-
-
 def test_the_first_pairing_the_person_confirmed_pins_the_program_that_sent_it(pins):
-    _paired(pins)
+    paired_store(pins)
     assert pins.saved() == COMPANION
     saved = pins._path()
     assert json.loads(saved.read_text(encoding="utf-8")) == {
@@ -108,14 +69,14 @@ def test_one_key_held_for_two_programs_is_contested(pins):
 
 
 def test_after_a_restart_the_pinned_app_pairs_again_without_asking_the_person(pins):
-    _paired(pins)
+    paired_store(pins)
     restarted = Approvals(companion=pins)   # a new dashboard run: no key in memory, the pin on disk
     assert restarted.pair(SECOND_KEY.hex(), caller=pins.caller(APP))
     assert restarted.paired() and restarted.waiting() == []
 
 
-def test_after_a_restart_another_program_is_held_for_the_person_not_paired(pins):
-    _paired(pins)
+def test_after_a_restart_another_program_is_held_for_the_person_notpaired_store(pins):
+    paired_store(pins)
     restarted = Approvals(companion=pins)
     assert not restarted.pair(PROGRAMS_KEY.hex(), caller=pins.caller(OTHER))
     assert not restarted.paired()
@@ -125,7 +86,7 @@ def test_after_a_restart_another_program_is_held_for_the_person_not_paired(pins)
 
 def test_an_app_signed_with_a_new_certificate_is_held_for_the_person_and_re_pinned_only_once_they_confirm(pins):
     """The PM's addition to S4: a re-signed build with a new key is a new identity, never silently re-pinned."""
-    store = _paired(pins)
+    store = paired_store(pins)
     proof = sign(FIRST_KEY, pair_message(SECOND_KEY.hex()))
     assert not store.pair(SECOND_KEY.hex(), proof, caller=pins.caller(RESIGNED))
     assert pins.saved() == COMPANION and pins.alarms
@@ -137,29 +98,28 @@ def test_an_app_signed_with_a_new_certificate_is_held_for_the_person_and_re_pinn
     assert pins.saved() == NEW_CERTIFICATE
 
 
-def test_a_re_pin_is_held_only_with_the_paired_keys_proof(pins):
-    store = _paired(pins)
+def test_a_re_pin_is_never_held_with_a_proof_that_does_not_fit(pins):
+    store = paired_store(pins)
     assert store.hold_pair(PROGRAMS_KEY.hex(), "00", caller=pins.caller(OTHER)) is None
-    assert store.hold_pair(PROGRAMS_KEY.hex(), caller=pins.caller(OTHER)) is None
 
 
 def test_no_re_pin_is_held_for_a_program_whose_signature_can_not_be_read(tmp_path):
     """The security review, AO2: never a re-pin prompt for an identity nothing could read."""
-    store = _paired(StandIn(tmp_path))
+    store = paired_store(StandIn(tmp_path))
     store.companion = StandIn(tmp_path, unreadable=True)
     proof = sign(FIRST_KEY, pair_message(SECOND_KEY.hex()))
     assert store.hold_pair(SECOND_KEY.hex(), proof, caller=store.companion.caller(RESIGNED)) is None
 
 
 def test_the_pinned_app_relaunching_with_a_fresh_key_pairs_it_with_the_old_keys_proof(pins):
-    store = _paired(pins)
+    store = paired_store(pins)
     assert store.pair(SECOND_KEY.hex(), sign(FIRST_KEY, pair_message(SECOND_KEY.hex())), caller=pins.caller(APP))
     assert pins.alarms == []
 
 
 def test_another_program_with_a_valid_proof_can_not_pair_a_key_and_is_recorded(pins):
     """A program that stole the app's key makes a valid proof: the program, not the proof, gives it away."""
-    store = _paired(pins)
+    store = paired_store(pins)
     assert not store.pair(PROGRAMS_KEY.hex(), sign(FIRST_KEY, pair_message(PROGRAMS_KEY.hex())), caller=pins.caller(OTHER))
     held = store.hold("/api/settings", b'{"mode":"audit"}', ["Switch from Block to Audit mode"])
     assert store.answer(held.id, True, sign(FIRST_KEY, answer_message("approve", held)), caller=pins.caller(APP))
@@ -167,7 +127,7 @@ def test_another_program_with_a_valid_proof_can_not_pair_a_key_and_is_recorded(p
 
 
 def test_an_answer_from_another_program_is_refused_and_recorded_even_with_a_valid_proof(pins):
-    store = _paired(pins)
+    store = paired_store(pins)
     held = store.hold("/api/settings", b'{"mode":"audit"}', ["Switch from Block to Audit mode"])
     proof = sign(FIRST_KEY, answer_message("approve", held))
     assert not store.answer(held.id, True, proof, caller=pins.caller(OTHER))
@@ -178,7 +138,7 @@ def test_an_answer_from_another_program_is_refused_and_recorded_even_with_a_vali
 
 
 def test_an_answer_whose_program_could_not_be_checked_is_never_trusted(tmp_path):
-    store = _paired(StandIn(tmp_path))
+    store = paired_store(StandIn(tmp_path))
     held = store.hold("/api/settings", b"{}", ["x"])
     store.companion = StandIn(tmp_path, unreadable=True)   # codesign timed out this time
     assert not store.answer(held.id, True, sign(FIRST_KEY, answer_message("approve", held)), caller=store.companion.caller(APP))

@@ -134,7 +134,9 @@ def test_only_the_paired_app_can_pair_a_new_key(dashboard):
     assert _approvals.approve_confirmed(first.json()["approval"]["id"])   # their password (or blackbox approve)
     assert client.post("/api/companion/approvals/pair", json={"key": KEY.hex()}).status_code == 200
     other = ("ab" * 32)
-    assert client.post("/api/companion/approvals/pair", json={"key": other}).status_code == 403          # an impostor
+    unproved = client.post("/api/companion/approvals/pair", json={"key": other})   # held for the person, not paired
+    assert unproved.status_code == gate.HELD_STATUS and unproved.json()["approval"]["reasons"][0].startswith(store_mod.REPAIR_REASON)
+    assert client.post("/api/companion/approvals/pair", json={"key": other, "proof": "00" * 32}).status_code == 403
     assert client.post("/api/companion/approvals/pair", json={"key": other, "proof": sign(KEY, pair_message(other))}).status_code == 200
     assert client.get("/api/companion/approvals").json()["paired"] is True
 

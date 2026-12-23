@@ -19,7 +19,8 @@ Routes (the POSTs behind the boundary's token):
 ``GET  /api/companion/approvals``           ``{"paired": bool, "confirm_here": bool, "waiting": [held …]}``
 ``POST /api/companion/approvals/pair``      ``{"key": hex, "proof": hex?}`` — the companion app's key; a
                                           FIRST key is held (428, like a weakening change) until the
-                                          person confirms it, then the same POST pairs it
+                                          person confirms it, then the same POST pairs it; so is a
+                                          fresh key while one is paired, unless the pinned app sends it
 ``POST /api/companion/approvals/answer``    ``{"id", "approve": bool, "proof": hex}`` — the app's native dialog
 ``GET  /api/approvals/{id}``              ``{"id", "state": "waiting" | "approved" | "gone"}`` — a page that held
                                           a change sends it again once approved (owner decision 7)
@@ -175,6 +176,7 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
         more_routes(app, store)
 
     store.companion.alarm = _record_other_program   # a refused program is recorded HIGH (DEC-317)
+    store.companion.notice = _record_paired_again   # the pinned app's fresh key, told on the timeline (DEC-336)
 
     @app.post("/api/companion/approvals/pair")
     async def approvals_pair(request: Request) -> Any:
@@ -183,7 +185,7 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
         caller = await run_in_threadpool(_caller, request, store)
         if store.pair(key, proof, caller=caller):
             return JSONResponse({"ok": True})
-        held = store.hold_pair(key, proof, caller=caller)   # a first key, or a re-signed app's, waits for the person
+        held = store.hold_pair(key, proof, caller=caller)   # a first key, a fresh one, or a re-signed app's: held
         if held is None:
             return JSONResponse({"ok": False}, status_code=403)
         return JSONResponse({"ok": False, "approval": held.as_json(), "errors": [not_paired(), *held.reasons]},
@@ -227,6 +229,13 @@ def _record_other_program(program: str, why: str) -> None:
                "confirmed": True, "source": "custom"}
     audit.record(event="approvals.companion_other_program", findings=[finding],
                  detail={"program": program[:512], "why": why})
+
+
+def _record_paired_again(program: str, what: str) -> None:
+    """Tell the person, on the activity timeline, that the pinned companion app paired a fresh key unasked: no
+    finding, since it is the person's own app."""
+    from ... import audit
+    audit.record(event="approvals.companion_paired_again", detail={"program": program[:512], "what": what})
 
 
 def _register_confirm(app: Any, store: Approvals) -> None:

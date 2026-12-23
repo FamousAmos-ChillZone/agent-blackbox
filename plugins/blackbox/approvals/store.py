@@ -14,8 +14,8 @@ with the system's password prompt or ``blackbox approve`` (root-written proof). 
 token is handed to any loopback client, so an agent's own program holds it too; trust-on-first-use
 let that program pair a key of its own and approve its own Block → Audit (scorecard M-A7). A later
 key (the app relaunched with a fresh per-launch key) is accepted with a proof made with the key held
-now — and the requests already waiting keep waiting for the new app to show them. The app keeps its
-current key where only it can read it.
+now, or, since the app keeps its key in memory only (DEC-336), from the pinned app's own running code; where
+nothing is pinned it is held for the person — and the requests already waiting keep waiting for the new app.
 
 Pattern: **State** — each held request is ``pending`` → ``approved`` → used (gone), or denied /
 expired (gone).
@@ -54,6 +54,10 @@ MAX_HELD = 20
 PAIRING_ROUTE = "/api/companion/approvals/pair"
 #: What the person is asked to confirm for a first pairing.
 PAIR_REASON = "Pair a companion app: it will be able to approve changes that turn protection down"
+#: What the person is asked to confirm for a fresh key while one is paired, where no app is pinned (DEC-336).
+REPAIR_REASON = "Pair a companion app in place of the paired one: it will be able to approve changes that turn protection down"
+#: What the person is told when the pinned app paired a fresh key unasked (DEC-336).
+PAIRED_AGAIN = "Your companion app started again and paired a new key"
 #: What the person is asked to confirm when the paired app comes back signed with another certificate (DEC-317).
 REPIN_REASON = "A companion app signed with a different certificate asks to replace the paired one"
 #: Where a held request is (:meth:`Approvals.state`).
@@ -81,60 +85,64 @@ class Approvals:
         return self._key is not None
 
     def pair(self, key_hex: str, proof: str = "", *, caller: Caller) -> bool:
-        """Accept *key_hex* as the app's key: the first one once the person confirmed it
-        (:meth:`hold_pair`, then a confirmation; used once), or a new one signed with the current
-        key (``sign(current, pair_message(key_hex))``). Held requests KEEP waiting across a new key:
-        the app relaunched (a fresh per-launch key, proven by the old one) shows them again and its
-        answers are checked against the new key. WHY: dropping them (until 2026-11-21) silently
-        cancelled a weakening request the person had not yet answered whenever the app restarted
-        while the dashboard kept running — the requester was never told. An APPROVED request also
-        stays usable within its window: the person's answer was already given.
+        """Accept *key_hex* as the app's key: the first one once the person confirmed it (:meth:`hold_pair`, then a
+        confirmation; used once), a new one signed with the current key (``sign(current, pair_message(key_hex))``),
+        or, where nothing is pinned, a new one the person confirmed in place of the current key. A proof given that
+        does not fit is never a pairing. Held requests KEEP waiting across a new key: the app relaunched shows them
+        again and its answers are checked against the new key. WHY: dropping them (until 2026-11-21) silently
+        cancelled a weakening request the person had not yet answered whenever the app restarted while the dashboard
+        kept running — the requester was never told. An APPROVED request also stays usable within its window.
 
-        Where apps are pinned (``caller.enforced``, :mod:`.companion`) a key the person confirmed pins *caller*'s program;
-        else only that program pairs (after a restart unasked, DEC-316). Another is refused and raised (``companion.alarm``)."""
+        Where apps are pinned (``caller.enforced``, :mod:`.companion`) a key the person confirmed pins *caller*'s
+        program; else only that program pairs, after a restart unasked (DEC-316), and its fresh key while the
+        dashboard runs replaces the current one without the old key's proof: the app keeps its key in memory only
+        (DEC-336), and the person is told (``companion.notice``). Another program is refused and raised
+        (``companion.alarm``)."""
         key = decoded_key(key_hex)
         if key is None:
             return False
-        refused, body = "", key.hex().encode()
         with self._lock:
             self._expire()
-            if self._key is not None and not hmac.compare_digest(str(proof), sign(self._key, pair_message(key_hex))):
+            proved = self._key is not None and hmac.compare_digest(str(proof), sign(self._key, pair_message(key_hex)))
+            if proof and not proved:
                 return False
-            confirmed = self._approved(PAIRING_ROUTE, body, caller.held_as) is not None   # held for THIS app (AO2)
-            if not caller.enforced:
-                if self._key is None and not self._take_approved(PAIRING_ROUTE, body):
-                    return False
-            elif confirmed and caller.identity is not None:
-                self.companion.save(caller.identity)   # the person confirmed this key from this program
-                self._take_approved(PAIRING_ROUTE, body, caller.held_as)
-            elif caller.holds is not True:
-                if self._key is None and self._approved(PAIRING_ROUTE, body, None) is None:
-                    return False   # not the pinned app, and nothing confirmed: the route holds it for the person
-                refused = "a pairing from a program that is not the pinned companion app"
-            if not refused:
+            accepted, refused = self._admit(key.hex().encode(), proved, caller)
+            again = accepted and caller.enforced and caller.holds is True and self._key is not None and not proved
+            if accepted:
                 self._key = key
                 self._prompted.clear()   # the new app may raise each request's prompt again
         if refused:
             self.companion.alarm(caller.program, refused)
-            return False
-        return True
+        if again:
+            self.companion.notice(caller.program, PAIRED_AGAIN)
+        return accepted
+
+    def _admit(self, body: bytes, proved: bool, caller: Caller) -> tuple[bool, str]:
+        """Whether a pairing of *body* (the key, as held) by *caller* is accepted, and why it is refused ("" when
+        nothing is raised) (hold the lock)."""
+        if not caller.enforced:   # nothing pinned here: the current key's proof, or the person's confirmation
+            return proved or self._take_approved(PAIRING_ROUTE, body), ""
+        if self._approved(PAIRING_ROUTE, body, caller.held_as) is not None and caller.identity is not None:
+            self.companion.save(caller.identity)   # the person confirmed this key from this program (AO2)
+            return self._take_approved(PAIRING_ROUTE, body, caller.held_as), ""
+        if caller.holds is True:
+            return True, ""
+        if self._key is None and self._approved(PAIRING_ROUTE, body, None) is None:
+            return False, ""   # not the pinned app, and nothing confirmed: the route holds it for the person
+        return False, "a pairing from a program that is not the pinned companion app"
 
     def hold_pair(self, key_hex: str, proof: str = "", *, caller: Caller) -> Optional[Held]:
-        """Hold a pairing of *key_hex* for the person: a FIRST one (no *proof*), or once a key is paired a new key it
-        proves from a program that is not the pinned app (a re-signed build, DEC-317). Where apps are pinned it is bound
-        to *caller*'s identity, never held for one that could not be read (AO2). None: not a key, or the proof does
-        not fit. Keyed on the decoded key, so two spellings of one key are one request (LES-105)."""
+        """Hold a pairing of *key_hex* for the person: a FIRST one (no *proof*); once a key is paired, a fresh key
+        (no proof: the app kept none, DEC-336) that replaces it once confirmed; or a new key it proves from a program
+        that is not the pinned app (a re-signed build, DEC-317). Where apps are pinned it is bound to *caller*'s
+        identity, never held for one that could not be read (AO2). None: not a key, or a proof given that does not
+        fit. Keyed on the decoded key, so two spellings of one key are one request (LES-105)."""
         key, current = decoded_key(key_hex), self._key
         if key is None or (caller.enforced and caller.identity is None):
             return None
-        if current is None:
-            if proof:
-                return None
-            reason = PAIR_REASON
-        elif not hmac.compare_digest(str(proof), sign(current, pair_message(key_hex))):
+        if proof and (current is None or not hmac.compare_digest(str(proof), sign(current, pair_message(key_hex)))):
             return None
-        else:
-            reason = REPIN_REASON
+        reason = REPIN_REASON if proof else PAIR_REASON if current is None else REPAIR_REASON
         return self.hold(PAIRING_ROUTE, key.hex().encode(), [f"{reason} (key {fingerprint(key)}{caller.shown})"],
                          meaning=caller.held_as)
 

@@ -1,0 +1,102 @@
+"""The companion app keeps its approval key in memory only, so it comes back with a fresh key at each start.
+
+The app makes a new key at every start and keeps none on disk (DEC-336), so after a restart it has no old key to
+prove a new one with. The dashboard may still be running and still hold the old key.
+
+* DG1, where apps are pinned: the pinned app's running code is the proof. Its fresh key is accepted without the
+  old key's proof and replaces the old key at once. The person is told the app paired again, and the waiting
+  changes keep waiting for it.
+* DG1, where nothing is pinned: a fresh key while one is paired is held for the person and replaces the current key
+  once they confirm it. It is never refused outright, so the app can show the person what to confirm.
+"""
+
+from __future__ import annotations
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from plugins.blackbox.approvals import store as store_mod
+from plugins.blackbox.approvals.companion import Caller
+from plugins.blackbox.approvals.store import Approvals, answer_message, pair_message, sign
+from tests.plugins._approvals import UNPINNED, pair_confirmed, unpinned_store
+from tests.plugins._companion_pins import APP, COMPANION, FIRST_KEY, PROGRAMS_KEY, SECOND_KEY, StandIn, paired_store
+
+SETTINGS, AUDIT = "/api/settings", b'{"mode":"audit"}'
+
+
+@pytest.fixture
+def pins(tmp_path):
+    return StandIn(tmp_path)
+
+
+def _answers(store: Approvals, held, key: bytes, caller: Caller) -> bool:
+    return store.answer(held.id, True, sign(key, answer_message("approve", held)), caller=caller)
+
+
+# ------------------------------------------------------------- DG1: the pinned app, restarted
+
+
+def test_the_pinned_app_restarted_with_a_fresh_key_pairs_it_without_the_old_keys_proof(pins):
+    store = paired_store(pins)
+    waiting = store.hold(SETTINGS, AUDIT, ["Switch from Block to Audit mode"])
+    assert store.pair(SECOND_KEY.hex(), caller=pins.caller(APP))   # no proof: the app kept no old key
+    assert [held.id for held in store.waiting()] == [waiting.id]   # the change still waits, for the new key
+    assert not _answers(store, waiting, FIRST_KEY, pins.caller(APP))   # the old key is replaced at once
+    assert _answers(store, waiting, SECOND_KEY, pins.caller(APP))
+    assert pins.alarms == [] and pins.saved() == COMPANION
+
+
+def test_the_person_is_told_the_pinned_app_paired_again(pins):
+    store = paired_store(pins)
+    assert pins.notices == []   # the first pairing is the person's own confirmation: nothing to tell
+    store.pair(SECOND_KEY.hex(), caller=pins.caller(APP))
+    assert [(program, what) for program, what in pins.notices] == [(APP, store_mod.PAIRED_AGAIN)]
+
+
+def test_a_fresh_key_with_a_proof_that_does_not_fit_is_never_paired(pins):
+    store = paired_store(pins)
+    assert not store.pair(SECOND_KEY.hex(), "00" * 32, caller=pins.caller(APP))
+    assert not store.pair(SECOND_KEY.hex(), sign(PROGRAMS_KEY, pair_message(SECOND_KEY.hex())), caller=pins.caller(APP))
+
+
+def test_the_dashboard_tells_the_person_on_the_activity_timeline(monkeypatch, pins):
+    from plugins.blackbox import audit
+    from plugins.blackbox.dashboard import approval_routes
+    recorded = []
+    monkeypatch.setattr(audit, "record", lambda **entry: recorded.append(entry))
+    store = Approvals(companion=pins)
+    approval_routes.register(FastAPI(), store=store)
+    store.companion.notice(APP, store_mod.PAIRED_AGAIN)
+    [entry] = recorded
+    assert entry["event"] == "approvals.companion_paired_again" and not entry.get("findings")
+    assert entry["detail"] == {"program": APP, "what": store_mod.PAIRED_AGAIN}
+
+
+# ------------------------------------------------------------- DG1: where nothing is pinned
+
+
+def test_where_nothing_is_pinned_a_fresh_key_is_held_and_replaces_the_paired_one_once_confirmed():
+    store = Approvals()
+    assert pair_confirmed(store, FIRST_KEY)
+    waiting = store.hold(SETTINGS, AUDIT, ["Switch from Block to Audit mode"])
+    assert not store.pair(SECOND_KEY.hex(), caller=UNPINNED)
+    held = store.hold_pair(SECOND_KEY.hex(), caller=UNPINNED)
+    assert held is not None and held.reasons[0].startswith(store_mod.REPAIR_REASON)
+    assert not store.pair(SECOND_KEY.hex(), caller=UNPINNED)   # still not confirmed: the old key stays
+    assert _answers(store, waiting, FIRST_KEY, UNPINNED)
+    assert store.approve_confirmed(held.id) and store.pair(SECOND_KEY.hex(), caller=UNPINNED)
+    other = store.hold(SETTINGS, b'{"mode":"off"}', ["Turn protection off"])
+    assert not _answers(store, other, FIRST_KEY, UNPINNED) and _answers(store, other, SECOND_KEY, UNPINNED)
+
+
+def test_the_pairing_route_holds_a_fresh_key_for_the_person_never_a_403():
+    store = unpinned_store()
+    from plugins.blackbox.dashboard import approval_routes
+    app = FastAPI()
+    approval_routes.register(app, store=store)
+    client = TestClient(app)
+    assert pair_confirmed(store, FIRST_KEY)
+    answer = client.post("/api/companion/approvals/pair", json={"key": SECOND_KEY.hex()})
+    assert answer.status_code == approval_routes.HELD_STATUS
+    assert answer.json()["approval"]["reasons"][0].startswith(store_mod.REPAIR_REASON)
