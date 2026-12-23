@@ -1769,6 +1769,103 @@
         },
         "type": "object"
       },
+      "GraphCount": {
+        "description": "How many rows of a graph page's whole filtered result have one ``name`` (a category or an ecosystem).",
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "GraphPage": {
+        "description": "One page of a threat-graph tier (``public`` or ``community``): its ``rows`` from ``offset`` (at most ``limit``), the ``total`` of the whole filtered result, whether more follow (``partial``), and that result's ``category_totals`` and ``ecosystem_totals``. ``live_unavailable`` says why the public tier's live part (its dependency and indicator tiers, read from the node's store) is missing (\"\" when it answered), and ``total_capped`` that a search stopped counting at its cap (read the total as \"this many or more\").",
+        "properties": {
+          "category_totals": {
+            "items": {
+              "$ref": "#/components/schemas/GraphCount"
+            },
+            "type": "array"
+          },
+          "ecosystem_totals": {
+            "items": {
+              "$ref": "#/components/schemas/GraphCount"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "live_unavailable": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/GraphRow"
+            },
+            "type": "array"
+          },
+          "tier": {
+            "enum": [
+              "public",
+              "community"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "total_capped": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "GraphRow": {
+        "description": "One threat of a graph page: its ``identifier``, ``category`` (always from the identifier), ``severity`` and ``name``; a community row also its ``stage`` and ``stage_reason``, its ``enforcement`` and how many reporters (``reporter_count``). Community text is other people's: sanitised and capped. Never a rule's pattern.",
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "enforcement": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reporter_count": {
+            "type": "integer"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "stage_reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "identifier"
+        ],
+        "type": "object"
+      },
       "GraphSyncProgress": {
         "description": "Each tier's sync progress: the verified graph (``public``) and the community's reports (``community``, live on its own: a pulse can change it with no verified sync at all).",
         "properties": {
@@ -8814,6 +8911,94 @@
           }
         ],
         "summary": "Accept that verified records the DKG node listed before are gone (that waits for the person).",
+        "tags": [
+          "threats"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/threats/browse": {
+      "get": {
+        "operationId": "threats.browse",
+        "parameters": [
+          {
+            "description": "public or community (public when not given).",
+            "in": "query",
+            "name": "tier",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many rows (1 to 500; 100 when not given).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Where the page starts in the filtered result (0 when not given).",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc).",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only packages of this ecosystem (npm, pypi, …).",
+            "in": "query",
+            "name": "ecosystem",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only rows whose identifier, name, category or severity holds this text.",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GraphPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "One page of a threat-graph tier: its threats after the filters, the totals of the whole filtered result, and whether the public tier's live part answered. The owner's only: a rule list would let an agent map the rules to probe them.",
         "tags": [
           "threats"
         ],

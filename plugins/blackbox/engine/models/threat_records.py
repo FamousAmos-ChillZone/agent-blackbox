@@ -95,6 +95,50 @@ class ThreatMatch:
 
 
 @dataclass(frozen=True)
+class GraphCount:
+    """How many rows of a graph page's whole filtered result have one ``name`` (a category or an ecosystem)."""
+
+    name: str
+    count: int = 0
+
+
+@dataclass(frozen=True)
+class GraphRow:
+    """One threat of a graph page: its ``identifier``, ``category`` (always from the identifier), ``severity`` and
+    ``name``; a community row also its ``stage`` and ``stage_reason``, its ``enforcement`` and how many reporters
+    (``reporter_count``). Community text is other people's: sanitised and capped. Never a rule's pattern."""
+
+    identifier: str
+    category: str = ""
+    severity: str = ""
+    name: str = ""
+    stage: str = ""
+    stage_reason: str = ""
+    enforcement: str = ""
+    reporter_count: int = 0
+
+
+@dataclass(frozen=True)
+class GraphPage:
+    """One page of a threat-graph tier (``public`` or ``community``): its ``rows`` from ``offset`` (at most ``limit``),
+    the ``total`` of the whole filtered result, whether more follow (``partial``), and that result's
+    ``category_totals`` and ``ecosystem_totals``. ``live_unavailable`` says why the public tier's live part (its
+    dependency and indicator tiers, read from the node's store) is missing ("" when it answered), and
+    ``total_capped`` that a search stopped counting at its cap (read the total as "this many or more")."""
+
+    tier: str = one_of("public", "community", default="public")
+    total: int = 0
+    partial: bool = False
+    offset: int = 0
+    limit: int = 0
+    rows: tuple[GraphRow, ...] = ()
+    category_totals: tuple[GraphCount, ...] = ()
+    ecosystem_totals: tuple[GraphCount, ...] = ()
+    live_unavailable: str = ""
+    total_capped: bool = False
+
+
+@dataclass(frozen=True)
 class CommunityStats:
     """The community tier as this node holds it: its threats (``community_threats``), those 2 or more reporters
     corroborate (``corroborated_2plus``), the ones first and last seen in the last day (``new_today``, from this
@@ -168,4 +212,4 @@ class ThreatRule:
     community: Optional[CommunityStanding] = None
 
 
-__all__ = ["CommunityStanding", "CommunityStats", "GraphSyncProgress", "LookupSource", "ThreatMatch", "ThreatRule", "ThreatStatus", "TierProgress"]
+__all__ = ["CommunityStanding", "CommunityStats", "GraphCount", "GraphPage", "GraphRow", "GraphSyncProgress", "LookupSource", "ThreatMatch", "ThreatRule", "ThreatStatus", "TierProgress"]

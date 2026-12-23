@@ -28,6 +28,13 @@ class OwnerThreats(Threats):
         """Accept that verified records the node listed before are gone; it waits for the person."""
         return self._change(_op("threats.accept_listing"), {}, models.ListingAccepted)
 
+    def browse(self, tier: str = "public", *, limit: int = 100, offset: int = 0, category: str = "", ecosystem: str = "",
+               search: str = "") -> models.GraphPage:
+        """One page of a threat-graph tier (``public`` or ``community``) after the filters, with the totals of the whole
+        filtered result."""
+        params = {"tier": tier, "limit": limit, "offset": offset, "category": category, "ecosystem": ecosystem, "search": search}
+        return self._get(_op("threats.browse"), models.GraphPage, **{key: value for key, value in params.items() if value != ""})
+
     def community(self) -> models.CommunityStats:
         """The community tier as this node holds it: its threats, corroboration, new today, contributing machines,
         this node's standing with the graph and whether it shares."""

@@ -131,6 +131,32 @@ def _threat_rule(call: Call) -> Any:
     return _found(call, found, "threat rule")
 
 
+def _threat_browse(call: Call) -> Any:
+    rules = engine.threat_rules
+    tier = call.query.get("tier") or "public"
+    if tier not in rules.PAGE_TIERS:
+        return answers.error(call.request, 400, "invalid_request", "tier is public or community", param="tier")
+    try:
+        limit, offset = int(call.query.get("limit") or 100), int(call.query.get("offset") or 0)
+    except ValueError:
+        return answers.error(call.request, 400, "invalid_request", "limit and offset are numbers",
+                             param="limit" if not (call.query.get("limit") or "1").lstrip("-").isdigit() else "offset")
+    caps = (("limit", not 1 <= limit <= rules.MAX_PAGE_ROWS, f"limit is 1 to {rules.MAX_PAGE_ROWS}"),
+            ("offset", offset < 0, "offset is 0 or more"))
+    caps += tuple((name, len(call.query.get(name) or "") > most, f"{name} is at most {most} characters")
+                  for name, most in (("search", rules.MAX_SEARCH_CHARS), ("category", rules.MAX_CATEGORY_CHARS),
+                                     ("ecosystem", rules.MAX_ECOSYSTEM_CHARS)))
+    for name, refused, why in caps:
+        if refused:
+            return answers.error(call.request, 400, "invalid_request", why, param=name)
+    try:
+        return answers.ok(call.front.threat_browse(tier, limit=limit, offset=offset, search=call.query.get("search") or "",
+                                                   category=call.query.get("category") or "",
+                                                   ecosystem=call.query.get("ecosystem") or ""))
+    except LookupError:   # could not tell is said so, never answered as an empty page (LES-PENDING-6de9d4)
+        return answers.error(call.request, 503, "graph_unavailable", "the threat graph could not be read for this page")
+
+
 #: The two views of agents.instances.
 INSTANCE_STATES = ("live", "ended")
 
@@ -223,6 +249,7 @@ HANDLERS: dict[str, Callable[[Call], Any]] = {
     "threats.lookup": _threat_lookup,
     "threats.rule": _threat_rule,
     "threats.community": lambda call: answers.ok(call.front.community_page()),
+    "threats.browse": _threat_browse,
     "threats.sync": lambda call: answers.ok(call.front.start_sync()),
     "jobs.get": lambda call: _found(call, call.front.job(call.ident), "job"),
     "agents.list": lambda call: answers.page(call.front.agents(), None),

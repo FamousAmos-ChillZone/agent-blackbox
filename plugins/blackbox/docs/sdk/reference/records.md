@@ -687,6 +687,47 @@ Whether this machine is frozen, since when and why; at which ``level`` (``truste
 | `reason` | text | no |
 | `since` | number or null | no |
 
+## GraphCount
+
+How many rows of a graph page's whole filtered result have one ``name`` (a category or an ecosystem).
+
+| Field | Type | Always there |
+|---|---|---|
+| `count` | whole number | no |
+| `name` | text | yes |
+
+## GraphPage
+
+One page of a threat-graph tier (``public`` or ``community``): its ``rows`` from ``offset`` (at most ``limit``), the ``total`` of the whole filtered result, whether more follow (``partial``), and that result's ``category_totals`` and ``ecosystem_totals``. ``live_unavailable`` says why the public tier's live part (its dependency and indicator tiers, read from the node's store) is missing ("" when it answered), and ``total_capped`` that a search stopped counting at its cap (read the total as "this many or more").
+
+| Field | Type | Always there |
+|---|---|---|
+| `category_totals` | list of [GraphCount](records.md#graphcount) | no |
+| `ecosystem_totals` | list of [GraphCount](records.md#graphcount) | no |
+| `limit` | whole number | no |
+| `live_unavailable` | text | no |
+| `offset` | whole number | no |
+| `partial` | true or false | no |
+| `rows` | list of [GraphRow](records.md#graphrow) | no |
+| `tier` | `public` \| `community` | no |
+| `total` | whole number | no |
+| `total_capped` | true or false | no |
+
+## GraphRow
+
+One threat of a graph page: its ``identifier``, ``category`` (always from the identifier), ``severity`` and ``name``; a community row also its ``stage`` and ``stage_reason``, its ``enforcement`` and how many reporters (``reporter_count``). Community text is other people's: sanitised and capped. Never a rule's pattern.
+
+| Field | Type | Always there |
+|---|---|---|
+| `category` | text | no |
+| `enforcement` | text | no |
+| `identifier` | text | yes |
+| `name` | text | no |
+| `reporter_count` | whole number | no |
+| `severity` | text | no |
+| `stage` | text | no |
+| `stage_reason` | text | no |
+
 ## GraphSyncProgress
 
 Each tier's sync progress: the verified graph (``public``) and the community's reports (``community``, live on its own: a pulse can change it with no verified sync at all).

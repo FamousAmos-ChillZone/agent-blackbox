@@ -748,6 +748,41 @@ const COMMUNITYSTATS_FIELDS = [
 export function decodeCommunityStats(body) {
     return decodeWith(body, "CommunityStats", COMMUNITYSTATS_FIELDS);
 }
+const GRAPHCOUNT_FIELDS = [
+    ["name", null],
+    ["count", () => 0],
+];
+export function decodeGraphCount(body) {
+    return decodeWith(body, "GraphCount", GRAPHCOUNT_FIELDS);
+}
+const GRAPHROW_FIELDS = [
+    ["identifier", null],
+    ["category", () => ""],
+    ["severity", () => ""],
+    ["name", () => ""],
+    ["stage", () => ""],
+    ["stage_reason", () => ""],
+    ["enforcement", () => ""],
+    ["reporter_count", () => 0],
+];
+export function decodeGraphRow(body) {
+    return decodeWith(body, "GraphRow", GRAPHROW_FIELDS);
+}
+const GRAPHPAGE_FIELDS = [
+    ["tier", () => "public"],
+    ["total", () => 0],
+    ["partial", () => false],
+    ["offset", () => 0],
+    ["limit", () => 0],
+    ["rows", () => [], decodeGraphRow],
+    ["category_totals", () => [], decodeGraphCount],
+    ["ecosystem_totals", () => [], decodeGraphCount],
+    ["live_unavailable", () => ""],
+    ["total_capped", () => false],
+];
+export function decodeGraphPage(body) {
+    return decodeWith(body, "GraphPage", GRAPHPAGE_FIELDS);
+}
 const COMMUNITYSTANDING_FIELDS = [
     ["stage", () => ""],
     ["stage_reason", () => ""],
@@ -1401,6 +1436,9 @@ export const DECODERS = {
     ThreatStatus: decodeThreatStatus,
     ThreatMatch: decodeThreatMatch,
     CommunityStats: decodeCommunityStats,
+    GraphCount: decodeGraphCount,
+    GraphRow: decodeGraphRow,
+    GraphPage: decodeGraphPage,
     CommunityStanding: decodeCommunityStanding,
     ThreatRule: decodeThreatRule,
     ShieldEventFact: decodeShieldEventFact,

@@ -142,7 +142,7 @@ from .shield_settings_records import (
     ShieldSettingUnread,
     ShieldSettingValues,
 )
-from .threat_records import CommunityStanding, CommunityStats, GraphSyncProgress, LookupSource, ThreatMatch, ThreatRule, ThreatStatus, TierProgress
+from .threat_records import CommunityStanding, CommunityStats, GraphCount, GraphPage, GraphRow, GraphSyncProgress, LookupSource, ThreatMatch, ThreatRule, ThreatStatus, TierProgress
 
 MODELS.update({model.__name__: model for model in (Agent, AgentProtection, AgentAction, AgentInstance, AgentCoverage, AgentProblem, AgentProfile,
                                                     AgentProcess, AgentFacet, AgentHistoryFacets, AgentInstructionFile,
@@ -150,7 +150,7 @@ MODELS.update({model.__name__: model for model in (Agent, AgentProtection, Agent
                                                     AgentAttachCoverage, AgentProtectAll, ConnectedAgent, AgentUnprotectedRun)})   # a nested record before its user   # the agents screen's records (A3)
 MODELS.update({model.__name__: model for model in (ConversationTurn, FindingConversation, KeptPrompt, WatchSuggestion)})   # DEC-290
 MODELS.update({model.__name__: model for model in (   # threats.status, .lookup (nested records first)
-    TierProgress, GraphSyncProgress, LookupSource, ThreatStatus, ThreatMatch, CommunityStats)})
+    TierProgress, GraphSyncProgress, LookupSource, ThreatStatus, ThreatMatch, CommunityStats, GraphCount, GraphRow, GraphPage)})
 # CommunityStanding first: a generated client defines a nested record before the one that names it.
 MODELS.update({CommunityStanding.__name__: CommunityStanding,   # the Graph page's community facts (DEC-298)
                ThreatRule.__name__: ThreatRule})   # the findings screen's rule read (DEC-324)
@@ -224,6 +224,9 @@ __all__ = [
     "FolderRule",
     "Freeze",
     "FreezeStatus",
+    "GraphCount",
+    "GraphPage",
+    "GraphRow",
     "GraphSyncProgress",
     "Health",
     "HookAnswer",

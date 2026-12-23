@@ -306,6 +306,16 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/threats/rules/{id}", "threats.rule", "threats",
           "What the verified threat graph says about one rule, by its identifier (a finding's rule id). The owner's "
           "only: a rule id would let an agent map the rules to probe them.", _OWNER, "ThreatRule"),
+    Route("GET", "/api/v1/threats/browse", "threats.browse", "threats",
+          "One page of a threat-graph tier: its threats after the filters, the totals of the whole filtered result, "
+          "and whether the public tier's live part answered. The owner's only: a rule list would let an agent map the "
+          "rules to probe them.", _OWNER, "GraphPage",
+          params=(Param("tier", "public or community (public when not given)."),
+                  Param("limit", "How many rows (1 to 500; 100 when not given)."),
+                  Param("offset", "Where the page starts in the filtered result (0 when not given)."),
+                  Param("category", "Only this kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc)."),
+                  Param("ecosystem", "Only packages of this ecosystem (npm, pypi, …)."),
+                  Param("search", "Only rows whose identifier, name, category or severity holds this text."))),
     Route("GET", "/api/v1/threats/community", "threats.community", "threats",
           "The community tier as this node holds it: its threats, those 2 or more reporters corroborate, the new "
           "ones of the last day, how many machines contribute, this node's standing with the graph and whether it "

@@ -884,6 +884,47 @@ export function decodeCommunityStats(body: unknown): m.CommunityStats {
   return decodeWith(body, "CommunityStats", COMMUNITYSTATS_FIELDS) as unknown as m.CommunityStats;
 }
 
+const GRAPHCOUNT_FIELDS: readonly Field[] = [
+  ["name", null],
+  ["count", () => 0],
+];
+
+export function decodeGraphCount(body: unknown): m.GraphCount {
+  return decodeWith(body, "GraphCount", GRAPHCOUNT_FIELDS) as unknown as m.GraphCount;
+}
+
+const GRAPHROW_FIELDS: readonly Field[] = [
+  ["identifier", null],
+  ["category", () => ""],
+  ["severity", () => ""],
+  ["name", () => ""],
+  ["stage", () => ""],
+  ["stage_reason", () => ""],
+  ["enforcement", () => ""],
+  ["reporter_count", () => 0],
+];
+
+export function decodeGraphRow(body: unknown): m.GraphRow {
+  return decodeWith(body, "GraphRow", GRAPHROW_FIELDS) as unknown as m.GraphRow;
+}
+
+const GRAPHPAGE_FIELDS: readonly Field[] = [
+  ["tier", () => "public"],
+  ["total", () => 0],
+  ["partial", () => false],
+  ["offset", () => 0],
+  ["limit", () => 0],
+  ["rows", () => [], decodeGraphRow],
+  ["category_totals", () => [], decodeGraphCount],
+  ["ecosystem_totals", () => [], decodeGraphCount],
+  ["live_unavailable", () => ""],
+  ["total_capped", () => false],
+];
+
+export function decodeGraphPage(body: unknown): m.GraphPage {
+  return decodeWith(body, "GraphPage", GRAPHPAGE_FIELDS) as unknown as m.GraphPage;
+}
+
 const COMMUNITYSTANDING_FIELDS: readonly Field[] = [
   ["stage", () => ""],
   ["stage_reason", () => ""],
@@ -1655,6 +1696,9 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   ThreatStatus: decodeThreatStatus,
   ThreatMatch: decodeThreatMatch,
   CommunityStats: decodeCommunityStats,
+  GraphCount: decodeGraphCount,
+  GraphRow: decodeGraphRow,
+  GraphPage: decodeGraphPage,
   CommunityStanding: decodeCommunityStanding,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,

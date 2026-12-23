@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:c57cf038a4b14476db846765226bf35b7d31921c819bdafebc1f2ace0dce1bfa */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:1e5c398b364ed240cb685973b722e26b50d80a327463ce5a701032ff9de0af25 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4731,6 +4731,41 @@ var COMMUNITYSTATS_FIELDS = [
 function decodeCommunityStats(body) {
   return decodeWith(body, "CommunityStats", COMMUNITYSTATS_FIELDS);
 }
+var GRAPHCOUNT_FIELDS = [
+  ["name", null],
+  ["count", () => 0]
+];
+function decodeGraphCount(body) {
+  return decodeWith(body, "GraphCount", GRAPHCOUNT_FIELDS);
+}
+var GRAPHROW_FIELDS = [
+  ["identifier", null],
+  ["category", () => ""],
+  ["severity", () => ""],
+  ["name", () => ""],
+  ["stage", () => ""],
+  ["stage_reason", () => ""],
+  ["enforcement", () => ""],
+  ["reporter_count", () => 0]
+];
+function decodeGraphRow(body) {
+  return decodeWith(body, "GraphRow", GRAPHROW_FIELDS);
+}
+var GRAPHPAGE_FIELDS = [
+  ["tier", () => "public"],
+  ["total", () => 0],
+  ["partial", () => false],
+  ["offset", () => 0],
+  ["limit", () => 0],
+  ["rows", () => [], decodeGraphRow],
+  ["category_totals", () => [], decodeGraphCount],
+  ["ecosystem_totals", () => [], decodeGraphCount],
+  ["live_unavailable", () => ""],
+  ["total_capped", () => false]
+];
+function decodeGraphPage(body) {
+  return decodeWith(body, "GraphPage", GRAPHPAGE_FIELDS);
+}
 var COMMUNITYSTANDING_FIELDS = [
   ["stage", () => ""],
   ["stage_reason", () => ""],
@@ -5383,6 +5418,9 @@ var DECODERS2 = {
   ThreatStatus: decodeThreatStatus,
   ThreatMatch: decodeThreatMatch,
   CommunityStats: decodeCommunityStats,
+  GraphCount: decodeGraphCount,
+  GraphRow: decodeGraphRow,
+  GraphPage: decodeGraphPage,
   CommunityStanding: decodeCommunityStanding,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,
@@ -5516,6 +5554,7 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/threats", operation: "threats.status", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false, response: "ThreatStatus" },
   { method: "GET", path: "/api/v1/threats/lookup", operation: "threats.lookup", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "ThreatMatch" },
   { method: "GET", path: "/api/v1/threats/rules/{id}", operation: "threats.rule", scopes: ["owner"], changes: false, mayHold: false, response: "ThreatRule" },
+  { method: "GET", path: "/api/v1/threats/browse", operation: "threats.browse", scopes: ["owner"], changes: false, mayHold: false, response: "GraphPage" },
   { method: "GET", path: "/api/v1/threats/community", operation: "threats.community", scopes: ["owner"], changes: false, mayHold: false, response: "CommunityStats" },
   { method: "POST", path: "/api/v1/threats/sync", operation: "threats.sync", scopes: ["owner"], changes: true, mayHold: false, response: "Job" },
   { method: "GET", path: "/api/v1/jobs/{id}", operation: "jobs.get", scopes: ["owner"], changes: false, mayHold: false, response: "Job" },
@@ -5733,6 +5772,14 @@ var OwnerThreats = class extends Threats {
     return this.change(op("threats.accept_listing"), {});
   }
   /** What the verified graph says about one rule, by its identifier (a finding's rule id); NotFound when unlisted. */
+  /** One page of a threat-graph tier (`public` or `community`) after the filters, with the totals of the whole filtered result. */
+  browse(options2 = {}) {
+    const params = {};
+    for (const [key, value] of Object.entries(options2))
+      if (value !== void 0 && value !== "")
+        params[key] = String(value);
+    return this.fetchOne(op("threats.browse"), params);
+  }
   /** The community tier as this node holds it: its threats, corroboration, new today, contributing machines, this node's
    *  standing with the graph and whether it shares. */
   community() {

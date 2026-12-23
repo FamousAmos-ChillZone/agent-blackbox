@@ -31,6 +31,11 @@ MAX_RULE_ID_CHARS = 2048
 MAX_FACT_CHARS, MAX_DESCRIPTION_CHARS, MAX_LINK_CHARS = 300, 4000, 2048
 #: The most references and sources one rule carries.
 MAX_REFERENCES, MAX_SOURCES = 50, 20
+#: A graph page's caps: the most rows one page carries (the dashboard's own page allows far more; v1 pages), and the
+#: longest search word, category and ecosystem asked for (the dashboard's /api/graph caps).
+MAX_PAGE_ROWS, MAX_SEARCH_CHARS, MAX_CATEGORY_CHARS, MAX_ECOSYSTEM_CHARS = 500, 200, 40, 80
+#: The tiers a graph page reads.
+PAGE_TIERS = ("public", "community")
 #: The longest community stage word and stage reason kept.
 MAX_STAGE_CHARS, MAX_STAGE_REASON_CHARS = 32, 300
 
@@ -130,4 +135,51 @@ def to_rule(identifier: str, found: Mapping[str, Any]) -> models.ThreatRule:
         **{name: _fact(found, keys) for name, keys in _FACTS.items()})
 
 
-__all__ = ["MAX_RULE_ID_CHARS", "rule", "standing", "to_rule"]
+def browse(wiring: Any, tier: str, *, limit: int, offset: int, search: str = "", category: str = "",
+           ecosystem: str = "") -> models.GraphPage:
+    """One page of *tier* (``public`` | ``community``), as the dashboard's ``/api/graph`` builds it: the direct graph
+    backend's public page (``ruleset.graph_page``; a read that fails raises :class:`LookupError`: could not tell,
+    never an empty page), else ``ruleset.browse_page.browse`` over the compiled ruleset. The caller checks the caps."""
+    from .. import ruleset
+    from ..kernel import config
+    from ..kernel.dkg_client import DkgError
+    cfg = wiring.config()
+    if tier == "public" and config.reads_graph_directly(cfg):
+        try:
+            found = ruleset.graph_page(cfg, limit=limit, offset=offset, q=search, category=category, ecosystem=ecosystem)
+        except DkgError as exc:
+            raise LookupError(str(exc) or "the threat graph could not be asked") from exc
+    else:
+        found = ruleset.browse_page.browse(ruleset.peek(cfg), tier, limit=limit, offset=offset, q=search,
+                                           category=category, ecosystem=ecosystem)
+    return to_page(tier, found, offset=offset, limit=limit)
+
+
+def to_page(tier: str, found: Mapping[str, Any], *, offset: int, limit: int) -> models.GraphPage:
+    """A graph page dict (``threats``, ``total``, ``partial``, ``category_totals``, ``ecosystem_totals``,
+    ``live_unavailable``, ``total_capped``) as the public record; every text stripped and capped, no pattern."""
+    def counts(totals: object) -> tuple[models.GraphCount, ...]:
+        pairs = totals.items() if isinstance(totals, Mapping) else ()
+        return tuple(models.GraphCount(name=_text(name, MAX_FACT_CHARS), count=value) for name, value in pairs
+                     if isinstance(value, int) and not isinstance(value, bool))
+    rows = tuple(_row(item) for item in (found.get("threats") or [])[:limit] if isinstance(item, Mapping))
+    total = found.get("total")
+    return models.GraphPage(tier=tier, total=total if isinstance(total, int) else len(rows), partial=bool(found.get("partial")),
+                            offset=offset, limit=limit, rows=rows, category_totals=counts(found.get("category_totals")),
+                            ecosystem_totals=counts(found.get("ecosystem_totals")),
+                            live_unavailable=_text(found.get("live_unavailable"), MAX_STAGE_REASON_CHARS),
+                            total_capped=found.get("total_capped") is True)
+
+
+def _row(item: Mapping[str, Any]) -> models.GraphRow:
+    reporters = item.get("reporterCount")
+    return models.GraphRow(identifier=_text(item.get("identifier"), MAX_RULE_ID_CHARS), category=_text(item.get("category"), 40),
+                           severity=_text(item.get("severity"), 16), name=_text(item.get("name"), MAX_FACT_CHARS),
+                           stage=_text(item.get("stage"), MAX_STAGE_CHARS),
+                           stage_reason=_text(item.get("stageReason"), MAX_STAGE_REASON_CHARS),
+                           enforcement=_text(item.get("enforcement"), MAX_STAGE_CHARS),
+                           reporter_count=reporters if isinstance(reporters, int) and not isinstance(reporters, bool) else 0)
+
+
+__all__ = ["MAX_CATEGORY_CHARS", "MAX_ECOSYSTEM_CHARS", "MAX_PAGE_ROWS", "MAX_RULE_ID_CHARS", "MAX_SEARCH_CHARS", "PAGE_TIERS",
+           "browse", "rule", "standing", "to_page", "to_rule"]

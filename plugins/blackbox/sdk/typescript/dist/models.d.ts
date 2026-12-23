@@ -590,6 +590,35 @@ export interface CommunityStats {
     admission_text?: string | null;
     sharing_enabled?: boolean;
 }
+/** How many rows of a graph page's whole filtered result have one ``name`` (a category or an ecosystem). */
+export interface GraphCount {
+    name: string;
+    count?: number;
+}
+/** One threat of a graph page: its ``identifier``, ``category`` (always from the identifier), ``severity`` and ``name``; a community row also its ``stage`` and ``stage_reason``, its ``enforcement`` and how many reporters (``reporter_count``). Community text is other people's: sanitised and capped. Never a rule's pattern. */
+export interface GraphRow {
+    identifier: string;
+    category?: string;
+    severity?: string;
+    name?: string;
+    stage?: string;
+    stage_reason?: string;
+    enforcement?: string;
+    reporter_count?: number;
+}
+/** One page of a threat-graph tier (``public`` or ``community``): its ``rows`` from ``offset`` (at most ``limit``), the ``total`` of the whole filtered result, whether more follow (``partial``), and that result's ``category_totals`` and ``ecosystem_totals``. ``live_unavailable`` says why the public tier's live part (its dependency and indicator tiers, read from the node's store) is missing ("" when it answered), and ``total_capped`` that a search stopped counting at its cap (read the total as "this many or more"). */
+export interface GraphPage {
+    tier?: "public" | "community";
+    total?: number;
+    partial?: boolean;
+    offset?: number;
+    limit?: number;
+    rows?: readonly GraphRow[];
+    category_totals?: readonly GraphCount[];
+    ecosystem_totals?: readonly GraphCount[];
+    live_unavailable?: string;
+    total_capped?: boolean;
+}
 /** What the community tier says of one identifier: its ``stage`` (Blackbox's closed word: how far the reports went) and ``stage_reason``, its ``enforcement`` (community rules only flag), how many ``reporters`` it has, and when THIS node first and last saw a report (``first_seen``, ``last_seen``: epoch seconds; None when unknown). The words come from reports other people sent: control characters are stripped and each is capped. */
 export interface CommunityStanding {
     stage?: string;

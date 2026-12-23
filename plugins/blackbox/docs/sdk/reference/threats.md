@@ -18,6 +18,25 @@ Accept that verified records the DKG node listed before are gone (that waits for
 |---|---|---|---|---|
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
+## `threats.browse`
+
+`GET /api/v1/threats/browse`
+
+One page of a threat-graph tier: its threats after the filters, the totals of the whole filtered result, and whether the public tier's live part answered. The owner's only: a rule list would let an agent map the rules to probe them.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [GraphPage](records.md#graphpage)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `tier` | query | no | text | public or community (public when not given). |
+| `limit` | query | no | text | How many rows (1 to 500; 100 when not given). |
+| `offset` | query | no | text | Where the page starts in the filtered result (0 when not given). |
+| `category` | query | no | text | Only this kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc). |
+| `ecosystem` | query | no | text | Only packages of this ecosystem (npm, pypi, …). |
+| `search` | query | no | text | Only rows whose identifier, name, category or severity holds this text. |
+
 ## `threats.community`
 
 `GET /api/v1/threats/community`
