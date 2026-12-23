@@ -6,7 +6,9 @@ the instance's agent process ``pid``, ``root`` (a program it started runs as roo
 ``events`` and ``waiting`` (idle, permission or attention while it waits for its person — "" once it ended). Contracts:
 
 * the owner's instances carry ``pid``, ``root``, ``events`` and ``waiting`` as the old row does, live and ended;
-* an agent reading its own instance gets ``pid`` 0: a process id is the owner's, as the working folder is.
+* an agent reading its own instance gets ``pid`` 0: a process id is the owner's, as the working folder is;
+* the owner's fields (``pid``, ``cwd``, ``profile``) are served only to a caller named the owner, never to one that is
+  merely not an agent (review BB2: a read-only viewer has no agent either): the engine's reads fail closed.
 """
 
 from __future__ import annotations
@@ -65,3 +67,16 @@ def test_an_agent_reading_its_own_instance_gets_no_pid(v1):
     v1.caller["asker"] = v1.asker(pid=os.getpid(), program="/usr/bin/claude", signer="", agent="claude-code", read=True)
     [own] = v1.client.get("/api/v1/agents/instances").json()["items"]
     assert (own["id"], own["pid"], own["events"], own["waiting"]) == (A, 0, 7, "permission")
+
+
+def test_an_instance_read_not_told_its_caller_is_the_owner_serves_no_owner_field(v1):
+    """Review BB2: the owner's fields were keyed on "no agent asks", so any caller without an agent (a read-only
+    viewer) got the pid. The engine's reads are told the owner explicitly, and default to not."""
+    _instances(v1)
+    instances = load_blackbox("engine.instances")
+    live = [item for item in instances.live()[0] if item.id == A]
+    ended, _cursor = instances.ended()
+    one = instances.one(A)
+    for record in (*live, *ended, one):
+        assert (record.pid, record.cwd, record.profile) == (0, "", ""), record
+    assert instances.one(A, owner=True).pid == os.getppid()
