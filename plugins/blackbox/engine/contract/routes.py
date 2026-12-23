@@ -146,7 +146,7 @@ _NETWORK_ROUTES: tuple[Route, ...] = (
           "TamperGuardState", "TamperGuardChange", changes=True, may_hold=True),
     Route("GET", _NETWORK + "blocks", "shields.network.blocks", "shields",
           "The latest names the helper refused, newest first.", _OWNER, "BlockedName", many=True,
-          params=(Param("limit", "How many (at most 300; 100 when not given)."),)),
+          params=(Param("limit", "How many (at most 300; 100 when not given).", kind="integer"),)),
     Route("POST", _NETWORK + "remote/sessions/end", "shields.network.end_session", "shields",
           "End a live remote session (the system protection helper ends it; at once: it only protects more).", _OWNER,
           "SessionEndRequested", "SessionEnd", changes=True),

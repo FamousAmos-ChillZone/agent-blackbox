@@ -700,7 +700,7 @@ The latest names the helper refused, newest first.
 
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
-| `limit` | query | no | text | How many (at most 300; 100 when not given). |
+| `limit` | query | no | whole number | How many (at most 300; 100 when not given). |
 
 Example answer:
 
