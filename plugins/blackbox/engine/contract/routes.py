@@ -306,6 +306,10 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/threats/rules/{id}", "threats.rule", "threats",
           "What the verified threat graph says about one rule, by its identifier (a finding's rule id). The owner's "
           "only: a rule id would let an agent map the rules to probe them.", _OWNER, "ThreatRule"),
+    Route("GET", "/api/v1/threats/community", "threats.community", "threats",
+          "The community tier as this node holds it: its threats, those 2 or more reporters corroborate, the new "
+          "ones of the last day, how many machines contribute, this node's standing with the graph and whether it "
+          "shares. The owner's only.", _OWNER, "CommunityStats"),
     Route("POST", "/api/v1/threats/sync", "threats.sync", "threats",
           "Bring the local threat graph up to date.", _OWNER, "Job", changes=True),
     Route("GET", "/api/v1/jobs/{id}", "jobs.get", "jobs", "How a long call is going.", _OWNER, "Job"),

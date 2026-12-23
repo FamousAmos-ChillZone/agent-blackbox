@@ -18,6 +18,16 @@ Accept that verified records the DKG node listed before are gone (that waits for
 |---|---|---|---|---|
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
+## `threats.community`
+
+`GET /api/v1/threats/community`
+
+The community tier as this node holds it: its threats, those 2 or more reporters corroborate, the new ones of the last day, how many machines contribute, this node's standing with the graph and whether it shares. The owner's only.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [CommunityStats](records.md#communitystats)
+
 ## `threats.lookup`
 
 `GET /api/v1/threats/lookup`

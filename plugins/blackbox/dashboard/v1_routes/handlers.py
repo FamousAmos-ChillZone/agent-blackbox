@@ -222,6 +222,7 @@ HANDLERS: dict[str, Callable[[Call], Any]] = {
     "threats.status": lambda call: answers.ok(call.front.threat_status(owner_view=call.caller.scope == OWNER)),
     "threats.lookup": _threat_lookup,
     "threats.rule": _threat_rule,
+    "threats.community": lambda call: answers.ok(call.front.community_page()),
     "threats.sync": lambda call: answers.ok(call.front.start_sync()),
     "jobs.get": lambda call: _found(call, call.front.job(call.ident), "job"),
     "agents.list": lambda call: answers.page(call.front.agents(), None),

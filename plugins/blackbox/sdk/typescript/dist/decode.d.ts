@@ -62,6 +62,7 @@ export declare function decodeGraphSyncProgress(body: unknown): m.GraphSyncProgr
 export declare function decodeLookupSource(body: unknown): m.LookupSource;
 export declare function decodeThreatStatus(body: unknown): m.ThreatStatus;
 export declare function decodeThreatMatch(body: unknown): m.ThreatMatch;
+export declare function decodeCommunityStats(body: unknown): m.CommunityStats;
 export declare function decodeCommunityStanding(body: unknown): m.CommunityStanding;
 export declare function decodeThreatRule(body: unknown): m.ThreatRule;
 export declare function decodeShieldEventFact(body: unknown): m.ShieldEventFact;

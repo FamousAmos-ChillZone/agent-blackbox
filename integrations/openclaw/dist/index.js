@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ab0210dede907b115e38a458800d84a078abcadb7a482125bd8f20a6f3b515f0 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:c57cf038a4b14476db846765226bf35b7d31921c819bdafebc1f2ace0dce1bfa */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4719,6 +4719,18 @@ var THREATMATCH_FIELDS = [
 function decodeThreatMatch(body) {
   return decodeWith(body, "ThreatMatch", THREATMATCH_FIELDS);
 }
+var COMMUNITYSTATS_FIELDS = [
+  ["community_threats", () => 0],
+  ["corroborated_2plus", () => 0],
+  ["new_today", () => 0],
+  ["contributing_agents", () => null],
+  ["join_text", () => null],
+  ["admission_text", () => null],
+  ["sharing_enabled", () => false]
+];
+function decodeCommunityStats(body) {
+  return decodeWith(body, "CommunityStats", COMMUNITYSTATS_FIELDS);
+}
 var COMMUNITYSTANDING_FIELDS = [
   ["stage", () => ""],
   ["stage_reason", () => ""],
@@ -5370,6 +5382,7 @@ var DECODERS2 = {
   LookupSource: decodeLookupSource,
   ThreatStatus: decodeThreatStatus,
   ThreatMatch: decodeThreatMatch,
+  CommunityStats: decodeCommunityStats,
   CommunityStanding: decodeCommunityStanding,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,
@@ -5503,6 +5516,7 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/threats", operation: "threats.status", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false, response: "ThreatStatus" },
   { method: "GET", path: "/api/v1/threats/lookup", operation: "threats.lookup", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "ThreatMatch" },
   { method: "GET", path: "/api/v1/threats/rules/{id}", operation: "threats.rule", scopes: ["owner"], changes: false, mayHold: false, response: "ThreatRule" },
+  { method: "GET", path: "/api/v1/threats/community", operation: "threats.community", scopes: ["owner"], changes: false, mayHold: false, response: "CommunityStats" },
   { method: "POST", path: "/api/v1/threats/sync", operation: "threats.sync", scopes: ["owner"], changes: true, mayHold: false, response: "Job" },
   { method: "GET", path: "/api/v1/jobs/{id}", operation: "jobs.get", scopes: ["owner"], changes: false, mayHold: false, response: "Job" },
   { method: "POST", path: "/api/v1/hooks/event", operation: "hooks.event", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false, response: "HookAnswer" },
@@ -5719,6 +5733,11 @@ var OwnerThreats = class extends Threats {
     return this.change(op("threats.accept_listing"), {});
   }
   /** What the verified graph says about one rule, by its identifier (a finding's rule id); NotFound when unlisted. */
+  /** The community tier as this node holds it: its threats, corroboration, new today, contributing machines, this node's
+   *  standing with the graph and whether it shares. */
+  community() {
+    return this.fetchOne(op("threats.community"));
+  }
   rule(identifier) {
     return this.fetchOne(op("threats.rule", identifier));
   }

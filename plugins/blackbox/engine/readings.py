@@ -262,6 +262,20 @@ def progress_fields(wiring: Any) -> dict[str, Any]:
             "community_version": found.get("community_version")}
 
 
+def community_record(wiring: Any) -> models.CommunityStats:
+    """The community page's counts (``threats.community``): ``community.page_counts`` over the process's two reads
+    (``community.MEMBERSHIP_STATUS``, ``community.reports_reader()``), what the dashboard's ``/api/community-stats``
+    shows."""
+    from .. import community, ruleset
+    cfg = wiring.config()
+    graph = str(getattr(cfg, "context_graph_id", "") or "")
+    status = community.MEMBERSHIP_STATUS.read(cfg) if graph else None
+    counts = community.page_counts(cfg, ruleset.peek(cfg), community.reports_reader().reports(cfg) if graph else [], status)
+    return models.CommunityStats(**{name: counts[name] for name in (
+        "community_threats", "corroborated_2plus", "new_today", "contributing_agents", "join_text", "admission_text",
+        "sharing_enabled")})
+
+
 def _tier(entry: object) -> Optional[models.TierProgress]:
     if not isinstance(entry, Mapping):
         return None

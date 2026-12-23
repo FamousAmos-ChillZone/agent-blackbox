@@ -95,6 +95,24 @@ class ThreatMatch:
 
 
 @dataclass(frozen=True)
+class CommunityStats:
+    """The community tier as this node holds it: its threats (``community_threats``), those 2 or more reporters
+    corroborate (``corroborated_2plus``), the ones first and last seen in the last day (``new_today``, from this
+    node's own observations, never a reporter's clock), how many machines contribute (``contributing_agents``,
+    distinct verified signers; None with no graph set), this node's standing with the graph as a sentence
+    (``join_text``, ``admission_text``; None with no graph set) and whether it shares its own reports
+    (``sharing_enabled``: read only here; only the person turns sharing on)."""
+
+    community_threats: int = 0
+    corroborated_2plus: int = 0
+    new_today: int = 0
+    contributing_agents: Optional[int] = None
+    join_text: Optional[str] = None
+    admission_text: Optional[str] = None
+    sharing_enabled: bool = False
+
+
+@dataclass(frozen=True)
 class CommunityStanding:
     """What the community tier says of one identifier: its ``stage`` (Blackbox's closed word: how far the reports
     went) and ``stage_reason``, its ``enforcement`` (community rules only flag), how many ``reporters`` it has, and
@@ -150,4 +168,4 @@ class ThreatRule:
     community: Optional[CommunityStanding] = None
 
 
-__all__ = ["CommunityStanding", "GraphSyncProgress", "LookupSource", "ThreatMatch", "ThreatRule", "ThreatStatus", "TierProgress"]
+__all__ = ["CommunityStanding", "CommunityStats", "GraphSyncProgress", "LookupSource", "ThreatMatch", "ThreatRule", "ThreatStatus", "TierProgress"]

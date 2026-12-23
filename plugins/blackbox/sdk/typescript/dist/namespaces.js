@@ -204,6 +204,9 @@ export class OwnerThreats extends Threats {
     /** Accept that verified records the node listed before are gone; it waits for the person. */
     acceptListing() { return this.change(op("threats.accept_listing"), {}); }
     /** What the verified graph says about one rule, by its identifier (a finding's rule id); NotFound when unlisted. */
+    /** The community tier as this node holds it: its threats, corroboration, new today, contributing machines, this node's
+     *  standing with the graph and whether it shares. */
+    community() { return this.fetchOne(op("threats.community")); }
     rule(identifier) { return this.fetchOne(op("threats.rule", identifier)); }
 }
 export class Settings extends Namespace {

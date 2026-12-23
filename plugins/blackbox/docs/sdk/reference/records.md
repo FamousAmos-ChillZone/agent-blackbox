@@ -476,6 +476,20 @@ What the community tier says of one identifier: its ``stage`` (Blackbox's closed
 | `stage` | text | no |
 | `stage_reason` | text | no |
 
+## CommunityStats
+
+The community tier as this node holds it: its threats (``community_threats``), those 2 or more reporters corroborate (``corroborated_2plus``), the ones first and last seen in the last day (``new_today``, from this node's own observations, never a reporter's clock), how many machines contribute (``contributing_agents``, distinct verified signers; None with no graph set), this node's standing with the graph as a sentence (``join_text``, ``admission_text``; None with no graph set) and whether it shares its own reports (``sharing_enabled``: read only here; only the person turns sharing on).
+
+| Field | Type | Always there |
+|---|---|---|
+| `admission_text` | text or null | no |
+| `community_threats` | whole number | no |
+| `contributing_agents` | whole number or null | no |
+| `corroborated_2plus` | whole number | no |
+| `join_text` | text or null | no |
+| `new_today` | whole number | no |
+| `sharing_enabled` | true or false | no |
+
 ## ConnectedAgent
 
 One card of the agents screen's Connected agents strip (the owner's): the agent's ``kind``, its ``folder`` and a ``label`` ("" for a local agent with no protected folder), whether it is ``active`` now, how many ``findings`` it has, whether it is ``local``, and whether it is the Hermes home Blackbox runs in (``blackbox_host``) or the one the dashboard manages. Never the node's wallet address or community counts.

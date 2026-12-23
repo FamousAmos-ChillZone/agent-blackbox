@@ -173,6 +173,10 @@ class Engine:
                                                      lambda cfg: sync.graph_source_count(ruleset.peek(cfg), "public"))
         return dataclasses.replace(found, **readings.meter_fields(reading), **readings.progress_fields(self.wiring))
 
+    def community_page(self) -> models.CommunityStats:
+        """The community page's counts (``readings.community_record``: the dashboard's own numbers)."""
+        return readings.community_record(self.wiring)
+
     def threat_lookup(self, value: str) -> models.ThreatMatch:
         """What the threat graph says about one exact *value* (``ruleset.lookup_value``). A lookup that could not
         tell raises :class:`LookupError` (the handler answers ``graph_unavailable``), never a clean answer."""

@@ -23,6 +23,6 @@ Each operation says who may call it: the person's own programs (**owner**), code
 | [protection](protection.md) | 2 |
 | [settings](settings.md) | 2 |
 | [shields](shields.md) | 28 |
-| [threats](threats.md) | 5 |
+| [threats](threats.md) | 6 |
 
-All 122 records are on [one page](records.md).
+All 123 records are on [one page](records.md).

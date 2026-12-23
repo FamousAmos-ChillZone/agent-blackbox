@@ -28,6 +28,11 @@ class OwnerThreats(Threats):
         """Accept that verified records the node listed before are gone; it waits for the person."""
         return self._change(_op("threats.accept_listing"), {}, models.ListingAccepted)
 
+    def community(self) -> models.CommunityStats:
+        """The community tier as this node holds it: its threats, corroboration, new today, contributing machines,
+        this node's standing with the graph and whether it shares."""
+        return self._get(_op("threats.community"), models.CommunityStats)
+
     def rule(self, identifier: str) -> models.ThreatRule:
         """What the verified graph says about one rule, by its identifier (a finding's rule id): ``NotFound`` when
         the graph does not list it."""

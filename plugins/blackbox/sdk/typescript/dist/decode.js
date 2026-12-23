@@ -736,6 +736,18 @@ const THREATMATCH_FIELDS = [
 export function decodeThreatMatch(body) {
     return decodeWith(body, "ThreatMatch", THREATMATCH_FIELDS);
 }
+const COMMUNITYSTATS_FIELDS = [
+    ["community_threats", () => 0],
+    ["corroborated_2plus", () => 0],
+    ["new_today", () => 0],
+    ["contributing_agents", () => null],
+    ["join_text", () => null],
+    ["admission_text", () => null],
+    ["sharing_enabled", () => false],
+];
+export function decodeCommunityStats(body) {
+    return decodeWith(body, "CommunityStats", COMMUNITYSTATS_FIELDS);
+}
 const COMMUNITYSTANDING_FIELDS = [
     ["stage", () => ""],
     ["stage_reason", () => ""],
@@ -1388,6 +1400,7 @@ export const DECODERS = {
     LookupSource: decodeLookupSource,
     ThreatStatus: decodeThreatStatus,
     ThreatMatch: decodeThreatMatch,
+    CommunityStats: decodeCommunityStats,
     CommunityStanding: decodeCommunityStanding,
     ThreatRule: decodeThreatRule,
     ShieldEventFact: decodeShieldEventFact,

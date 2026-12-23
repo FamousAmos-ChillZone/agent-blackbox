@@ -870,6 +870,20 @@ export function decodeThreatMatch(body: unknown): m.ThreatMatch {
   return decodeWith(body, "ThreatMatch", THREATMATCH_FIELDS) as unknown as m.ThreatMatch;
 }
 
+const COMMUNITYSTATS_FIELDS: readonly Field[] = [
+  ["community_threats", () => 0],
+  ["corroborated_2plus", () => 0],
+  ["new_today", () => 0],
+  ["contributing_agents", () => null],
+  ["join_text", () => null],
+  ["admission_text", () => null],
+  ["sharing_enabled", () => false],
+];
+
+export function decodeCommunityStats(body: unknown): m.CommunityStats {
+  return decodeWith(body, "CommunityStats", COMMUNITYSTATS_FIELDS) as unknown as m.CommunityStats;
+}
+
 const COMMUNITYSTANDING_FIELDS: readonly Field[] = [
   ["stage", () => ""],
   ["stage_reason", () => ""],
@@ -1640,6 +1654,7 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   LookupSource: decodeLookupSource,
   ThreatStatus: decodeThreatStatus,
   ThreatMatch: decodeThreatMatch,
+  CommunityStats: decodeCommunityStats,
   CommunityStanding: decodeCommunityStanding,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,
