@@ -90,3 +90,25 @@ def test_the_persons_no_in_the_dialog_reads_as_cancelled(machine, monkeypatch):
 @pytest.mark.skipif(not os.uname().sysname == "Linux", reason="the facade hands Linux's runner only on Linux")
 def test_the_facade_hands_setup_linuxs_fixed_runner():
     assert admin_prompt.run_fixed is admin.run_fixed
+
+
+def test_the_output_reader_runs_in_the_callers_profile_scope(machine, monkeypatch, tmp_path):
+    """The thread that reads pkexec's output runs under the caller's contextvars, so it sees the profile Hermes is
+    serving (the ContextVar HERMES_HOME override), never the default profile (code-health HX012)."""
+    import hermes_constants
+
+    seen = []
+    collect = admin._collect
+
+    def recording(stream, kept):
+        seen.append(hermes_constants.get_hermes_home_override())
+        collect(stream, kept)
+
+    monkeypatch.setattr(admin, "_collect", recording)
+    token = hermes_constants.set_hermes_home_override(tmp_path / "profile-b")
+    try:
+        code, output = admin.run_fixed(FIXED, "Blackbox: set up the system protection helper")
+    finally:
+        hermes_constants.reset_hermes_home_override(token)
+    assert (code, output) == (0, "done\n")
+    assert seen == [str(tmp_path / "profile-b")]

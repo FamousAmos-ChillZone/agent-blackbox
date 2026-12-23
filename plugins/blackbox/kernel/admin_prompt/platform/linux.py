@@ -42,6 +42,7 @@ Usage::
 
 from __future__ import annotations
 
+import contextvars
 import functools
 import os
 import re
@@ -299,7 +300,11 @@ def _through_pkexec(pkexec: str, program: str, args: list[str]) -> tuple[int, st
     except OSError as error:
         return REFUSED, f"pkexec could not be started ({error.strerror}); nothing was run; {YOURSELF}."
     kept: deque = deque(maxlen=MAX_OUTPUT // 4096 + 1)
-    reader = threading.Thread(target=_collect, args=(child.stdout, kept), name="blackbox-admin-output", daemon=True)
+    # WHY a copied context: ContextVars (the profile Hermes serves, its secret scope) do not cross a bare Thread. This
+    # is spawn_context_thread's mechanism without importing Hermes' agent package, which the kernel can not count on
+    # (the hooks also run under other agents).
+    reader = threading.Thread(target=contextvars.copy_context().run, args=(_collect, child.stdout, kept),
+                              name="blackbox-admin-output", daemon=True)
     reader.start()
     code, said = _outcome(child)
     reader.join(timeout=1 if code is None else 5)
