@@ -91,7 +91,7 @@ def test_an_app_signed_with_a_new_certificate_is_held_for_the_person_and_re_pinn
     assert not store.pair(SECOND_KEY.hex(), proof, caller=pins.caller(RESIGNED))
     assert pins.saved() == COMPANION and pins.alarms
     held = store.hold_pair(SECOND_KEY.hex(), proof, caller=pins.caller(RESIGNED))
-    assert held is not None and held.reasons[0].startswith(store_mod.REPIN_REASON)
+    assert held is not None and held.reasons[0].startswith(store_mod.REPLACE_REASON)
     assert not store.pair(SECOND_KEY.hex(), proof, caller=pins.caller(RESIGNED))   # still not confirmed
     assert store.approve_confirmed(held.id)
     assert store.pair(SECOND_KEY.hex(), proof, caller=pins.caller(RESIGNED))

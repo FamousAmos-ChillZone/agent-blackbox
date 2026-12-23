@@ -41,7 +41,7 @@ import time
 from collections import OrderedDict
 from typing import Callable, Optional
 
-from .companion import Caller, CompanionPin
+from .companion import Caller, CompanionPin, bound_to, named
 from .held import Held, answer_message, body_digest, decoded_key, fingerprint, kind_of, pair_message, sign
 
 #: How long a held request waits for the person's answer.
@@ -58,8 +58,9 @@ PAIR_REASON = "Pair a companion app: it will be able to approve changes that tur
 REPAIR_REASON = "Pair a companion app in place of the paired one: it will be able to approve changes that turn protection down"
 #: What the person is told when the pinned app paired a fresh key unasked (DEC-336).
 PAIRED_AGAIN = "Your companion app started again and paired a new key"
-#: What the person is asked to confirm when the paired app comes back signed with another certificate (DEC-317).
-REPIN_REASON = "A companion app signed with a different certificate asks to replace the paired one"
+#: What the person is asked to confirm when another app — or the paired one signed with another certificate (DEC-317)
+#: — asks to pair while an app is pinned: "Replace your paired companion app X with Y".
+REPLACE_REASON = "Replace your paired companion app"
 #: Where a held request is (:meth:`Approvals.state`).
 WAITING, APPROVED, GONE = "waiting", "approved", "gone"
 
@@ -78,6 +79,8 @@ class Approvals:
         self._terminal_claims: set[str] = set()   # requests whose one claim was a terminal challenge
         self._challenges: dict[str, str] = {}   # request id -> its terminal challenge (``challenge``)
         self._denied: OrderedDict[str, None] = OrderedDict()   # the newest requests the person refused (``denied``)
+        self._paired_as = ""   # what the key in force was paired as (``Caller.held_as``)
+        self._replacing: dict[str, str] = {}   # a held replacement no key vouched for -> the pinned app it replaces
 
     # ------------------------------------------------------------------ pairing
 
@@ -109,7 +112,7 @@ class Approvals:
             accepted, refused = self._admit(key.hex().encode(), proved, caller)
             again = accepted and caller.enforced and caller.holds is True and self._key is not None and not proved
             if accepted:
-                self._key = key
+                self._key, self._paired_as = key, caller.held_as
                 self._prompted.clear()   # the new app may raise each request's prompt again
         if refused:
             self.companion.alarm(caller.program, refused)
@@ -135,27 +138,43 @@ class Approvals:
         """Hold a pairing of *key_hex* for the person: a FIRST one (no *proof*); once a key is paired, a fresh key
         (no proof: the app kept none, DEC-336) that replaces it once confirmed; or a new key it proves from a program
         that is not the pinned app (a re-signed build, DEC-317). Where apps are pinned it is bound to *caller*'s
-        identity, never held for one that could not be read (AO2). None: not a key, or a proof given that does not
-        fit. Keyed on the decoded key, so two spellings of one key are one request (LES-105)."""
+        identity, never held for one that could not be read (AO2), and another app's is held as a replacement of the
+        pinned one (:data:`REPLACE_REASON`; :meth:`contested` while that app is paired or asks too, unless the key in
+        force proved it). None: not a key, or a proof given that does not fit. Keyed on the decoded key, so two
+        spellings of one key are one request (LES-105)."""
         key, current = decoded_key(key_hex), self._key
         if key is None or (caller.enforced and caller.identity is None):
             return None
         if proof and (current is None or not hmac.compare_digest(str(proof), sign(current, pair_message(key_hex)))):
             return None
-        reason = REPIN_REASON if proof else PAIR_REASON if current is None else REPAIR_REASON
-        return self.hold(PAIRING_ROUTE, key.hex().encode(), [f"{reason} (key {fingerprint(key)}{caller.shown})"],
-                         meaning=caller.held_as)
+        pin = self.companion.saved() if caller.enforced else None
+        replaces = pin is not None and caller.identity is not None and caller.identity != pin
+        if replaces:
+            reason = f"{REPLACE_REASON} {named(pin)} with {named(caller.identity)} (key {fingerprint(key)})"
+        else:
+            reason = f"{PAIR_REASON if current is None else REPAIR_REASON} (key {fingerprint(key)}{caller.shown})"
+        held = self.hold(PAIRING_ROUTE, key.hex().encode(), [reason], meaning=caller.held_as)
+        if replaces and not proof:   # with a proof, the key in force vouches for it (the paired app hands over)
+            with self._lock:
+                self._replacing[held.id] = bound_to(pin)
+        return held
 
     def contested(self, request_id: str) -> bool:
-        """True when *request_id* is a pairing and ANOTHER key's or another app's waits beside it. WHY none is
+        """True when *request_id* is a pairing and ANOTHER key's or another app's waits beside it, or it would replace
+        the pinned app while that app's own pairing waits or is done (no key in force vouched for it). WHY none is
         confirmed then: one password prompt can not tell the person's app from a program's key held next to it
         (review of FIX-0853); the person closes the app they do not know and the other's request expires."""
         with self._lock:
             self._expire()
             held = self._held.get(str(request_id))
-            return held is not None and held.route == PAIRING_ROUTE and any(
-                other.route == PAIRING_ROUTE and (other.body_sha256, other.meaning) != (held.body_sha256, held.meaning)
-                for other in self._held.values())
+            if held is None or held.route != PAIRING_ROUTE:
+                return False
+            pinned = self._replacing.get(held.id)
+            if pinned is not None and (self._paired_as == pinned or any(
+                    other.route == PAIRING_ROUTE and other.meaning == pinned for other in self._held.values())):
+                return True
+            return any(other.route == PAIRING_ROUTE and (other.body_sha256, other.meaning) != (held.body_sha256, held.meaning)
+                       for other in self._held.values())
 
     # ------------------------------------------------------------------ requests
 
@@ -311,4 +330,5 @@ class Approvals:
             if now > limit:
                 del self._held[held.id]
         self._prompted &= set(self._held)
+        self._replacing = {held_id: pinned for held_id, pinned in self._replacing.items() if held_id in self._held}
         self._terminal_claims &= set(self._held)

@@ -10,8 +10,10 @@ every later pairing and every answer must come from a program that still holds t
 * after a restart the same pinned app pairs again without asking the person (DEC-316), and so does a fresh key
   of its own while the dashboard keeps running: the app keeps its key in memory only (DEC-336), and the person is
   told it paired again (:attr:`CompanionPin.notice`);
-* any other certificate (a re-signed build with a new key) is a new identity: its pairing is held for the person
-  and the pin changes only once they confirm it — never silently;
+* any other certificate (a re-signed build with a new key) is a new identity, and so is any other app: its pairing
+  is held for the person as "replace your paired app X with Y", and the pin changes only once they confirm it —
+  never silently. While the pinned app's own pairing waits or is done it is contested: one password prompt can not
+  tell the person's app from a program asking beside it;
 * a later key or an answer from any other program, or one that could not be checked, is refused and raised
   through :attr:`CompanionPin.alarm` (the dashboard records it HIGH).
 
@@ -73,13 +75,23 @@ class Caller:
     def held_as(self) -> str:
         """What a pairing held for this caller is bound to: its identifier and certificate ("" when none was read).
         Only a later caller with the same identity is pinned once the person confirms it (the security review, AO2)."""
-        return f"{self.identity.identifier}/{self.identity.leaf_sha256}" if self.identity else ""
+        return bound_to(self.identity)
 
     @property
     def shown(self) -> str:
         """The app as the person is shown it in the pairing prompt ("" when nothing is pinned here)."""
         found = self.identity
         return f", app {found.identifier}, certificate {found.leaf_sha256[:16]}" if found else ""
+
+
+def bound_to(identity: Optional[code_signing.pinned.PinnedApp]) -> str:
+    """What a pairing held for *identity* is bound to (:attr:`Caller.held_as`; "" for None)."""
+    return f"{identity.identifier}/{identity.leaf_sha256}" if identity else ""
+
+
+def named(identity: code_signing.pinned.PinnedApp) -> str:
+    """*identity* as the person reads it in a prompt: its identifier and the start of its certificate."""
+    return f"{identity.identifier} (certificate {identity.leaf_sha256[:16]})"
 
 
 def _log_alarm(program: str, why: str) -> None:
@@ -146,4 +158,4 @@ class CompanionPin:
         return constants.blackbox_home() / FILE
 
 
-__all__ = ["FILE", "Alarm", "Caller", "CompanionPin", "Notice"]
+__all__ = ["FILE", "Alarm", "Caller", "CompanionPin", "Notice", "bound_to", "named"]

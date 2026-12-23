@@ -8,6 +8,9 @@ prove a new one with. The dashboard may still be running and still hold the old 
   changes keep waiting for it.
 * DG1, where nothing is pinned: a fresh key while one is paired is held for the person and replaces the current key
   once they confirm it. It is never refused outright, so the app can show the person what to confirm.
+* DG2: while a pin exists, any other app's pairing is held as "replace your paired app X with Y". While the
+  pinned app's own pairing waits or is done, that replacement is contested. One password prompt can not tell the
+  person's app from another program asking beside it.
 """
 
 from __future__ import annotations
@@ -20,7 +23,8 @@ from plugins.blackbox.approvals import store as store_mod
 from plugins.blackbox.approvals.companion import Caller
 from plugins.blackbox.approvals.store import Approvals, answer_message, pair_message, sign
 from tests.plugins._approvals import UNPINNED, pair_confirmed, unpinned_store
-from tests.plugins._companion_pins import APP, COMPANION, FIRST_KEY, PROGRAMS_KEY, SECOND_KEY, StandIn, paired_store
+from tests.plugins._companion_pins import (APP, COMPANION, FIRST_KEY, OTHER, PROGRAMS, PROGRAMS_KEY, RESIGNED,
+                                           SECOND_KEY, StandIn, paired_store)
 
 SETTINGS, AUDIT = "/api/settings", b'{"mode":"audit"}'
 
@@ -100,3 +104,45 @@ def test_the_pairing_route_holds_a_fresh_key_for_the_person_never_a_403():
     answer = client.post("/api/companion/approvals/pair", json={"key": SECOND_KEY.hex()})
     assert answer.status_code == approval_routes.HELD_STATUS
     assert answer.json()["approval"]["reasons"][0].startswith(store_mod.REPAIR_REASON)
+
+
+# ------------------------------------------------------------- DG2: another app, while a pin exists
+
+
+def test_another_apps_pairing_is_held_as_a_replacement_naming_both_apps(pins):
+    paired_store(pins)
+    restarted = Approvals(companion=pins)   # a new dashboard run: the pinned app has not paired yet
+    held = restarted.hold_pair(PROGRAMS_KEY.hex(), caller=pins.caller(OTHER))
+    reason = held.reasons[0]
+    assert reason.startswith(store_mod.REPLACE_REASON)
+    assert COMPANION.identifier in reason and PROGRAMS[OTHER].identifier in reason
+    assert reason.index(COMPANION.identifier) < reason.index(PROGRAMS[OTHER].identifier)   # replace X with Y
+    assert not restarted.contested(held.id)
+    assert restarted.approve_confirmed(held.id) and restarted.pair(PROGRAMS_KEY.hex(), caller=pins.caller(OTHER))
+    assert pins.saved() == PROGRAMS[OTHER]
+
+
+def test_a_replacement_is_contested_while_the_pinned_apps_own_pairing_is_done(pins):
+    store = paired_store(pins)   # the pinned app paired in this run
+    held = store.hold_pair(PROGRAMS_KEY.hex(), caller=pins.caller(OTHER))
+    assert held is not None and held.reasons[0].startswith(store_mod.REPLACE_REASON)
+    assert store.contested(held.id) and not store.approve_confirmed(held.id)
+    assert pins.saved() == COMPANION
+
+
+def test_a_replacement_is_contested_while_the_pinned_apps_own_pairing_waits(tmp_path):
+    StandIn(tmp_path).save(COMPANION)
+    store = Approvals(companion=StandIn(tmp_path))
+    unchecked = Caller(APP, True, COMPANION, None)   # the pinned app, whose pin could not be checked this time
+    own = store.hold_pair(FIRST_KEY.hex(), caller=unchecked)
+    other = store.hold_pair(PROGRAMS_KEY.hex(), caller=store.companion.caller(OTHER))
+    assert own is not None and other is not None
+    assert not own.reasons[0].startswith(store_mod.REPLACE_REASON)   # the pinned app itself replaces nothing
+    assert store.contested(other.id) and not store.approve_confirmed(other.id)
+
+
+def test_a_re_signed_app_vouched_for_by_the_paired_key_is_not_contested(pins):
+    """The paired app itself hands over to its re-signed build (DEC-317): the proof comes from the key in force."""
+    store = paired_store(pins)
+    held = store.hold_pair(SECOND_KEY.hex(), sign(FIRST_KEY, pair_message(SECOND_KEY.hex())), caller=pins.caller(RESIGNED))
+    assert held.reasons[0].startswith(store_mod.REPLACE_REASON) and not store.contested(held.id)
