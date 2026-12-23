@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:eabad8af96d552e8309b6e003a086252708e9c7675e9ee588256297ca2f55773 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:b4490c2f659ce40e4989dbf7a1e598ee5def439522033de8474e37dd78b2b040 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4335,26 +4335,6 @@ var LISTINGACCEPTED_FIELDS = [
 function decodeListingAccepted(body) {
   return decodeWith(body, "ListingAccepted", LISTINGACCEPTED_FIELDS);
 }
-var THREATSTATUS_FIELDS = [
-  ["state", null],
-  ["verified_rules", () => 0],
-  ["community_rules", () => 0],
-  ["last_sync", () => null]
-];
-function decodeThreatStatus(body) {
-  return decodeWith(body, "ThreatStatus", THREATSTATUS_FIELDS);
-}
-var THREATMATCH_FIELDS = [
-  ["value", null],
-  ["found", () => false],
-  ["tier", () => null],
-  ["category", () => null],
-  ["severity", () => null],
-  ["title", () => null]
-];
-function decodeThreatMatch(body) {
-  return decodeWith(body, "ThreatMatch", THREATMATCH_FIELDS);
-}
 var NOTIFICATIONPOLICY_FIELDS = [
   ["enabled", () => true],
   ["security", () => true],
@@ -4871,6 +4851,116 @@ var WATCHSUGGESTION_FIELDS = [
 function decodeWatchSuggestion(body) {
   return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS);
 }
+var TIERPROGRESS_FIELDS = [
+  ["count", () => 0],
+  ["state", () => ""],
+  ["label", () => ""]
+];
+function decodeTierProgress(body) {
+  return decodeWith(body, "TierProgress", TIERPROGRESS_FIELDS);
+}
+var GRAPHSYNCPROGRESS_FIELDS = [
+  ["public", () => null, decodeTierProgress],
+  ["community", () => null, decodeTierProgress]
+];
+function decodeGraphSyncProgress(body) {
+  return decodeWith(body, "GraphSyncProgress", GRAPHSYNCPROGRESS_FIELDS);
+}
+var LOOKUPSOURCE_FIELDS = [
+  ["state", () => "unknown"],
+  ["label", () => ""],
+  ["text", () => ""]
+];
+function decodeLookupSource(body) {
+  return decodeWith(body, "LookupSource", LOOKUPSOURCE_FIELDS);
+}
+var THREATSTATUS_FIELDS = [
+  ["state", null],
+  ["verified_rules", () => 0],
+  ["community_rules", () => 0],
+  ["last_sync", () => null],
+  ["downloaded_assets", () => null],
+  ["compiled_assets", () => null],
+  ["graph_assets", () => null],
+  ["downloaded_triples", () => null],
+  ["percent_downloaded", () => null],
+  ["phase_text", () => null],
+  ["lookups", () => null, decodeLookupSource],
+  ["sync_progress", () => null, decodeGraphSyncProgress],
+  ["community_version", () => null]
+];
+function decodeThreatStatus(body) {
+  return decodeWith(body, "ThreatStatus", THREATSTATUS_FIELDS);
+}
+var THREATMATCH_FIELDS = [
+  ["value", null],
+  ["found", () => false],
+  ["tier", () => null],
+  ["category", () => null],
+  ["severity", () => null],
+  ["title", () => null]
+];
+function decodeThreatMatch(body) {
+  return decodeWith(body, "ThreatMatch", THREATMATCH_FIELDS);
+}
+var COMMUNITYSTATS_FIELDS = [
+  ["community_threats", () => 0],
+  ["corroborated_2plus", () => 0],
+  ["new_today", () => 0],
+  ["contributing_agents", () => null],
+  ["join_text", () => null],
+  ["admission_text", () => null],
+  ["sharing_enabled", () => false]
+];
+function decodeCommunityStats(body) {
+  return decodeWith(body, "CommunityStats", COMMUNITYSTATS_FIELDS);
+}
+var GRAPHCOUNT_FIELDS = [
+  ["name", null],
+  ["count", () => 0]
+];
+function decodeGraphCount(body) {
+  return decodeWith(body, "GraphCount", GRAPHCOUNT_FIELDS);
+}
+var GRAPHROW_FIELDS = [
+  ["identifier", null],
+  ["category", () => ""],
+  ["severity", () => ""],
+  ["name", () => ""],
+  ["stage", () => ""],
+  ["stage_reason", () => ""],
+  ["enforcement", () => ""],
+  ["reporter_count", () => 0]
+];
+function decodeGraphRow(body) {
+  return decodeWith(body, "GraphRow", GRAPHROW_FIELDS);
+}
+var GRAPHPAGE_FIELDS = [
+  ["tier", () => "public"],
+  ["total", () => 0],
+  ["partial", () => false],
+  ["offset", () => 0],
+  ["limit", () => 0],
+  ["rows", () => [], decodeGraphRow],
+  ["category_totals", () => [], decodeGraphCount],
+  ["ecosystem_totals", () => [], decodeGraphCount],
+  ["live_unavailable", () => ""],
+  ["total_capped", () => false]
+];
+function decodeGraphPage(body) {
+  return decodeWith(body, "GraphPage", GRAPHPAGE_FIELDS);
+}
+var COMMUNITYSTANDING_FIELDS = [
+  ["stage", () => ""],
+  ["stage_reason", () => ""],
+  ["enforcement", () => ""],
+  ["reporters", () => 0],
+  ["first_seen", () => null],
+  ["last_seen", () => null]
+];
+function decodeCommunityStanding(body) {
+  return decodeWith(body, "CommunityStanding", COMMUNITYSTANDING_FIELDS);
+}
 var THREATRULE_FIELDS = [
   ["identifier", null],
   ["tier", () => "verified"],
@@ -4893,7 +4983,11 @@ var THREATRULE_FIELDS = [
   ["danger_shape", () => ""],
   ["sources", () => []],
   ["contributor", () => ""],
-  ["modified", () => ""]
+  ["modified", () => ""],
+  ["name", () => ""],
+  ["severity", () => ""],
+  ["advisory_id", () => ""],
+  ["community", () => null, decodeCommunityStanding]
 ];
 function decodeThreatRule(body) {
   return decodeWith(body, "ThreatRule", THREATRULE_FIELDS);
@@ -5941,8 +6035,6 @@ var DECODERS2 = {
   ProtectionState: decodeProtectionState,
   ProtectionChange: decodeProtectionChange,
   ListingAccepted: decodeListingAccepted,
-  ThreatStatus: decodeThreatStatus,
-  ThreatMatch: decodeThreatMatch,
   NotificationPolicy: decodeNotificationPolicy,
   Settings: decodeSettings,
   SettingsChange: decodeSettingsChange,
@@ -5986,6 +6078,16 @@ var DECODERS2 = {
   KeptPrompt: decodeKeptPrompt,
   PromptTextState: decodePromptTextState,
   WatchSuggestion: decodeWatchSuggestion,
+  TierProgress: decodeTierProgress,
+  GraphSyncProgress: decodeGraphSyncProgress,
+  LookupSource: decodeLookupSource,
+  ThreatStatus: decodeThreatStatus,
+  ThreatMatch: decodeThreatMatch,
+  CommunityStats: decodeCommunityStats,
+  GraphCount: decodeGraphCount,
+  GraphRow: decodeGraphRow,
+  GraphPage: decodeGraphPage,
+  CommunityStanding: decodeCommunityStanding,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,
   ShieldEventStep: decodeShieldEventStep,
@@ -6172,6 +6274,8 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/threats", operation: "threats.status", scopes: ["owner", "agent", "unidentified", "viewer"], changes: false, mayHold: false, response: "ThreatStatus" },
   { method: "GET", path: "/api/v1/threats/lookup", operation: "threats.lookup", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "ThreatMatch" },
   { method: "GET", path: "/api/v1/threats/rules/{id}", operation: "threats.rule", scopes: ["owner"], changes: false, mayHold: false, response: "ThreatRule" },
+  { method: "GET", path: "/api/v1/threats/browse", operation: "threats.browse", scopes: ["owner"], changes: false, mayHold: false, response: "GraphPage" },
+  { method: "GET", path: "/api/v1/threats/community", operation: "threats.community", scopes: ["owner"], changes: false, mayHold: false, response: "CommunityStats" },
   { method: "POST", path: "/api/v1/threats/sync", operation: "threats.sync", scopes: ["owner"], changes: true, mayHold: false, response: "Job" },
   { method: "GET", path: "/api/v1/jobs/{id}", operation: "jobs.get", scopes: ["owner"], changes: false, mayHold: false, response: "Job" },
   { method: "POST", path: "/api/v1/hooks/event", operation: "hooks.event", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false, response: "HookAnswer" },
@@ -6399,6 +6503,19 @@ var OwnerThreats = class extends Threats {
     return this.change(op("threats.accept_listing"), {});
   }
   /** What the verified graph says about one rule, by its identifier (a finding's rule id); NotFound when unlisted. */
+  /** One page of a threat-graph tier (`public` or `community`) after the filters, with the totals of the whole filtered result. */
+  browse(options2 = {}) {
+    const params = {};
+    for (const [key, value] of Object.entries(options2))
+      if (value !== void 0 && value !== "")
+        params[key] = String(value);
+    return this.fetchOne(op("threats.browse"), params);
+  }
+  /** The community tier as this node holds it: its threats, corroboration, new today, contributing machines, this node's
+   *  standing with the graph and whether it shares. */
+  community() {
+    return this.fetchOne(op("threats.community"));
+  }
   rule(identifier) {
     return this.fetchOne(op("threats.rule", identifier));
   }

@@ -349,26 +349,6 @@ const LISTINGACCEPTED_FIELDS = [
 export function decodeListingAccepted(body) {
     return decodeWith(body, "ListingAccepted", LISTINGACCEPTED_FIELDS);
 }
-const THREATSTATUS_FIELDS = [
-    ["state", null],
-    ["verified_rules", () => 0],
-    ["community_rules", () => 0],
-    ["last_sync", () => null],
-];
-export function decodeThreatStatus(body) {
-    return decodeWith(body, "ThreatStatus", THREATSTATUS_FIELDS);
-}
-const THREATMATCH_FIELDS = [
-    ["value", null],
-    ["found", () => false],
-    ["tier", () => null],
-    ["category", () => null],
-    ["severity", () => null],
-    ["title", () => null],
-];
-export function decodeThreatMatch(body) {
-    return decodeWith(body, "ThreatMatch", THREATMATCH_FIELDS);
-}
 const NOTIFICATIONPOLICY_FIELDS = [
     ["enabled", () => true],
     ["security", () => true],
@@ -884,6 +864,116 @@ const WATCHSUGGESTION_FIELDS = [
 export function decodeWatchSuggestion(body) {
     return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS);
 }
+const TIERPROGRESS_FIELDS = [
+    ["count", () => 0],
+    ["state", () => ""],
+    ["label", () => ""],
+];
+export function decodeTierProgress(body) {
+    return decodeWith(body, "TierProgress", TIERPROGRESS_FIELDS);
+}
+const GRAPHSYNCPROGRESS_FIELDS = [
+    ["public", () => null, decodeTierProgress],
+    ["community", () => null, decodeTierProgress],
+];
+export function decodeGraphSyncProgress(body) {
+    return decodeWith(body, "GraphSyncProgress", GRAPHSYNCPROGRESS_FIELDS);
+}
+const LOOKUPSOURCE_FIELDS = [
+    ["state", () => "unknown"],
+    ["label", () => ""],
+    ["text", () => ""],
+];
+export function decodeLookupSource(body) {
+    return decodeWith(body, "LookupSource", LOOKUPSOURCE_FIELDS);
+}
+const THREATSTATUS_FIELDS = [
+    ["state", null],
+    ["verified_rules", () => 0],
+    ["community_rules", () => 0],
+    ["last_sync", () => null],
+    ["downloaded_assets", () => null],
+    ["compiled_assets", () => null],
+    ["graph_assets", () => null],
+    ["downloaded_triples", () => null],
+    ["percent_downloaded", () => null],
+    ["phase_text", () => null],
+    ["lookups", () => null, decodeLookupSource],
+    ["sync_progress", () => null, decodeGraphSyncProgress],
+    ["community_version", () => null],
+];
+export function decodeThreatStatus(body) {
+    return decodeWith(body, "ThreatStatus", THREATSTATUS_FIELDS);
+}
+const THREATMATCH_FIELDS = [
+    ["value", null],
+    ["found", () => false],
+    ["tier", () => null],
+    ["category", () => null],
+    ["severity", () => null],
+    ["title", () => null],
+];
+export function decodeThreatMatch(body) {
+    return decodeWith(body, "ThreatMatch", THREATMATCH_FIELDS);
+}
+const COMMUNITYSTATS_FIELDS = [
+    ["community_threats", () => 0],
+    ["corroborated_2plus", () => 0],
+    ["new_today", () => 0],
+    ["contributing_agents", () => null],
+    ["join_text", () => null],
+    ["admission_text", () => null],
+    ["sharing_enabled", () => false],
+];
+export function decodeCommunityStats(body) {
+    return decodeWith(body, "CommunityStats", COMMUNITYSTATS_FIELDS);
+}
+const GRAPHCOUNT_FIELDS = [
+    ["name", null],
+    ["count", () => 0],
+];
+export function decodeGraphCount(body) {
+    return decodeWith(body, "GraphCount", GRAPHCOUNT_FIELDS);
+}
+const GRAPHROW_FIELDS = [
+    ["identifier", null],
+    ["category", () => ""],
+    ["severity", () => ""],
+    ["name", () => ""],
+    ["stage", () => ""],
+    ["stage_reason", () => ""],
+    ["enforcement", () => ""],
+    ["reporter_count", () => 0],
+];
+export function decodeGraphRow(body) {
+    return decodeWith(body, "GraphRow", GRAPHROW_FIELDS);
+}
+const GRAPHPAGE_FIELDS = [
+    ["tier", () => "public"],
+    ["total", () => 0],
+    ["partial", () => false],
+    ["offset", () => 0],
+    ["limit", () => 0],
+    ["rows", () => [], decodeGraphRow],
+    ["category_totals", () => [], decodeGraphCount],
+    ["ecosystem_totals", () => [], decodeGraphCount],
+    ["live_unavailable", () => ""],
+    ["total_capped", () => false],
+];
+export function decodeGraphPage(body) {
+    return decodeWith(body, "GraphPage", GRAPHPAGE_FIELDS);
+}
+const COMMUNITYSTANDING_FIELDS = [
+    ["stage", () => ""],
+    ["stage_reason", () => ""],
+    ["enforcement", () => ""],
+    ["reporters", () => 0],
+    ["first_seen", () => null],
+    ["last_seen", () => null],
+];
+export function decodeCommunityStanding(body) {
+    return decodeWith(body, "CommunityStanding", COMMUNITYSTANDING_FIELDS);
+}
 const THREATRULE_FIELDS = [
     ["identifier", null],
     ["tier", () => "verified"],
@@ -907,6 +997,10 @@ const THREATRULE_FIELDS = [
     ["sources", () => []],
     ["contributor", () => ""],
     ["modified", () => ""],
+    ["name", () => ""],
+    ["severity", () => ""],
+    ["advisory_id", () => ""],
+    ["community", () => null, decodeCommunityStanding],
 ];
 export function decodeThreatRule(body) {
     return decodeWith(body, "ThreatRule", THREATRULE_FIELDS);
@@ -1954,8 +2048,6 @@ export const DECODERS = {
     ProtectionState: decodeProtectionState,
     ProtectionChange: decodeProtectionChange,
     ListingAccepted: decodeListingAccepted,
-    ThreatStatus: decodeThreatStatus,
-    ThreatMatch: decodeThreatMatch,
     NotificationPolicy: decodeNotificationPolicy,
     Settings: decodeSettings,
     SettingsChange: decodeSettingsChange,
@@ -1999,6 +2091,16 @@ export const DECODERS = {
     KeptPrompt: decodeKeptPrompt,
     PromptTextState: decodePromptTextState,
     WatchSuggestion: decodeWatchSuggestion,
+    TierProgress: decodeTierProgress,
+    GraphSyncProgress: decodeGraphSyncProgress,
+    LookupSource: decodeLookupSource,
+    ThreatStatus: decodeThreatStatus,
+    ThreatMatch: decodeThreatMatch,
+    CommunityStats: decodeCommunityStats,
+    GraphCount: decodeGraphCount,
+    GraphRow: decodeGraphRow,
+    GraphPage: decodeGraphPage,
+    CommunityStanding: decodeCommunityStanding,
     ThreatRule: decodeThreatRule,
     ShieldEventFact: decodeShieldEventFact,
     ShieldEventStep: decodeShieldEventStep,

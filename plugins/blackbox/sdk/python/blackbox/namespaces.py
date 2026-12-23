@@ -115,29 +115,6 @@ class AgentPermissions(_Namespace):
         return models.Ask.from_json(answer.body)
 
 
-class Threats(_Namespace):
-    """The local threat graph."""
-
-    def status(self) -> models.ThreatStatus:
-        return self._get(_op("threats.status"), models.ThreatStatus)
-
-    def lookup(self, value: str) -> models.ThreatMatch:
-        """What the graph says about one exact value (a domain, an address, a package)."""
-        return self._get(_op("threats.lookup"), models.ThreatMatch, value=value)
-
-
-class OwnerThreats(Threats):
-    def sync(self) -> models.Job:
-        return models.Job.from_json(self._send(_op("threats.sync"), body={}).body)
-
-    def accept_listing(self) -> Change[models.ListingAccepted]:
-        """Accept that verified records the node listed before are gone; it waits for the person."""
-        return self._change(_op("threats.accept_listing"), {}, models.ListingAccepted)
-
-    def rule(self, identifier: str) -> models.ThreatRule:
-        """What the verified graph says about one rule, by its identifier (a finding's rule id): ``NotFound`` when
-        the graph does not list it."""
-        return self._get(_op("threats.rule", identifier), models.ThreatRule)
 
 
 class Settings(_Namespace):
@@ -349,6 +326,7 @@ class Protection(_Namespace):
 
 # WHY here, not at the top: it builds on _Namespace and _op above (split out by the size alarm).
 from ._namespaces.jobs import MAX_JOB_POLL, Jobs
+from ._namespaces.threats import OwnerThreats, Threats
 
 
 __all__ = [

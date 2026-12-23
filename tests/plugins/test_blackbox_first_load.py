@@ -126,12 +126,12 @@ def test_the_sync_meter_records_what_it_sees(home, monkeypatch):
     totals = ruleset.DownloadTotals(assets=353, triples=9_000_000)
     monkeypatch.setattr(ruleset, "verified_download_totals", lambda client, cg, timeout=None: totals)
     monkeypatch.setattr(ruleset, "verified_progress", lambda cg: None)
-    monkeypatch.setattr(sync_meter, "read_recovery_backlog",
+    monkeypatch.setattr(sync_meter.meter, "read_recovery_backlog",
                         lambda dkg_home, cg: RecoveryBacklog(pending=212, logged_at="2026-12-04 01:00:00", head=565))
     cfg = SimpleNamespace(context_graph_id=GRAPH, dkg_url="http://127.0.0.1:9320", dkg_home=str(home))
     sync_meter.read_sync_meter(cfg, node_reachable=True, verified_rules=0)
     assert first_load.still_loading(GRAPH)
-    monkeypatch.setattr(sync_meter, "read_recovery_backlog",
+    monkeypatch.setattr(sync_meter.meter, "read_recovery_backlog",
                         lambda dkg_home, cg: RecoveryBacklog(pending=0, logged_at="2026-12-04 09:00:00", head=353))
     sync_meter.read_sync_meter(cfg, node_reachable=True, verified_rules=0)
     assert not first_load.still_loading(GRAPH)
@@ -156,7 +156,7 @@ def _meter_cannot_tell(home, monkeypatch, held: int):
     totals = ruleset.DownloadTotals(assets=held, triples=held * 3000)
     monkeypatch.setattr(ruleset, "verified_download_totals", lambda client, cg, timeout=None: totals)
     monkeypatch.setattr(ruleset, "verified_progress", lambda cg: None)
-    monkeypatch.setattr(sync_meter, "read_recovery_backlog", lambda dkg_home, cg: None)
+    monkeypatch.setattr(sync_meter.meter, "read_recovery_backlog", lambda dkg_home, cg: None)
     monkeypatch.setattr(ruleset, "peek", lambda cfg=None: SimpleNamespace(verified_scope=SimpleNamespace(ready=True, fallback="off")))
     cfg = SimpleNamespace(context_graph_id=GRAPH, dkg_url="http://127.0.0.1:9320", dkg_home=str(home))
     return sync_meter.read_sync_meter(cfg, node_reachable=True, verified_rules=5000)

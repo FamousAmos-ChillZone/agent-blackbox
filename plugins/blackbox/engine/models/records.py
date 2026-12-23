@@ -13,7 +13,8 @@ What each is built from in today's engine (the services in ``engine`` do the map
 * ``Verdict``  — ``guard.ToolCallVerdict``, with "ask" as a decision of its own;
 * ``Ask``      — a sandbox ``PermissionRequest`` (an agent wanted a permission it does not have);
 * ``Approval`` — a change held by the approvals gate for the person;
-* ``Permission``, ``ShieldStatus``, ``ThreatStatus``, ``Settings`` — the dashboard's reads (``Agent`` is in ``agent_records``).
+* ``Permission``, ``ShieldStatus``, ``Settings`` — the dashboard's reads (``Agent`` is in ``agent_records``,
+  ``ThreatStatus`` in ``threat_records``).
 """
 
 from __future__ import annotations
@@ -272,28 +273,6 @@ class ListingAccepted:
 
 
 @dataclass(frozen=True)
-class ThreatStatus:
-    """The local copy of the threat graph: how current it is and how many rules it holds."""
-
-    state: str = one_of("synced", "syncing", "behind", "unavailable", "unknown")
-    verified_rules: int = 0
-    community_rules: int = 0
-    last_sync: Optional[float] = None
-
-
-@dataclass(frozen=True)
-class ThreatMatch:
-    """What the threat graph says about one value (a domain, an address, a package)."""
-
-    value: str
-    found: bool = False
-    tier: Optional[str] = None
-    category: Optional[str] = None
-    severity: Optional[str] = None
-    title: Optional[str] = None
-
-
-@dataclass(frozen=True)
 class Settings:
     """The protection settings a client may read and set (sharing consent is not one: only the
     person gives it, never a client)."""
@@ -386,6 +365,6 @@ class ErrorBody:
 MODELS: dict[str, type] = {model.__name__: model for model in (
     Health, Finding, Verdict, CheckRequest, AskChoice, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, ApprovalChallenge, Permission,
     PermissionChange, ShieldRow, ShieldSection, ShieldOption, ShieldStatus,
-    SshKey, SshLogin, SshUnreadable, SshNote, SshControl, SshOrganisation, SshApproval, FreezeStatus, SshAccessStatus, ProtectionState, ProtectionChange, ListingAccepted, ThreatStatus,
-    ThreatMatch, NotificationPolicy, Settings, SettingsChange, Event, Job, HookAnswer, ErrorBody,
+    SshKey, SshLogin, SshUnreadable, SshNote, SshControl, SshOrganisation, SshApproval, FreezeStatus, SshAccessStatus, ProtectionState, ProtectionChange, ListingAccepted,
+    NotificationPolicy, Settings, SettingsChange, Event, Job, HookAnswer, ErrorBody,
 )}

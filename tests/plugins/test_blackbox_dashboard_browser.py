@@ -173,7 +173,7 @@ def fixture_app(monkeypatch, tmp_path):
     monkeypatch.setattr(ruleset_pkg, "verified_download_totals",
                         lambda client, graph, timeout=None: ruleset_pkg.DownloadTotals(assets=137, triples=1_531_200))
     monkeypatch.setattr(ruleset_pkg, "verified_progress", lambda graph: {"assets_compiled": 124})
-    monkeypatch.setattr(sync_meter, "read_recovery_backlog", lambda home, graph: RecoveryBacklog(427, "2026-10-08 06:53:37"))
+    monkeypatch.setattr(sync_meter.meter, "read_recovery_backlog", lambda home, graph: RecoveryBacklog(427, "2026-10-08 06:53:37"))
     from plugins.blackbox.dashboard import server
     return server.create_app()
 

@@ -239,6 +239,15 @@ export class OwnerThreats extends Threats {
   /** Accept that verified records the node listed before are gone; it waits for the person. */
   acceptListing(): Promise<Change<m.ListingAccepted>> { return this.change(op("threats.accept_listing"), {}); }
   /** What the verified graph says about one rule, by its identifier (a finding's rule id); NotFound when unlisted. */
+  /** One page of a threat-graph tier (`public` or `community`) after the filters, with the totals of the whole filtered result. */
+  browse(options: { tier?: "public" | "community"; limit?: number; offset?: number; category?: string; ecosystem?: string; search?: string } = {}): Promise<m.GraphPage> {
+    const params: Record<string, string> = {};
+    for (const [key, value] of Object.entries(options)) if (value !== undefined && value !== "") params[key] = String(value);
+    return this.fetchOne(op("threats.browse"), params);
+  }
+  /** The community tier as this node holds it: its threats, corroboration, new today, contributing machines, this node's
+   *  standing with the graph and whether it shares. */
+  community(): Promise<m.CommunityStats> { return this.fetchOne(op("threats.community")); }
   rule(identifier: string): Promise<m.ThreatRule> { return this.fetchOne(op("threats.rule", identifier)); }
 }
 

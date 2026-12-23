@@ -1676,6 +1676,92 @@
         ],
         "type": "object"
       },
+      "CommunityStanding": {
+        "description": "What the community tier says of one identifier: its ``stage`` (Blackbox's closed word: how far the reports went) and ``stage_reason``, its ``enforcement`` (community rules only flag), how many ``reporters`` it has, and when THIS node first and last saw a report (``first_seen``, ``last_seen``: epoch seconds; None when unknown). The words come from reports other people sent: control characters are stripped and each is capped.",
+        "properties": {
+          "enforcement": {
+            "type": "string"
+          },
+          "first_seen": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reporters": {
+            "type": "integer"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "stage_reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CommunityStats": {
+        "description": "The community tier as this node holds it: its threats (``community_threats``), those 2 or more reporters corroborate (``corroborated_2plus``), the ones first and last seen in the last day (``new_today``, from this node's own observations, never a reporter's clock), how many machines contribute (``contributing_agents``, distinct verified signers; None with no graph set), this node's standing with the graph as a sentence (``join_text``, ``admission_text``; None with no graph set) and whether it shares its own reports (``sharing_enabled``: read only here; only the person turns sharing on).",
+        "properties": {
+          "admission_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "community_threats": {
+            "type": "integer"
+          },
+          "contributing_agents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "corroborated_2plus": {
+            "type": "integer"
+          },
+          "join_text": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "new_today": {
+            "type": "integer"
+          },
+          "sharing_enabled": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "ConnectedAgent": {
         "description": "One card of the agents screen's Connected agents strip (the owner's): the agent's ``kind``, its ``folder`` and a ``label`` (\"\" for a local agent with no protected folder), whether it is ``active`` now, how many ``findings`` it has, whether it is ``local``, and whether it is the Hermes home Blackbox runs in (``blackbox_host``) or the one the dashboard manages. Never the node's wallet address or community counts.",
         "properties": {
@@ -2469,6 +2555,103 @@
         },
         "type": "object"
       },
+      "GraphCount": {
+        "description": "How many rows of a graph page's whole filtered result have one ``name`` (a category or an ecosystem).",
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "GraphPage": {
+        "description": "One page of a threat-graph tier (``public`` or ``community``): its ``rows`` from ``offset`` (at most ``limit``), the ``total`` of the whole filtered result, whether more follow (``partial``), and that result's ``category_totals`` and ``ecosystem_totals``. ``live_unavailable`` says why the public tier's live part (its dependency and indicator tiers, read from the node's store) is missing (\"\" when it answered), and ``total_capped`` that a search stopped counting at its cap (read the total as \"this many or more\").",
+        "properties": {
+          "category_totals": {
+            "items": {
+              "$ref": "#/components/schemas/GraphCount"
+            },
+            "type": "array"
+          },
+          "ecosystem_totals": {
+            "items": {
+              "$ref": "#/components/schemas/GraphCount"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "integer"
+          },
+          "live_unavailable": {
+            "type": "string"
+          },
+          "offset": {
+            "type": "integer"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/GraphRow"
+            },
+            "type": "array"
+          },
+          "tier": {
+            "enum": [
+              "public",
+              "community"
+            ],
+            "type": "string"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "total_capped": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "GraphRow": {
+        "description": "One threat of a graph page: its ``identifier``, ``category`` (always from the identifier), ``severity`` and ``name``; a community row also its ``stage`` and ``stage_reason``, its ``enforcement`` and how many reporters (``reporter_count``). Community text is other people's: sanitised and capped. Never a rule's pattern.",
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "enforcement": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "reporter_count": {
+            "type": "integer"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "stage_reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "identifier"
+        ],
+        "type": "object"
+      },
       "GraphState": {
         "description": "The threat graph as Network Shield uses it: ``ready`` (lists in hand and the graph answering), ``reachable`` (None: not asked yet), ``loading`` (no lists yet), ``keeping_last_lists`` (the graph does not answer, so the lists last applied stay), ``syncing``, ``complete`` (the whole graph read), and how many domains and addresses it lists.",
         "properties": {
@@ -2502,6 +2685,32 @@
           },
           "syncing": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "GraphSyncProgress": {
+        "description": "Each tier's sync progress: the verified graph (``public``) and the community's reports (``community``, live on its own: a pulse can change it with no verified sync at all).",
+        "properties": {
+          "community": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TierProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "public": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TierProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "type": "object"
@@ -2679,6 +2888,30 @@
           },
           "still_listed": {
             "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "LookupSource": {
+        "description": "Where a verified check's answer comes from right now (the dashboard's verified-sync meter): ``state`` — ``live`` (the store answers), ``loading`` (it answers, but its first download is not complete), ``partial`` (it answers, but some verified assets are not believed: checks flag, clear nothing), ``fallback`` (the store is down and the opt-in local index answers), ``paused`` (the store is down and nothing answers), ``not-live`` (no store yet) or ``unknown`` (the node is not answering); ``label`` the few words beside the mark, ``text`` the sentence.",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "live",
+              "loading",
+              "partial",
+              "fallback",
+              "paused",
+              "not-live",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -5526,13 +5759,26 @@
         "type": "object"
       },
       "ThreatRule": {
-        "description": "One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is \"\".",
+        "description": "One rule of the threat graph, by its ``identifier``: a ``verified`` rule, or a ``community`` one when only the community tier lists it. ``name`` and ``severity`` are the graph's; ``advisory_id`` an advisory it names. ``community`` is what the community tier says of the same identifier (None when it does not list it). ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is \"\".",
         "properties": {
+          "advisory_id": {
+            "type": "string"
+          },
           "arg_shape": {
             "type": "string"
           },
           "category": {
             "type": "string"
+          },
+          "community": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommunityStanding"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "contributor": {
             "type": "string"
@@ -5564,6 +5810,9 @@
           "modified": {
             "type": "string"
           },
+          "name": {
+            "type": "string"
+          },
           "owasp": {
             "type": "string"
           },
@@ -5575,6 +5824,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "severity": {
+            "type": "string"
           },
           "skill": {
             "type": "string"
@@ -5593,7 +5845,8 @@
           },
           "tier": {
             "enum": [
-              "verified"
+              "verified",
+              "community"
             ],
             "type": "string"
           },
@@ -5610,15 +5863,95 @@
         "type": "object"
       },
       "ThreatStatus": {
-        "description": "The local copy of the threat graph: how current it is and how many rules it holds.",
+        "description": "The local copy of the threat graph: how current it is and how many rules it holds. The owner also reads the verified-sync meter (null for anyone else: it says what this machine holds): assets the node downloaded (``downloaded_assets``, with ``downloaded_triples``), turned into rules (``compiled_assets``), the graph's size (``graph_assets``: None while the node has not said it), ``percent_downloaded``, the sync's step as a sentence (``phase_text``, \"\" when there is nothing to say) and where verified answers come from (``lookups``), each tier's progress (``sync_progress``) and ``community_version`` (it moves when the community tier changes: a page reloads its community view on it). A number nobody could read is None, never 0.",
         "properties": {
           "community_rules": {
             "type": "integer"
+          },
+          "community_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "compiled_assets": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "downloaded_assets": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "downloaded_triples": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "graph_assets": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "last_sync": {
             "anyOf": [
               {
                 "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lookups": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookupSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "percent_downloaded": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phase_text": {
+            "anyOf": [
+              {
+                "type": "string"
               },
               {
                 "type": "null"
@@ -5635,6 +5968,16 @@
             ],
             "type": "string"
           },
+          "sync_progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GraphSyncProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "verified_rules": {
             "type": "integer"
           }
@@ -5642,6 +5985,21 @@
         "required": [
           "state"
         ],
+        "type": "object"
+      },
+      "TierProgress": {
+        "description": "One tier's sync progress: how many rules it holds (``count``), its ``state`` (Blackbox's word, such as ``ready``, ``syncing``, ``empty``, ``unreachable``, ``not-subscribed``, ``paused``) and the ``label`` a page shows for it.",
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Unfreeze": {
@@ -14582,8 +14940,32 @@
               "application/json": {
                 "example": {
                   "community_rules": 0,
+                  "community_version": "",
+                  "compiled_assets": 0,
+                  "downloaded_assets": 0,
+                  "downloaded_triples": 0,
+                  "graph_assets": 0,
                   "last_sync": 0,
+                  "lookups": {
+                    "label": "",
+                    "state": "live",
+                    "text": ""
+                  },
+                  "percent_downloaded": 0,
+                  "phase_text": "",
                   "state": "synced",
+                  "sync_progress": {
+                    "community": {
+                      "count": 0,
+                      "label": "",
+                      "state": ""
+                    },
+                    "public": {
+                      "count": 0,
+                      "label": "",
+                      "state": ""
+                    }
+                  },
                   "verified_rules": 0
                 },
                 "schema": {
@@ -14675,6 +15057,168 @@
         ]
       }
     },
+    "/api/v1/threats/browse": {
+      "get": {
+        "operationId": "threats.browse",
+        "parameters": [
+          {
+            "description": "public or community (public when not given).",
+            "in": "query",
+            "name": "tier",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many rows (1 to 500; 100 when not given).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Where the page starts in the filtered result (0 when not given).",
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc).",
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only packages of this ecosystem (npm, pypi, …).",
+            "in": "query",
+            "name": "ecosystem",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only rows whose identifier, name, category or severity holds this text.",
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "category_totals": [
+                    {
+                      "count": 0,
+                      "name": ""
+                    }
+                  ],
+                  "ecosystem_totals": [
+                    {
+                      "count": 0,
+                      "name": ""
+                    }
+                  ],
+                  "limit": 0,
+                  "live_unavailable": "",
+                  "offset": 0,
+                  "partial": false,
+                  "rows": [
+                    {
+                      "category": "",
+                      "enforcement": "",
+                      "identifier": "",
+                      "name": "",
+                      "reporter_count": 0,
+                      "severity": "",
+                      "stage": "",
+                      "stage_reason": ""
+                    }
+                  ],
+                  "tier": "public",
+                  "total": 0,
+                  "total_capped": false
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GraphPage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "One page of a threat-graph tier: its threats after the filters, the totals of the whole filtered result, and whether the public tier's live part answered. The owner's only: a rule list would let an agent map the rules to probe them.",
+        "tags": [
+          "threats"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/threats/community": {
+      "get": {
+        "operationId": "threats.community",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "admission_text": "",
+                  "community_threats": 0,
+                  "contributing_agents": 0,
+                  "corroborated_2plus": 0,
+                  "join_text": "",
+                  "new_today": 0,
+                  "sharing_enabled": false
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CommunityStats"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The community tier as this node holds it: its threats, those 2 or more reporters corroborate, the new ones of the last day, how many machines contribute, this node's standing with the graph and whether it shares. The owner's only.",
+        "tags": [
+          "threats"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/threats/lookup": {
       "get": {
         "operationId": "threats.lookup",
@@ -14746,8 +15290,17 @@
             "content": {
               "application/json": {
                 "example": {
+                  "advisory_id": "",
                   "arg_shape": "",
                   "category": "",
+                  "community": {
+                    "enforcement": "",
+                    "first_seen": 0,
+                    "last_seen": 0,
+                    "reporters": 0,
+                    "stage": "",
+                    "stage_reason": ""
+                  },
                   "contributor": "",
                   "danger_shape": "",
                   "description": "",
@@ -14758,11 +15311,13 @@
                   "ioc_type": "",
                   "kind": "",
                   "modified": "",
+                  "name": "",
                   "owasp": "",
                   "package": "",
                   "references": [
                     ""
                   ],
+                  "severity": "",
                   "skill": "",
                   "skill_version": "",
                   "source_id": "",

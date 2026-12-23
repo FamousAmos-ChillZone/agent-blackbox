@@ -21,7 +21,8 @@ from _dashboard_token import dashboard_client
 
 from plugins.blackbox import ruleset
 from plugins.blackbox.dashboard import graph_status, server, sync_meter
-from plugins.blackbox.dashboard.sync_meter import download_counts
+from plugins.blackbox.sync.meter import graph_health
+from plugins.blackbox.sync.meter import download_counts
 from plugins.blackbox.ruleset import graph_queries
 from plugins.blackbox.sync import read_recovery_backlog
 from plugins.blackbox.sync.progress import RecoveryBacklog
@@ -274,7 +275,7 @@ def _meter_app(monkeypatch, tmp_path, downloads: list[int]):
     *downloads* per poll, against whatever daemon.log *tmp_path* holds."""
     fastapi = pytest.importorskip("fastapi")
     counts = iter(downloads)
-    monkeypatch.setattr(sync_meter, "CACHE_SECONDS", 0.0)
+    monkeypatch.setattr(sync_meter.meter, "CACHE_SECONDS", 0.0)
     monkeypatch.setattr(download_counts, "REFRESH_SECONDS", 0.0)
     monkeypatch.setattr(ruleset, "verified_download_totals",
                         lambda client, graph, timeout=None: ruleset.DownloadTotals(assets=next(counts), triples=1))
@@ -356,12 +357,12 @@ def _cfg(tmp_path):
 
 
 def test_rules_over_a_graph_still_arriving_are_syncing_not_ready():
-    assert graph_status._graph_sync_state(490_760, True, "", still_arriving=True) == "syncing"
-    assert graph_status._graph_sync_state(490_760, True, "") == "ready"
+    assert graph_health._graph_sync_state(490_760, True, "", still_arriving=True) == "syncing"
+    assert graph_health._graph_sync_state(490_760, True, "") == "ready"
 
 
 def test_an_unreachable_node_is_never_called_syncing_on_a_stale_backlog():
-    assert graph_status._graph_sync_state(490_760, False, "", still_arriving=True) == "ready"
+    assert graph_health._graph_sync_state(490_760, False, "", still_arriving=True) == "ready"
 
 
 def test_a_backlog_in_the_nodes_log_means_still_arriving(tmp_path, monkeypatch):

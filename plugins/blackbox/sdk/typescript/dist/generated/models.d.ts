@@ -261,22 +261,6 @@ export interface ListingAccepted {
     accepted?: number;
     still_listed?: number;
 }
-/** The local copy of the threat graph: how current it is and how many rules it holds. */
-export interface ThreatStatus {
-    state: "synced" | "syncing" | "behind" | "unavailable" | "unknown" | (string & {});
-    verified_rules?: number;
-    community_rules?: number;
-    last_sync?: number | null;
-}
-/** What the threat graph says about one value (a domain, an address, a package). */
-export interface ThreatMatch {
-    value: string;
-    found?: boolean;
-    tier?: string | null;
-    category?: string | null;
-    severity?: string | null;
-    title?: string | null;
-}
 /** The notification policy, whole: all notices, security (on by default), an agent starting and ending, a session summary (also every ``digest_minutes`` while it runs), a new file in a watched folder, the finding's own title (``details``), quiet hours ("HH:MM-HH:MM": only critical security notices), the most a minute from each source, the agents never shown. Set by ``NotificationPolicyChange``: notices off or an agent muted waits for the person. */
 export interface NotificationPolicy {
     enabled?: boolean;
@@ -706,10 +690,100 @@ export interface WatchSuggestion {
     value?: string;
     note?: string;
 }
-/** One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is "". */
+/** One tier's sync progress: how many rules it holds (``count``), its ``state`` (Blackbox's word, such as ``ready``, ``syncing``, ``empty``, ``unreachable``, ``not-subscribed``, ``paused``) and the ``label`` a page shows for it. */
+export interface TierProgress {
+    count?: number;
+    state?: string;
+    label?: string;
+}
+/** Each tier's sync progress: the verified graph (``public``) and the community's reports (``community``, live on its own: a pulse can change it with no verified sync at all). */
+export interface GraphSyncProgress {
+    public?: TierProgress | null;
+    community?: TierProgress | null;
+}
+/** Where a verified check's answer comes from right now (the dashboard's verified-sync meter): ``state`` — ``live`` (the store answers), ``loading`` (it answers, but its first download is not complete), ``partial`` (it answers, but some verified assets are not believed: checks flag, clear nothing), ``fallback`` (the store is down and the opt-in local index answers), ``paused`` (the store is down and nothing answers), ``not-live`` (no store yet) or ``unknown`` (the node is not answering); ``label`` the few words beside the mark, ``text`` the sentence. */
+export interface LookupSource {
+    state?: "live" | "loading" | "partial" | "fallback" | "paused" | "not-live" | "unknown" | (string & {});
+    label?: string;
+    text?: string;
+}
+/** The local copy of the threat graph: how current it is and how many rules it holds. The owner also reads the verified-sync meter (null for anyone else: it says what this machine holds): assets the node downloaded (``downloaded_assets``, with ``downloaded_triples``), turned into rules (``compiled_assets``), the graph's size (``graph_assets``: None while the node has not said it), ``percent_downloaded``, the sync's step as a sentence (``phase_text``, "" when there is nothing to say) and where verified answers come from (``lookups``), each tier's progress (``sync_progress``) and ``community_version`` (it moves when the community tier changes: a page reloads its community view on it). A number nobody could read is None, never 0. */
+export interface ThreatStatus {
+    state: "synced" | "syncing" | "behind" | "unavailable" | "unknown" | (string & {});
+    verified_rules?: number;
+    community_rules?: number;
+    last_sync?: number | null;
+    downloaded_assets?: number | null;
+    compiled_assets?: number | null;
+    graph_assets?: number | null;
+    downloaded_triples?: number | null;
+    percent_downloaded?: number | null;
+    phase_text?: string | null;
+    lookups?: LookupSource | null;
+    sync_progress?: GraphSyncProgress | null;
+    community_version?: string | null;
+}
+/** What the threat graph says about one value (a domain, an address, a package). */
+export interface ThreatMatch {
+    value: string;
+    found?: boolean;
+    tier?: string | null;
+    category?: string | null;
+    severity?: string | null;
+    title?: string | null;
+}
+/** The community tier as this node holds it: its threats (``community_threats``), those 2 or more reporters corroborate (``corroborated_2plus``), the ones first and last seen in the last day (``new_today``, from this node's own observations, never a reporter's clock), how many machines contribute (``contributing_agents``, distinct verified signers; None with no graph set), this node's standing with the graph as a sentence (``join_text``, ``admission_text``; None with no graph set) and whether it shares its own reports (``sharing_enabled``: read only here; only the person turns sharing on). */
+export interface CommunityStats {
+    community_threats?: number;
+    corroborated_2plus?: number;
+    new_today?: number;
+    contributing_agents?: number | null;
+    join_text?: string | null;
+    admission_text?: string | null;
+    sharing_enabled?: boolean;
+}
+/** How many rows of a graph page's whole filtered result have one ``name`` (a category or an ecosystem). */
+export interface GraphCount {
+    name: string;
+    count?: number;
+}
+/** One threat of a graph page: its ``identifier``, ``category`` (always from the identifier), ``severity`` and ``name``; a community row also its ``stage`` and ``stage_reason``, its ``enforcement`` and how many reporters (``reporter_count``). Community text is other people's: sanitised and capped. Never a rule's pattern. */
+export interface GraphRow {
+    identifier: string;
+    category?: string;
+    severity?: string;
+    name?: string;
+    stage?: string;
+    stage_reason?: string;
+    enforcement?: string;
+    reporter_count?: number;
+}
+/** One page of a threat-graph tier (``public`` or ``community``): its ``rows`` from ``offset`` (at most ``limit``), the ``total`` of the whole filtered result, whether more follow (``partial``), and that result's ``category_totals`` and ``ecosystem_totals``. ``live_unavailable`` says why the public tier's live part (its dependency and indicator tiers, read from the node's store) is missing ("" when it answered), and ``total_capped`` that a search stopped counting at its cap (read the total as "this many or more"). */
+export interface GraphPage {
+    tier?: "public" | "community" | (string & {});
+    total?: number;
+    partial?: boolean;
+    offset?: number;
+    limit?: number;
+    rows?: readonly GraphRow[];
+    category_totals?: readonly GraphCount[];
+    ecosystem_totals?: readonly GraphCount[];
+    live_unavailable?: string;
+    total_capped?: boolean;
+}
+/** What the community tier says of one identifier: its ``stage`` (Blackbox's closed word: how far the reports went) and ``stage_reason``, its ``enforcement`` (community rules only flag), how many ``reporters`` it has, and when THIS node first and last saw a report (``first_seen``, ``last_seen``: epoch seconds; None when unknown). The words come from reports other people sent: control characters are stripped and each is capped. */
+export interface CommunityStanding {
+    stage?: string;
+    stage_reason?: string;
+    enforcement?: string;
+    reporters?: number;
+    first_seen?: number | null;
+    last_seen?: number | null;
+}
+/** One rule of the threat graph, by its ``identifier``: a ``verified`` rule, or a ``community`` one when only the community tier lists it. ``name`` and ``severity`` are the graph's; ``advisory_id`` an advisory it names. ``community`` is what the community tier says of the same identifier (None when it does not list it). ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is "". */
 export interface ThreatRule {
     identifier: string;
-    tier?: "verified" | (string & {});
+    tier?: "verified" | "community" | (string & {});
     category?: string;
     kind?: string;
     description?: string;
@@ -730,6 +804,10 @@ export interface ThreatRule {
     sources?: readonly string[];
     contributor?: string;
     modified?: string;
+    name?: string;
+    severity?: string;
+    advisory_id?: string;
+    community?: CommunityStanding | null;
 }
 /** One labelled fact of a shield event; ``mono``: shown in a fixed-width font. */
 export interface ShieldEventFact {

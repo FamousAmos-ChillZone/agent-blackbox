@@ -64,7 +64,11 @@ from ._models.shield_settings import (
     ShieldSettingField, ShieldSettingOption, ShieldSettingsChange, ShieldSettingsForm,
     ShieldSettingUnread, ShieldSettingValues,
 )
-from ._models.threat import ThreatRule
+from ._models.threat import (
+    CommunityStanding, CommunityStats, GraphCount, GraphPage, GraphRow,
+    GraphSyncProgress, LookupSource, ThreatMatch, ThreatRule, ThreatStatus,
+    TierProgress,
+)
 from ._models.traffic import (
     AppConnection, AppTraffic, Battery, DiskUse, MemoryUse, NetworkInterface,
     NetworkTraffic, SystemStatus,
@@ -266,28 +270,6 @@ class ListingAccepted(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
-class ThreatStatus(_Record):
-    """The local copy of the threat graph: how current it is and how many rules it holds."""
-
-    state: Literal["synced", "syncing", "behind", "unavailable", "unknown"] | str = ""
-    verified_rules: int = 0
-    community_rules: int = 0
-    last_sync: Optional[float] = None
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class ThreatMatch(_Record):
-    """What the threat graph says about one value (a domain, an address, a package)."""
-
-    value: str = ""
-    found: bool = False
-    tier: Optional[str] = None
-    category: Optional[str] = None
-    severity: Optional[str] = None
-    title: Optional[str] = None
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
 class Settings(_Record):
     """The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client)."""
 
@@ -383,4 +365,4 @@ class FindingConversation(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["AddressBlock", "AddressUnblock", "Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentHookSession", "AgentHooksChanged", "AgentInstance", "AgentInstructionFile", "AgentMap", "AgentMapCoverage", "AgentMapEntry", "AgentMapEvent", "AgentMapInstalled", "AgentMapLaunch", "AgentMapProfiles", "AgentMapScope", "AgentMapSource", "AgentMapTerm", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentStop", "AgentUnprotectedRun", "AppConnection", "AppTraffic", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "AttachedAgent", "AutoBlock", "Battery", "BlockedAddress", "BlockedName", "BruteForce", "CataloguePermission", "CheckRequest", "ConnectedAgent", "ConversationTurn", "DeliveredCursor", "DeliveredMark", "DiskUse", "EnforcerStatus", "ErrorBody", "Event", "ExposedListener", "ExposureView", "FailedLogin", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "FolderSet", "Freeze", "FreezeStatus", "GraphState", "Health", "HookAnswer", "Job", "KeptPrompt", "LeaseRequest", "ListSizeAcceptance", "ListingAccepted", "MemoryUse", "NamedRule", "NetworkAlert", "NetworkInterface", "NetworkOverview", "NetworkTraffic", "Notice", "NotificationDelivery", "NotificationFeed", "NotificationLease", "NotificationPolicy", "NotificationPolicyChange", "NotificationTest", "NotifierState", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "PostureCheck", "PostureFix", "PostureFixes", "PostureRefreshRequested", "PostureView", "ProgramSignature", "PromptTextState", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "PublicList", "RemoteAccess", "RemoteAlert", "RemoteLock", "RemoteProcess", "RemoteService", "RemoteSession", "RemoteSettingsChange", "RemoteTool", "RemoteWho", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "SessionEnd", "SessionEndRequested", "Settings", "SettingsChange", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldSettingField", "ShieldSettingOption", "ShieldSettingUnread", "ShieldSettingValues", "ShieldSettingsChange", "ShieldSettingsForm", "ShieldStatus", "SshAccessStatus", "SshApproval", "SshControl", "SshKey", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshLogin", "SshNote", "SshOrganisation", "SshSettingsChange", "SshUnreadable", "StartupItem", "SystemStatus", "TamperGuardChange", "TamperGuardState", "TamperStatus", "ThreatMatch", "ThreatRule", "ThreatStatus", "Unfreeze", "UnreadRule", "Verdict", "WatchSuggestion"]
+__all__ = ["AddressBlock", "AddressUnblock", "Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentHookSession", "AgentHooksChanged", "AgentInstance", "AgentInstructionFile", "AgentMap", "AgentMapCoverage", "AgentMapEntry", "AgentMapEvent", "AgentMapInstalled", "AgentMapLaunch", "AgentMapProfiles", "AgentMapScope", "AgentMapSource", "AgentMapTerm", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentStop", "AgentUnprotectedRun", "AppConnection", "AppTraffic", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "AttachedAgent", "AutoBlock", "Battery", "BlockedAddress", "BlockedName", "BruteForce", "CataloguePermission", "CheckRequest", "CommunityStanding", "CommunityStats", "ConnectedAgent", "ConversationTurn", "DeliveredCursor", "DeliveredMark", "DiskUse", "EnforcerStatus", "ErrorBody", "Event", "ExposedListener", "ExposureView", "FailedLogin", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "FolderSet", "Freeze", "FreezeStatus", "GraphCount", "GraphPage", "GraphRow", "GraphState", "GraphSyncProgress", "Health", "HookAnswer", "Job", "KeptPrompt", "LeaseRequest", "ListSizeAcceptance", "ListingAccepted", "LookupSource", "MemoryUse", "NamedRule", "NetworkAlert", "NetworkInterface", "NetworkOverview", "NetworkTraffic", "Notice", "NotificationDelivery", "NotificationFeed", "NotificationLease", "NotificationPolicy", "NotificationPolicyChange", "NotificationTest", "NotifierState", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "PostureCheck", "PostureFix", "PostureFixes", "PostureRefreshRequested", "PostureView", "ProgramSignature", "PromptTextState", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "PublicList", "RemoteAccess", "RemoteAlert", "RemoteLock", "RemoteProcess", "RemoteService", "RemoteSession", "RemoteSettingsChange", "RemoteTool", "RemoteWho", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "SessionEnd", "SessionEndRequested", "Settings", "SettingsChange", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldSettingField", "ShieldSettingOption", "ShieldSettingUnread", "ShieldSettingValues", "ShieldSettingsChange", "ShieldSettingsForm", "ShieldStatus", "SshAccessStatus", "SshApproval", "SshControl", "SshKey", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshLogin", "SshNote", "SshOrganisation", "SshSettingsChange", "SshUnreadable", "StartupItem", "SystemStatus", "TamperGuardChange", "TamperGuardState", "TamperStatus", "ThreatMatch", "ThreatRule", "ThreatStatus", "TierProgress", "Unfreeze", "UnreadRule", "Verdict", "WatchSuggestion"]

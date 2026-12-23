@@ -37,7 +37,7 @@ def test_the_meter_payload_carries_the_lookup_status(monkeypatch):
     monkeypatch.setattr(ruleset.live.HEALTH, "read", lambda: _health(True))
     monkeypatch.setattr(ruleset, "verified_download_totals", lambda client, cg, timeout=None: None)
     monkeypatch.setattr(ruleset, "verified_progress", lambda cg: None)
-    monkeypatch.setattr(sync_meter, "read_recovery_backlog", lambda home, cg: None)
+    monkeypatch.setattr(sync_meter.meter, "read_recovery_backlog", lambda home, cg: None)
     cfg = SimpleNamespace(context_graph_id="cg", dkg_url="http://127.0.0.1:9320", dkg_home="/tmp/x")
     meter = sync_meter.read_sync_meter(cfg, node_reachable=True, verified_rules=3)
     assert meter.lookups["state"] == "paused" and meter.verified_rules == 3
@@ -77,7 +77,7 @@ def test_an_unreachable_node_is_never_shown_as_live(monkeypatch):
     monkeypatch.setattr(ruleset, "peek", lambda cfg: compiler.Ruleset(verified_scope=scope))
     monkeypatch.setattr(ruleset.live.HEALTH, "read", lambda: _health(False))
     monkeypatch.setattr(ruleset, "verified_progress", lambda cg: None)
-    monkeypatch.setattr(sync_meter, "read_recovery_backlog", lambda home, cg: None)
+    monkeypatch.setattr(sync_meter.meter, "read_recovery_backlog", lambda home, cg: None)
     cfg = SimpleNamespace(context_graph_id="cg", dkg_url="http://127.0.0.1:9320", dkg_home="/tmp/x")
     meter = sync_meter.read_sync_meter(cfg, node_reachable=False, verified_rules=1)
     assert meter.state == "unavailable" and meter.lookups["state"] == "unknown"

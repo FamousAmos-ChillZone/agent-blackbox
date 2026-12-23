@@ -27,6 +27,87 @@ Example answer:
 }
 ```
 
+## `threats.browse`
+
+`GET /api/v1/threats/browse`
+
+One page of a threat-graph tier: its threats after the filters, the totals of the whole filtered result, and whether the public tier's live part answered. The owner's only: a rule list would let an agent map the rules to probe them.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [GraphPage](records.md#graphpage)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `tier` | query | no | text | public or community (public when not given). |
+| `limit` | query | no | text | How many rows (1 to 500; 100 when not given). |
+| `offset` | query | no | text | Where the page starts in the filtered result (0 when not given). |
+| `category` | query | no | text | Only this kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc). |
+| `ecosystem` | query | no | text | Only packages of this ecosystem (npm, pypi, …). |
+| `search` | query | no | text | Only rows whose identifier, name, category or severity holds this text. |
+
+Example answer:
+
+```json
+{
+  "category_totals": [
+    {
+      "count": 0,
+      "name": ""
+    }
+  ],
+  "ecosystem_totals": [
+    {
+      "count": 0,
+      "name": ""
+    }
+  ],
+  "limit": 0,
+  "live_unavailable": "",
+  "offset": 0,
+  "partial": false,
+  "rows": [
+    {
+      "category": "",
+      "enforcement": "",
+      "identifier": "",
+      "name": "",
+      "reporter_count": 0,
+      "severity": "",
+      "stage": "",
+      "stage_reason": ""
+    }
+  ],
+  "tier": "public",
+  "total": 0,
+  "total_capped": false
+}
+```
+
+## `threats.community`
+
+`GET /api/v1/threats/community`
+
+The community tier as this node holds it: its threats, those 2 or more reporters corroborate, the new ones of the last day, how many machines contribute, this node's standing with the graph and whether it shares. The owner's only.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [CommunityStats](records.md#communitystats)
+
+Example answer:
+
+```json
+{
+  "admission_text": "",
+  "community_threats": 0,
+  "contributing_agents": 0,
+  "corroborated_2plus": 0,
+  "join_text": "",
+  "new_today": 0,
+  "sharing_enabled": false
+}
+```
+
 ## `threats.lookup`
 
 `GET /api/v1/threats/lookup`
@@ -72,8 +153,17 @@ Example answer:
 
 ```json
 {
+  "advisory_id": "",
   "arg_shape": "",
   "category": "",
+  "community": {
+    "enforcement": "",
+    "first_seen": 0,
+    "last_seen": 0,
+    "reporters": 0,
+    "stage": "",
+    "stage_reason": ""
+  },
   "contributor": "",
   "danger_shape": "",
   "description": "",
@@ -84,11 +174,13 @@ Example answer:
   "ioc_type": "",
   "kind": "",
   "modified": "",
+  "name": "",
   "owasp": "",
   "package": "",
   "references": [
     ""
   ],
+  "severity": "",
   "skill": "",
   "skill_version": "",
   "source_id": "",
@@ -116,8 +208,32 @@ Example answer:
 ```json
 {
   "community_rules": 0,
+  "community_version": "",
+  "compiled_assets": 0,
+  "downloaded_assets": 0,
+  "downloaded_triples": 0,
+  "graph_assets": 0,
   "last_sync": 0,
+  "lookups": {
+    "label": "",
+    "state": "live",
+    "text": ""
+  },
+  "percent_downloaded": 0,
+  "phase_text": "",
   "state": "synced",
+  "sync_progress": {
+    "community": {
+      "count": 0,
+      "label": "",
+      "state": ""
+    },
+    "public": {
+      "count": 0,
+      "label": "",
+      "state": ""
+    }
+  },
   "verified_rules": 0
 }
 ```

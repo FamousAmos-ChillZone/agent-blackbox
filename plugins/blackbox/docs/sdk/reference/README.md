@@ -24,6 +24,6 @@ Each operation says who may call it: the person's own programs (**owner**), code
 | [protection](protection.md) | 2 |
 | [settings](settings.md) | 2 |
 | [shields](shields.md) | 37 |
-| [threats](threats.md) | 5 |
+| [threats](threats.md) | 7 |
 
-All 172 records are on [one page](records.md).
+All 180 records are on [one page](records.md).

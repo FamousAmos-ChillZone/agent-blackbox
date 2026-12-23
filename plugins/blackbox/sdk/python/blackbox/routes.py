@@ -110,6 +110,8 @@ ROUTES: tuple[Route, ...] = (
     Route('GET', '/api/v1/threats', 'threats.status', ('owner', 'agent', 'unidentified', 'viewer'), 'ThreatStatus', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/threats/lookup', 'threats.lookup', ('owner', 'agent'), 'ThreatMatch', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/threats/rules/{id}', 'threats.rule', ('owner',), 'ThreatRule', many=False, changes=False, may_hold=False),
+    Route('GET', '/api/v1/threats/browse', 'threats.browse', ('owner',), 'GraphPage', many=False, changes=False, may_hold=False),
+    Route('GET', '/api/v1/threats/community', 'threats.community', ('owner',), 'CommunityStats', many=False, changes=False, may_hold=False),
     Route('POST', '/api/v1/threats/sync', 'threats.sync', ('owner',), 'Job', many=False, changes=True, may_hold=False),
     Route('GET', '/api/v1/jobs/{id}', 'jobs.get', ('owner',), 'Job', many=False, changes=False, may_hold=False),
     Route('POST', '/api/v1/hooks/event', 'hooks.event', ('owner', 'agent', 'unidentified'), 'HookAnswer', many=False, changes=False, may_hold=False),

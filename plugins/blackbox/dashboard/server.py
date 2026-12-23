@@ -70,24 +70,11 @@ def create_app(*, manage_blackbox: bool = False):
     _node_reads = NodeReadCache(default_ttl=_SWR_TTL, slow_seconds=_SLOW_NODE_READ_SEC, log_gate=_node_read_log)
     _swr, _swr_store = _node_reads.get, _node_reads.store
 
-    def _community_read(cfg: Any) -> Any:
-        """THE community read behind every dashboard statistic (R0d): the whole verified
-        CommunityRead (reports counted by signer; disputes, curator view, budget — R2), or
-        None before the first lands; stale-while-revalidate, so it never blocks a request."""
-        def _load() -> Any:
-            if not getattr(cfg, "context_graph_id", "") or not _node_reachable(cfg):
-                return None   # keep the cached value; retry next poll
-            try:
-                read = community.read_verified_reports(_wiring.graph_client(cfg), cfg)
-                return read if read.available else None  # unavailable: keep cached
-            except Exception as exc:  # pragma: no cover - fail open
-                logger.debug("blackbox dashboard: community read failed: %s", exc)
-                return None
-        return _swr("community:verified", _load, None)
-
-    def _verified_reports(cfg: Any) -> list[Any]:
-        read = _community_read(cfg)
-        return list(read.reports) if read is not None else []
+    # THE community read behind every dashboard statistic (R0d), stale-while-revalidate (community.ReportsReader):
+    # registered as the process's, so v1's threats.community reads the same one.
+    _reports = community.ReportsReader(client_for=_wiring.graph_client, reachable=_node_reachable)
+    community.use_reports_reader(_reports)
+    _community_read, _verified_reports = _reports.read, _reports.reports
 
     page_routes.register(app)   # the page shell, its brand assets, fonts and vendored bundle (I3)
 

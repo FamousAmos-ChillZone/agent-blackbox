@@ -177,8 +177,6 @@ from .records import (
     ShieldSection,
     ShieldStatus,
     SshAccessStatus,
-    ThreatMatch,
-    ThreatStatus,
     Verdict,
 )
 from .fields import FieldFact, choices, fields_of, json_schema
@@ -203,7 +201,7 @@ from .shield_settings_records import (
     ShieldSettingUnread,
     ShieldSettingValues,
 )
-from .threat_records import ThreatRule
+from .threat_records import CommunityStanding, CommunityStats, GraphCount, GraphPage, GraphRow, GraphSyncProgress, LookupSource, ThreatMatch, ThreatRule, ThreatStatus, TierProgress
 from .traffic_records import (
     AppConnection,
     AppTraffic,
@@ -223,7 +221,11 @@ MODELS.update({model.__name__: model for model in (   # the agents map behind "W
     AgentMapTerm, AgentMapSource, AgentMapProfiles, AgentMapScope, AgentMapLaunch, AgentMapEvent, AgentMapCoverage,
     AgentMapInstalled, AgentMapEntry, AgentMap)})
 MODELS.update({model.__name__: model for model in (ConversationTurn, FindingConversation, KeptPrompt, PromptTextState, WatchSuggestion)})   # DEC-290
-MODELS.update({ThreatRule.__name__: ThreatRule})   # the findings screen's rule read (DEC-324)
+MODELS.update({model.__name__: model for model in (   # threats.status, .lookup (nested records first)
+    TierProgress, GraphSyncProgress, LookupSource, ThreatStatus, ThreatMatch, CommunityStats, GraphCount, GraphRow, GraphPage)})
+# CommunityStanding first: a generated client defines a nested record before the one that names it.
+MODELS.update({CommunityStanding.__name__: CommunityStanding,   # the Graph page's community facts (DEC-298)
+               ThreatRule.__name__: ThreatRule})   # the findings screen's rule read (DEC-324)
 MODELS.update({model.__name__: model for model in (   # the shields screen's events (§18)
     ShieldEventFact, ShieldEventStep, ShieldEventSession, ShieldEvent)})
 MODELS.update({model.__name__: model for model in (   # the File Shield page's records (A2)
@@ -297,6 +299,8 @@ __all__ = [
     "BruteForce",
     "CataloguePermission",
     "CheckRequest",
+    "CommunityStanding",
+    "CommunityStats",
     "ConnectedAgent",
     "ConversationTurn",
     "DeliveredCursor",
@@ -318,7 +322,11 @@ __all__ = [
     "FolderSet",
     "Freeze",
     "FreezeStatus",
+    "GraphCount",
+    "GraphPage",
+    "GraphRow",
     "GraphState",
+    "GraphSyncProgress",
     "Health",
     "HookAnswer",
     "Job",
@@ -326,6 +334,7 @@ __all__ = [
     "LeaseRequest",
     "ListSizeAcceptance",
     "ListingAccepted",
+    "LookupSource",
     "MemoryUse",
     "NamedRule",
     "NetworkAlert",
@@ -416,6 +425,7 @@ __all__ = [
     "ThreatMatch",
     "ThreatRule",
     "ThreatStatus",
+    "TierProgress",
     "Unfreeze",
     "UnreadRule",
     "Verdict",

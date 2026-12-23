@@ -161,13 +161,26 @@ class Engine:
                 return agent_view(found) if agent is not None else found
         return None
 
-    def threat_status(self) -> models.ThreatStatus:
-        """How current the local threat graph is (``sync.threat_status``: only a finished sync is synced)."""
+    def threat_status(self, *, owner_view: bool = False) -> models.ThreatStatus:
+        """How current the local threat graph is (``sync.threat_status``: only a finished sync is synced). With
+        *owner_view* also the verified-sync meter: the process's reading (``sync.meter.shared_reader``, the one the
+        dashboard's ``/api/verified-sync`` shows), never read for anyone else."""
         from .. import ruleset, sync
         from ..kernel.config import load_blackbox_config
         status = sync.threat_status(load_blackbox_config(), ruleset)
-        return models.ThreatStatus(state=status.state, verified_rules=status.verified_rules,
-                                   community_rules=status.community_rules, last_sync=status.last_sync)
+        found = models.ThreatStatus(state=status.state, verified_rules=status.verified_rules,
+                                    community_rules=status.community_rules, last_sync=status.last_sync)
+        if not owner_view:
+            return found
+        return dataclasses.replace(found, **readings.meter_status(self.wiring), **readings.progress_fields(self.wiring))
+
+    def threat_browse(self, tier: str, *, limit: int, offset: int, search: str = "", category: str = "", ecosystem: str = "") -> models.GraphPage:
+        """One page of a threat-graph tier (``engine.threat_rules.browse``: the dashboard's own graph page)."""
+        return threat_rules.browse(self.wiring, tier, limit=limit, offset=offset, search=search, category=category, ecosystem=ecosystem)
+
+    def community_page(self) -> models.CommunityStats:
+        """The community page's counts (``readings.community_record``: the dashboard's own numbers)."""
+        return readings.community_record(self.wiring)
 
     def threat_lookup(self, value: str) -> models.ThreatMatch:
         """What the threat graph says about one exact *value* (``ruleset.lookup_value``). A lookup that could not

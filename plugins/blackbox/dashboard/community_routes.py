@@ -24,11 +24,11 @@ community pulse beats while the dashboard runs even with no browser open (KI-283
 from __future__ import annotations
 
 import json
-import threading
 import time
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
+from .. import community as _community   # the community page's counts and their reads (community.page)
 from . import trust_routes
 from .lifecycle import on_shutdown, on_startup
 from .pulse_driver import PulseDriver
@@ -84,49 +84,41 @@ def effective_sharing(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def community_stats_payload(verified_reports: VerifiedReportsRead, settings: Optional[Settings] = None) -> Any:
-    """The launch instruments: contributing agents, corroboration, health."""
-    from .. import community, engine, ruleset
+    """The launch instruments: contributing agents, corroboration, health (the counts are ``community.page_counts``,
+    v1's ``threats.community`` reads the same)."""
+    from .. import engine, ruleset
 
     cfg = engine.Wiring.settings_now(settings)
     rs = ruleset.peek(cfg)
-    community_rules = getattr(rs, "community", {}) or {}
-    now = time.time()
     graph = str(getattr(cfg, "context_graph_id", "") or "")   # the community lives in the verified graph's shared memory
     status = MEMBERSHIP_STATUS.read(cfg) if graph else None
-    corroborated = sum(1 for r in community_rules.values() if int(r.get("reporterCount") or 0) >= 2)
-    # Reports-today from OUR ingest observations (KI-012), not
-    # reporter-supplied timestamps.
-    fresh_today = sum(
-        1 for r in community_rules.values()
-        if float(r.get("lastSeen") or 0) >= now - 86400
-        and float(r.get("firstSeen") or 0) >= now - 86400
-    )
+    counts = _community.page.page_counts(cfg, rs, verified_reports(cfg) if graph else [], status)
     ledger = sanitized_ledger(1)
     stats = {
-        "configured": bool(graph),
-        "sharing_enabled": community.consent.sharing_on(cfg),
-        "paused": bool(getattr(rs, "community_paused", False)),
-        "community_threats": len(community_rules),
-        "corroborated_2plus": corroborated,
-        "new_today": fresh_today,
-        "last_refresh": rs.synced_at or None,
+        "configured": counts["configured"],
+        "sharing_enabled": counts["sharing_enabled"],
+        "paused": counts["paused"],
+        "community_threats": counts["community_threats"],
+        "corroborated_2plus": counts["corroborated_2plus"],
+        "new_today": counts["new_today"],
+        "last_refresh": counts["last_refresh"],
         "last_share": ledger[0] if ledger else None,
         # sandbox mode: every share goes to the sandbox lane and its own ledger, which the tile must
         # read too (dev node 2026-11-26: "nothing shared yet" after two accepted sandbox shares)
         "sandbox": bool(cfg.community_sandbox),
         "sandbox_last_share": next(iter(sanitized_ledger(1, sandbox=True)), None) if cfg.community_sandbox else None,
         # distinct VERIFIED signers (R0d): one key per Blackbox home, shown as machines; None = no graph
-        "contributing_agents": community.contributing_agent_count(verified_reports(cfg)) if graph else None,
+        "contributing_agents": counts["contributing_agents"],
         # which graph this node joined and whether it is connected yet (2026-10-12: a new
         # install saw "some community graph" and a "not authorized" log line with no explanation)
         "graph": safe_text(graph.rsplit("/", 1)[-1], 80) if graph else None,
         "graph_id": safe_text(graph, 200) if graph else None,
-        "join_state": status.join.value if status else None,
-        "join_text": community.JOIN_STATE_TEXT[status.join] if status else None,
+        "join_state": counts["join_state"],
+        "join_text": counts["join_text"],
         # has the graph's owner admitted this node (2026-10-21: the founder asked for a
         # check mark — a member waiting for approval has its warnings silently dropped)
-        "admission": status.admission.value if status else None,
-        "admission_text": community.ADMISSION_TEXT[status.admission] if status else None,
+        "admission": counts["admission"],
+        "admission_text": counts["admission_text"],
     }
 
     return stats
@@ -215,41 +207,9 @@ def _curator_payload(view: Any) -> dict[str, Any]:
     }
 
 
-class MembershipStatusCache:
-    """This node's standing with the community graph (connected? admitted?), read at most once
-    per :attr:`TTL_SECONDS` and shared by the Community card and the health banner — the node's
-    listing is its most expensive call, and both poll every few seconds. One lock."""
-
-    TTL_SECONDS = 30.0
-
-    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
-        self._clock = clock
-        self._lock = threading.Lock()
-        self._graph = ""
-        self._at = -1e9
-        self._status: Any = None
-
-    def read(self, cfg: Any) -> Any:
-        """A ``community.MembershipStatus`` for ``cfg.context_graph_id`` (cached)."""
-        from .. import community, engine
-
-        graph = str(getattr(cfg, "context_graph_id", "") or "")
-        with self._lock:
-            if graph == self._graph and self._clock() - self._at < self.TTL_SECONDS:
-                return self._status
-        status = community.read_membership_status(engine.Wiring().graph_client(cfg), graph)
-        with self._lock:
-            self._graph, self._at, self._status = graph, self._clock(), status
-        return status
-
-    def clear(self) -> None:
-        """Forget the reading (tests, and a changed graph setting read at once)."""
-        with self._lock:
-            self._graph, self._at, self._status = "", -1e9, None
-
-
-#: The dashboard process's membership reading (see :class:`MembershipStatusCache`).
-MEMBERSHIP_STATUS = MembershipStatusCache()
+#: Moved to ``community.page`` (the dashboard's and v1's): bound here under the names its callers read.
+MembershipStatusCache = _community.page.MembershipStatusCache
+MEMBERSHIP_STATUS = _community.page.MEMBERSHIP_STATUS
 
 
 def _admission_value(cfg: Any) -> str:

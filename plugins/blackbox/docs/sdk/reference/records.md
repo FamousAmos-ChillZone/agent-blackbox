@@ -676,6 +676,33 @@ An action to judge: the tool and its arguments as the agent would run it. ``args
 | `cwd` | text | no |
 | `tool` | text | yes |
 
+## CommunityStanding
+
+What the community tier says of one identifier: its ``stage`` (Blackbox's closed word: how far the reports went) and ``stage_reason``, its ``enforcement`` (community rules only flag), how many ``reporters`` it has, and when THIS node first and last saw a report (``first_seen``, ``last_seen``: epoch seconds; None when unknown). The words come from reports other people sent: control characters are stripped and each is capped.
+
+| Field | Type | Always there |
+|---|---|---|
+| `enforcement` | text | no |
+| `first_seen` | number or null | no |
+| `last_seen` | number or null | no |
+| `reporters` | whole number | no |
+| `stage` | text | no |
+| `stage_reason` | text | no |
+
+## CommunityStats
+
+The community tier as this node holds it: its threats (``community_threats``), those 2 or more reporters corroborate (``corroborated_2plus``), the ones first and last seen in the last day (``new_today``, from this node's own observations, never a reporter's clock), how many machines contribute (``contributing_agents``, distinct verified signers; None with no graph set), this node's standing with the graph as a sentence (``join_text``, ``admission_text``; None with no graph set) and whether it shares its own reports (``sharing_enabled``: read only here; only the person turns sharing on).
+
+| Field | Type | Always there |
+|---|---|---|
+| `admission_text` | text or null | no |
+| `community_threats` | whole number | no |
+| `contributing_agents` | whole number or null | no |
+| `corroborated_2plus` | whole number | no |
+| `join_text` | text or null | no |
+| `new_today` | whole number | no |
+| `sharing_enabled` | true or false | no |
+
 ## ConnectedAgent
 
 One card of the agents screen's Connected agents strip (the owner's): the agent's ``kind``, its ``folder`` and a ``label`` ("" for a local agent with no protected folder), whether it is ``active`` now, how many ``findings`` it has, whether it is ``local``, and whether it is the Hermes home Blackbox runs in (``blackbox_host``) or the one the dashboard manages. Never the node's wallet address or community counts.
@@ -957,6 +984,47 @@ Whether this machine is frozen, since when and why; at which ``level`` (``truste
 | `reason` | text | no |
 | `since` | number or null | no |
 
+## GraphCount
+
+How many rows of a graph page's whole filtered result have one ``name`` (a category or an ecosystem).
+
+| Field | Type | Always there |
+|---|---|---|
+| `count` | whole number | no |
+| `name` | text | yes |
+
+## GraphPage
+
+One page of a threat-graph tier (``public`` or ``community``): its ``rows`` from ``offset`` (at most ``limit``), the ``total`` of the whole filtered result, whether more follow (``partial``), and that result's ``category_totals`` and ``ecosystem_totals``. ``live_unavailable`` says why the public tier's live part (its dependency and indicator tiers, read from the node's store) is missing ("" when it answered), and ``total_capped`` that a search stopped counting at its cap (read the total as "this many or more").
+
+| Field | Type | Always there |
+|---|---|---|
+| `category_totals` | list of [GraphCount](records.md#graphcount) | no |
+| `ecosystem_totals` | list of [GraphCount](records.md#graphcount) | no |
+| `limit` | whole number | no |
+| `live_unavailable` | text | no |
+| `offset` | whole number | no |
+| `partial` | true or false | no |
+| `rows` | list of [GraphRow](records.md#graphrow) | no |
+| `tier` | `public` \| `community` | no |
+| `total` | whole number | no |
+| `total_capped` | true or false | no |
+
+## GraphRow
+
+One threat of a graph page: its ``identifier``, ``category`` (always from the identifier), ``severity`` and ``name``; a community row also its ``stage`` and ``stage_reason``, its ``enforcement`` and how many reporters (``reporter_count``). Community text is other people's: sanitised and capped. Never a rule's pattern.
+
+| Field | Type | Always there |
+|---|---|---|
+| `category` | text | no |
+| `enforcement` | text | no |
+| `identifier` | text | yes |
+| `name` | text | no |
+| `reporter_count` | whole number | no |
+| `severity` | text | no |
+| `stage` | text | no |
+| `stage_reason` | text | no |
+
 ## GraphState
 
 The threat graph as Network Shield uses it: ``ready`` (lists in hand and the graph answering), ``reachable`` (None: not asked yet), ``loading`` (no lists yet), ``keeping_last_lists`` (the graph does not answer, so the lists last applied stay), ``syncing``, ``complete`` (the whole graph read), and how many domains and addresses it lists.
@@ -971,6 +1039,15 @@ The threat graph as Network Shield uses it: ``ready`` (lists in hand and the gra
 | `reachable` | true or false or null | no |
 | `ready` | true or false | no |
 | `syncing` | true or false | no |
+
+## GraphSyncProgress
+
+Each tier's sync progress: the verified graph (``public``) and the community's reports (``community``, live on its own: a pulse can change it with no verified sync at all).
+
+| Field | Type | Always there |
+|---|---|---|
+| `community` | [TierProgress](records.md#tierprogress) or null | no |
+| `public` | [TierProgress](records.md#tierprogress) or null | no |
 
 ## Health
 
@@ -1047,6 +1124,16 @@ The person accepted that verified threat records the DKG node listed before are 
 |---|---|---|
 | `accepted` | whole number | no |
 | `still_listed` | whole number | no |
+
+## LookupSource
+
+Where a verified check's answer comes from right now (the dashboard's verified-sync meter): ``state`` — ``live`` (the store answers), ``loading`` (it answers, but its first download is not complete), ``partial`` (it answers, but some verified assets are not believed: checks flag, clear nothing), ``fallback`` (the store is down and the opt-in local index answers), ``paused`` (the store is down and nothing answers), ``not-live`` (no store yet) or ``unknown`` (the node is not answering); ``label`` the few words beside the mark, ``text`` the sentence.
+
+| Field | Type | Always there |
+|---|---|---|
+| `label` | text | no |
+| `state` | `live` \| `loading` \| `partial` \| `fallback` \| `paused` \| `not-live` \| `unknown` | no |
+| `text` | text | no |
 
 ## MemoryUse
 
@@ -2157,12 +2244,14 @@ What the threat graph says about one value (a domain, an address, a package).
 
 ## ThreatRule
 
-One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is "".
+One rule of the threat graph, by its ``identifier``: a ``verified`` rule, or a ``community`` one when only the community tier lists it. ``name`` and ``severity`` are the graph's; ``advisory_id`` an advisory it names. ``community`` is what the community tier says of the same identifier (None when it does not list it). ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is "".
 
 | Field | Type | Always there |
 |---|---|---|
+| `advisory_id` | text | no |
 | `arg_shape` | text | no |
 | `category` | text | no |
+| `community` | [CommunityStanding](records.md#communitystanding) or null | no |
 | `contributor` | text | no |
 | `danger_shape` | text | no |
 | `description` | text | no |
@@ -2173,27 +2262,48 @@ One rule of the verified threat graph, by its ``identifier``. ``category`` is th
 | `ioc_type` | text | no |
 | `kind` | text | no |
 | `modified` | text | no |
+| `name` | text | no |
 | `owasp` | text | no |
 | `package` | text | no |
 | `references` | list of text | no |
+| `severity` | text | no |
 | `skill` | text | no |
 | `skill_version` | text | no |
 | `source_id` | text | no |
 | `sources` | list of text | no |
-| `tier` | `verified` | no |
+| `tier` | `verified` \| `community` | no |
 | `tool` | text | no |
 | `version` | text | no |
 
 ## ThreatStatus
 
-The local copy of the threat graph: how current it is and how many rules it holds.
+The local copy of the threat graph: how current it is and how many rules it holds. The owner also reads the verified-sync meter (null for anyone else: it says what this machine holds): assets the node downloaded (``downloaded_assets``, with ``downloaded_triples``), turned into rules (``compiled_assets``), the graph's size (``graph_assets``: None while the node has not said it), ``percent_downloaded``, the sync's step as a sentence (``phase_text``, "" when there is nothing to say) and where verified answers come from (``lookups``), each tier's progress (``sync_progress``) and ``community_version`` (it moves when the community tier changes: a page reloads its community view on it). A number nobody could read is None, never 0.
 
 | Field | Type | Always there |
 |---|---|---|
 | `community_rules` | whole number | no |
+| `community_version` | text or null | no |
+| `compiled_assets` | whole number or null | no |
+| `downloaded_assets` | whole number or null | no |
+| `downloaded_triples` | whole number or null | no |
+| `graph_assets` | whole number or null | no |
 | `last_sync` | number or null | no |
+| `lookups` | [LookupSource](records.md#lookupsource) or null | no |
+| `percent_downloaded` | number or null | no |
+| `phase_text` | text or null | no |
 | `state` | `synced` \| `syncing` \| `behind` \| `unavailable` \| `unknown` | yes |
+| `sync_progress` | [GraphSyncProgress](records.md#graphsyncprogress) or null | no |
 | `verified_rules` | whole number | no |
+
+## TierProgress
+
+One tier's sync progress: how many rules it holds (``count``), its ``state`` (Blackbox's word, such as ``ready``, ``syncing``, ``empty``, ``unreachable``, ``not-subscribed``, ``paused``) and the ``label`` a page shows for it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `count` | whole number | no |
+| `label` | text | no |
+| `state` | text | no |
 
 ## Unfreeze
 

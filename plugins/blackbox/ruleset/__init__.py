@@ -41,6 +41,7 @@ from .fetching import fetch_local_records, fetch_tier
 from typing import Optional
 
 from . import live
+from . import browse_page   # the graph browse page (the dashboard's /api/graph and v1's threats.browse)
 from .partitions import DownloadTotals, GrowthWatch, verified_download_totals
 from .partitions import progress as verified_progress
 from .pulse_beat import pulse, request_refresh_now
@@ -70,6 +71,7 @@ __all__ = [
     "RulesetRefreshLockUnavailable",
     "RulesetRefreshUnavailable",
     "ValueLookup",
+    "browse_page",
     "build_from_rows",
     "fetch_local_records",
     "fetch_tier",

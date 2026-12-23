@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,044 Python files, 156,802 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,048 Python files, 157,650 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -935,12 +935,12 @@ plugins/blackbox/
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,754 | `████████` |
-| `community/` | 72 | 10,808 | `███████` |
-| `dashboard/` | 72 | 9,540 | `██████` |
-| `ruleset/` | 46 | 8,413 | `█████` |
-| `engine/` | 49 | 8,155 | `█████` |
-| `sdk/` | 46 | 6,508 | `████` |
-| `sync/` | 34 | 5,259 | `███` |
+| `community/` | 73 | 10,986 | `███████` |
+| `ruleset/` | 47 | 8,660 | `██████` |
+| `engine/` | 49 | 8,504 | `██████` |
+| `dashboard/` | 66 | 7,924 | `█████` |
+| `sync/` | 41 | 6,806 | `████` |
+| `sdk/` | 47 | 6,651 | `████` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
@@ -1087,12 +1087,13 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 46 files · 8,413 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 47 files · 8,660 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
 | `__init__.py` | Ruleset — the locally compiled threat ruleset detection matches against |
 | `anchors.py` | Legacy anchors — what the verified graph held before curator envelopes |
+| `browse_page/__init__.py` | The graph browse page: how a tier's threats become one page (moved from the dashboard as is) |
 | `community_tier.py` | The community tier of a ruleset: merging community reports in, and making |
 | `compiler.py` | The compiled ruleset and how rows become one |
 | `curator_tier.py` | The curator overlay on the verified ruleset — revocations and promoted reports |
@@ -1360,7 +1361,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>community/</code></b> · 72 files · 10,808 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
+<summary><b><code>community/</code></b> · 73 files · 10,986 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
 
 | File | What it does |
 |---|---|
@@ -1380,6 +1381,7 @@ Click a module to open its file list.
 | `membership/__init__.py` | Community membership — the verified graph's subscription WITH shared memory, on the node's word |
 | `membership/join_status.py` | Where this node stands with the community's graph, as the node's own listing says |
 | `membership/readiness.py` | Whether this node already added the verified graph's shared memory |
+| `page.py` | The community page: its counts, and the two reads behind them (moved from the dashboard as is) |
 | `pool/__init__.py` | Pool — the confirmed pool and how it is handed on |
 | `pool/bundle.py` | The export bundle — the confirmed pool as one file a stranger can check |
 | `pool/confirmed.py` | The confirmed pool — a VIEW over signed statements |
@@ -1440,7 +1442,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 34 files · 5,259 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 41 files · 6,806 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -1453,6 +1455,13 @@ Click a module to open its file list.
 | `core_snapshot.py` | One owned DKG snapshot job, with explicit configured-core or independent RPC trust |
 | `direct_preflight.py` | Validate direct graph mode before any sync side effect |
 | `managed_node.py` | The managed local DKG node: its sync settings, process and restarts |
+| `meter/__init__.py` | The dashboard's verified-sync meter — how much of Umanitek's verified threat |
+| `meter/activity.py` | What the verified graph's sync is doing right now, in words the card shows (:func:`_sync_activity`): the |
+| `meter/download_counts.py` | How much of the verified graph this node holds — read in the background, never on a page poll |
+| `meter/graph_health.py` | How the verified graph's sync is going, as the Graph status card says it: the verified tier's state |
+| `meter/progress.py` | Is the verified sync moving, and which step is it on? |
+| `meter/sync_labels.py` | Sync-state presentation for ``GET /api/graph-status`` (the ``sync_progress`` labels) |
+| `meter/sync_timing.py` | When the dashboard's ruleset worker runs its first refresh |
 | `native.py` | The native route for Umanitek's default public graph (DKG 10.0.21+) |
 | `node_process.py` | Which running process is this installation's managed DKG node |
 | `node_profile.py` | The managed DKG node's sync profile: which sync settings it should run with |
@@ -1504,7 +1513,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 72 files · 9,540 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 66 files · 7,924 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1531,11 +1540,9 @@ Click a module to open its file list.
 | `docs_routes/payload.py` | What the dashboard's Docs page shows that comes from the product itself |
 | `docs_routes/record_test.py` | Record one test run in the agent registry — the command a VM test run ends with |
 | `frame_guard/__init__.py` | No other page may show the dashboard inside a frame |
-| `graph_pages.py` | The dashboard's graph pages: how a tier's threats become one page |
+| `graph_pages.py` | The dashboard's graph pages: one threat's detail (``/api/threat``) |
 | `graph_routes/__init__.py` | The threat graph's reads and its sync button: ``GET /api/graph`` (one tier's threats, paged and filtered |
 | `graph_status/__init__.py` | ``GET /api/graph-status``: the counts and the configuration the dashboard's status card draws, and how the |
-| `graph_status/activity.py` | What the verified graph's sync is doing right now, in words the card shows (:func:`_sync_activity`): the |
-| `graph_status/health.py` | How the verified graph's sync is going, as the Graph status card says it: the verified tier's state |
 | `guard_routes/__init__.py` | The verdict a runtime that is not Hermes asks for before each tool call |
 | `lifecycle.py` | Startup and shutdown hooks for the dashboard app, without FastAPI's deprecated ``on_event`` |
 | `model_connect_routes/__init__.py` | The dashboard's "Connect your agent's AI model" panel and its routes |
@@ -1558,12 +1565,8 @@ Click a module to open its file list.
 | `shields_routes/__init__.py` | The dashboard's side of shields: the settings each shield adds, and ``GET /api/shields`` |
 | `shields_routes/api_routes.py` | ``GET`` / ``POST /api/shields/{shield_id}/api/{name}`` — a shield's own endpoints |
 | `shields_routes/viewer_cards.py` | ``GET /api/shields``'s cards as the dashboard's read-only view reads them |
-| `sync_labels.py` | Sync-state presentation for ``GET /api/graph-status`` (the ``sync_progress`` labels) |
-| `sync_meter/__init__.py` | The dashboard's verified-sync meter — how much of Umanitek's verified threat |
-| `sync_meter/download_counts.py` | How much of the verified graph this node holds — read in the background, never on a page poll |
+| `sync_meter/__init__.py` | The dashboard's verified-sync meter route: ``GET /api/verified-sync``, one cached reading per |
 | `sync_meter/lookup_alarm.py` | The finding that says the threat graph cannot answer — never silent, never a flood |
-| `sync_meter/progress.py` | Is the verified sync moving, and which step is it on? |
-| `sync_timing.py` | When the dashboard's ruleset worker runs its first refresh |
 | `trust_routes.py` | The dashboard's trust panel endpoint |
 | `v1_routes/__init__.py` | ``/api/v1``: the engine's versioned API, the one way an application reaches the engine |
 | `v1_routes/answers.py` | The shapes every v1 answer takes: a record (or a page of records) as JSON, or the error envelope |
@@ -2015,7 +2018,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 49 files · 8,155 lines</summary>
+<summary><b><code>engine/</code></b> · 49 files · 8,504 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2116,7 +2119,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 46 files · 6,508 lines</summary>
+<summary><b><code>sdk/</code></b> · 47 files · 6,651 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2142,6 +2145,7 @@ Click a module to open its file list.
 | `python/blackbox/_namespaces/network.py` | Network Shield's namespace of a client (``bb.shields.network``): the Network Shield page's reads and writes (engine |
 | `python/blackbox/_namespaces/notifications.py` | The notifications namespace of a client (``bb.notifications``): the feed a companion app shows, the delivery lease |
 | `python/blackbox/_namespaces/permissions.py` | The owner's permissions namespace of a client (``bb.permissions``): every agent's permissions, the asks' answers and |
+| `python/blackbox/_namespaces/threats.py` | The threat graph's namespace of a client (``bb.threats``): how current it is, one value's match, and for the owner |
 | `python/blackbox/_record.py` | The base every client record extends: ``from_json`` with nested records, tuples, defaults and ``extra`` |
 | `python/blackbox/agent.py` | ``bb.agent(name)``: protect your own agent or bot with the same judgement every coding agent gets |
 | `python/blackbox/aio.py` | ``AsyncClient``: the same client, every call awaitable (design §2: sync and async have one shape) |

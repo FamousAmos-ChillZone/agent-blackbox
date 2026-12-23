@@ -12,11 +12,14 @@ Usage::
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 from typing import Any, Mapping, Optional
 
 from ..kernel import display_safety
 from . import models
+
+logger = logging.getLogger(__name__)
 
 #: The kinds attach lists, as a person reads them.
 AGENT_NAMES = {"hermes": "Hermes", "openclaw": "OpenClaw"}
@@ -393,7 +396,91 @@ def posture_record(view: Mapping[str, Any]) -> models.PostureView:
         applied=tuple(str(each) for each in _list(view.get("applied"))))
 
 
-__all__ = ["AGENT_NAMES", "agent_id", "agent_record", "catalogue_record", "change_record", "custom_agent_record",
-           "exposure_record", "posture_record", "protected_record", "refusal_record", "sandbox_record",
-           "shield_event_record", "shield_event_records", "shield_record", "system_record", "threat_record",
-           "traffic_record"]
+def meter_status(wiring: Any) -> dict[str, Any]:
+    """The owner's meter fields from the process's reading (``sync.meter.shared_reader``, the one the dashboard's
+    ``/api/verified-sync`` shows), through *wiring* (its config, its node probe, the compiled verified count). A reading
+    that fails leaves them null (could not tell) and the rest of the status stands (review F7)."""
+    from .. import ruleset, sync
+    try:
+        reading = sync.meter.shared_reader().reading(wiring.config, wiring.node_reachable,
+                                                     lambda cfg: sync.graph_source_count(ruleset.peek(cfg), "public"))
+        return meter_fields(reading)
+    except Exception:   # health: allow BLE001 -- one part of the owner's status could not be read: it says so, the rest stands
+        logger.warning("blackbox: the verified-sync meter could not be read for v1's threat status", exc_info=True)
+        return {}
+
+
+def meter_fields(reading: Any) -> dict[str, Any]:
+    """The owner's verified-sync meter fields of ``ThreatStatus`` from one ``sync.meter`` reading (a ``SyncMeter``)."""
+    lookups = getattr(reading, "lookups", None) or {}
+    states = {"live", "loading", "partial", "fallback", "paused", "not-live", "unknown"}
+    return {"downloaded_assets": reading.downloaded_assets, "compiled_assets": reading.compiled_assets,
+            "graph_assets": reading.graph_assets, "downloaded_triples": reading.downloaded_triples,
+            "percent_downloaded": reading.percent_downloaded, "phase_text": reading.phase_text or "",
+            "lookups": models.LookupSource(state=lookups.get("state") if lookups.get("state") in states else "unknown",
+                                           label=str(lookups.get("label") or ""), text=str(lookups.get("text") or ""))}
+
+
+
+#: The node's sync probe is read through a stale-while-revalidate cache, as the dashboard's status card reads it: a
+#: status poll never waits on the node (the default until the first answer lands says the node is not answering).
+PROBE_TTL_SECONDS = 4.0
+_PROBE_DEFAULT = {"node_reachable": False, "catchup": {}, "subscribed": True}
+_NODE_READS: list[Any] = []   # the process's one cache, made on first use
+
+
+def progress_fields(wiring: Any) -> dict[str, Any]:
+    """The owner's tier-progress fields of ``ThreatStatus`` (``sync_progress``, ``community_version``), from
+    ``sync.meter.graph_progress``: the code the dashboard's ``/api/graph-status`` reads. A ruleset whose counts cannot
+    be read (the direct backend's graph down), or a probe or progress read that fails, leaves both None (could not
+    tell) and the rest of the status stands (review F7)."""
+    from .. import ruleset, sync
+    from ..kernel import node_probe
+    from ..kernel.dkg_client import DkgError
+    if not _NODE_READS:
+        _NODE_READS.append(node_probe.NodeReadCache(default_ttl=PROBE_TTL_SECONDS, slow_seconds=10.0,
+                                                    log_gate=node_probe.RepeatGate()))
+    cfg = wiring.config()
+    try:
+        rs = ruleset.peek(cfg)
+        counts = rs.counts()
+    except DkgError:
+        return {"sync_progress": None, "community_version": None}
+    try:
+        probe = _NODE_READS[0].get("graph-sync-status",
+                                   lambda: node_probe.node_sync_probe(cfg, reachable=wiring.node_reachable(cfg)), _PROBE_DEFAULT)
+        found = sync.meter.graph_progress(cfg, rs, counts, probe, still_arriving=sync.meter.verified_graph_still_arriving(cfg))
+    except Exception:   # health: allow BLE001 -- one part of the owner's status could not be read: it says so, the rest stands
+        logger.warning("blackbox: the graph's sync progress could not be read for v1's threat status", exc_info=True)
+        return {"sync_progress": None, "community_version": None}
+    tiers = found.get("sync_progress") or {}
+    return {"sync_progress": models.GraphSyncProgress(public=_tier(tiers.get("public")), community=_tier(tiers.get("community"))),
+            "community_version": found.get("community_version")}
+
+
+def community_record(wiring: Any) -> models.CommunityStats:
+    """The community page's counts (``threats.community``): ``community.page_counts`` over the process's two reads
+    (``community.MEMBERSHIP_STATUS``, ``community.reports_reader()``), what the dashboard's ``/api/community-stats``
+    shows."""
+    from .. import community, ruleset
+    cfg = wiring.config()
+    graph = str(getattr(cfg, "context_graph_id", "") or "")
+    status = community.MEMBERSHIP_STATUS.read(cfg) if graph else None
+    counts = community.page_counts(cfg, ruleset.peek(cfg), community.reports_reader().reports(cfg) if graph else [], status)
+    return models.CommunityStats(**{name: counts[name] for name in (
+        "community_threats", "corroborated_2plus", "new_today", "contributing_agents", "join_text", "admission_text",
+        "sharing_enabled")})
+
+
+def _tier(entry: object) -> Optional[models.TierProgress]:
+    if not isinstance(entry, Mapping):
+        return None
+    count = entry.get("count")
+    return models.TierProgress(count=count if isinstance(count, int) and not isinstance(count, bool) else 0,
+                               state=str(entry.get("state") or ""), label=str(entry.get("label") or ""))
+
+
+__all__ = ["AGENT_NAMES", "PROBE_TTL_SECONDS", "agent_id", "agent_record", "catalogue_record", "change_record",
+           "custom_agent_record", "exposure_record", "meter_fields", "posture_record", "progress_fields",
+           "protected_record", "refusal_record", "sandbox_record", "shield_event_record", "shield_event_records",
+           "shield_record", "system_record", "threat_record", "traffic_record"]
