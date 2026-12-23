@@ -29,15 +29,17 @@ from . import models
 MAX_HISTORY_PAGE, MAX_ACTIONS_PAGE = 200, 200
 #: The longest a live read waits for the next change (the dashboard's own long-poll bound).
 MAX_WAIT_SECONDS = 25.0
-#: The kinds of instance a history page holds.
+#: The kinds of instance a history page holds (and its facets are read for).
 KINDS = ("session", "sub-agent")
+#: The history kind that pages the sessions, each followed by its sub-agents (the old history's nested rows).
+ALL = "all"
 
 
 @dataclass(frozen=True)
 class HistoryFilters:
     """Which ended instances a history page holds ("" / 0 = any): one *agent*, one *project* folder name, ended *since*
     / *until* (unix seconds), an *outcome* (``refused``, ``too-late`` or ``stopped``), and their *kind* (sessions, or
-    sub-agents: :data:`KINDS`)."""
+    sub-agents: :data:`KINDS`; or :data:`ALL`: the sessions, each followed by its sub-agents)."""
 
     agent: str = ""
     project: str = ""
@@ -129,19 +131,23 @@ def live(agent: Optional[str] = None, instance: str = "", cursor: str = "",
 def ended(limit: int = 20, cursor: Optional[str] = None, agent: Optional[str] = None, instance: str = "",
           filters: HistoryFilters = HistoryFilters()) -> tuple[tuple[models.AgentInstance, ...], Optional[str]]:
     """The ended sessions, newest first, a page at a time (*cursor*: the previous page's next cursor, the ``ended``
-    time its last row had). An agent's history is its own instance, when it has ended."""
+    time its last row had). An agent's history is its own instance, when it has ended. Kind :data:`ALL` pages the
+    sessions the same way (the filters and *limit* bound the sessions) and follows each with its sub-agents, oldest
+    first, as the old history nests them; the store's own bound (``MAX_INSTANCES``) bounds a page."""
     from .. import agent_hooks
     try:
         before = float(cursor) if cursor else 0.0
     except ValueError:
         before = 0.0
     if ((filters.agent and not agent_hooks.tracking.known(filters.agent)) or filters.outcome not in agent_hooks.tracking.HISTORY_OUTCOMES
-            or filters.kind not in KINDS):
+            or filters.kind not in (*KINDS, ALL)):
         raise BadFilter("unknown agent, outcome or kind")
-    page = agent_hooks.tracking.history(limit=max(1, min(int(limit), MAX_HISTORY_PAGE)), before=before, kind=filters.kind,
+    kind = "session" if filters.kind == ALL else filters.kind
+    page = agent_hooks.tracking.history(limit=max(1, min(int(limit), MAX_HISTORY_PAGE)), before=before, kind=kind,
                                         agent=filters.agent, project=filters.project[:200], since=filters.since,
                                         until=filters.until, outcome=filters.outcome)
-    rows = [row for row in page.get("instances") or () if _visible(row, agent, instance)]
+    found = page.get("instances") or ()
+    rows = [row for row in (_flattened(found) if filters.kind == ALL else found) if _visible(row, agent, instance)]
     following = page.get("next_before")
     return tuple(to_instance(row, owner=agent is None) for row in rows), (str(following) if following and agent is None else None)
 
@@ -265,7 +271,7 @@ def finding_owners() -> Callable[[Any], Any]:
     return resolve
 
 
-__all__ = ["MAX_ACTIONS_PAGE", "MAX_HISTORY_PAGE", "MAX_WAIT_SECONDS", "BadFilter", "HistoryFilters", "actions", "coverage",
+__all__ = ["ALL", "MAX_ACTIONS_PAGE", "MAX_HISTORY_PAGE", "MAX_WAIT_SECONDS", "BadFilter", "HistoryFilters", "actions", "coverage",
            "ended", "finding_owners", "live", "one", "process", "profiles", "sandboxed_runs", "to_instance", "unprotected"]
 
 

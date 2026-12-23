@@ -194,7 +194,7 @@ export declare class Agents extends Namespace {
         since?: number;
         until?: number;
         outcome?: "refused" | "too-late" | "stopped";
-        kind?: "session" | "sub-agent";
+        kind?: "session" | "sub-agent" | "all";
     }): Promise<Page<m.AgentInstance>>;
     /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
     profile(agent: string, home: string, project?: string): Promise<m.AgentProfileDetail>;

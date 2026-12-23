@@ -169,7 +169,8 @@ class Agents(_Namespace):
         """The agent sessions running now (``state="live"``; pass the page's ``next_cursor`` back with ``wait`` seconds,
         at most 25, to wait for the next change) or ended (``"ended"``, newest first, a page at a time, narrowed by
         ``agent``, ``project``, ``since`` / ``until``, ``outcome`` (refused, too-late or stopped) and ``kind``: session,
-        the default, or sub-agent). An agent's own client sees only its own instance."""
+        the default, sub-agent, or all: each session followed by its sub-agents). An agent's own client sees only its
+        own instance."""
         return self._list(_op("agents.instances"), models.AgentInstance, state=state, limit=limit, cursor=cursor,
                           wait=wait or None, agent=agent or None, project=project or None, since=since or None,
                           until=until or None, outcome=outcome or None, kind=kind or None)

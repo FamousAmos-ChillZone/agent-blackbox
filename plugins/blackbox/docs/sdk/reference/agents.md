@@ -114,7 +114,7 @@ The agent sessions running now (state=live, the default) or ended (state=ended, 
 | `since` | query | no | text | ended only: ended at or after this time (unix seconds). |
 | `until` | query | no | text | ended only: ended before this time (unix seconds). |
 | `outcome` | query | no | text | ended only: refused (Blackbox stopped an action), too-late, or stopped (either). |
-| `kind` | query | no | text | ended only: session (the default) or sub-agent. |
+| `kind` | query | no | text | ended only: session (the default), sub-agent, or all (each session followed by its sub-agents). |
 
 ## `agents.kept_prompt`
 

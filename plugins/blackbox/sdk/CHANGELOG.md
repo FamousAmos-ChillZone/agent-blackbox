@@ -18,6 +18,9 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- The history of sessions and their sub-agents in one list: `agents.instances` with `state=ended` takes
+  `kind=all` — the ended sessions page by page as `kind=session` (the same cursor, filters and 200-a-page bound),
+  each followed by its sub-agents as full records, oldest first, as the dashboard's history nests them.
 - `GET /api/v1/agents/instances/{id}/kept-prompts?entries=<id>,<id>` (`agents.kept_prompts`, a page of
   `KeptPrompt`): Python `bb.agents.kept_prompts(id, entries)`, TypeScript `bb.agents.keptPrompts(id, entries)` —
   several kept prompts of one instance in one read, up to 500 entry ids (the old with-text timeline read's bound),

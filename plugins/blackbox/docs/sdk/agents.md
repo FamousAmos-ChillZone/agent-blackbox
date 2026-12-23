@@ -69,7 +69,8 @@ A timeline never holds a prompt's text. Only `kept_prompt` reads one, only from 
 program, only when the person allows it, and every read is audited first.
 
 For the past sessions, `instances()` also takes `agent`, `project`, `since`, `until` and
-`outcome` to narrow the list. For the live view, pass `wait` with the page's cursor to wait up to
+`outcome` to narrow the list, and `kind`: `session` (the default), `sub-agent`, or `all` for each
+session followed by its sub-agents. For the live view, pass `wait` with the page's cursor to wait up to
 25 seconds for the next change. Every argument is in the [reference](reference/agents.md).
 
 ## Code an agent runs

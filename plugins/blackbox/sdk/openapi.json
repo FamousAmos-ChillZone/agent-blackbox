@@ -4690,7 +4690,7 @@
             }
           },
           {
-            "description": "ended only: session (the default) or sub-agent.",
+            "description": "ended only: session (the default), sub-agent, or all (each session followed by its sub-agents).",
             "in": "query",
             "name": "kind",
             "required": false,

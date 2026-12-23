@@ -240,7 +240,8 @@ ROUTES: tuple[Route, ...] = (
                   Param("since", "ended only: ended at or after this time (unix seconds)."),
                   Param("until", "ended only: ended before this time (unix seconds)."),
                   Param("outcome", "ended only: refused (Blackbox stopped an action), too-late, or stopped (either)."),
-                  Param("kind", "ended only: session (the default) or sub-agent."))),
+                  Param("kind", "ended only: session (the default), sub-agent, or all (each session followed by its "
+                                "sub-agents)."))),
     Route("GET", "/api/v1/agents/history/facets", "agents.history_facets", "agents",
           "The agents and project folders a history view of one kind offers to narrow by.", _OWNER,
           "AgentHistoryFacets", params=(Param("kind", "session (the default) or sub-agent."),)),

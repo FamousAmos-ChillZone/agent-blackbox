@@ -272,7 +272,7 @@ export class Agents extends Namespace {
   /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
   instances(options: { state?: "live" | "ended"; limit?: number; cursor?: string | null; wait?: number; agent?: string;
     project?: string; since?: number; until?: number; outcome?: "refused" | "too-late" | "stopped";
-    kind?: "session" | "sub-agent" } = {}): Promise<Page<m.AgentInstance>> {
+    kind?: "session" | "sub-agent" | "all" } = {}): Promise<Page<m.AgentInstance>> {
     return this.fetchPage(op("agents.instances"), { state: options.state ?? "live", limit: options.limit ?? 20,
       cursor: options.cursor, wait: options.wait, agent: options.agent, project: options.project, since: options.since,
       until: options.until, outcome: options.outcome, kind: options.kind });
