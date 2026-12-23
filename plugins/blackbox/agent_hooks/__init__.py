@@ -148,9 +148,8 @@ def _python() -> Path:
         "exit 0   # no Python left: the agent goes on (fail-open), and the next hook watch says so\n"
     )
     if not target.exists() or target.read_text(encoding="utf-8-sig") != text:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
-        target.chmod(0o755)
+        atomic_write(target, text, mode=0o755)   # by rename, as install_runner (LES-167): never a cut script, which exits 0
+        target.chmod(0o755)   # WHY not narrow_mode: the mode given at create is cut by the umask; every hook execs this
     return target
 
 
