@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,049 Python files, 157,692 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,050 Python files, 157,400 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -937,7 +937,7 @@ plugins/blackbox/
 | `agent_hooks/` | 58 | 11,754 | `████████` |
 | `community/` | 73 | 10,986 | `███████` |
 | `ruleset/` | 47 | 8,660 | `██████` |
-| `engine/` | 50 | 8,522 | `██████` |
+| `engine/` | 51 | 8,230 | `█████` |
 | `dashboard/` | 66 | 7,924 | `█████` |
 | `sync/` | 41 | 6,806 | `████` |
 | `sdk/` | 47 | 6,651 | `████` |
@@ -2018,7 +2018,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 50 files · 8,522 lines</summary>
+<summary><b><code>engine/</code></b> · 51 files · 8,230 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2040,6 +2040,7 @@ Click a module to open its file list.
 | `custom_agents.py` | A developer's own agent (``bb.agent(name)``, design P7): the label ``custom:<name>`` its checks carry, bound to the |
 | `errors.py` | The engine's side of the error contract: the stable codes, and the envelope every failed v1 answer carries |
 | `facade.py` | The ``Engine``: the one object the v1 handlers (and later the CLI) use over the existing packages |
+| `file_page.py` | The File Shield page and the permissions card on the engine's front: File Shield's reads as public |
 | `findings/__init__.py` | The engine's reads about one stored finding that are not conversation text: the watch rule a finding |
 | `findings/watch.py` | The watch suggestion for one stored finding occurrence |
 | `instances.py` | The agents screen's instances and coverage, read from ``agent_hooks`` and mapped to the public records |

@@ -31,7 +31,7 @@ from typing import TYPE_CHECKING, Generic, Optional, TypeVar
 
 from ..kernel import agent_hosts
 from . import asks, configuration, instances, models, network, notifications, readings, threat_rules
-from .changes import Outcome, through_approvals
+from .file_page import FilePage
 from .jobs import JobBook
 from .proof import sign_proof
 from .verdicts import agent_view, to_finding, to_verdict
@@ -39,9 +39,6 @@ from .wiring import Wiring
 
 if TYPE_CHECKING:   # imported lazily inside the methods
     from .. import audit
-
-#: File Shield's endpoints, as the approval gate judges a write to them (the dashboard's own route for each).
-FILE_SHIELD_API = "/api/shields/file-shield/api/"
 
 API = "v1"
 #: The most findings one page holds, and the most rows read to filter one agent's own.
@@ -80,7 +77,7 @@ def _offset(cursor: Optional[str]) -> int:
     return int(cursor) if cursor and cursor.isdigit() else 0
 
 
-class Engine:
+class Engine(FilePage):
     """The engine's front. *home* is the Blackbox home it serves (named in its health answer); *port* is the
     port its server BOUND — the one its proofs sign, never a port a request names (security review J15: a proof for a
     port taken from the request would let a relay on another port pass)."""
@@ -311,103 +308,6 @@ class Engine:
 
     def job(self, job_id: str) -> Optional[models.Job]:
         return self.jobs.get(job_id)
-
-    # -- the File Shield page (A2, §19): File Shield's front, each change through the approval gate ------------------
-
-    def protected_items(self) -> tuple[models.ProtectedItem, ...]:
-        """The person's protected items, then the built-in ones."""
-        from .. import shields
-        return tuple(readings.protected_record(item) for item in shields.protected_items())
-
-    def file_refusals(self, limit: int = 50) -> tuple[models.FileRefusal, ...]:
-        """The newest refusals of protected items (at most 200), each with the agent instance it belongs to."""
-        from .. import shields
-        return tuple(readings.refusal_record(row) for row in shields.file_refusals(limit=limit, owner_of=instances.finding_owners))
-
-    def file_changes(self, cursor: str = "") -> Page[models.FileChange]:
-        """The helper's real-time changes after *cursor* (a change's ``cursor``; "" from the start). The page's
-        ``next_cursor`` is always where to read on, also when nothing changed. Raises ValueError for a bad cursor."""
-        from .. import shields
-        if cursor and not cursor.isdigit():
-            raise ValueError("cursor is a change's cursor")
-        seq, found = shields.file_changes(since=int(cursor or 0))
-        return Page(items=tuple(readings.change_record(change) for change in found), next_cursor=str(seq))
-
-    def sandbox(self) -> models.SandboxStatus:
-        """The OS sandbox (its profile and launchers brought in step, as the page's read always did)."""
-        from .. import shields
-        return readings.sandbox_record(shields.sandbox_view())
-
-    def protect_item(self, path: str) -> Outcome:
-        """Protect *path* now (stricter, never held); the outcome's value is the protected list."""
-        def apply() -> tuple[models.ProtectedItem, ...]:
-            from .. import shields
-            shields.protect_item(path)
-            return self.protected_items()
-        return through_approvals(FILE_SHIELD_API + "protect", {"path": path}, apply)
-
-    def unprotect_item(self, path: str) -> Outcome:
-        """Stop protecting *path*: it turns protection down, so it waits for the person (held, 428)."""
-        def apply() -> tuple[models.ProtectedItem, ...]:
-            from .. import shields
-            shields.unprotect_item(path)
-            return self.protected_items()
-        return through_approvals(FILE_SHIELD_API + "unprotect", {"path": path}, apply)
-
-    def open_in_sandbox(self, app: str) -> Outcome:
-        """Relaunch GUI editor *app* inside the sandbox (stricter, never held)."""
-        def apply() -> models.SandboxOpened:
-            from .. import shields
-            return models.SandboxOpened(message=shields.open_in_sandbox(app))
-        return through_approvals(FILE_SHIELD_API + "open-protected", {"app": app}, apply)
-
-    # -- the permissions card (A2 F2, §19; DEC-302): one view, its writes through the approval gate ------------------
-
-    def permission_catalogue(self, agent: str = "", project: str = "") -> models.PermissionCatalogue:
-        """The permissions card for every agent and folder, or for one agent and/or one project (File Shield refuses an
-        unknown agent or a too-broad folder with its own words: ``shields.ShieldApiError``)."""
-        from .. import shields
-        return readings.catalogue_record(shields.card_view(agent=agent, project=project, runs=instances.sandboxed_runs))
-
-    def permission_clear(self, change: models.PermissionClear) -> Outcome:
-        """Remove one rule (a loosening when it blocked or asked: held). Answers the card for every agent."""
-        body = {"row": change.row} if change.row else _given(permission=change.permission, agent=change.agent,
-                                                              project=change.project, target=change.target)
-        return self._card_change("permission-clear", body)
-
-    def folder_set(self, change: models.FolderSet) -> Outcome:
-        """Keep a folder from agents in one scope: File Shield's ``folder-set``, judged as its route is (a widening,
-        none -> read, is held). Answers the card for every agent."""
-        body = {"path": change.path, "access": change.access, **_given(agent=change.agent, project=change.project)}
-        return self._card_change("folder-set", body)
-
-    def folder_clear(self, change: models.FolderClear) -> Outcome:
-        body = {"row": change.row} if change.row else _given(path=change.path, agent=change.agent, project=change.project)
-        return self._card_change("folder-clear", body)
-
-    def open_place_accept(self, change: models.OpenPlaceChange) -> Outcome:
-        """Accept a place this machine could not close as open (a loosening: held)."""
-        return self._card_change("open-place-accept", {"path": change.path})
-
-    def open_place_clear(self, change: models.OpenPlaceChange) -> Outcome:
-        return self._card_change("open-place-clear", {"row": change.row} if change.row else {"path": change.path})
-
-    def stop_for_restart(self, change: models.AgentStop) -> Outcome:
-        """Stop a running agent that still has its old permissions, so it restarts with the new ones (held: the person
-        confirms it)."""
-        return self._card_change("stop-agent", {"instance": change.instance})
-
-    def _card_change(self, name: str, body: dict) -> Outcome:
-        def apply() -> models.PermissionCatalogue:
-            from .. import shields
-            shields.card_write(name, body, runs=instances.sandboxed_runs)
-            return self.permission_catalogue()
-        return through_approvals(FILE_SHIELD_API + name, body, apply)
-
-
-def _given(**fields: str) -> dict:
-    """Only the fields a request gave: the shield reads a missing scope as "every one", never an empty name."""
-    return {name: value for name, value in fields.items() if value}
 
 
 __all__ = ["API", "Engine", "Page"]
