@@ -15,15 +15,21 @@ not tell (no answer in time, or an answer that is not the shape): the caller tru
 WHY only files this user or root owns and nobody else can write (the security review's AV1): the lookup is a program
 this process runs, chosen by files on disk; if another user could change the folder, the script, the record naming
 the interpreter or the interpreter itself (its target, through a venv's link), they could make the proof say what
-they like. Such a lookup is not run, and the proof can not tell.
+they like. Such a lookup is not run, and the proof can not tell. The same holds for every folder ABOVE them (a
+folder others can write lets them swap what is inside), for a venv's ``pyvenv.cfg`` (``-I -S`` does not stop Python
+reading it), and for the interpreter's binary itself: it must hash as the install recorded it
+(``interpreter_hashes``, the hook runner's own record). A root-owned sticky folder (``/tmp``) is the one shared
+folder allowed above them: nobody else can replace what is in it.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import stat
 import subprocess
+from functools import lru_cache
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Optional
@@ -34,6 +40,10 @@ RECORD_FILE = "judge-here.json"
 LOOKUP_FILE = "dashboard_lookup.py"
 #: The most of the record and the answer read.
 MAX_BYTES = 64 * 1024
+#: The record's key for the interpreters' SHA-256s (``kernel.agent_hosts.runner_record.HASHES_KEY``).
+HASHES_KEY = "interpreter_hashes"
+#: The most bytes hashed of one binary (a standalone Python is tens of MB).
+MAX_HASH_BYTES = 256 * 1024 * 1024
 
 
 @dataclass(frozen=True)
@@ -44,14 +54,78 @@ class ListenerFound:
     start: int
 
 
-def _recorded_interpreter(folder: Path) -> str:
+def _record(folder: Path) -> dict:
     try:
         with open(folder / RECORD_FILE, "rb") as handle:
             record = json.loads(handle.read(MAX_BYTES).decode("utf-8-sig"))
     except (OSError, ValueError):
-        return ""
-    listed = record.get("interpreters") if isinstance(record, dict) else None
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
+def _recorded_interpreter(folder: Path) -> str:
+    listed = _record(folder).get("interpreters")
     return next((each for each in listed or () if isinstance(each, str) and os.path.isabs(each)), "")
+
+
+def _recorded_hash(folder: Path, interpreter: str) -> str:
+    found = _record(folder).get(HASHES_KEY)
+    digest = found.get(interpreter) if isinstance(found, dict) else None
+    return digest if isinstance(digest, str) else ""
+
+
+@lru_cache(maxsize=8)
+def _digest(path: str, _identity: tuple) -> str:
+    """*path*'s SHA-256, cached on what a change can not keep (inode, size, change and modification times)."""
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+            if handle.tell() > MAX_HASH_BYTES:
+                return ""
+    return digest.hexdigest()
+
+
+def _hash_matches(interpreter: str, want: str) -> bool:
+    try:
+        found = os.stat(interpreter)
+        return bool(want) and _digest(os.path.realpath(interpreter), (found.st_ino, found.st_size, found.st_ctime_ns,
+                                                                      found.st_mtime_ns)) == want
+    except OSError:
+        return False
+
+
+def _safe_folder(path: str) -> bool:
+    """A folder above a trusted file: this user's or root's and nobody else may write it, or root's sticky one."""
+    try:
+        found = os.stat(path)
+    except OSError:
+        return False
+    mine = os.getuid()   # windows-footgun: ok — this module is macOS's alone (listener.py calls it on darwin only)
+    open_to_others = found.st_mode & (stat.S_IWGRP | stat.S_IWOTH)
+    return found.st_uid in (mine, 0) and (not open_to_others or (found.st_uid == 0 and bool(found.st_mode & stat.S_ISVTX)))
+
+
+def _chain_safe(path: str) -> bool:
+    """Every folder above *path*, up to the root, is a safe one."""
+    folder = os.path.dirname(os.path.abspath(path))
+    while True:
+        if not _safe_folder(folder):
+            return False
+        parent = os.path.dirname(folder)
+        if parent == folder:
+            return True
+        folder = parent
+
+
+def _interpreter_trusted(interpreter: str, want: str) -> bool:
+    """The interpreter, its link's folders and its binary's folders, a venv's pyvenv.cfg, and its binary's hash."""
+    real = os.path.realpath(interpreter)
+    configs = [os.path.join(folder, "pyvenv.cfg") for folder in (os.path.dirname(interpreter),
+                                                                  os.path.dirname(os.path.dirname(interpreter)))]
+    return (_only_ours(Path(interpreter)) and _chain_safe(interpreter) and _chain_safe(real)
+            and all(_only_ours(Path(config)) for config in configs if os.path.lexists(config))
+            and _hash_matches(interpreter, want))
 
 
 def _only_ours(path: Path) -> bool:
@@ -70,7 +144,9 @@ def lookup_installed(home: Path) -> bool:
     folder = Path(home) / "agent-hooks"
     interpreter = _recorded_interpreter(folder)
     return (bool(interpreter) and (folder / LOOKUP_FILE).is_file()
-            and all(_only_ours(path) for path in (folder, folder / LOOKUP_FILE, folder / RECORD_FILE, Path(interpreter))))
+            and all(_only_ours(path) for path in (folder, folder / LOOKUP_FILE, folder / RECORD_FILE))
+            and _chain_safe(str(folder / LOOKUP_FILE))
+            and _interpreter_trusted(interpreter, _recorded_hash(folder, interpreter)))
 
 
 def listener_of(port: int, home: Path) -> Optional[ListenerFound]:

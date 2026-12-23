@@ -224,7 +224,8 @@ const scenarios: Record<string, () => Promise<void>> = {
       writeFileSync(join(folder, "engine.json"), JSON.stringify({ ...record, pid }));
       if (lookup) {
         copyFileSync(process.env.BLACKBOX_TEST_LOOKUP ?? "", join(folder, "agent-hooks", "dashboard_lookup.py"));
-        writeFileSync(join(folder, "agent-hooks", "judge-here.json"), JSON.stringify({ interpreters: [process.env.BLACKBOX_TEST_PYTHON] }));
+        writeFileSync(join(folder, "agent-hooks", "judge-here.json"), JSON.stringify({ interpreters: [process.env.BLACKBOX_TEST_PYTHON],
+          interpreter_hashes: { [process.env.BLACKBOX_TEST_PYTHON ?? ""]: process.env.BLACKBOX_TEST_PYTHON_SHA256 } }));
       }
       return folder;
     };

@@ -55,6 +55,7 @@ if str(REPO / "plugins" / "blackbox" / "sdk" / "python") not in sys.path:
 import blackbox
 from blackbox import errors, models, proof
 from blackbox.testing import FakeEngine
+from _lookup_record import runner_record, sha256_of
 
 RUN_SECONDS = 60
 #: The engine's default port: no target of this suite listens on it, so a help link naming it names no target.
@@ -439,7 +440,7 @@ def _py_listener_proof(fake, _pause):
         (folder / "engine.json").write_text(json.dumps({**record, "pid": pid}), encoding="utf-8")
         if lookup:
             shutil.copyfile(LOOKUP_SOURCE, folder / "agent-hooks" / "dashboard_lookup.py")
-            (folder / "agent-hooks" / "judge-here.json").write_text(json.dumps({"interpreters": [sys.executable]}),
+            (folder / "agent-hooks" / "judge-here.json").write_text(runner_record(sys.executable),
                                                                    encoding="utf-8")
         return folder
     got = {"recorded": blackbox.prove_listener(record["port"], home("recorded", record["pid"], True)),
@@ -843,7 +844,8 @@ def _run_python(fake, scenario: str) -> None:
 def _run_typescript(fake, scenario: str) -> None:
     keep = {name: os.environ[name] for name in ("PATH", "HOME", "TMPDIR", "LANG") if name in os.environ}
     env = {**keep, "BLACKBOX_HOME": str(fake.home), "EXPECTED_SECRET": fake.key,
-           "BLACKBOX_TEST_LOOKUP": str(LOOKUP_SOURCE), "BLACKBOX_TEST_PYTHON": sys.executable}
+           "BLACKBOX_TEST_LOOKUP": str(LOOKUP_SOURCE), "BLACKBOX_TEST_PYTHON": sys.executable,
+           "BLACKBOX_TEST_PYTHON_SHA256": sha256_of(sys.executable)}
     process = subprocess.Popen([str(TSX), "test/scenarios.ts", scenario], cwd=TS, env=env, text=True,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
