@@ -14,11 +14,17 @@ and the head as ``next_cursor``.
 
 from __future__ import annotations
 
+import re
 import secrets
 import threading
 import time
 
 from .. import models
+
+
+#: The kinds a real engine sends: the contract's ``Event.kind`` (read from the generated record, so the two can not
+#: drift; Python keeps a postponed annotation with either quote), without ``gap``, which a reader gets and nobody sends.
+KINDS = frozenset(re.findall(r"""['"]([^'"]+)['"]""", str(models.Event.__annotations__["kind"]))) - {"gap"}
 
 
 class EventLog:
@@ -32,7 +38,10 @@ class EventLog:
         self._new_event = threading.Condition()
 
     def emit(self, kind: str, ref: str = "", summary: str = "") -> models.Event:
-        """Append one event (the oldest beyond ``max_events`` are dropped) and wake long-polls."""
+        """Append one event (the oldest beyond ``max_events`` are dropped) and wake long-polls. A kind a real engine
+        never sends (:data:`KINDS`) raises ValueError: a test must not pass on events no Blackbox gives."""
+        if kind not in KINDS:
+            raise ValueError(f"a real Blackbox never sends an event of kind {kind!r}; it sends {sorted(KINDS)}")
         with self._new_event:
             self._seq += 1
             event = models.Event(cursor=f"{self._epoch}.{self._seq}", kind=kind, at=time.time(), ref=ref,

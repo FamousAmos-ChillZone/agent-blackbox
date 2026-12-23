@@ -2137,14 +2137,10 @@
           "kind": {
             "enum": [
               "finding",
-              "verdict.blocked",
               "ask.waiting",
               "ask.answered",
               "approval.waiting",
               "approval.done",
-              "shield.changed",
-              "protection.changed",
-              "health.changed",
               "gap"
             ],
             "type": "string"

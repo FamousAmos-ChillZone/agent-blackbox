@@ -289,7 +289,7 @@ export interface NotificationPolicy {
 /** One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip. */
 export interface Event {
     cursor: string;
-    kind: "finding" | "verdict.blocked" | "ask.waiting" | "ask.answered" | "approval.waiting" | "approval.done" | "shield.changed" | "protection.changed" | "health.changed" | "gap" | (string & {});
+    kind: "finding" | "ask.waiting" | "ask.answered" | "approval.waiting" | "approval.done" | "gap" | (string & {});
     at?: number;
     ref?: string;
     summary?: string;

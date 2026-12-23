@@ -38,6 +38,7 @@ import time
 from dataclasses import dataclass
 from typing import Optional
 
+from .....kernel import event_log
 from .model import PermissionRequest
 
 logger = logging.getLogger(__name__)
@@ -155,7 +156,15 @@ def raise_request(permission: str, agent: str, instance: str, project: str, what
                                     target=target, expires=now + (WAITING_ANSWER_SECONDS if waiting else ANSWER_SECONDS))
         _open[request.id] = request
         recent.append(now)
-        return request
+    _announce("ask.waiting", request)   # WHY after the lock: told only once the request is kept (after-commit)
+    return request
+
+
+def _announce(kind: str, request: PermissionRequest) -> None:
+    """Tell an event about *request*, as its agent and instance may read it: the agent type and the permission only,
+    never the project, the agent's words or the owner's sentence (``Ask.text`` is the owner's alone)."""
+    event_log.emit(kind, request.id, f"{request.agent or 'An agent'} asks for {request.permission}",
+                   agent=request.agent, instance=request.instance)
 
 
 OPEN, COOLING = "open", "cooling"
@@ -190,7 +199,10 @@ def get(request_id: str) -> Optional[PermissionRequest]:
 def take(request_id: str) -> Optional[PermissionRequest]:
     """Removes and answers the open request *request_id* (None when there is none)."""
     with _lock:
-        return _open.pop(request_id, None)
+        taken = _open.pop(request_id, None)
+    if taken is not None:
+        _announce("ask.answered", taken)
+    return taken
 
 
 def keep_blocked(request: PermissionRequest, now: Optional[float] = None) -> None:

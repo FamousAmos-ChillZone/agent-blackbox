@@ -853,7 +853,7 @@ One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names wh
 | `cursor` | text | yes |
 | `gap_from` | text or null | no |
 | `gap_to` | text or null | no |
-| `kind` | `finding` \| `verdict.blocked` \| `ask.waiting` \| `ask.answered` \| `approval.waiting` \| `approval.done` \| `shield.changed` \| `protection.changed` \| `health.changed` \| `gap` | yes |
+| `kind` | `finding` \| `ask.waiting` \| `ask.answered` \| `approval.waiting` \| `approval.done` \| `gap` | yes |
 | `ref` | text | no |
 | `summary` | text | no |
 

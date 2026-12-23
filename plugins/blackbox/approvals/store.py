@@ -41,6 +41,7 @@ import time
 from collections import OrderedDict
 from typing import Callable, Optional
 
+from ..kernel import event_log
 from .companion import Caller, CompanionPin, bound_to, named
 from .held import Held, answer_message, body_digest, decoded_key, fingerprint, kind_of, pair_message, sign
 
@@ -61,6 +62,12 @@ REPAIR_REASON = "Pair a companion app in place of the paired one: it will be abl
 REPLACE_REASON = "Replace your paired companion app"
 #: Where a held request is (:meth:`Approvals.state`).
 WAITING, APPROVED, GONE = "waiting", "approved", "gone"
+
+
+def _announce(kind: str, held: Held) -> None:
+    """Tell an event about *held*: no agent's (agent ""), so only the person's own programs read it, with the words
+    ``approvals.waiting`` shows them (BB-142: the companion app learns of a held change without polling)."""
+    event_log.emit(kind, held.id, "; ".join(str(reason) for reason in held.reasons))
 
 
 class Approvals:
@@ -192,7 +199,8 @@ class Approvals:
             self._held[held.id] = held
             while len(self._held) > MAX_HELD:
                 self._held.popitem(last=False)
-            return held
+        _announce("approval.waiting", held)   # WHY after the lock: told only once the change is held (after-commit)
+        return held
 
     def waiting(self) -> list[Held]:
         """The requests still waiting for an answer, oldest first."""
@@ -234,7 +242,8 @@ class Approvals:
                 self._denied[held.id] = None
                 while len(self._denied) > MAX_HELD:
                     self._denied.popitem(last=False)
-            return True
+        _announce("approval.done", held)
+        return True
 
     def get(self, request_id: str) -> Optional[Held]:
         """The change *request_id* while it is held (waiting or approved), else None."""
@@ -260,7 +269,8 @@ class Approvals:
             if held is None or held.approved_at is not None:
                 return False
             held.approved_at = self._clock()
-            return True
+        _announce("approval.done", held)
+        return True
 
     def challenge(self, request_id: str) -> Optional[str]:
         """A one-time challenge for confirming *request_id* from the person's own terminal

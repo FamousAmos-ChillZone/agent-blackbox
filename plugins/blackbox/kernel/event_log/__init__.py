@@ -28,6 +28,10 @@ from typing import Any, Iterable, Optional
 from .. import constants
 from ..bounded_files import append_line, atomic_write, file_lock, read_json_object, read_jsonl
 
+#: The kinds the engine writes, each from the one place that makes it happen (BB-142): a finding (``audit``), an
+#: agent's ask opened or answered (File Shield's request store), a change held for the person or answered
+#: (``approvals``). ``gap`` is no written kind: a reader gets it. The contract's ``Event.kind`` is exactly these.
+KINDS = ("finding", "ask.waiting", "ask.answered", "approval.waiting", "approval.done")
 #: The events kept; older ones are gone (a reader behind them gets a gap).
 MAX_EVENTS = 5000
 #: Trim when this many events were added since (trimming rewrites the file).
@@ -99,7 +103,11 @@ def _append(event: dict, epoch: str, seq: int) -> None:
 def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "", instance: str = "") -> Optional[dict]:
     """Append one event; return it, or None when it could not be written (a warning says so). *agent* is the agent
     type, *instance* the agent instance's session key it is about ("" when none): an agent reads only its own
-    instance's events (U1)."""
+    instance's events (U1). A kind not in :data:`KINDS` is refused (None, a warning): the contract names only what is
+    sent."""
+    if kind not in KINDS:
+        logger.warning("blackbox: an event of unknown kind %r was not written", kind)
+        return None
     try:
         folder().mkdir(parents=True, exist_ok=True)
         with file_lock(folder() / "lock", timeout_s=LOCK_SECONDS) as held:
@@ -157,4 +165,4 @@ def stamp() -> Any:
         return None
 
 
-__all__ = ["MAX_EVENTS", "TRIM_EVERY", "Page", "after", "emit", "folder", "stamp"]
+__all__ = ["KINDS", "MAX_EVENTS", "TRIM_EVERY", "Page", "after", "emit", "folder", "stamp"]

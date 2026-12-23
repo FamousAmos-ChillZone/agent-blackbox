@@ -16,15 +16,18 @@
 
 ## Which events Blackbox sends
 
-Today Blackbox sends two kinds:
+| Kind | When | `ref` | Who sees it |
+|---|---|---|---|
+| `finding` | a new finding is written | the finding's id | the person's programs; an agent its own |
+| `ask.waiting` | an agent asks for a permission | the ask's id | the person's programs; that agent's own session |
+| `ask.answered` | the person answered that ask | the ask's id | the same |
+| `approval.waiting` | a change is held for the person | the approval's id | the person's programs only |
+| `approval.done` | the person approved or denied it | the approval's id | the person's programs only |
+| `gap` | events were missed (see [below](#gaps-when-events-were-missed)) | | every reader |
 
-- `finding`: each new finding, as it is written;
-- `gap`: events were missed (see [below](#gaps-when-events-were-missed)).
-
-The API also names `verdict.blocked`, `ask.waiting`, `ask.answered`, `approval.waiting`, `approval.done`,
-`shield.changed`, `protection.changed` and `health.changed`. Blackbox does not send these yet, so do not wait for
-them. To see asks and held changes, read `bb.permissions.requests()` and `bb.approvals.waiting()`. Write your code
-so it ignores a kind it does not know: a newer Blackbox may send more.
+An ask's summary names only the agent and the permission. Read the ask itself (`bb.permissions.requests()`) or the
+held change (`bb.approvals.get(id)`) for the rest. A held change that runs out only leaves `bb.approvals.waiting()`:
+no event says so. Write your code so it ignores a kind it does not know: a newer Blackbox may send more.
 
 ## Stream events, and carry on where you stopped
 

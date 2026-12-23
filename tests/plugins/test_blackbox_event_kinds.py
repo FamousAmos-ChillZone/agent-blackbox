@@ -51,8 +51,9 @@ def test_an_agents_ask_and_its_answer_are_events_about_that_agent_only(log):
     assert opened is not None
     requests.take(opened.id)
     events = _events(log)
-    assert [(row["kind"], row["ref"], row["agent"], row["instance"]) for row in events] == [
-        ("ask.waiting", opened.id, "codex", "codex:1"), ("ask.answered", opened.id, "codex", "codex:1")]
+    assert [(row["kind"], row["ref"], row["agent"]) for row in events] == [
+        ("ask.waiting", opened.id, "codex"), ("ask.answered", opened.id, "codex")]
+    assert len(_events(log, agent="codex", instance="codex:1")) == 2 and _events(log, agent="codex", instance="codex:2") == []
     for row in events:
         assert "secret-project" not in row["summary"] and "example.invalid" not in row["summary"]
     assert _events(log, agent="claude-code") == []
