@@ -94,6 +94,20 @@ function nested(value: unknown, decode: (body: unknown) => unknown): unknown {
   if (Array.isArray(value)) return value.map(decode);
   return value !== null && typeof value === "object" ? decode(value) : value;
 }
+
+/** One field: its name, its default when missing (null: the record must carry it), and its record's decoder. */
+type Field = readonly [name: string, fallback: (() => unknown) | null, decode?: (body: unknown) => unknown];
+
+/** *body* as the record named *record* with these *spec* fields, the rest of its fields kept (Table: one reader). */
+function decodeWith(body: unknown, record: string, spec: readonly Field[]): Json {
+  const d = fields(body);
+  const out: Json = { ...d };
+  for (const [name, fallback, decode] of spec) {
+    if (name in d) out[name] = decode ? nested(d[name], decode) : d[name];
+    else out[name] = fallback === null ? need(d, name, record) : fallback();
+  }
+  return out;
+}
 """
 
 
@@ -107,16 +121,15 @@ def _default(fact: models.FieldFact) -> str:
 
 
 def _decoder(name: str, model: type) -> str:
-    lines = ["", f"export function decode{name}(body: unknown): m.{name} {{", "  const d = fields(body);",
-             "  return {", "    ...d,"]
+    """One record's decoder: its field table, read by ``decodeWith`` (a table, so no decoder grows a branch per field)."""
+    rows = []
     for fact in models.fields_of(model):
-        key = json.dumps(fact.name)
-        value = f"need(d, {key}, {json.dumps(name)})" if fact.required else f"d[{key}]"
-        if fact.kind == "record":
-            value = f"nested({value}, decode{fact.inner.__name__})"
-        lines.append(f"    {key}: {value}," if fact.required else f"    {key}: {key} in d ? {value} : {_default(fact)},")
-    lines += [f"  }} as unknown as m.{name};", "}"]
-    return "\n".join(lines)
+        fallback = "null" if fact.required else f"() => {_default(fact)}"
+        decode = f", decode{fact.inner.__name__}" if fact.kind == "record" else ""
+        rows.append(f"  [{json.dumps(fact.name)}, {fallback}{decode}],")
+    return "\n".join(["", f"const {name.upper()}_FIELDS: readonly Field[] = [", *rows, "];", "",
+                      f"export function decode{name}(body: unknown): m.{name} {{",
+                      f"  return decodeWith(body, {json.dumps(name)}, {name.upper()}_FIELDS) as unknown as m.{name};", "}"])
 
 
 def typescript_decoders_text() -> str:

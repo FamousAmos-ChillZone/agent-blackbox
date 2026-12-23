@@ -22,1488 +22,1502 @@ function nested(value: unknown, decode: (body: unknown) => unknown): unknown {
   return value !== null && typeof value === "object" ? decode(value) : value;
 }
 
-export function decodeHealth(body: unknown): m.Health {
+/** One field: its name, its default when missing (null: the record must carry it), and its record's decoder. */
+type Field = readonly [name: string, fallback: (() => unknown) | null, decode?: (body: unknown) => unknown];
+
+/** *body* as the record named *record* with these *spec* fields, the rest of its fields kept (Table: one reader). */
+function decodeWith(body: unknown, record: string, spec: readonly Field[]): Json {
   const d = fields(body);
-  return {
-    ...d,
-    "state": need(d, "state", "Health"),
-    "api": "api" in d ? d["api"] : "",
-    "engine_version": "engine_version" in d ? d["engine_version"] : "",
-    "home": "home" in d ? d["home"] : "",
-    "instance_id": "instance_id" in d ? d["instance_id"] : "",
-    "proof": "proof" in d ? d["proof"] : null,
-  } as unknown as m.Health;
+  const out: Json = { ...d };
+  for (const [name, fallback, decode] of spec) {
+    if (name in d) out[name] = decode ? nested(d[name], decode) : d[name];
+    else out[name] = fallback === null ? need(d, name, record) : fallback();
+  }
+  return out;
 }
+
+const HEALTH_FIELDS: readonly Field[] = [
+  ["state", null],
+  ["api", () => ""],
+  ["engine_version", () => ""],
+  ["home", () => ""],
+  ["instance_id", () => ""],
+  ["proof", () => null],
+];
+
+export function decodeHealth(body: unknown): m.Health {
+  return decodeWith(body, "Health", HEALTH_FIELDS) as unknown as m.Health;
+}
+
+const FINDING_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["category", null],
+  ["severity", null],
+  ["title", () => ""],
+  ["tier", () => "custom"],
+  ["confirmed", () => false],
+  ["tool", () => ""],
+  ["kind", () => null],
+  ["rule", () => ""],
+  ["advice", () => ""],
+  ["at", () => null],
+  ["agent", () => ""],
+  ["project", () => ""],
+  ["matched", () => ""],
+  ["evidence", () => ""],
+  ["fields", () => {}],
+  ["key", () => ""],
+  ["blocking", () => false],
+  ["rank", () => 0],
+  ["event", () => ""],
+  ["decision", () => ""],
+  ["found_in", () => ""],
+  ["session", () => ""],
+  ["folder", () => ""],
+  ["after_install", () => false],
+  ["occurrence", () => ""],
+  ["source", () => "heuristic"],
+  ["host_agent", () => ""],
+];
 
 export function decodeFinding(body: unknown): m.Finding {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "Finding"),
-    "category": need(d, "category", "Finding"),
-    "severity": need(d, "severity", "Finding"),
-    "title": "title" in d ? d["title"] : "",
-    "tier": "tier" in d ? d["tier"] : "custom",
-    "confirmed": "confirmed" in d ? d["confirmed"] : false,
-    "tool": "tool" in d ? d["tool"] : "",
-    "kind": "kind" in d ? d["kind"] : null,
-    "rule": "rule" in d ? d["rule"] : "",
-    "advice": "advice" in d ? d["advice"] : "",
-    "at": "at" in d ? d["at"] : null,
-    "agent": "agent" in d ? d["agent"] : "",
-    "project": "project" in d ? d["project"] : "",
-    "matched": "matched" in d ? d["matched"] : "",
-    "evidence": "evidence" in d ? d["evidence"] : "",
-    "fields": "fields" in d ? d["fields"] : {},
-    "key": "key" in d ? d["key"] : "",
-    "blocking": "blocking" in d ? d["blocking"] : false,
-    "rank": "rank" in d ? d["rank"] : 0,
-    "event": "event" in d ? d["event"] : "",
-    "decision": "decision" in d ? d["decision"] : "",
-    "found_in": "found_in" in d ? d["found_in"] : "",
-    "session": "session" in d ? d["session"] : "",
-    "folder": "folder" in d ? d["folder"] : "",
-    "after_install": "after_install" in d ? d["after_install"] : false,
-    "occurrence": "occurrence" in d ? d["occurrence"] : "",
-    "source": "source" in d ? d["source"] : "heuristic",
-    "host_agent": "host_agent" in d ? d["host_agent"] : "",
-  } as unknown as m.Finding;
+  return decodeWith(body, "Finding", FINDING_FIELDS) as unknown as m.Finding;
 }
+
+const VERDICT_FIELDS: readonly Field[] = [
+  ["decision", null],
+  ["checked", () => true],
+  ["reason", () => ""],
+  ["message", () => ""],
+  ["findings", () => [], decodeFinding],
+  ["overridden", () => false],
+  ["ask_id", () => null],
+  ["doc_url", () => ""],
+];
 
 export function decodeVerdict(body: unknown): m.Verdict {
-  const d = fields(body);
-  return {
-    ...d,
-    "decision": need(d, "decision", "Verdict"),
-    "checked": "checked" in d ? d["checked"] : true,
-    "reason": "reason" in d ? d["reason"] : "",
-    "message": "message" in d ? d["message"] : "",
-    "findings": "findings" in d ? nested(d["findings"], decodeFinding) : [],
-    "overridden": "overridden" in d ? d["overridden"] : false,
-    "ask_id": "ask_id" in d ? d["ask_id"] : null,
-    "doc_url": "doc_url" in d ? d["doc_url"] : "",
-  } as unknown as m.Verdict;
+  return decodeWith(body, "Verdict", VERDICT_FIELDS) as unknown as m.Verdict;
 }
+
+const CHECKREQUEST_FIELDS: readonly Field[] = [
+  ["tool", null],
+  ["args", () => {}],
+  ["cwd", () => ""],
+  ["agent", () => null],
+];
 
 export function decodeCheckRequest(body: unknown): m.CheckRequest {
-  const d = fields(body);
-  return {
-    ...d,
-    "tool": need(d, "tool", "CheckRequest"),
-    "args": "args" in d ? d["args"] : {},
-    "cwd": "cwd" in d ? d["cwd"] : "",
-    "agent": "agent" in d ? d["agent"] : null,
-  } as unknown as m.CheckRequest;
+  return decodeWith(body, "CheckRequest", CHECKREQUEST_FIELDS) as unknown as m.CheckRequest;
 }
+
+const ASKCHOICE_FIELDS: readonly Field[] = [
+  ["choice", null],
+  ["label", () => ""],
+];
 
 export function decodeAskChoice(body: unknown): m.AskChoice {
-  const d = fields(body);
-  return {
-    ...d,
-    "choice": need(d, "choice", "AskChoice"),
-    "label": "label" in d ? d["label"] : "",
-  } as unknown as m.AskChoice;
+  return decodeWith(body, "AskChoice", ASKCHOICE_FIELDS) as unknown as m.AskChoice;
 }
+
+const ASK_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["agent", null],
+  ["capability", null],
+  ["what", () => ""],
+  ["state", () => "waiting"],
+  ["asked_at", () => 0.0],
+  ["detail", () => ""],
+  ["answers", () => [], decodeAskChoice],
+  ["default", () => ""],
+  ["project_choice", () => ""],
+];
 
 export function decodeAsk(body: unknown): m.Ask {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "Ask"),
-    "agent": need(d, "agent", "Ask"),
-    "capability": need(d, "capability", "Ask"),
-    "what": "what" in d ? d["what"] : "",
-    "state": "state" in d ? d["state"] : "waiting",
-    "asked_at": "asked_at" in d ? d["asked_at"] : 0.0,
-    "detail": "detail" in d ? d["detail"] : "",
-    "answers": "answers" in d ? nested(d["answers"], decodeAskChoice) : [],
-    "default": "default" in d ? d["default"] : "",
-    "project_choice": "project_choice" in d ? d["project_choice"] : "",
-  } as unknown as m.Ask;
+  return decodeWith(body, "Ask", ASK_FIELDS) as unknown as m.Ask;
 }
+
+const ASKREQUEST_FIELDS: readonly Field[] = [
+  ["capability", null],
+  ["what", () => ""],
+  ["reason", () => ""],
+];
 
 export function decodeAskRequest(body: unknown): m.AskRequest {
-  const d = fields(body);
-  return {
-    ...d,
-    "capability": need(d, "capability", "AskRequest"),
-    "what": "what" in d ? d["what"] : "",
-    "reason": "reason" in d ? d["reason"] : "",
-  } as unknown as m.AskRequest;
+  return decodeWith(body, "AskRequest", ASKREQUEST_FIELDS) as unknown as m.AskRequest;
 }
+
+const ASKANSWER_FIELDS: readonly Field[] = [
+  ["answer", null],
+  ["project", () => false],
+];
 
 export function decodeAskAnswer(body: unknown): m.AskAnswer {
-  const d = fields(body);
-  return {
-    ...d,
-    "answer": need(d, "answer", "AskAnswer"),
-    "project": "project" in d ? d["project"] : false,
-  } as unknown as m.AskAnswer;
+  return decodeWith(body, "AskAnswer", ASKANSWER_FIELDS) as unknown as m.AskAnswer;
 }
+
+const APPROVAL_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["summary", () => ""],
+  ["state", () => "waiting"],
+  ["expires_at", () => 0.0],
+  ["reasons", () => []],
+  ["route", () => ""],
+  ["body_sha256", () => ""],
+];
 
 export function decodeApproval(body: unknown): m.Approval {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "Approval"),
-    "summary": "summary" in d ? d["summary"] : "",
-    "state": "state" in d ? d["state"] : "waiting",
-    "expires_at": "expires_at" in d ? d["expires_at"] : 0.0,
-    "reasons": "reasons" in d ? d["reasons"] : [],
-    "route": "route" in d ? d["route"] : "",
-    "body_sha256": "body_sha256" in d ? d["body_sha256"] : "",
-  } as unknown as m.Approval;
+  return decodeWith(body, "Approval", APPROVAL_FIELDS) as unknown as m.Approval;
 }
+
+const APPROVALANSWER_FIELDS: readonly Field[] = [
+  ["approve", null],
+  ["proof", null],
+];
 
 export function decodeApprovalAnswer(body: unknown): m.ApprovalAnswer {
-  const d = fields(body);
-  return {
-    ...d,
-    "approve": need(d, "approve", "ApprovalAnswer"),
-    "proof": need(d, "proof", "ApprovalAnswer"),
-  } as unknown as m.ApprovalAnswer;
+  return decodeWith(body, "ApprovalAnswer", APPROVALANSWER_FIELDS) as unknown as m.ApprovalAnswer;
 }
+
+const APPROVALCHALLENGE_FIELDS: readonly Field[] = [
+  ["nonce", null],
+  ["folder", null],
+];
 
 export function decodeApprovalChallenge(body: unknown): m.ApprovalChallenge {
-  const d = fields(body);
-  return {
-    ...d,
-    "nonce": need(d, "nonce", "ApprovalChallenge"),
-    "folder": need(d, "folder", "ApprovalChallenge"),
-  } as unknown as m.ApprovalChallenge;
+  return decodeWith(body, "ApprovalChallenge", APPROVALCHALLENGE_FIELDS) as unknown as m.ApprovalChallenge;
 }
+
+const PERMISSION_FIELDS: readonly Field[] = [
+  ["capability", null],
+  ["mode", null],
+  ["agent", () => null],
+  ["project", () => null],
+];
 
 export function decodePermission(body: unknown): m.Permission {
-  const d = fields(body);
-  return {
-    ...d,
-    "capability": need(d, "capability", "Permission"),
-    "mode": need(d, "mode", "Permission"),
-    "agent": "agent" in d ? d["agent"] : null,
-    "project": "project" in d ? d["project"] : null,
-  } as unknown as m.Permission;
+  return decodeWith(body, "Permission", PERMISSION_FIELDS) as unknown as m.Permission;
 }
+
+const PERMISSIONCHANGE_FIELDS: readonly Field[] = [
+  ["capability", null],
+  ["mode", null],
+  ["agents", () => []],
+  ["project", () => null],
+];
 
 export function decodePermissionChange(body: unknown): m.PermissionChange {
-  const d = fields(body);
-  return {
-    ...d,
-    "capability": need(d, "capability", "PermissionChange"),
-    "mode": need(d, "mode", "PermissionChange"),
-    "agents": "agents" in d ? d["agents"] : [],
-    "project": "project" in d ? d["project"] : null,
-  } as unknown as m.PermissionChange;
+  return decodeWith(body, "PermissionChange", PERMISSIONCHANGE_FIELDS) as unknown as m.PermissionChange;
 }
+
+const SHIELDROW_FIELDS: readonly Field[] = [
+  ["icon", () => ""],
+  ["state", () => ""],
+  ["text", () => ""],
+  ["sub", () => ""],
+  ["logo", () => ""],
+];
 
 export function decodeShieldRow(body: unknown): m.ShieldRow {
-  const d = fields(body);
-  return {
-    ...d,
-    "icon": "icon" in d ? d["icon"] : "",
-    "state": "state" in d ? d["state"] : "",
-    "text": "text" in d ? d["text"] : "",
-    "sub": "sub" in d ? d["sub"] : "",
-    "logo": "logo" in d ? d["logo"] : "",
-  } as unknown as m.ShieldRow;
+  return decodeWith(body, "ShieldRow", SHIELDROW_FIELDS) as unknown as m.ShieldRow;
 }
+
+const SHIELDSECTION_FIELDS: readonly Field[] = [
+  ["title", () => ""],
+  ["help", () => ""],
+  ["rows", () => [], decodeShieldRow],
+];
 
 export function decodeShieldSection(body: unknown): m.ShieldSection {
-  const d = fields(body);
-  return {
-    ...d,
-    "title": "title" in d ? d["title"] : "",
-    "help": "help" in d ? d["help"] : "",
-    "rows": "rows" in d ? nested(d["rows"], decodeShieldRow) : [],
-  } as unknown as m.ShieldSection;
+  return decodeWith(body, "ShieldSection", SHIELDSECTION_FIELDS) as unknown as m.ShieldSection;
 }
+
+const SHIELDOPTION_FIELDS: readonly Field[] = [
+  ["name", null],
+  ["values", () => []],
+];
 
 export function decodeShieldOption(body: unknown): m.ShieldOption {
-  const d = fields(body);
-  return {
-    ...d,
-    "name": need(d, "name", "ShieldOption"),
-    "values": "values" in d ? d["values"] : [],
-  } as unknown as m.ShieldOption;
+  return decodeWith(body, "ShieldOption", SHIELDOPTION_FIELDS) as unknown as m.ShieldOption;
 }
+
+const SHIELDSTATUS_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["name", () => ""],
+  ["enabled", () => false],
+  ["blocking", () => false],
+  ["tagline", () => ""],
+  ["beta", () => false],
+  ["claims", () => []],
+  ["options", () => [], decodeShieldOption],
+  ["problems", () => []],
+  ["sections", () => [], decodeShieldSection],
+  ["page", () => ""],
+];
 
 export function decodeShieldStatus(body: unknown): m.ShieldStatus {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "ShieldStatus"),
-    "name": "name" in d ? d["name"] : "",
-    "enabled": "enabled" in d ? d["enabled"] : false,
-    "blocking": "blocking" in d ? d["blocking"] : false,
-    "tagline": "tagline" in d ? d["tagline"] : "",
-    "beta": "beta" in d ? d["beta"] : false,
-    "claims": "claims" in d ? d["claims"] : [],
-    "options": "options" in d ? nested(d["options"], decodeShieldOption) : [],
-    "problems": "problems" in d ? d["problems"] : [],
-    "sections": "sections" in d ? nested(d["sections"], decodeShieldSection) : [],
-    "page": "page" in d ? d["page"] : "",
-  } as unknown as m.ShieldStatus;
+  return decodeWith(body, "ShieldStatus", SHIELDSTATUS_FIELDS) as unknown as m.ShieldStatus;
 }
+
+const SSHKEY_FIELDS: readonly Field[] = [
+  ["user", null],
+  ["fingerprint", null],
+  ["key_type", () => ""],
+  ["comment", () => ""],
+  ["approved", () => false],
+  ["cert_authority", () => false],
+];
 
 export function decodeSshKey(body: unknown): m.SshKey {
-  const d = fields(body);
-  return {
-    ...d,
-    "user": need(d, "user", "SshKey"),
-    "fingerprint": need(d, "fingerprint", "SshKey"),
-    "key_type": "key_type" in d ? d["key_type"] : "",
-    "comment": "comment" in d ? d["comment"] : "",
-    "approved": "approved" in d ? d["approved"] : false,
-    "cert_authority": "cert_authority" in d ? d["cert_authority"] : false,
-  } as unknown as m.SshKey;
+  return decodeWith(body, "SshKey", SSHKEY_FIELDS) as unknown as m.SshKey;
 }
+
+const SSHLOGIN_FIELDS: readonly Field[] = [
+  ["direction", () => "in"],
+  ["remote_ip", () => ""],
+  ["user", () => ""],
+  ["program", () => ""],
+  ["method", () => ""],
+  ["approved", () => null],
+];
 
 export function decodeSshLogin(body: unknown): m.SshLogin {
-  const d = fields(body);
-  return {
-    ...d,
-    "direction": "direction" in d ? d["direction"] : "in",
-    "remote_ip": "remote_ip" in d ? d["remote_ip"] : "",
-    "user": "user" in d ? d["user"] : "",
-    "program": "program" in d ? d["program"] : "",
-    "method": "method" in d ? d["method"] : "",
-    "approved": "approved" in d ? d["approved"] : null,
-  } as unknown as m.SshLogin;
+  return decodeWith(body, "SshLogin", SSHLOGIN_FIELDS) as unknown as m.SshLogin;
 }
+
+const SSHUNREADABLE_FIELDS: readonly Field[] = [
+  ["shown", null],
+  ["why", () => ""],
+  ["text", () => ""],
+];
 
 export function decodeSshUnreadable(body: unknown): m.SshUnreadable {
-  const d = fields(body);
-  return {
-    ...d,
-    "shown": need(d, "shown", "SshUnreadable"),
-    "why": "why" in d ? d["why"] : "",
-    "text": "text" in d ? d["text"] : "",
-  } as unknown as m.SshUnreadable;
+  return decodeWith(body, "SshUnreadable", SSHUNREADABLE_FIELDS) as unknown as m.SshUnreadable;
 }
+
+const SSHNOTE_FIELDS: readonly Field[] = [
+  ["at", null],
+  ["text", () => ""],
+  ["kind", () => ""],
+];
 
 export function decodeSshNote(body: unknown): m.SshNote {
-  const d = fields(body);
-  return {
-    ...d,
-    "at": need(d, "at", "SshNote"),
-    "text": "text" in d ? d["text"] : "",
-    "kind": "kind" in d ? d["kind"] : "",
-  } as unknown as m.SshNote;
+  return decodeWith(body, "SshNote", SSHNOTE_FIELDS) as unknown as m.SshNote;
 }
+
+const SSHCONTROL_FIELDS: readonly Field[] = [
+  ["supported", () => false],
+  ["error", () => ""],
+  ["in_effect", () => null],
+  ["fresh", () => false],
+];
 
 export function decodeSshControl(body: unknown): m.SshControl {
-  const d = fields(body);
-  return {
-    ...d,
-    "supported": "supported" in d ? d["supported"] : false,
-    "error": "error" in d ? d["error"] : "",
-    "in_effect": "in_effect" in d ? d["in_effect"] : null,
-    "fresh": "fresh" in d ? d["fresh"] : false,
-  } as unknown as m.SshControl;
+  return decodeWith(body, "SshControl", SSHCONTROL_FIELDS) as unknown as m.SshControl;
 }
+
+const SSHORGANISATION_FIELDS: readonly Field[] = [
+  ["name", null],
+  ["level", () => null],
+];
 
 export function decodeSshOrganisation(body: unknown): m.SshOrganisation {
-  const d = fields(body);
-  return {
-    ...d,
-    "name": need(d, "name", "SshOrganisation"),
-    "level": "level" in d ? d["level"] : null,
-  } as unknown as m.SshOrganisation;
+  return decodeWith(body, "SshOrganisation", SSHORGANISATION_FIELDS) as unknown as m.SshOrganisation;
 }
+
+const FREEZESTATUS_FIELDS: readonly Field[] = [
+  ["frozen", () => false],
+  ["since", () => null],
+  ["reason", () => ""],
+  ["level", () => ""],
+  ["organisation", () => ""],
+  ["in_effect", () => false],
+];
 
 export function decodeFreezeStatus(body: unknown): m.FreezeStatus {
-  const d = fields(body);
-  return {
-    ...d,
-    "frozen": "frozen" in d ? d["frozen"] : false,
-    "since": "since" in d ? d["since"] : null,
-    "reason": "reason" in d ? d["reason"] : "",
-    "level": "level" in d ? d["level"] : "",
-    "organisation": "organisation" in d ? d["organisation"] : "",
-    "in_effect": "in_effect" in d ? d["in_effect"] : false,
-  } as unknown as m.FreezeStatus;
+  return decodeWith(body, "FreezeStatus", FREEZESTATUS_FIELDS) as unknown as m.FreezeStatus;
 }
+
+const SSHACCESSSTATUS_FIELDS: readonly Field[] = [
+  ["enabled", () => false],
+  ["sessions", () => 0],
+  ["keys_waiting", () => 0],
+  ["level", () => ""],
+  ["effective_level", () => ""],
+  ["levels", () => []],
+  ["organisation", () => null, decodeSshOrganisation],
+  ["refused", () => ""],
+  ["control", () => decodeSshControl({}), decodeSshControl],
+  ["keys_complete", () => true],
+  ["keys_reason", () => ""],
+  ["keys", () => [], decodeSshKey],
+  ["own_approvals", () => []],
+  ["unreadable", () => [], decodeSshUnreadable],
+  ["logins", () => [], decodeSshLogin],
+  ["recent", () => [], decodeSshNote],
+  ["freeze", () => null, decodeFreezeStatus],
+];
 
 export function decodeSshAccessStatus(body: unknown): m.SshAccessStatus {
-  const d = fields(body);
-  return {
-    ...d,
-    "enabled": "enabled" in d ? d["enabled"] : false,
-    "sessions": "sessions" in d ? d["sessions"] : 0,
-    "keys_waiting": "keys_waiting" in d ? d["keys_waiting"] : 0,
-    "level": "level" in d ? d["level"] : "",
-    "effective_level": "effective_level" in d ? d["effective_level"] : "",
-    "levels": "levels" in d ? d["levels"] : [],
-    "organisation": "organisation" in d ? nested(d["organisation"], decodeSshOrganisation) : null,
-    "refused": "refused" in d ? d["refused"] : "",
-    "control": "control" in d ? nested(d["control"], decodeSshControl) : decodeSshControl({}),
-    "keys_complete": "keys_complete" in d ? d["keys_complete"] : true,
-    "keys_reason": "keys_reason" in d ? d["keys_reason"] : "",
-    "keys": "keys" in d ? nested(d["keys"], decodeSshKey) : [],
-    "own_approvals": "own_approvals" in d ? d["own_approvals"] : [],
-    "unreadable": "unreadable" in d ? nested(d["unreadable"], decodeSshUnreadable) : [],
-    "logins": "logins" in d ? nested(d["logins"], decodeSshLogin) : [],
-    "recent": "recent" in d ? nested(d["recent"], decodeSshNote) : [],
-    "freeze": "freeze" in d ? nested(d["freeze"], decodeFreezeStatus) : null,
-  } as unknown as m.SshAccessStatus;
+  return decodeWith(body, "SshAccessStatus", SSHACCESSSTATUS_FIELDS) as unknown as m.SshAccessStatus;
 }
+
+const PROTECTIONSTATE_FIELDS: readonly Field[] = [
+  ["stopped", () => false],
+  ["since", () => null],
+];
 
 export function decodeProtectionState(body: unknown): m.ProtectionState {
-  const d = fields(body);
-  return {
-    ...d,
-    "stopped": "stopped" in d ? d["stopped"] : false,
-    "since": "since" in d ? d["since"] : null,
-  } as unknown as m.ProtectionState;
+  return decodeWith(body, "ProtectionState", PROTECTIONSTATE_FIELDS) as unknown as m.ProtectionState;
 }
+
+const PROTECTIONCHANGE_FIELDS: readonly Field[] = [
+  ["stopped", null],
+];
 
 export function decodeProtectionChange(body: unknown): m.ProtectionChange {
-  const d = fields(body);
-  return {
-    ...d,
-    "stopped": need(d, "stopped", "ProtectionChange"),
-  } as unknown as m.ProtectionChange;
+  return decodeWith(body, "ProtectionChange", PROTECTIONCHANGE_FIELDS) as unknown as m.ProtectionChange;
 }
+
+const LISTINGACCEPTED_FIELDS: readonly Field[] = [
+  ["accepted", () => 0],
+  ["still_listed", () => 0],
+];
 
 export function decodeListingAccepted(body: unknown): m.ListingAccepted {
-  const d = fields(body);
-  return {
-    ...d,
-    "accepted": "accepted" in d ? d["accepted"] : 0,
-    "still_listed": "still_listed" in d ? d["still_listed"] : 0,
-  } as unknown as m.ListingAccepted;
+  return decodeWith(body, "ListingAccepted", LISTINGACCEPTED_FIELDS) as unknown as m.ListingAccepted;
 }
+
+const THREATSTATUS_FIELDS: readonly Field[] = [
+  ["state", null],
+  ["verified_rules", () => 0],
+  ["community_rules", () => 0],
+  ["last_sync", () => null],
+];
 
 export function decodeThreatStatus(body: unknown): m.ThreatStatus {
-  const d = fields(body);
-  return {
-    ...d,
-    "state": need(d, "state", "ThreatStatus"),
-    "verified_rules": "verified_rules" in d ? d["verified_rules"] : 0,
-    "community_rules": "community_rules" in d ? d["community_rules"] : 0,
-    "last_sync": "last_sync" in d ? d["last_sync"] : null,
-  } as unknown as m.ThreatStatus;
+  return decodeWith(body, "ThreatStatus", THREATSTATUS_FIELDS) as unknown as m.ThreatStatus;
 }
+
+const THREATMATCH_FIELDS: readonly Field[] = [
+  ["value", null],
+  ["found", () => false],
+  ["tier", () => null],
+  ["category", () => null],
+  ["severity", () => null],
+  ["title", () => null],
+];
 
 export function decodeThreatMatch(body: unknown): m.ThreatMatch {
-  const d = fields(body);
-  return {
-    ...d,
-    "value": need(d, "value", "ThreatMatch"),
-    "found": "found" in d ? d["found"] : false,
-    "tier": "tier" in d ? d["tier"] : null,
-    "category": "category" in d ? d["category"] : null,
-    "severity": "severity" in d ? d["severity"] : null,
-    "title": "title" in d ? d["title"] : null,
-  } as unknown as m.ThreatMatch;
+  return decodeWith(body, "ThreatMatch", THREATMATCH_FIELDS) as unknown as m.ThreatMatch;
 }
+
+const NOTIFICATIONPOLICY_FIELDS: readonly Field[] = [
+  ["enabled", () => true],
+  ["security", () => true],
+  ["lifecycle", () => false],
+  ["digest", () => false],
+];
 
 export function decodeNotificationPolicy(body: unknown): m.NotificationPolicy {
-  const d = fields(body);
-  return {
-    ...d,
-    "enabled": "enabled" in d ? d["enabled"] : true,
-    "security": "security" in d ? d["security"] : true,
-    "lifecycle": "lifecycle" in d ? d["lifecycle"] : false,
-    "digest": "digest" in d ? d["digest"] : false,
-  } as unknown as m.NotificationPolicy;
+  return decodeWith(body, "NotificationPolicy", NOTIFICATIONPOLICY_FIELDS) as unknown as m.NotificationPolicy;
 }
+
+const SETTINGS_FIELDS: readonly Field[] = [
+  ["mode", null],
+  ["block_severity", () => "critical"],
+  ["notifications", () => decodeNotificationPolicy({}), decodeNotificationPolicy],
+  ["conversation_text", () => "off"],
+  ["conversation_text_until", () => null],
+  ["auto_attach", () => null],
+  ["record_prompt_text", () => false],
+  ["history_days", () => 30],
+];
 
 export function decodeSettings(body: unknown): m.Settings {
-  const d = fields(body);
-  return {
-    ...d,
-    "mode": need(d, "mode", "Settings"),
-    "block_severity": "block_severity" in d ? d["block_severity"] : "critical",
-    "notifications": "notifications" in d ? nested(d["notifications"], decodeNotificationPolicy) : decodeNotificationPolicy({}),
-    "conversation_text": "conversation_text" in d ? d["conversation_text"] : "off",
-    "conversation_text_until": "conversation_text_until" in d ? d["conversation_text_until"] : null,
-    "auto_attach": "auto_attach" in d ? d["auto_attach"] : null,
-    "record_prompt_text": "record_prompt_text" in d ? d["record_prompt_text"] : false,
-    "history_days": "history_days" in d ? d["history_days"] : 30,
-  } as unknown as m.Settings;
+  return decodeWith(body, "Settings", SETTINGS_FIELDS) as unknown as m.Settings;
 }
+
+const SETTINGSCHANGE_FIELDS: readonly Field[] = [
+  ["mode", () => null],
+  ["block_severity", () => null],
+  ["notifications", () => null, decodeNotificationPolicy],
+  ["conversation_text", () => null],
+  ["auto_attach", () => null],
+  ["record_prompt_text", () => null],
+  ["history_days", () => null],
+];
 
 export function decodeSettingsChange(body: unknown): m.SettingsChange {
-  const d = fields(body);
-  return {
-    ...d,
-    "mode": "mode" in d ? d["mode"] : null,
-    "block_severity": "block_severity" in d ? d["block_severity"] : null,
-    "notifications": "notifications" in d ? nested(d["notifications"], decodeNotificationPolicy) : null,
-    "conversation_text": "conversation_text" in d ? d["conversation_text"] : null,
-    "auto_attach": "auto_attach" in d ? d["auto_attach"] : null,
-    "record_prompt_text": "record_prompt_text" in d ? d["record_prompt_text"] : null,
-    "history_days": "history_days" in d ? d["history_days"] : null,
-  } as unknown as m.SettingsChange;
+  return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS) as unknown as m.SettingsChange;
 }
+
+const EVENT_FIELDS: readonly Field[] = [
+  ["cursor", null],
+  ["kind", null],
+  ["at", () => 0.0],
+  ["ref", () => ""],
+  ["summary", () => ""],
+  ["gap_from", () => null],
+  ["gap_to", () => null],
+];
 
 export function decodeEvent(body: unknown): m.Event {
-  const d = fields(body);
-  return {
-    ...d,
-    "cursor": need(d, "cursor", "Event"),
-    "kind": need(d, "kind", "Event"),
-    "at": "at" in d ? d["at"] : 0.0,
-    "ref": "ref" in d ? d["ref"] : "",
-    "summary": "summary" in d ? d["summary"] : "",
-    "gap_from": "gap_from" in d ? d["gap_from"] : null,
-    "gap_to": "gap_to" in d ? d["gap_to"] : null,
-  } as unknown as m.Event;
+  return decodeWith(body, "Event", EVENT_FIELDS) as unknown as m.Event;
 }
+
+const JOB_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["kind", () => ""],
+  ["state", () => "running"],
+  ["started_at", () => 0.0],
+  ["finished_at", () => null],
+  ["error_code", () => null],
+  ["progress", () => null],
+  ["message", () => ""],
+];
 
 export function decodeJob(body: unknown): m.Job {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "Job"),
-    "kind": "kind" in d ? d["kind"] : "",
-    "state": "state" in d ? d["state"] : "running",
-    "started_at": "started_at" in d ? d["started_at"] : 0.0,
-    "finished_at": "finished_at" in d ? d["finished_at"] : null,
-    "error_code": "error_code" in d ? d["error_code"] : null,
-    "progress": "progress" in d ? d["progress"] : null,
-    "message": "message" in d ? d["message"] : "",
-  } as unknown as m.Job;
+  return decodeWith(body, "Job", JOB_FIELDS) as unknown as m.Job;
 }
+
+const HOOKANSWER_FIELDS: readonly Field[] = [
+  ["decision", () => ""],
+  ["message", () => ""],
+  ["note", () => ""],
+  ["recorded", () => false],
+];
 
 export function decodeHookAnswer(body: unknown): m.HookAnswer {
-  const d = fields(body);
-  return {
-    ...d,
-    "decision": "decision" in d ? d["decision"] : "",
-    "message": "message" in d ? d["message"] : "",
-    "note": "note" in d ? d["note"] : "",
-    "recorded": "recorded" in d ? d["recorded"] : false,
-  } as unknown as m.HookAnswer;
+  return decodeWith(body, "HookAnswer", HOOKANSWER_FIELDS) as unknown as m.HookAnswer;
 }
+
+const ERRORBODY_FIELDS: readonly Field[] = [
+  ["code", null],
+  ["message", () => ""],
+  ["doc_url", () => ""],
+  ["request_id", () => ""],
+  ["retryable", () => false],
+  ["details", () => {}],
+  ["param", () => ""],
+];
 
 export function decodeErrorBody(body: unknown): m.ErrorBody {
-  const d = fields(body);
-  return {
-    ...d,
-    "code": need(d, "code", "ErrorBody"),
-    "message": "message" in d ? d["message"] : "",
-    "doc_url": "doc_url" in d ? d["doc_url"] : "",
-    "request_id": "request_id" in d ? d["request_id"] : "",
-    "retryable": "retryable" in d ? d["retryable"] : false,
-    "details": "details" in d ? d["details"] : {},
-    "param": "param" in d ? d["param"] : "",
-  } as unknown as m.ErrorBody;
+  return decodeWith(body, "ErrorBody", ERRORBODY_FIELDS) as unknown as m.ErrorBody;
 }
+
+const AGENT_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["name", () => ""],
+  ["installed", () => false],
+  ["protected", () => false],
+  ["custom", () => false],
+  ["kind", () => ""],
+  ["folder", () => ""],
+  ["reason", () => ""],
+];
 
 export function decodeAgent(body: unknown): m.Agent {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "Agent"),
-    "name": "name" in d ? d["name"] : "",
-    "installed": "installed" in d ? d["installed"] : false,
-    "protected": "protected" in d ? d["protected"] : false,
-    "custom": "custom" in d ? d["custom"] : false,
-    "kind": "kind" in d ? d["kind"] : "",
-    "folder": "folder" in d ? d["folder"] : "",
-    "reason": "reason" in d ? d["reason"] : "",
-  } as unknown as m.Agent;
+  return decodeWith(body, "Agent", AGENT_FIELDS) as unknown as m.Agent;
 }
+
+const AGENTPROTECTION_FIELDS: readonly Field[] = [
+  ["on", null],
+];
 
 export function decodeAgentProtection(body: unknown): m.AgentProtection {
-  const d = fields(body);
-  return {
-    ...d,
-    "on": need(d, "on", "AgentProtection"),
-  } as unknown as m.AgentProtection;
+  return decodeWith(body, "AgentProtection", AGENTPROTECTION_FIELDS) as unknown as m.AgentProtection;
 }
+
+const AGENTACTION_FIELDS: readonly Field[] = [
+  ["at", null],
+  ["kind", () => ""],
+  ["tool", () => ""],
+  ["what", () => ""],
+  ["verdict", () => ""],
+  ["reason", () => ""],
+  ["late", () => false],
+  ["entry_id", () => ""],
+];
 
 export function decodeAgentAction(body: unknown): m.AgentAction {
-  const d = fields(body);
-  return {
-    ...d,
-    "at": need(d, "at", "AgentAction"),
-    "kind": "kind" in d ? d["kind"] : "",
-    "tool": "tool" in d ? d["tool"] : "",
-    "what": "what" in d ? d["what"] : "",
-    "verdict": "verdict" in d ? d["verdict"] : "",
-    "reason": "reason" in d ? d["reason"] : "",
-    "late": "late" in d ? d["late"] : false,
-    "entry_id": "entry_id" in d ? d["entry_id"] : "",
-  } as unknown as m.AgentAction;
+  return decodeWith(body, "AgentAction", AGENTACTION_FIELDS) as unknown as m.AgentAction;
 }
+
+const AGENTINSTANCE_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["agent", null],
+  ["kind", null],
+  ["status", null],
+  ["started", () => 0.0],
+  ["last", () => 0.0],
+  ["ended", () => null],
+  ["end_reason", () => ""],
+  ["parent", () => ""],
+  ["sub_agents", () => []],
+  ["project", () => ""],
+  ["task", () => ""],
+  ["model", () => ""],
+  ["launch", () => ""],
+  ["protection", () => "hooks"],
+  ["protection_label", () => ""],
+  ["waiting_for", () => ""],
+  ["checked", () => 0],
+  ["refused", () => 0],
+  ["flagged", () => 0],
+  ["too_late", () => 0],
+  ["last_action", () => ""],
+  ["root_note", () => ""],
+  ["type", () => ""],
+  ["prompts", () => 0],
+  ["latest_action", () => null, decodeAgentAction],
+  ["cwd", () => ""],
+  ["profile", () => ""],
+  ["agent_name", () => ""],
+];
 
 export function decodeAgentInstance(body: unknown): m.AgentInstance {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "AgentInstance"),
-    "agent": need(d, "agent", "AgentInstance"),
-    "kind": need(d, "kind", "AgentInstance"),
-    "status": need(d, "status", "AgentInstance"),
-    "started": "started" in d ? d["started"] : 0.0,
-    "last": "last" in d ? d["last"] : 0.0,
-    "ended": "ended" in d ? d["ended"] : null,
-    "end_reason": "end_reason" in d ? d["end_reason"] : "",
-    "parent": "parent" in d ? d["parent"] : "",
-    "sub_agents": "sub_agents" in d ? d["sub_agents"] : [],
-    "project": "project" in d ? d["project"] : "",
-    "task": "task" in d ? d["task"] : "",
-    "model": "model" in d ? d["model"] : "",
-    "launch": "launch" in d ? d["launch"] : "",
-    "protection": "protection" in d ? d["protection"] : "hooks",
-    "protection_label": "protection_label" in d ? d["protection_label"] : "",
-    "waiting_for": "waiting_for" in d ? d["waiting_for"] : "",
-    "checked": "checked" in d ? d["checked"] : 0,
-    "refused": "refused" in d ? d["refused"] : 0,
-    "flagged": "flagged" in d ? d["flagged"] : 0,
-    "too_late": "too_late" in d ? d["too_late"] : 0,
-    "last_action": "last_action" in d ? d["last_action"] : "",
-    "root_note": "root_note" in d ? d["root_note"] : "",
-    "type": "type" in d ? d["type"] : "",
-    "prompts": "prompts" in d ? d["prompts"] : 0,
-    "latest_action": "latest_action" in d ? nested(d["latest_action"], decodeAgentAction) : null,
-    "cwd": "cwd" in d ? d["cwd"] : "",
-    "profile": "profile" in d ? d["profile"] : "",
-    "agent_name": "agent_name" in d ? d["agent_name"] : "",
-  } as unknown as m.AgentInstance;
+  return decodeWith(body, "AgentInstance", AGENTINSTANCE_FIELDS) as unknown as m.AgentInstance;
 }
+
+const AGENTCOVERAGE_FIELDS: readonly Field[] = [
+  ["agent", null],
+  ["name", () => ""],
+  ["state", () => ""],
+  ["detail", () => ""],
+  ["last_event", () => null],
+  ["events", () => 0],
+  ["unprotected_runs", () => 0],
+];
 
 export function decodeAgentCoverage(body: unknown): m.AgentCoverage {
-  const d = fields(body);
-  return {
-    ...d,
-    "agent": need(d, "agent", "AgentCoverage"),
-    "name": "name" in d ? d["name"] : "",
-    "state": "state" in d ? d["state"] : "",
-    "detail": "detail" in d ? d["detail"] : "",
-    "last_event": "last_event" in d ? d["last_event"] : null,
-    "events": "events" in d ? d["events"] : 0,
-    "unprotected_runs": "unprotected_runs" in d ? d["unprotected_runs"] : 0,
-  } as unknown as m.AgentCoverage;
+  return decodeWith(body, "AgentCoverage", AGENTCOVERAGE_FIELDS) as unknown as m.AgentCoverage;
 }
+
+const AGENTPROBLEM_FIELDS: readonly Field[] = [
+  ["kind", null],
+  ["file", () => ""],
+  ["detail", () => ""],
+  ["fixable", () => false],
+];
 
 export function decodeAgentProblem(body: unknown): m.AgentProblem {
-  const d = fields(body);
-  return {
-    ...d,
-    "kind": need(d, "kind", "AgentProblem"),
-    "file": "file" in d ? d["file"] : "",
-    "detail": "detail" in d ? d["detail"] : "",
-    "fixable": "fixable" in d ? d["fixable"] : false,
-  } as unknown as m.AgentProblem;
+  return decodeWith(body, "AgentProblem", AGENTPROBLEM_FIELDS) as unknown as m.AgentProblem;
 }
+
+const AGENTPROFILE_FIELDS: readonly Field[] = [
+  ["agent", null],
+  ["home", null],
+  ["config", () => ""],
+  ["default", () => true],
+  ["hooked", () => false],
+  ["problems", () => [], decodeAgentProblem],
+];
 
 export function decodeAgentProfile(body: unknown): m.AgentProfile {
-  const d = fields(body);
-  return {
-    ...d,
-    "agent": need(d, "agent", "AgentProfile"),
-    "home": need(d, "home", "AgentProfile"),
-    "config": "config" in d ? d["config"] : "",
-    "default": "default" in d ? d["default"] : true,
-    "hooked": "hooked" in d ? d["hooked"] : false,
-    "problems": "problems" in d ? nested(d["problems"], decodeAgentProblem) : [],
-  } as unknown as m.AgentProfile;
+  return decodeWith(body, "AgentProfile", AGENTPROFILE_FIELDS) as unknown as m.AgentProfile;
 }
+
+const AGENTPROCESS_FIELDS: readonly Field[] = [
+  ["pid", null],
+  ["found", () => false],
+  ["agent", () => ""],
+  ["instance", () => ""],
+  ["sub_agent", () => ""],
+  ["agent_pid", () => 0],
+  ["folder", () => ""],
+  ["path", () => ""],
+  ["signer_kind", () => ""],
+  ["signer", () => ""],
+  ["team", () => ""],
+  ["verified", () => null],
+  ["notarised", () => false],
+  ["sandboxed", () => null],
+  ["app_sandbox", () => null],
+];
 
 export function decodeAgentProcess(body: unknown): m.AgentProcess {
-  const d = fields(body);
-  return {
-    ...d,
-    "pid": need(d, "pid", "AgentProcess"),
-    "found": "found" in d ? d["found"] : false,
-    "agent": "agent" in d ? d["agent"] : "",
-    "instance": "instance" in d ? d["instance"] : "",
-    "sub_agent": "sub_agent" in d ? d["sub_agent"] : "",
-    "agent_pid": "agent_pid" in d ? d["agent_pid"] : 0,
-    "folder": "folder" in d ? d["folder"] : "",
-    "path": "path" in d ? d["path"] : "",
-    "signer_kind": "signer_kind" in d ? d["signer_kind"] : "",
-    "signer": "signer" in d ? d["signer"] : "",
-    "team": "team" in d ? d["team"] : "",
-    "verified": "verified" in d ? d["verified"] : null,
-    "notarised": "notarised" in d ? d["notarised"] : false,
-    "sandboxed": "sandboxed" in d ? d["sandboxed"] : null,
-    "app_sandbox": "app_sandbox" in d ? d["app_sandbox"] : null,
-  } as unknown as m.AgentProcess;
+  return decodeWith(body, "AgentProcess", AGENTPROCESS_FIELDS) as unknown as m.AgentProcess;
 }
+
+const AGENTFACET_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["name", () => ""],
+];
 
 export function decodeAgentFacet(body: unknown): m.AgentFacet {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "AgentFacet"),
-    "name": "name" in d ? d["name"] : "",
-  } as unknown as m.AgentFacet;
+  return decodeWith(body, "AgentFacet", AGENTFACET_FIELDS) as unknown as m.AgentFacet;
 }
+
+const AGENTHISTORYFACETS_FIELDS: readonly Field[] = [
+  ["agents", () => [], decodeAgentFacet],
+  ["projects", () => []],
+];
 
 export function decodeAgentHistoryFacets(body: unknown): m.AgentHistoryFacets {
-  const d = fields(body);
-  return {
-    ...d,
-    "agents": "agents" in d ? nested(d["agents"], decodeAgentFacet) : [],
-    "projects": "projects" in d ? d["projects"] : [],
-  } as unknown as m.AgentHistoryFacets;
+  return decodeWith(body, "AgentHistoryFacets", AGENTHISTORYFACETS_FIELDS) as unknown as m.AgentHistoryFacets;
 }
+
+const AGENTINSTRUCTIONFILE_FIELDS: readonly Field[] = [
+  ["path", null],
+  ["scope", () => ""],
+  ["size", () => 0],
+  ["modified", () => 0.0],
+  ["text", () => ""],
+  ["truncated", () => false],
+];
 
 export function decodeAgentInstructionFile(body: unknown): m.AgentInstructionFile {
-  const d = fields(body);
-  return {
-    ...d,
-    "path": need(d, "path", "AgentInstructionFile"),
-    "scope": "scope" in d ? d["scope"] : "",
-    "size": "size" in d ? d["size"] : 0,
-    "modified": "modified" in d ? d["modified"] : 0.0,
-    "text": "text" in d ? d["text"] : "",
-    "truncated": "truncated" in d ? d["truncated"] : false,
-  } as unknown as m.AgentInstructionFile;
+  return decodeWith(body, "AgentInstructionFile", AGENTINSTRUCTIONFILE_FIELDS) as unknown as m.AgentInstructionFile;
 }
+
+const AGENTSCOPESETTINGS_FIELDS: readonly Field[] = [
+  ["path", null],
+  ["scope", () => ""],
+  ["permission_mode", () => ""],
+  ["allowed", () => []],
+  ["denied", () => []],
+  ["env_names", () => []],
+  ["model", () => ""],
+  ["blackbox_hooks", () => 0],
+  ["other_hooks", () => 0],
+  ["hooks_off", () => false],
+  ["skips_prompts", () => []],
+  ["unloadable", () => []],
+];
 
 export function decodeAgentScopeSettings(body: unknown): m.AgentScopeSettings {
-  const d = fields(body);
-  return {
-    ...d,
-    "path": need(d, "path", "AgentScopeSettings"),
-    "scope": "scope" in d ? d["scope"] : "",
-    "permission_mode": "permission_mode" in d ? d["permission_mode"] : "",
-    "allowed": "allowed" in d ? d["allowed"] : [],
-    "denied": "denied" in d ? d["denied"] : [],
-    "env_names": "env_names" in d ? d["env_names"] : [],
-    "model": "model" in d ? d["model"] : "",
-    "blackbox_hooks": "blackbox_hooks" in d ? d["blackbox_hooks"] : 0,
-    "other_hooks": "other_hooks" in d ? d["other_hooks"] : 0,
-    "hooks_off": "hooks_off" in d ? d["hooks_off"] : false,
-    "skips_prompts": "skips_prompts" in d ? d["skips_prompts"] : [],
-    "unloadable": "unloadable" in d ? d["unloadable"] : [],
-  } as unknown as m.AgentScopeSettings;
+  return decodeWith(body, "AgentScopeSettings", AGENTSCOPESETTINGS_FIELDS) as unknown as m.AgentScopeSettings;
 }
+
+const AGENTMCPSERVER_FIELDS: readonly Field[] = [
+  ["name", null],
+  ["source", () => ""],
+  ["launch", () => ""],
+];
 
 export function decodeAgentMcpServer(body: unknown): m.AgentMcpServer {
-  const d = fields(body);
-  return {
-    ...d,
-    "name": need(d, "name", "AgentMcpServer"),
-    "source": "source" in d ? d["source"] : "",
-    "launch": "launch" in d ? d["launch"] : "",
-  } as unknown as m.AgentMcpServer;
+  return decodeWith(body, "AgentMcpServer", AGENTMCPSERVER_FIELDS) as unknown as m.AgentMcpServer;
 }
+
+const AGENTPROFILEDETAIL_FIELDS: readonly Field[] = [
+  ["agent", null],
+  ["name", () => ""],
+  ["home", () => ""],
+  ["project", () => ""],
+  ["program", () => ""],
+  ["version", () => ""],
+  ["signature", () => ""],
+  ["signer_kind", () => ""],
+  ["signer", () => ""],
+  ["team", () => ""],
+  ["verified", () => null],
+  ["notarised", () => false],
+  ["signature_pending", () => false],
+  ["sessions_path", () => ""],
+  ["sessions_exist", () => false],
+  ["running_flags", () => []],
+  ["instructions", () => [], decodeAgentInstructionFile],
+  ["settings", () => [], decodeAgentScopeSettings],
+  ["mcp_servers", () => [], decodeAgentMcpServer],
+  ["definitions", () => []],
+  ["risks", () => []],
+];
 
 export function decodeAgentProfileDetail(body: unknown): m.AgentProfileDetail {
-  const d = fields(body);
-  return {
-    ...d,
-    "agent": need(d, "agent", "AgentProfileDetail"),
-    "name": "name" in d ? d["name"] : "",
-    "home": "home" in d ? d["home"] : "",
-    "project": "project" in d ? d["project"] : "",
-    "program": "program" in d ? d["program"] : "",
-    "version": "version" in d ? d["version"] : "",
-    "signature": "signature" in d ? d["signature"] : "",
-    "signer_kind": "signer_kind" in d ? d["signer_kind"] : "",
-    "signer": "signer" in d ? d["signer"] : "",
-    "team": "team" in d ? d["team"] : "",
-    "verified": "verified" in d ? d["verified"] : null,
-    "notarised": "notarised" in d ? d["notarised"] : false,
-    "signature_pending": "signature_pending" in d ? d["signature_pending"] : false,
-    "sessions_path": "sessions_path" in d ? d["sessions_path"] : "",
-    "sessions_exist": "sessions_exist" in d ? d["sessions_exist"] : false,
-    "running_flags": "running_flags" in d ? d["running_flags"] : [],
-    "instructions": "instructions" in d ? nested(d["instructions"], decodeAgentInstructionFile) : [],
-    "settings": "settings" in d ? nested(d["settings"], decodeAgentScopeSettings) : [],
-    "mcp_servers": "mcp_servers" in d ? nested(d["mcp_servers"], decodeAgentMcpServer) : [],
-    "definitions": "definitions" in d ? d["definitions"] : [],
-    "risks": "risks" in d ? d["risks"] : [],
-  } as unknown as m.AgentProfileDetail;
+  return decodeWith(body, "AgentProfileDetail", AGENTPROFILEDETAIL_FIELDS) as unknown as m.AgentProfileDetail;
 }
+
+const ATTACHEDAGENT_FIELDS: readonly Field[] = [
+  ["kind", null],
+  ["target", () => ""],
+  ["label", () => ""],
+  ["seq", () => 0],
+  ["at", () => 0.0],
+];
 
 export function decodeAttachedAgent(body: unknown): m.AttachedAgent {
-  const d = fields(body);
-  return {
-    ...d,
-    "kind": need(d, "kind", "AttachedAgent"),
-    "target": "target" in d ? d["target"] : "",
-    "label": "label" in d ? d["label"] : "",
-    "seq": "seq" in d ? d["seq"] : 0,
-    "at": "at" in d ? d["at"] : 0.0,
-  } as unknown as m.AttachedAgent;
+  return decodeWith(body, "AttachedAgent", ATTACHEDAGENT_FIELDS) as unknown as m.AttachedAgent;
 }
+
+const AGENTATTACHCOVERAGE_FIELDS: readonly Field[] = [
+  ["auto_attach", () => null],
+  ["unprotected", () => [], decodeAttachedAgent],
+  ["recent", () => [], decodeAttachedAgent],
+];
 
 export function decodeAgentAttachCoverage(body: unknown): m.AgentAttachCoverage {
-  const d = fields(body);
-  return {
-    ...d,
-    "auto_attach": "auto_attach" in d ? d["auto_attach"] : null,
-    "unprotected": "unprotected" in d ? nested(d["unprotected"], decodeAttachedAgent) : [],
-    "recent": "recent" in d ? nested(d["recent"], decodeAttachedAgent) : [],
-  } as unknown as m.AgentAttachCoverage;
+  return decodeWith(body, "AgentAttachCoverage", AGENTATTACHCOVERAGE_FIELDS) as unknown as m.AgentAttachCoverage;
 }
+
+const AGENTPROTECTALL_FIELDS: readonly Field[] = [
+  ["protected", () => 0],
+  ["errors", () => []],
+];
 
 export function decodeAgentProtectAll(body: unknown): m.AgentProtectAll {
-  const d = fields(body);
-  return {
-    ...d,
-    "protected": "protected" in d ? d["protected"] : 0,
-    "errors": "errors" in d ? d["errors"] : [],
-  } as unknown as m.AgentProtectAll;
+  return decodeWith(body, "AgentProtectAll", AGENTPROTECTALL_FIELDS) as unknown as m.AgentProtectAll;
 }
+
+const CONNECTEDAGENT_FIELDS: readonly Field[] = [
+  ["kind", null],
+  ["folder", () => ""],
+  ["label", () => ""],
+  ["active", () => false],
+  ["findings", () => 0],
+  ["local", () => false],
+  ["blackbox_host", () => false],
+  ["dashboard_managed", () => false],
+];
 
 export function decodeConnectedAgent(body: unknown): m.ConnectedAgent {
-  const d = fields(body);
-  return {
-    ...d,
-    "kind": need(d, "kind", "ConnectedAgent"),
-    "folder": "folder" in d ? d["folder"] : "",
-    "label": "label" in d ? d["label"] : "",
-    "active": "active" in d ? d["active"] : false,
-    "findings": "findings" in d ? d["findings"] : 0,
-    "local": "local" in d ? d["local"] : false,
-    "blackbox_host": "blackbox_host" in d ? d["blackbox_host"] : false,
-    "dashboard_managed": "dashboard_managed" in d ? d["dashboard_managed"] : false,
-  } as unknown as m.ConnectedAgent;
+  return decodeWith(body, "ConnectedAgent", CONNECTEDAGENT_FIELDS) as unknown as m.ConnectedAgent;
 }
+
+const AGENTUNPROTECTEDRUN_FIELDS: readonly Field[] = [
+  ["pid", null],
+  ["agent", null],
+  ["name", () => ""],
+  ["launch", () => ""],
+  ["profile", () => ""],
+  ["started", () => 0.0],
+  ["folder", () => ""],
+  ["reason", () => ""],
+];
 
 export function decodeAgentUnprotectedRun(body: unknown): m.AgentUnprotectedRun {
-  const d = fields(body);
-  return {
-    ...d,
-    "pid": need(d, "pid", "AgentUnprotectedRun"),
-    "agent": need(d, "agent", "AgentUnprotectedRun"),
-    "name": "name" in d ? d["name"] : "",
-    "launch": "launch" in d ? d["launch"] : "",
-    "profile": "profile" in d ? d["profile"] : "",
-    "started": "started" in d ? d["started"] : 0.0,
-    "folder": "folder" in d ? d["folder"] : "",
-    "reason": "reason" in d ? d["reason"] : "",
-  } as unknown as m.AgentUnprotectedRun;
+  return decodeWith(body, "AgentUnprotectedRun", AGENTUNPROTECTEDRUN_FIELDS) as unknown as m.AgentUnprotectedRun;
 }
+
+const CONVERSATIONTURN_FIELDS: readonly Field[] = [
+  ["role", () => "user"],
+  ["text", () => ""],
+];
 
 export function decodeConversationTurn(body: unknown): m.ConversationTurn {
-  const d = fields(body);
-  return {
-    ...d,
-    "role": "role" in d ? d["role"] : "user",
-    "text": "text" in d ? d["text"] : "",
-  } as unknown as m.ConversationTurn;
+  return decodeWith(body, "ConversationTurn", CONVERSATIONTURN_FIELDS) as unknown as m.ConversationTurn;
 }
+
+const FINDINGCONVERSATION_FIELDS: readonly Field[] = [
+  ["finding", () => decodeFinding({}), decodeFinding],
+  ["included", () => false],
+  ["conversation", () => [], decodeConversationTurn],
+  ["tool_input", () => ""],
+  ["tool_result", () => ""],
+  ["truncated", () => false],
+];
 
 export function decodeFindingConversation(body: unknown): m.FindingConversation {
-  const d = fields(body);
-  return {
-    ...d,
-    "finding": "finding" in d ? nested(d["finding"], decodeFinding) : decodeFinding({}),
-    "included": "included" in d ? d["included"] : false,
-    "conversation": "conversation" in d ? nested(d["conversation"], decodeConversationTurn) : [],
-    "tool_input": "tool_input" in d ? d["tool_input"] : "",
-    "tool_result": "tool_result" in d ? d["tool_result"] : "",
-    "truncated": "truncated" in d ? d["truncated"] : false,
-  } as unknown as m.FindingConversation;
+  return decodeWith(body, "FindingConversation", FINDINGCONVERSATION_FIELDS) as unknown as m.FindingConversation;
 }
+
+const KEPTPROMPT_FIELDS: readonly Field[] = [
+  ["instance", null],
+  ["entry", null],
+  ["at", () => 0.0],
+  ["text", () => ""],
+];
 
 export function decodeKeptPrompt(body: unknown): m.KeptPrompt {
-  const d = fields(body);
-  return {
-    ...d,
-    "instance": need(d, "instance", "KeptPrompt"),
-    "entry": need(d, "entry", "KeptPrompt"),
-    "at": "at" in d ? d["at"] : 0.0,
-    "text": "text" in d ? d["text"] : "",
-  } as unknown as m.KeptPrompt;
+  return decodeWith(body, "KeptPrompt", KEPTPROMPT_FIELDS) as unknown as m.KeptPrompt;
 }
+
+const WATCHSUGGESTION_FIELDS: readonly Field[] = [
+  ["suggested", () => false],
+  ["kind", () => ""],
+  ["value", () => ""],
+  ["note", () => ""],
+];
 
 export function decodeWatchSuggestion(body: unknown): m.WatchSuggestion {
-  const d = fields(body);
-  return {
-    ...d,
-    "suggested": "suggested" in d ? d["suggested"] : false,
-    "kind": "kind" in d ? d["kind"] : "",
-    "value": "value" in d ? d["value"] : "",
-    "note": "note" in d ? d["note"] : "",
-  } as unknown as m.WatchSuggestion;
+  return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS) as unknown as m.WatchSuggestion;
 }
+
+const THREATRULE_FIELDS: readonly Field[] = [
+  ["identifier", null],
+  ["tier", () => "verified"],
+  ["category", () => ""],
+  ["kind", () => ""],
+  ["description", () => ""],
+  ["references", () => []],
+  ["ecosystem", () => ""],
+  ["package", () => ""],
+  ["version", () => ""],
+  ["fixed_version", () => ""],
+  ["owasp", () => ""],
+  ["tool", () => ""],
+  ["arg_shape", () => ""],
+  ["file_category", () => ""],
+  ["ioc_type", () => ""],
+  ["source_id", () => ""],
+  ["skill", () => ""],
+  ["skill_version", () => ""],
+  ["danger_shape", () => ""],
+  ["sources", () => []],
+  ["contributor", () => ""],
+  ["modified", () => ""],
+];
 
 export function decodeThreatRule(body: unknown): m.ThreatRule {
-  const d = fields(body);
-  return {
-    ...d,
-    "identifier": need(d, "identifier", "ThreatRule"),
-    "tier": "tier" in d ? d["tier"] : "verified",
-    "category": "category" in d ? d["category"] : "",
-    "kind": "kind" in d ? d["kind"] : "",
-    "description": "description" in d ? d["description"] : "",
-    "references": "references" in d ? d["references"] : [],
-    "ecosystem": "ecosystem" in d ? d["ecosystem"] : "",
-    "package": "package" in d ? d["package"] : "",
-    "version": "version" in d ? d["version"] : "",
-    "fixed_version": "fixed_version" in d ? d["fixed_version"] : "",
-    "owasp": "owasp" in d ? d["owasp"] : "",
-    "tool": "tool" in d ? d["tool"] : "",
-    "arg_shape": "arg_shape" in d ? d["arg_shape"] : "",
-    "file_category": "file_category" in d ? d["file_category"] : "",
-    "ioc_type": "ioc_type" in d ? d["ioc_type"] : "",
-    "source_id": "source_id" in d ? d["source_id"] : "",
-    "skill": "skill" in d ? d["skill"] : "",
-    "skill_version": "skill_version" in d ? d["skill_version"] : "",
-    "danger_shape": "danger_shape" in d ? d["danger_shape"] : "",
-    "sources": "sources" in d ? d["sources"] : [],
-    "contributor": "contributor" in d ? d["contributor"] : "",
-    "modified": "modified" in d ? d["modified"] : "",
-  } as unknown as m.ThreatRule;
+  return decodeWith(body, "ThreatRule", THREATRULE_FIELDS) as unknown as m.ThreatRule;
 }
+
+const SHIELDEVENTFACT_FIELDS: readonly Field[] = [
+  ["label", null],
+  ["value", () => ""],
+  ["mono", () => false],
+];
 
 export function decodeShieldEventFact(body: unknown): m.ShieldEventFact {
-  const d = fields(body);
-  return {
-    ...d,
-    "label": need(d, "label", "ShieldEventFact"),
-    "value": "value" in d ? d["value"] : "",
-    "mono": "mono" in d ? d["mono"] : false,
-  } as unknown as m.ShieldEventFact;
+  return decodeWith(body, "ShieldEventFact", SHIELDEVENTFACT_FIELDS) as unknown as m.ShieldEventFact;
 }
+
+const SHIELDEVENTSTEP_FIELDS: readonly Field[] = [
+  ["type", null],
+  ["at", () => 0.0],
+  ["tool", () => ""],
+  ["label", () => ""],
+  ["result", () => ""],
+  ["threats", () => []],
+  ["threat_titles", () => []],
+  ["this", () => false],
+];
 
 export function decodeShieldEventStep(body: unknown): m.ShieldEventStep {
-  const d = fields(body);
-  return {
-    ...d,
-    "type": need(d, "type", "ShieldEventStep"),
-    "at": "at" in d ? d["at"] : 0.0,
-    "tool": "tool" in d ? d["tool"] : "",
-    "label": "label" in d ? d["label"] : "",
-    "result": "result" in d ? d["result"] : "",
-    "threats": "threats" in d ? d["threats"] : [],
-    "threat_titles": "threat_titles" in d ? d["threat_titles"] : [],
-    "this": "this" in d ? d["this"] : false,
-  } as unknown as m.ShieldEventStep;
+  return decodeWith(body, "ShieldEventStep", SHIELDEVENTSTEP_FIELDS) as unknown as m.ShieldEventStep;
 }
+
+const SHIELDEVENTSESSION_FIELDS: readonly Field[] = [
+  ["id", () => ""],
+  ["agent", () => ""],
+  ["model", () => ""],
+  ["start", () => ""],
+  ["end", () => ""],
+  ["status", () => ""],
+  ["steps", () => 0],
+];
 
 export function decodeShieldEventSession(body: unknown): m.ShieldEventSession {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": "id" in d ? d["id"] : "",
-    "agent": "agent" in d ? d["agent"] : "",
-    "model": "model" in d ? d["model"] : "",
-    "start": "start" in d ? d["start"] : "",
-    "end": "end" in d ? d["end"] : "",
-    "status": "status" in d ? d["status"] : "",
-    "steps": "steps" in d ? d["steps"] : 0,
-  } as unknown as m.ShieldEventSession;
+  return decodeWith(body, "ShieldEventSession", SHIELDEVENTSESSION_FIELDS) as unknown as m.ShieldEventSession;
 }
+
+const SHIELDEVENT_FIELDS: readonly Field[] = [
+  ["at", null],
+  ["identifier", null],
+  ["title", () => ""],
+  ["severity", () => ""],
+  ["outcome", () => ""],
+  ["tool", () => ""],
+  ["command", () => ""],
+  ["asked", () => ""],
+  ["logo", () => ""],
+  ["story", () => ""],
+  ["session", () => decodeShieldEventSession({}), decodeShieldEventSession],
+  ["what_to_do", () => []],
+  ["facts", () => [], decodeShieldEventFact],
+  ["timeline", () => [], decodeShieldEventStep],
+  ["event_id", () => ""],
+];
 
 export function decodeShieldEvent(body: unknown): m.ShieldEvent {
-  const d = fields(body);
-  return {
-    ...d,
-    "at": need(d, "at", "ShieldEvent"),
-    "identifier": need(d, "identifier", "ShieldEvent"),
-    "title": "title" in d ? d["title"] : "",
-    "severity": "severity" in d ? d["severity"] : "",
-    "outcome": "outcome" in d ? d["outcome"] : "",
-    "tool": "tool" in d ? d["tool"] : "",
-    "command": "command" in d ? d["command"] : "",
-    "asked": "asked" in d ? d["asked"] : "",
-    "logo": "logo" in d ? d["logo"] : "",
-    "story": "story" in d ? d["story"] : "",
-    "session": "session" in d ? nested(d["session"], decodeShieldEventSession) : decodeShieldEventSession({}),
-    "what_to_do": "what_to_do" in d ? d["what_to_do"] : [],
-    "facts": "facts" in d ? nested(d["facts"], decodeShieldEventFact) : [],
-    "timeline": "timeline" in d ? nested(d["timeline"], decodeShieldEventStep) : [],
-    "event_id": "event_id" in d ? d["event_id"] : "",
-  } as unknown as m.ShieldEvent;
+  return decodeWith(body, "ShieldEvent", SHIELDEVENT_FIELDS) as unknown as m.ShieldEvent;
 }
+
+const PROTECTEDITEM_FIELDS: readonly Field[] = [
+  ["item", null],
+  ["kind", null],
+  ["exists", () => false],
+  ["hits", () => 0],
+  ["built_in", () => false],
+  ["enforced", () => false],
+];
 
 export function decodeProtectedItem(body: unknown): m.ProtectedItem {
-  const d = fields(body);
-  return {
-    ...d,
-    "item": need(d, "item", "ProtectedItem"),
-    "kind": need(d, "kind", "ProtectedItem"),
-    "exists": "exists" in d ? d["exists"] : false,
-    "hits": "hits" in d ? d["hits"] : 0,
-    "built_in": "built_in" in d ? d["built_in"] : false,
-    "enforced": "enforced" in d ? d["enforced"] : false,
-  } as unknown as m.ProtectedItem;
+  return decodeWith(body, "ProtectedItem", PROTECTEDITEM_FIELDS) as unknown as m.ProtectedItem;
 }
+
+const FILEREFUSAL_FIELDS: readonly Field[] = [
+  ["at", null],
+  ["kind", null],
+  ["item", null],
+  ["path", null],
+  ["route", () => ""],
+  ["agent", () => ""],
+  ["tool", () => ""],
+  ["decision", () => ""],
+  ["instance", () => ""],
+  ["sub_agent", () => ""],
+];
 
 export function decodeFileRefusal(body: unknown): m.FileRefusal {
-  const d = fields(body);
-  return {
-    ...d,
-    "at": need(d, "at", "FileRefusal"),
-    "kind": need(d, "kind", "FileRefusal"),
-    "item": need(d, "item", "FileRefusal"),
-    "path": need(d, "path", "FileRefusal"),
-    "route": "route" in d ? d["route"] : "",
-    "agent": "agent" in d ? d["agent"] : "",
-    "tool": "tool" in d ? d["tool"] : "",
-    "decision": "decision" in d ? d["decision"] : "",
-    "instance": "instance" in d ? d["instance"] : "",
-    "sub_agent": "sub_agent" in d ? d["sub_agent"] : "",
-  } as unknown as m.FileRefusal;
+  return decodeWith(body, "FileRefusal", FILEREFUSAL_FIELDS) as unknown as m.FileRefusal;
 }
+
+const FILECHANGE_FIELDS: readonly Field[] = [
+  ["cursor", null],
+  ["at", null],
+  ["path", null],
+  ["kind", null],
+  ["item", null],
+  ["scope", null],
+  ["program", () => ""],
+];
 
 export function decodeFileChange(body: unknown): m.FileChange {
-  const d = fields(body);
-  return {
-    ...d,
-    "cursor": need(d, "cursor", "FileChange"),
-    "at": need(d, "at", "FileChange"),
-    "path": need(d, "path", "FileChange"),
-    "kind": need(d, "kind", "FileChange"),
-    "item": need(d, "item", "FileChange"),
-    "scope": need(d, "scope", "FileChange"),
-    "program": "program" in d ? d["program"] : "",
-  } as unknown as m.FileChange;
+  return decodeWith(body, "FileChange", FILECHANGE_FIELDS) as unknown as m.FileChange;
 }
+
+const SANDBOXLAYER_FIELDS: readonly Field[] = [
+  ["layer", null],
+  ["enforced", null],
+  ["note", () => ""],
+];
 
 export function decodeSandboxLayer(body: unknown): m.SandboxLayer {
-  const d = fields(body);
-  return {
-    ...d,
-    "layer": need(d, "layer", "SandboxLayer"),
-    "enforced": need(d, "enforced", "SandboxLayer"),
-    "note": "note" in d ? d["note"] : "",
-  } as unknown as m.SandboxLayer;
+  return decodeWith(body, "SandboxLayer", SANDBOXLAYER_FIELDS) as unknown as m.SandboxLayer;
 }
+
+const SANDBOXLAUNCH_FIELDS: readonly Field[] = [
+  ["launch", null],
+  ["covered", () => false],
+  ["how", () => ""],
+];
 
 export function decodeSandboxLaunch(body: unknown): m.SandboxLaunch {
-  const d = fields(body);
-  return {
-    ...d,
-    "launch": need(d, "launch", "SandboxLaunch"),
-    "covered": "covered" in d ? d["covered"] : false,
-    "how": "how" in d ? d["how"] : "",
-  } as unknown as m.SandboxLaunch;
+  return decodeWith(body, "SandboxLaunch", SANDBOXLAUNCH_FIELDS) as unknown as m.SandboxLaunch;
 }
+
+const SANDBOXAGENT_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["name", null],
+  ["commands", () => []],
+  ["sandboxed", () => false],
+  ["launcher", () => false],
+  ["protection", () => "hooks"],
+  ["protection_note", () => ""],
+];
 
 export function decodeSandboxAgent(body: unknown): m.SandboxAgent {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "SandboxAgent"),
-    "name": need(d, "name", "SandboxAgent"),
-    "commands": "commands" in d ? d["commands"] : [],
-    "sandboxed": "sandboxed" in d ? d["sandboxed"] : false,
-    "launcher": "launcher" in d ? d["launcher"] : false,
-    "protection": "protection" in d ? d["protection"] : "hooks",
-    "protection_note": "protection_note" in d ? d["protection_note"] : "",
-  } as unknown as m.SandboxAgent;
+  return decodeWith(body, "SandboxAgent", SANDBOXAGENT_FIELDS) as unknown as m.SandboxAgent;
 }
+
+const SANDBOXAPP_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["name", null],
+  ["installed", () => false],
+  ["note", () => ""],
+];
 
 export function decodeSandboxApp(body: unknown): m.SandboxApp {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "SandboxApp"),
-    "name": need(d, "name", "SandboxApp"),
-    "installed": "installed" in d ? d["installed"] : false,
-    "note": "note" in d ? d["note"] : "",
-  } as unknown as m.SandboxApp;
+  return decodeWith(body, "SandboxApp", SANDBOXAPP_FIELDS) as unknown as m.SandboxApp;
 }
+
+const SANDBOXSTATUS_FIELDS: readonly Field[] = [
+  ["unavailable", () => ""],
+  ["layers", () => [], decodeSandboxLayer],
+  ["profile", () => ""],
+  ["on_path", () => false],
+  ["restart_note", () => ""],
+  ["agents", () => [], decodeSandboxAgent],
+  ["coverage", () => [], decodeSandboxLaunch],
+  ["apps", () => [], decodeSandboxApp],
+];
 
 export function decodeSandboxStatus(body: unknown): m.SandboxStatus {
-  const d = fields(body);
-  return {
-    ...d,
-    "unavailable": "unavailable" in d ? d["unavailable"] : "",
-    "layers": "layers" in d ? nested(d["layers"], decodeSandboxLayer) : [],
-    "profile": "profile" in d ? d["profile"] : "",
-    "on_path": "on_path" in d ? d["on_path"] : false,
-    "restart_note": "restart_note" in d ? d["restart_note"] : "",
-    "agents": "agents" in d ? nested(d["agents"], decodeSandboxAgent) : [],
-    "coverage": "coverage" in d ? nested(d["coverage"], decodeSandboxLaunch) : [],
-    "apps": "apps" in d ? nested(d["apps"], decodeSandboxApp) : [],
-  } as unknown as m.SandboxStatus;
+  return decodeWith(body, "SandboxStatus", SANDBOXSTATUS_FIELDS) as unknown as m.SandboxStatus;
 }
+
+const PROTECTREQUEST_FIELDS: readonly Field[] = [
+  ["path", null],
+];
 
 export function decodeProtectRequest(body: unknown): m.ProtectRequest {
-  const d = fields(body);
-  return {
-    ...d,
-    "path": need(d, "path", "ProtectRequest"),
-  } as unknown as m.ProtectRequest;
+  return decodeWith(body, "ProtectRequest", PROTECTREQUEST_FIELDS) as unknown as m.ProtectRequest;
 }
+
+const OPENINSANDBOX_FIELDS: readonly Field[] = [
+  ["app", null],
+];
 
 export function decodeOpenInSandbox(body: unknown): m.OpenInSandbox {
-  const d = fields(body);
-  return {
-    ...d,
-    "app": need(d, "app", "OpenInSandbox"),
-  } as unknown as m.OpenInSandbox;
+  return decodeWith(body, "OpenInSandbox", OPENINSANDBOX_FIELDS) as unknown as m.OpenInSandbox;
 }
+
+const SANDBOXOPENED_FIELDS: readonly Field[] = [
+  ["message", () => ""],
+];
 
 export function decodeSandboxOpened(body: unknown): m.SandboxOpened {
-  const d = fields(body);
-  return {
-    ...d,
-    "message": "message" in d ? d["message"] : "",
-  } as unknown as m.SandboxOpened;
+  return decodeWith(body, "SandboxOpened", SANDBOXOPENED_FIELDS) as unknown as m.SandboxOpened;
 }
+
+const ASKHELDBACK_FIELDS: readonly Field[] = [
+  ["agent", () => ""],
+  ["instance", () => ""],
+  ["capability", () => ""],
+  ["asked", () => 0],
+  ["until", () => 0.0],
+  ["text", () => ""],
+];
 
 export function decodeAskHeldBack(body: unknown): m.AskHeldBack {
-  const d = fields(body);
-  return {
-    ...d,
-    "agent": "agent" in d ? d["agent"] : "",
-    "instance": "instance" in d ? d["instance"] : "",
-    "capability": "capability" in d ? d["capability"] : "",
-    "asked": "asked" in d ? d["asked"] : 0,
-    "until": "until" in d ? d["until"] : 0.0,
-    "text": "text" in d ? d["text"] : "",
-  } as unknown as m.AskHeldBack;
+  return decodeWith(body, "AskHeldBack", ASKHELDBACK_FIELDS) as unknown as m.AskHeldBack;
 }
+
+const CATALOGUEPERMISSION_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["name", null],
+  ["unlocks", () => ""],
+  ["when_blocked", () => ""],
+  ["cost", () => ""],
+  ["default", () => "block"],
+  ["modes", () => []],
+  ["mode", () => "block"],
+  ["set_here", () => false],
+  ["applies", () => "now"],
+  ["applies_line", () => ""],
+  ["controllable", () => true],
+  ["note", () => ""],
+];
 
 export function decodeCataloguePermission(body: unknown): m.CataloguePermission {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "CataloguePermission"),
-    "name": need(d, "name", "CataloguePermission"),
-    "unlocks": "unlocks" in d ? d["unlocks"] : "",
-    "when_blocked": "when_blocked" in d ? d["when_blocked"] : "",
-    "cost": "cost" in d ? d["cost"] : "",
-    "default": "default" in d ? d["default"] : "block",
-    "modes": "modes" in d ? d["modes"] : [],
-    "mode": "mode" in d ? d["mode"] : "block",
-    "set_here": "set_here" in d ? d["set_here"] : false,
-    "applies": "applies" in d ? d["applies"] : "now",
-    "applies_line": "applies_line" in d ? d["applies_line"] : "",
-    "controllable": "controllable" in d ? d["controllable"] : true,
-    "note": "note" in d ? d["note"] : "",
-  } as unknown as m.CataloguePermission;
+  return decodeWith(body, "CataloguePermission", CATALOGUEPERMISSION_FIELDS) as unknown as m.CataloguePermission;
 }
+
+const PERMISSIONRULE_FIELDS: readonly Field[] = [
+  ["permission", null],
+  ["mode", null],
+  ["agent", () => ""],
+  ["project", () => ""],
+  ["project_shown", () => ""],
+  ["target", () => ""],
+  ["ports", () => []],
+];
 
 export function decodePermissionRule(body: unknown): m.PermissionRule {
-  const d = fields(body);
-  return {
-    ...d,
-    "permission": need(d, "permission", "PermissionRule"),
-    "mode": need(d, "mode", "PermissionRule"),
-    "agent": "agent" in d ? d["agent"] : "",
-    "project": "project" in d ? d["project"] : "",
-    "project_shown": "project_shown" in d ? d["project_shown"] : "",
-    "target": "target" in d ? d["target"] : "",
-    "ports": "ports" in d ? d["ports"] : [],
-  } as unknown as m.PermissionRule;
+  return decodeWith(body, "PermissionRule", PERMISSIONRULE_FIELDS) as unknown as m.PermissionRule;
 }
+
+const FOLDERRULE_FIELDS: readonly Field[] = [
+  ["path", null],
+  ["access", null],
+  ["agent", () => ""],
+  ["project", () => ""],
+  ["path_shown", () => ""],
+  ["project_shown", () => ""],
+];
 
 export function decodeFolderRule(body: unknown): m.FolderRule {
-  const d = fields(body);
-  return {
-    ...d,
-    "path": need(d, "path", "FolderRule"),
-    "access": need(d, "access", "FolderRule"),
-    "agent": "agent" in d ? d["agent"] : "",
-    "project": "project" in d ? d["project"] : "",
-    "path_shown": "path_shown" in d ? d["path_shown"] : "",
-    "project_shown": "project_shown" in d ? d["project_shown"] : "",
-  } as unknown as m.FolderRule;
+  return decodeWith(body, "FolderRule", FOLDERRULE_FIELDS) as unknown as m.FolderRule;
 }
+
+const UNREADRULE_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["list", null],
+  ["text", () => ""],
+  ["why", () => ""],
+];
 
 export function decodeUnreadRule(body: unknown): m.UnreadRule {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "UnreadRule"),
-    "list": need(d, "list", "UnreadRule"),
-    "text": "text" in d ? d["text"] : "",
-    "why": "why" in d ? d["why"] : "",
-  } as unknown as m.UnreadRule;
+  return decodeWith(body, "UnreadRule", UNREADRULE_FIELDS) as unknown as m.UnreadRule;
 }
+
+const OPENPLACE_FIELDS: readonly Field[] = [
+  ["path", null],
+  ["path_shown", () => ""],
+  ["refused", () => false],
+];
 
 export function decodeOpenPlace(body: unknown): m.OpenPlace {
-  const d = fields(body);
-  return {
-    ...d,
-    "path": need(d, "path", "OpenPlace"),
-    "path_shown": "path_shown" in d ? d["path_shown"] : "",
-    "refused": "refused" in d ? d["refused"] : false,
-  } as unknown as m.OpenPlace;
+  return decodeWith(body, "OpenPlace", OPENPLACE_FIELDS) as unknown as m.OpenPlace;
 }
+
+const RESTARTNEEDED_FIELDS: readonly Field[] = [
+  ["instance", null],
+  ["agent", () => ""],
+  ["name", () => ""],
+  ["note", () => ""],
+];
 
 export function decodeRestartNeeded(body: unknown): m.RestartNeeded {
-  const d = fields(body);
-  return {
-    ...d,
-    "instance": need(d, "instance", "RestartNeeded"),
-    "agent": "agent" in d ? d["agent"] : "",
-    "name": "name" in d ? d["name"] : "",
-    "note": "note" in d ? d["note"] : "",
-  } as unknown as m.RestartNeeded;
+  return decodeWith(body, "RestartNeeded", RESTARTNEEDED_FIELDS) as unknown as m.RestartNeeded;
 }
+
+const NAMEDRULE_FIELDS: readonly Field[] = [
+  ["name", null],
+  ["why", () => ""],
+  ["permission", () => ""],
+];
 
 export function decodeNamedRule(body: unknown): m.NamedRule {
-  const d = fields(body);
-  return {
-    ...d,
-    "name": need(d, "name", "NamedRule"),
-    "why": "why" in d ? d["why"] : "",
-    "permission": "permission" in d ? d["permission"] : "",
-  } as unknown as m.NamedRule;
+  return decodeWith(body, "NamedRule", NAMEDRULE_FIELDS) as unknown as m.NamedRule;
 }
+
+const SCOPEAGENT_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["name", () => ""],
+  ["sandboxed", () => false],
+];
 
 export function decodeScopeAgent(body: unknown): m.ScopeAgent {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "ScopeAgent"),
-    "name": "name" in d ? d["name"] : "",
-    "sandboxed": "sandboxed" in d ? d["sandboxed"] : false,
-  } as unknown as m.ScopeAgent;
+  return decodeWith(body, "ScopeAgent", SCOPEAGENT_FIELDS) as unknown as m.ScopeAgent;
 }
+
+const PERMISSIONCATALOGUE_FIELDS: readonly Field[] = [
+  ["scope_agent", () => ""],
+  ["scope_project", () => ""],
+  ["scope_words", () => ""],
+  ["sandbox_unavailable", () => ""],
+  ["loosening_note", () => ""],
+  ["permissions", () => [], decodeCataloguePermission],
+  ["rules", () => [], decodePermissionRule],
+  ["folders", () => [], decodeFolderRule],
+  ["unread", () => [], decodeUnreadRule],
+  ["open_places", () => [], decodeOpenPlace],
+  ["not_closed", () => [], decodeOpenPlace],
+  ["restart_needed", () => [], decodeRestartNeeded],
+  ["always_on", () => [], decodeNamedRule],
+  ["always_blocked", () => [], decodeNamedRule],
+  ["never", () => [], decodeNamedRule],
+  ["not_controllable", () => [], decodeNamedRule],
+  ["scope_agents", () => [], decodeScopeAgent],
+];
 
 export function decodePermissionCatalogue(body: unknown): m.PermissionCatalogue {
-  const d = fields(body);
-  return {
-    ...d,
-    "scope_agent": "scope_agent" in d ? d["scope_agent"] : "",
-    "scope_project": "scope_project" in d ? d["scope_project"] : "",
-    "scope_words": "scope_words" in d ? d["scope_words"] : "",
-    "sandbox_unavailable": "sandbox_unavailable" in d ? d["sandbox_unavailable"] : "",
-    "loosening_note": "loosening_note" in d ? d["loosening_note"] : "",
-    "permissions": "permissions" in d ? nested(d["permissions"], decodeCataloguePermission) : [],
-    "rules": "rules" in d ? nested(d["rules"], decodePermissionRule) : [],
-    "folders": "folders" in d ? nested(d["folders"], decodeFolderRule) : [],
-    "unread": "unread" in d ? nested(d["unread"], decodeUnreadRule) : [],
-    "open_places": "open_places" in d ? nested(d["open_places"], decodeOpenPlace) : [],
-    "not_closed": "not_closed" in d ? nested(d["not_closed"], decodeOpenPlace) : [],
-    "restart_needed": "restart_needed" in d ? nested(d["restart_needed"], decodeRestartNeeded) : [],
-    "always_on": "always_on" in d ? nested(d["always_on"], decodeNamedRule) : [],
-    "always_blocked": "always_blocked" in d ? nested(d["always_blocked"], decodeNamedRule) : [],
-    "never": "never" in d ? nested(d["never"], decodeNamedRule) : [],
-    "not_controllable": "not_controllable" in d ? nested(d["not_controllable"], decodeNamedRule) : [],
-    "scope_agents": "scope_agents" in d ? nested(d["scope_agents"], decodeScopeAgent) : [],
-  } as unknown as m.PermissionCatalogue;
+  return decodeWith(body, "PermissionCatalogue", PERMISSIONCATALOGUE_FIELDS) as unknown as m.PermissionCatalogue;
 }
+
+const PERMISSIONCLEAR_FIELDS: readonly Field[] = [
+  ["permission", () => ""],
+  ["agent", () => ""],
+  ["project", () => ""],
+  ["target", () => ""],
+  ["row", () => ""],
+];
 
 export function decodePermissionClear(body: unknown): m.PermissionClear {
-  const d = fields(body);
-  return {
-    ...d,
-    "permission": "permission" in d ? d["permission"] : "",
-    "agent": "agent" in d ? d["agent"] : "",
-    "project": "project" in d ? d["project"] : "",
-    "target": "target" in d ? d["target"] : "",
-    "row": "row" in d ? d["row"] : "",
-  } as unknown as m.PermissionClear;
+  return decodeWith(body, "PermissionClear", PERMISSIONCLEAR_FIELDS) as unknown as m.PermissionClear;
 }
+
+const FOLDERCLEAR_FIELDS: readonly Field[] = [
+  ["path", () => ""],
+  ["agent", () => ""],
+  ["project", () => ""],
+  ["row", () => ""],
+];
 
 export function decodeFolderClear(body: unknown): m.FolderClear {
-  const d = fields(body);
-  return {
-    ...d,
-    "path": "path" in d ? d["path"] : "",
-    "agent": "agent" in d ? d["agent"] : "",
-    "project": "project" in d ? d["project"] : "",
-    "row": "row" in d ? d["row"] : "",
-  } as unknown as m.FolderClear;
+  return decodeWith(body, "FolderClear", FOLDERCLEAR_FIELDS) as unknown as m.FolderClear;
 }
+
+const OPENPLACECHANGE_FIELDS: readonly Field[] = [
+  ["path", () => ""],
+  ["row", () => ""],
+];
 
 export function decodeOpenPlaceChange(body: unknown): m.OpenPlaceChange {
-  const d = fields(body);
-  return {
-    ...d,
-    "path": "path" in d ? d["path"] : "",
-    "row": "row" in d ? d["row"] : "",
-  } as unknown as m.OpenPlaceChange;
+  return decodeWith(body, "OpenPlaceChange", OPENPLACECHANGE_FIELDS) as unknown as m.OpenPlaceChange;
 }
+
+const AGENTSTOP_FIELDS: readonly Field[] = [
+  ["instance", null],
+];
 
 export function decodeAgentStop(body: unknown): m.AgentStop {
-  const d = fields(body);
-  return {
-    ...d,
-    "instance": need(d, "instance", "AgentStop"),
-  } as unknown as m.AgentStop;
+  return decodeWith(body, "AgentStop", AGENTSTOP_FIELDS) as unknown as m.AgentStop;
 }
+
+const DISKUSE_FIELDS: readonly Field[] = [
+  ["mount", null],
+  ["percent", () => 0.0],
+];
 
 export function decodeDiskUse(body: unknown): m.DiskUse {
-  const d = fields(body);
-  return {
-    ...d,
-    "mount": need(d, "mount", "DiskUse"),
-    "percent": "percent" in d ? d["percent"] : 0.0,
-  } as unknown as m.DiskUse;
+  return decodeWith(body, "DiskUse", DISKUSE_FIELDS) as unknown as m.DiskUse;
 }
+
+const SYSTEMSTATUS_FIELDS: readonly Field[] = [
+  ["taken_at", () => 0.0],
+  ["cpu_percent", () => 0.0],
+  ["memory_percent", () => 0.0],
+  ["disks", () => [], decodeDiskUse],
+  ["uptime_seconds", () => 0.0],
+];
 
 export function decodeSystemStatus(body: unknown): m.SystemStatus {
-  const d = fields(body);
-  return {
-    ...d,
-    "taken_at": "taken_at" in d ? d["taken_at"] : 0.0,
-    "cpu_percent": "cpu_percent" in d ? d["cpu_percent"] : 0.0,
-    "memory_percent": "memory_percent" in d ? d["memory_percent"] : 0.0,
-    "disks": "disks" in d ? nested(d["disks"], decodeDiskUse) : [],
-    "uptime_seconds": "uptime_seconds" in d ? d["uptime_seconds"] : 0.0,
-  } as unknown as m.SystemStatus;
+  return decodeWith(body, "SystemStatus", SYSTEMSTATUS_FIELDS) as unknown as m.SystemStatus;
 }
+
+const APPCONNECTION_FIELDS: readonly Field[] = [
+  ["remote_ip", null],
+  ["remote_port", () => 0],
+  ["direction", () => "out"],
+  ["local", () => false],
+  ["threat", () => ""],
+];
 
 export function decodeAppConnection(body: unknown): m.AppConnection {
-  const d = fields(body);
-  return {
-    ...d,
-    "remote_ip": need(d, "remote_ip", "AppConnection"),
-    "remote_port": "remote_port" in d ? d["remote_port"] : 0,
-    "direction": "direction" in d ? d["direction"] : "out",
-    "local": "local" in d ? d["local"] : false,
-    "threat": "threat" in d ? d["threat"] : "",
-  } as unknown as m.AppConnection;
+  return decodeWith(body, "AppConnection", APPCONNECTION_FIELDS) as unknown as m.AppConnection;
 }
+
+const APPTRAFFIC_FIELDS: readonly Field[] = [
+  ["name", null],
+  ["agent", () => ""],
+  ["connections", () => [], decodeAppConnection],
+];
 
 export function decodeAppTraffic(body: unknown): m.AppTraffic {
-  const d = fields(body);
-  return {
-    ...d,
-    "name": need(d, "name", "AppTraffic"),
-    "agent": "agent" in d ? d["agent"] : "",
-    "connections": "connections" in d ? nested(d["connections"], decodeAppConnection) : [],
-  } as unknown as m.AppTraffic;
+  return decodeWith(body, "AppTraffic", APPTRAFFIC_FIELDS) as unknown as m.AppTraffic;
 }
+
+const NETWORKTRAFFIC_FIELDS: readonly Field[] = [
+  ["taken_at", () => 0.0],
+  ["available", () => true],
+  ["reason", () => ""],
+  ["rate_in", () => 0],
+  ["rate_out", () => 0],
+  ["local_rate_in", () => 0],
+  ["local_rate_out", () => 0],
+  ["apps", () => [], decodeAppTraffic],
+];
 
 export function decodeNetworkTraffic(body: unknown): m.NetworkTraffic {
-  const d = fields(body);
-  return {
-    ...d,
-    "taken_at": "taken_at" in d ? d["taken_at"] : 0.0,
-    "available": "available" in d ? d["available"] : true,
-    "reason": "reason" in d ? d["reason"] : "",
-    "rate_in": "rate_in" in d ? d["rate_in"] : 0,
-    "rate_out": "rate_out" in d ? d["rate_out"] : 0,
-    "local_rate_in": "local_rate_in" in d ? d["local_rate_in"] : 0,
-    "local_rate_out": "local_rate_out" in d ? d["local_rate_out"] : 0,
-    "apps": "apps" in d ? nested(d["apps"], decodeAppTraffic) : [],
-  } as unknown as m.NetworkTraffic;
+  return decodeWith(body, "NetworkTraffic", NETWORKTRAFFIC_FIELDS) as unknown as m.NetworkTraffic;
 }
+
+const PUBLICLIST_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["name", () => ""],
+  ["names", () => 0],
+  ["problem", () => ""],
+  ["refused", () => false],
+  ["copy_date", () => ""],
+];
 
 export function decodePublicList(body: unknown): m.PublicList {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "PublicList"),
-    "name": "name" in d ? d["name"] : "",
-    "names": "names" in d ? d["names"] : 0,
-    "problem": "problem" in d ? d["problem"] : "",
-    "refused": "refused" in d ? d["refused"] : false,
-    "copy_date": "copy_date" in d ? d["copy_date"] : "",
-  } as unknown as m.PublicList;
+  return decodeWith(body, "PublicList", PUBLICLIST_FIELDS) as unknown as m.PublicList;
 }
+
+const BRUTEFORCE_FIELDS: readonly Field[] = [
+  ["enabled", () => false],
+  ["failures", () => 0],
+  ["window_minutes", () => 0],
+  ["block_minutes", () => 0],
+];
 
 export function decodeBruteForce(body: unknown): m.BruteForce {
-  const d = fields(body);
-  return {
-    ...d,
-    "enabled": "enabled" in d ? d["enabled"] : false,
-    "failures": "failures" in d ? d["failures"] : 0,
-    "window_minutes": "window_minutes" in d ? d["window_minutes"] : 0,
-    "block_minutes": "block_minutes" in d ? d["block_minutes"] : 0,
-  } as unknown as m.BruteForce;
+  return decodeWith(body, "BruteForce", BRUTEFORCE_FIELDS) as unknown as m.BruteForce;
 }
+
+const AUTOBLOCK_FIELDS: readonly Field[] = [
+  ["in_force", () => false],
+  ["because", () => ""],
+];
 
 export function decodeAutoBlock(body: unknown): m.AutoBlock {
-  const d = fields(body);
-  return {
-    ...d,
-    "in_force": "in_force" in d ? d["in_force"] : false,
-    "because": "because" in d ? d["because"] : "",
-  } as unknown as m.AutoBlock;
+  return decodeWith(body, "AutoBlock", AUTOBLOCK_FIELDS) as unknown as m.AutoBlock;
 }
+
+const BLOCKEDADDRESS_FIELDS: readonly Field[] = [
+  ["ip", null],
+  ["reason", () => ""],
+  ["until", () => 0.0],
+];
 
 export function decodeBlockedAddress(body: unknown): m.BlockedAddress {
-  const d = fields(body);
-  return {
-    ...d,
-    "ip": need(d, "ip", "BlockedAddress"),
-    "reason": "reason" in d ? d["reason"] : "",
-    "until": "until" in d ? d["until"] : 0.0,
-  } as unknown as m.BlockedAddress;
+  return decodeWith(body, "BlockedAddress", BLOCKEDADDRESS_FIELDS) as unknown as m.BlockedAddress;
 }
+
+const FAILEDLOGIN_FIELDS: readonly Field[] = [
+  ["ip", null],
+  ["count", () => 0],
+  ["users", () => []],
+  ["last", () => 0.0],
+];
 
 export function decodeFailedLogin(body: unknown): m.FailedLogin {
-  const d = fields(body);
-  return {
-    ...d,
-    "ip": need(d, "ip", "FailedLogin"),
-    "count": "count" in d ? d["count"] : 0,
-    "users": "users" in d ? d["users"] : [],
-    "last": "last" in d ? d["last"] : 0.0,
-  } as unknown as m.FailedLogin;
+  return decodeWith(body, "FailedLogin", FAILEDLOGIN_FIELDS) as unknown as m.FailedLogin;
 }
+
+const REMOTEACCESS_FIELDS: readonly Field[] = [
+  ["watching", () => false],
+  ["lock", () => false],
+  ["brute_force", () => decodeBruteForce({}), decodeBruteForce],
+  ["auto_block", () => decodeAutoBlock({}), decodeAutoBlock],
+  ["blocked", () => [], decodeBlockedAddress],
+  ["failed_logins", () => [], decodeFailedLogin],
+];
 
 export function decodeRemoteAccess(body: unknown): m.RemoteAccess {
-  const d = fields(body);
-  return {
-    ...d,
-    "watching": "watching" in d ? d["watching"] : false,
-    "lock": "lock" in d ? d["lock"] : false,
-    "brute_force": "brute_force" in d ? nested(d["brute_force"], decodeBruteForce) : decodeBruteForce({}),
-    "auto_block": "auto_block" in d ? nested(d["auto_block"], decodeAutoBlock) : decodeAutoBlock({}),
-    "blocked": "blocked" in d ? nested(d["blocked"], decodeBlockedAddress) : [],
-    "failed_logins": "failed_logins" in d ? nested(d["failed_logins"], decodeFailedLogin) : [],
-  } as unknown as m.RemoteAccess;
+  return decodeWith(body, "RemoteAccess", REMOTEACCESS_FIELDS) as unknown as m.RemoteAccess;
 }
+
+const REMOTELOCK_FIELDS: readonly Field[] = [
+  ["lock", () => false],
+  ["brute_force", () => decodeBruteForce({}), decodeBruteForce],
+  ["blocked", () => [], decodeBlockedAddress],
+];
 
 export function decodeRemoteLock(body: unknown): m.RemoteLock {
-  const d = fields(body);
-  return {
-    ...d,
-    "lock": "lock" in d ? d["lock"] : false,
-    "brute_force": "brute_force" in d ? nested(d["brute_force"], decodeBruteForce) : decodeBruteForce({}),
-    "blocked": "blocked" in d ? nested(d["blocked"], decodeBlockedAddress) : [],
-  } as unknown as m.RemoteLock;
+  return decodeWith(body, "RemoteLock", REMOTELOCK_FIELDS) as unknown as m.RemoteLock;
 }
+
+const SSHSETTINGSCHANGE_FIELDS: readonly Field[] = [
+  ["level", () => null],
+  ["remove_unreadable", () => []],
+];
 
 export function decodeSshSettingsChange(body: unknown): m.SshSettingsChange {
-  const d = fields(body);
-  return {
-    ...d,
-    "level": "level" in d ? d["level"] : null,
-    "remove_unreadable": "remove_unreadable" in d ? d["remove_unreadable"] : [],
-  } as unknown as m.SshSettingsChange;
+  return decodeWith(body, "SshSettingsChange", SSHSETTINGSCHANGE_FIELDS) as unknown as m.SshSettingsChange;
 }
+
+const SSHKEYAPPROVAL_FIELDS: readonly Field[] = [
+  ["fingerprint", null],
+  ["users", () => []],
+];
 
 export function decodeSshKeyApproval(body: unknown): m.SshKeyApproval {
-  const d = fields(body);
-  return {
-    ...d,
-    "fingerprint": need(d, "fingerprint", "SshKeyApproval"),
-    "users": "users" in d ? d["users"] : [],
-  } as unknown as m.SshKeyApproval;
+  return decodeWith(body, "SshKeyApproval", SSHKEYAPPROVAL_FIELDS) as unknown as m.SshKeyApproval;
 }
+
+const SSHKEYCHOICE_FIELDS: readonly Field[] = [
+  ["fingerprint", null],
+];
 
 export function decodeSshKeyChoice(body: unknown): m.SshKeyChoice {
-  const d = fields(body);
-  return {
-    ...d,
-    "fingerprint": need(d, "fingerprint", "SshKeyChoice"),
-  } as unknown as m.SshKeyChoice;
+  return decodeWith(body, "SshKeyChoice", SSHKEYCHOICE_FIELDS) as unknown as m.SshKeyChoice;
 }
+
+const SSHKEYREMOVAL_FIELDS: readonly Field[] = [
+  ["user", null],
+  ["fingerprint", null],
+];
 
 export function decodeSshKeyRemoval(body: unknown): m.SshKeyRemoval {
-  const d = fields(body);
-  return {
-    ...d,
-    "user": need(d, "user", "SshKeyRemoval"),
-    "fingerprint": need(d, "fingerprint", "SshKeyRemoval"),
-  } as unknown as m.SshKeyRemoval;
+  return decodeWith(body, "SshKeyRemoval", SSHKEYREMOVAL_FIELDS) as unknown as m.SshKeyRemoval;
 }
+
+const SSHKEYREMOVALREQUESTED_FIELDS: readonly Field[] = [
+  ["requested", () => true],
+];
 
 export function decodeSshKeyRemovalRequested(body: unknown): m.SshKeyRemovalRequested {
-  const d = fields(body);
-  return {
-    ...d,
-    "requested": "requested" in d ? d["requested"] : true,
-  } as unknown as m.SshKeyRemovalRequested;
+  return decodeWith(body, "SshKeyRemovalRequested", SSHKEYREMOVALREQUESTED_FIELDS) as unknown as m.SshKeyRemovalRequested;
 }
+
+const LISTSIZEACCEPTANCE_FIELDS: readonly Field[] = [
+  ["list", null],
+];
 
 export function decodeListSizeAcceptance(body: unknown): m.ListSizeAcceptance {
-  const d = fields(body);
-  return {
-    ...d,
-    "list": need(d, "list", "ListSizeAcceptance"),
-  } as unknown as m.ListSizeAcceptance;
+  return decodeWith(body, "ListSizeAcceptance", LISTSIZEACCEPTANCE_FIELDS) as unknown as m.ListSizeAcceptance;
 }
+
+const REMOTESETTINGSCHANGE_FIELDS: readonly Field[] = [
+  ["lock", () => null],
+  ["brute_force_enabled", () => null],
+];
 
 export function decodeRemoteSettingsChange(body: unknown): m.RemoteSettingsChange {
-  const d = fields(body);
-  return {
-    ...d,
-    "lock": "lock" in d ? d["lock"] : null,
-    "brute_force_enabled": "brute_force_enabled" in d ? d["brute_force_enabled"] : null,
-  } as unknown as m.RemoteSettingsChange;
+  return decodeWith(body, "RemoteSettingsChange", REMOTESETTINGSCHANGE_FIELDS) as unknown as m.RemoteSettingsChange;
 }
+
+const ADDRESSUNBLOCK_FIELDS: readonly Field[] = [
+  ["ip", null],
+];
 
 export function decodeAddressUnblock(body: unknown): m.AddressUnblock {
-  const d = fields(body);
-  return {
-    ...d,
-    "ip": need(d, "ip", "AddressUnblock"),
-  } as unknown as m.AddressUnblock;
+  return decodeWith(body, "AddressUnblock", ADDRESSUNBLOCK_FIELDS) as unknown as m.AddressUnblock;
 }
+
+const FREEZE_FIELDS: readonly Field[] = [
+  ["reason", () => ""],
+  ["auto_release_seconds", () => 0],
+];
 
 export function decodeFreeze(body: unknown): m.Freeze {
-  const d = fields(body);
-  return {
-    ...d,
-    "reason": "reason" in d ? d["reason"] : "",
-    "auto_release_seconds": "auto_release_seconds" in d ? d["auto_release_seconds"] : 0,
-  } as unknown as m.Freeze;
+  return decodeWith(body, "Freeze", FREEZE_FIELDS) as unknown as m.Freeze;
 }
+
+const UNFREEZE_FIELDS: readonly Field[] = [
+  ["by", () => "local"],
+  ["release_code", () => ""],
+  ["signature_hex", () => ""],
+  ["command_id", () => ""],
+  ["expires_at", () => 0],
+  ["machine_id", () => ""],
+];
 
 export function decodeUnfreeze(body: unknown): m.Unfreeze {
-  const d = fields(body);
-  return {
-    ...d,
-    "by": "by" in d ? d["by"] : "local",
-    "release_code": "release_code" in d ? d["release_code"] : "",
-    "signature_hex": "signature_hex" in d ? d["signature_hex"] : "",
-    "command_id": "command_id" in d ? d["command_id"] : "",
-    "expires_at": "expires_at" in d ? d["expires_at"] : 0,
-    "machine_id": "machine_id" in d ? d["machine_id"] : "",
-  } as unknown as m.Unfreeze;
+  return decodeWith(body, "Unfreeze", UNFREEZE_FIELDS) as unknown as m.Unfreeze;
 }
+
+const SHIELDSETTINGOPTION_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["name", () => ""],
+  ["status", () => ""],
+  ["logo", () => ""],
+  ["note", () => ""],
+];
 
 export function decodeShieldSettingOption(body: unknown): m.ShieldSettingOption {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "ShieldSettingOption"),
-    "name": "name" in d ? d["name"] : "",
-    "status": "status" in d ? d["status"] : "",
-    "logo": "logo" in d ? d["logo"] : "",
-    "note": "note" in d ? d["note"] : "",
-  } as unknown as m.ShieldSettingOption;
+  return decodeWith(body, "ShieldSettingOption", SHIELDSETTINGOPTION_FIELDS) as unknown as m.ShieldSettingOption;
 }
+
+const SHIELDSETTINGFIELD_FIELDS: readonly Field[] = [
+  ["key", null],
+  ["kind", null],
+  ["label", () => ""],
+  ["help", () => ""],
+  ["options", () => [], decodeShieldSettingOption],
+  ["pattern", () => ""],
+  ["guards_key_places", () => false],
+];
 
 export function decodeShieldSettingField(body: unknown): m.ShieldSettingField {
-  const d = fields(body);
-  return {
-    ...d,
-    "key": need(d, "key", "ShieldSettingField"),
-    "kind": need(d, "kind", "ShieldSettingField"),
-    "label": "label" in d ? d["label"] : "",
-    "help": "help" in d ? d["help"] : "",
-    "options": "options" in d ? nested(d["options"], decodeShieldSettingOption) : [],
-    "pattern": "pattern" in d ? d["pattern"] : "",
-    "guards_key_places": "guards_key_places" in d ? d["guards_key_places"] : false,
-  } as unknown as m.ShieldSettingField;
+  return decodeWith(body, "ShieldSettingField", SHIELDSETTINGFIELD_FIELDS) as unknown as m.ShieldSettingField;
 }
+
+const SHIELDSETTINGVALUES_FIELDS: readonly Field[] = [
+  ["key", null],
+  ["values", () => []],
+];
 
 export function decodeShieldSettingValues(body: unknown): m.ShieldSettingValues {
-  const d = fields(body);
-  return {
-    ...d,
-    "key": need(d, "key", "ShieldSettingValues"),
-    "values": "values" in d ? d["values"] : [],
-  } as unknown as m.ShieldSettingValues;
+  return decodeWith(body, "ShieldSettingValues", SHIELDSETTINGVALUES_FIELDS) as unknown as m.ShieldSettingValues;
 }
+
+const SHIELDSETTINGUNREAD_FIELDS: readonly Field[] = [
+  ["option", null],
+  ["text", () => ""],
+  ["shown", () => ""],
+  ["why", () => ""],
+];
 
 export function decodeShieldSettingUnread(body: unknown): m.ShieldSettingUnread {
-  const d = fields(body);
-  return {
-    ...d,
-    "option": need(d, "option", "ShieldSettingUnread"),
-    "text": "text" in d ? d["text"] : "",
-    "shown": "shown" in d ? d["shown"] : "",
-    "why": "why" in d ? d["why"] : "",
-  } as unknown as m.ShieldSettingUnread;
+  return decodeWith(body, "ShieldSettingUnread", SHIELDSETTINGUNREAD_FIELDS) as unknown as m.ShieldSettingUnread;
 }
+
+const SHIELDSETTINGSFORM_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["enabled", () => false],
+  ["fields", () => [], decodeShieldSettingField],
+  ["values", () => [], decodeShieldSettingValues],
+  ["problems", () => []],
+  ["unreadable", () => [], decodeShieldSettingUnread],
+];
 
 export function decodeShieldSettingsForm(body: unknown): m.ShieldSettingsForm {
-  const d = fields(body);
-  return {
-    ...d,
-    "id": need(d, "id", "ShieldSettingsForm"),
-    "enabled": "enabled" in d ? d["enabled"] : false,
-    "fields": "fields" in d ? nested(d["fields"], decodeShieldSettingField) : [],
-    "values": "values" in d ? nested(d["values"], decodeShieldSettingValues) : [],
-    "problems": "problems" in d ? d["problems"] : [],
-    "unreadable": "unreadable" in d ? nested(d["unreadable"], decodeShieldSettingUnread) : [],
-  } as unknown as m.ShieldSettingsForm;
+  return decodeWith(body, "ShieldSettingsForm", SHIELDSETTINGSFORM_FIELDS) as unknown as m.ShieldSettingsForm;
 }
 
+const SHIELDSETTINGSCHANGE_FIELDS: readonly Field[] = [
+  ["enabled", () => null],
+  ["values", () => [], decodeShieldSettingValues],
+  ["remove_unreadable", () => [], decodeShieldSettingValues],
+];
+
 export function decodeShieldSettingsChange(body: unknown): m.ShieldSettingsChange {
-  const d = fields(body);
-  return {
-    ...d,
-    "enabled": "enabled" in d ? d["enabled"] : null,
-    "values": "values" in d ? nested(d["values"], decodeShieldSettingValues) : [],
-    "remove_unreadable": "remove_unreadable" in d ? nested(d["remove_unreadable"], decodeShieldSettingValues) : [],
-  } as unknown as m.ShieldSettingsChange;
+  return decodeWith(body, "ShieldSettingsChange", SHIELDSETTINGSCHANGE_FIELDS) as unknown as m.ShieldSettingsChange;
 }
 
 /** Each record's decoder, by the record's name (a route's `response`). */
