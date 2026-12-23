@@ -30,10 +30,10 @@ def status_payload(wiring: Any, _swr: Callable[..., Any], _node_reachable: Calla
     # Catch-up state must stay independent from the potentially expensive
     # SWM sightings COUNT. Otherwise a busy store can hide the live
     # queued/running state (and therefore the dashboard loader) for minutes.
-    g = _swr("graph-sync-status", lambda: node_sync_probe(cfg, reachable=_node_reachable(cfg)),
-             {"node_reachable": False, "catchup": {}, "subscribed": True}, ttl=4.0)
+    g = _swr(meter.SYNC_PROBE_KEY, lambda: node_sync_probe(cfg, reachable=_node_reachable(cfg)),
+             {"node_reachable": False, "catchup": {}, "subscribed": True}, ttl=meter.SYNC_PROBE_TTL_SECONDS)
     sightings = 0
-    progress = meter.graph_progress(cfg, rs, counts, g, still_arriving=sync_meter.verified_graph_still_arriving(cfg))
+    progress = meter.graph_progress(cfg, rs, counts, g, still_arriving=lambda: sync_meter.verified_graph_still_arriving(cfg))
     public, community, connection = progress["public"], progress["community"], progress["connection"]
     return {
         "mode": mode_answer(cfg),

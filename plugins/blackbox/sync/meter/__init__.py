@@ -50,7 +50,7 @@ from ...kernel import store
 from ..progress import read_recovery_backlog
 from . import activity, graph_health, sync_labels, sync_timing
 from .download_counts import CountReading, DownloadCountReader
-from .graph_health import graph_progress
+from .graph_health import SYNC_PROBE_KEY, SYNC_PROBE_TTL_SECONDS, graph_progress, node_reads, use_node_reads
 from .progress import STALL_SECONDS, WATCH, SyncProgress, SyncProgressWatch, sync_phase
 
 
@@ -357,6 +357,8 @@ def shared_reader() -> MeterReader:
 __all__ = [
     "CACHE_SECONDS",
     "STALL_SECONDS",
+    "SYNC_PROBE_KEY",
+    "SYNC_PROBE_TTL_SECONDS",
     "WATCH",
     "CountReading",
     "DownloadCountReader",
@@ -370,11 +372,13 @@ __all__ = [
     "graph_health",
     "graph_progress",
     "lookup_status",
+    "node_reads",
     "read_sync_meter",
     "shared_reader",
     "sync_labels",
     "sync_phase",
     "sync_timing",
+    "use_node_reads",
     "use_reader",
     "verified_graph_still_arriving",
 ]
