@@ -14,8 +14,8 @@ apps in one process (tests) keep apart.
 * :meth:`Wiring.agents_map` — the agents map, through the reader ``create_app`` hands in (``agents_map=``: the
   dashboard's Docs registry, typed; a Strategy, since the engine may not import the dashboard);
 * :meth:`Wiring.operator_health` — the operator's health items and the ruleset's age, read by the reader the app
-  handed in (:meth:`Wiring.serve_health`: the dashboard's ``operator_health``, which holds the community read the
-  engine may not import), so v1 serves the SAME items as ``GET /api/health``, never a second reader;
+  handed in (:meth:`Wiring.serve_health`: the dashboard's ``operator_health`` builds the health items, and the engine
+  may not import the dashboard), so v1 serves the SAME items as ``GET /api/health``, never a second reader;
 * :meth:`Wiring.reports_reader` — a community read (``community.ReportsReader``) behind the node probe with the two
   gates every community read keeps: the graph listed ready (``kernel.node_probe.GraphReadiness``, BB-124) and an
   empty read believed only once witnessed (``kernel.node_probe.EmptyReadWitness``, BB-126). The dashboard registers
