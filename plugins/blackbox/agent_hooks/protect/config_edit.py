@@ -34,6 +34,9 @@ MARK = "agent-hooks/runner.py"
 BACKUP_SUFFIX = ".blackbox-backup"
 #: The largest config read (an agent's settings file).
 MAX_CONFIG_BYTES = 2 * 1024 * 1024
+#: The least wait, in seconds, an agent may be told to give Blackbox's hook: an entry below it is
+#: reported as cut off (:func:`invalid_entries`) and rewritten.
+HOOK_WAIT_FLOOR_SECONDS = 3
 
 
 @dataclass(frozen=True)
@@ -212,7 +215,7 @@ def _hook_problem(host: Host, event: str, group: dict[str, Any], hook: dict[str,
     seconds = limit.seconds(hook.get(limit.key))
     if seconds is None:
         return f"{event}: {limit.key} is not a number"
-    if seconds < limit.floor(event):
+    if seconds < limit.floor(HOOK_WAIT_FLOOR_SECONDS, event):
         unit = "milliseconds" if limit.per_second == 1000 else "seconds"
         return (f"{event}: {limit.key} is {hook.get(limit.key)} — {host.name} reads it in {unit}, so the hook is cut off "
                 f"after {seconds:g} s, before Blackbox can answer")
