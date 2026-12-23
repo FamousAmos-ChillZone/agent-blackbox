@@ -26,3 +26,14 @@ def test_a_long_poll_is_given_its_wait_and_a_plain_read_ten_seconds():
     long_poll, plain = json.loads(done.stdout.strip().splitlines()[-1])[-2:]
     assert long_poll > 25_000, "a 25 s wait would be cut off before the engine answers"
     assert plain == 10_000
+
+
+@pytest.mark.skipif(NODE is None, reason="node runs the page's client")
+def test_a_change_confirmed_after_the_requests_time_limit_still_applies():
+    """Review of the attach modal's move: approvals.js resent a held change with the client's own abort signal, so a
+    person who took longer than the request's time limit to confirm saw "Save failed." over a given approval. The
+    person's time to answer is not the request's time."""
+    answer = subprocess.run([NODE, str(HARNESS.with_name("approvals_resend.mjs"))], capture_output=True, text=True, timeout=60,
+                            check=False)
+    assert answer.returncode == 0, answer.stderr
+    assert json.loads(answer.stdout.strip().splitlines()[-1]) == {"status": 200, "body": {"applied": True, "record": {"id": "x"}}}
