@@ -310,14 +310,18 @@ def _job_ended(outcome: int) -> int:
     return outcome
 
 
-def run(client, cfg, args):
+def _payload(cfg) -> dict:
+    """The snapshot job asked for *cfg*'s configured core trust."""
     settings = cfg.snapshot_sync
     if settings is None:
         raise ValueError("A snapshot sync requires configured core trust")
     payload = {"contextGraphId": cfg.context_graph_id, "onChainId": settings.on_chain_id,
                "trustedCorePeerIds": list(settings.trusted_core_peers), "mode": settings.mode}
-    if settings.source_policy:
-        payload["sourcePolicy"] = settings.source_policy
+    return {**payload, "sourcePolicy": settings.source_policy} if settings.source_policy else payload
+
+
+def run(client, cfg, args):
+    payload = _payload(cfg)
     wait = _Wait(max(1.0, float(getattr(args, "timeout", 3600) or 3600)))
     progress = _Progress(cfg)
     heartbeat = _Heartbeat(wait.started)
@@ -349,6 +353,7 @@ def run(client, cfg, args):
     except _NotStarted as why:
         # The record of the last job stays as it was: health keeps saying how that one ended.
         print(f"No DKG snapshot job started: {why}.")
+        ruleset.refresh_if_due(cfg)   # BB-PENDING-6688ab: the dashboard waits for the rules' next refresh
         return 0
     except DkgError as exc:
         # Detailed peer/endpoint errors stay in the DKG log; the node's own reason for a failed job is kept.

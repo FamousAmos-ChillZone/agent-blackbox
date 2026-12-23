@@ -37,7 +37,10 @@ from .community_tier import EMPTY_READ_WITNESS_SECONDS as COMMUNITY_EMPTY_READ_W
 from .compiler import Ruleset, build_from_rows
 from .errors import RulesetRefreshIncomplete, RulesetRefreshLockUnavailable, RulesetRefreshUnavailable
 from .fetching import fetch_local_records, fetch_tier
+import time
 from typing import Optional
+
+from ..kernel.dkg_client import DkgClient, DkgError
 
 from . import live
 from .partitions import DownloadTotals, GrowthWatch, verified_download_totals
@@ -83,6 +86,7 @@ __all__ = [
     "ready_sample",
     "refresh",
     "refresh_direct_community",
+    "refresh_if_due",
     "request_refresh_now",
     "semantic_candidates",
     "semantic_index_spec",
@@ -98,6 +102,21 @@ def network_indicators(config=None, wait: bool = True) -> Optional[live.NetworkI
     never blocks (a page); True waits for a running build (the enforcer's plan).
     See :mod:`.live.network_lists`."""
     return live.network_indicators(peek(config).verified_scope, wait=wait)
+
+
+def refresh_if_due(config) -> None:
+    """The ordinary rules refresh, when the cached rules are due (BB-PENDING-6688ab). The dashboard
+    waits for the rules' next refresh (``Ruleset.refresh_due``), so a sync that refreshes nothing
+    leaves it in the past and is run again at once (every 6 s on 1.9.2b). A refresh that can not run
+    now (another process holds its lock, the node is down) is said and left for the next one."""
+    cached = peek(config)
+    interval = max(1.0, float(getattr(config, "sync_interval", 0) or 1))
+    if callable(getattr(cached, "refresh_due", None)) and cached.refresh_due(interval) > time.time():
+        return
+    try:
+        refresh(config, DkgClient.for_config(config), wait_for_lock=False)
+    except (DkgError, RulesetRefreshUnavailable) as exc:
+        print(f"The local rules were not refreshed: {exc}.")
 
 
 def graph_reachable(config=None) -> Optional[bool]:

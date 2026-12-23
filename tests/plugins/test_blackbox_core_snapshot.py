@@ -252,3 +252,39 @@ def test_the_nodes_own_reason_reaches_the_sync_state_and_health(tmp_path, local_
     recorded = core.state.read_for_graph(configured.context_graph_id)
     assert recorded["status"] == "failed" and "847/2815" in recorded["error"]
     assert "847/2815" in sync.unfinished_reason(configured)
+
+
+# ------------------------------------------------ the rules' schedule, and a bounded wait (BB-PENDING-6688ab, -9bce7b)
+
+def _compiled(tmp_path, url):
+    """The VM's configuration: the compiled local rules (not the per-call graph backend)."""
+    return replace(cfg(tmp_path), dkg_url=url, detection_backend=config.BlackboxConfig().detection_backend)
+
+
+class _Rules:
+    def __init__(self, due_in):
+        self.verified_scope, self.synced_at, self._due = _Scope(), 1.0, due_in
+
+    def refresh_due(self, _interval):
+        import time
+        return time.time() + self._due
+
+    def source_count(self, _source):
+        return 0
+
+
+def test_a_sync_that_starts_no_job_still_refreshes_the_rules_when_they_are_due(tmp_path, local_server, monkeypatch):
+    """On 1.9.2b the dashboard ran `blackbox sync` every 6 s: a sync that starts no job returned
+    without the rules refresh, so the rules' next refresh stayed in the past and the dashboard,
+    which waits for it, ran the sync again at once."""
+    url, calls, _state = local_server
+    _reasons(monkeypatch, _Scope(), home=tmp_path)
+    refreshed = []
+    monkeypatch.setattr(core.ruleset, "refresh", lambda *_a, **k: refreshed.append(k.get("force_query")) or _Rules(3600))
+    monkeypatch.setattr(core.ruleset, "peek", lambda _cfg: _Rules(-1))
+    assert _run(_compiled(tmp_path, url)) == 0 and _posts(calls) == 0
+    assert refreshed == [False] or refreshed == [None], "a due refresh was not run (or was forced)"
+    monkeypatch.setattr(core.ruleset, "peek", lambda _cfg: _Rules(3600))
+    refreshed.clear()
+    _run(_compiled(tmp_path, url))
+    assert refreshed == [], "rules not yet due were refreshed again"
