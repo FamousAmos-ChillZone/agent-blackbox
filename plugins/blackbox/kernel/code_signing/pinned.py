@@ -5,8 +5,8 @@ can: its signing certificate. At the first pairing the person confirms, the app'
 its bundle identifier and its leaf certificate's SHA-256 (and SHA-1, the hash a code requirement names). Every
 later connection is held to that identity: the running program's signature is intact, its identifier is the
 pinned one and its leaf certificate is the pinned one. Any other certificate is a new identity, never the
-same app. An app signed to let another program change its running code (:data:`OPENS_ITS_CODE`) is never pinned and
-never holds.
+same app. An app signed without the hardened runtime (:data:`HARDENED_RUNTIME`), or signed to let another program
+change its running code (:data:`OPENS_ITS_CODE`), is never pinned and never holds.
 
 Usage::
 
@@ -43,6 +43,9 @@ MAX_CERTIFICATE_BYTES = 64 * 1024
 #: (``get-task-allow``), load a library nobody signed into it (``disable-library-validation``), or steer its loader
 #: with ``DYLD_*`` variables (``allow-dyld-environment-variables``). An app signed with one is never pinned and never
 #: holds a pin: the code that answers would not be the code that was signed (the 1.10 security sweep, finding 4).
+#: The CodeDirectory flag of the hardened runtime: no other program may attach to the app or steer its loader
+#: unless an entitlement (:data:`OPENS_ITS_CODE`) opens it again. Required of a pinned app (the 1.10 sweep, finding 4).
+HARDENED_RUNTIME = 0x10000
 OPENS_ITS_CODE = frozenset({"com.apple.security.get-task-allow", "com.apple.security.cs.disable-library-validation",
                             "com.apple.security.cs.allow-dyld-environment-variables"})
 
@@ -70,7 +73,10 @@ def pin_of(path: str, run: Optional[Runner] = None) -> Optional[PinnedApp]:
         return None
     if _opens_its_code(path, run) is not False:
         return None
-    identifier = _identifier(run(platform.display_command(path)))
+    shown = run(platform.display_command(path))
+    if _hardened(shown) is not True:
+        return None
+    identifier = _identifier(shown)
     leaf = _leaf(path, run)
     if identifier is None or leaf is None:
         return None
@@ -94,10 +100,22 @@ def holds(path: str, pin: PinnedApp, run: Optional[Runner] = None) -> Optional[b
     opens = _opens_its_code(path, run)
     if opens is not False:
         return None if opens is None else False
+    hardened = _hardened(run(platform.display_command(path)))
+    if hardened is not True:
+        return hardened
     leaf = _leaf(path, run)
     if leaf is None:
         return None
     return hashlib.sha256(leaf).hexdigest() == pin.leaf_sha256
+
+
+def _hardened(shown: Optional[tuple[int, str]]) -> Optional[bool]:
+    """Whether ``codesign -dv`` (*shown*) names the hardened runtime among the CodeDirectory's flags; None when it
+    could not run or printed no CodeDirectory flags (never trust)."""
+    if shown is None or shown[0] != 0:
+        return None
+    found = re.search(r"^CodeDirectory .*\bflags=0x([0-9a-fA-F]+)", shown[1], re.MULTILINE)
+    return bool(int(found.group(1), 16) & HARDENED_RUNTIME) if found else None
 
 
 def _opens_its_code(path: str, run: Runner) -> Optional[bool]:
@@ -139,4 +157,4 @@ def _leaf(path: str, run: Runner) -> Optional[bytes]:
             return None
 
 
-__all__ = ["IDENTIFIER", "MAX_CERTIFICATE_BYTES", "OPENS_ITS_CODE", "SUPPORTED", "PinnedApp", "holds", "pin_of"]
+__all__ = ["HARDENED_RUNTIME", "IDENTIFIER", "MAX_CERTIFICATE_BYTES", "OPENS_ITS_CODE", "SUPPORTED", "PinnedApp", "holds", "pin_of"]
