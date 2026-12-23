@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import readline from "node:readline";
-import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, IdempotencyKeyReused, NotAuthorized, PageNotFollowable, RateLimited, ScopeRefused, connect } from "../src/index.ts";
+import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, EngineError, IdempotencyKeyReused, NotAuthorized, NotFound, PageNotFollowable, RateLimited, ScopeRefused, connect } from "../src/index.ts";
 
 async function pause(): Promise<void> {
   console.log("ready");
@@ -176,6 +176,19 @@ const scenarios: Record<string, () => Promise<void>> = {
     const bb = await connect({ retryBackoffMs: 0 });
     assert.deepEqual((await bb.findings.recent()).items, []);
     assert.equal((await bb.check("bash", { command: "ls" })).decision, "block");
+  },
+  async jobs_followed_to_their_end() {
+    const bb = (await connect()) as Client;
+    const seen: Array<[string, number | null, string]> = [];
+    const done = await bb.jobs.wait("job_1", { pollMs: 10, onProgress: (job) => seen.push([job.state ?? "", job.progress ?? null, job.message ?? ""]) });
+    assert.equal(done.state, "done");
+    assert.deepEqual(seen, [["running", 0.2, "reading"], ["running", 0.6, "compiling"], ["done", 1, ""]]);
+    await assert.rejects(bb.jobs.wait("job_2", { pollMs: 10 }), (error: unknown) => error instanceof EngineError && error.code === "graph_unavailable");
+    assert.equal((await bb.jobs.wait("job_3", { timeoutMs: 200, pollMs: 10 })).state, "running");
+    const states: string[] = [];
+    for await (const job of bb.jobs.watch("job_1", { pollMs: 10 })) states.push(job.state ?? "");
+    assert.deepEqual(states, ["done"]);
+    await assert.rejects(bb.jobs.wait("job_unknown", { pollMs: 10 }), NotFound);
   },
   async change_sent_again_applies_once() {
     const bb = (await connect()) as Client;

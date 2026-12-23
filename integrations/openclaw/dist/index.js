@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:0be3c37494ab4f8b14c2c0d275d2e10c2b3eee3cf99ce2e023574cbeddd5652a */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:c720fc8d0dedeb3e00625ce80576262ff0d78e087e7d1a1f39c8093c6f19d890 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4431,9 +4431,43 @@ var Protection = class extends Namespace {
     return this.change("/api/v1/protection", { stopped });
   }
 };
+var MAX_JOB_POLL_MS = 5e3;
 var Jobs = class extends Namespace {
   get(id) {
     return this.fetchOne(`/api/v1/jobs/${one(id)}`);
+  }
+  /** Each new state of the job (its state, `progress` or `message` changed) until it ends or the time passes. */
+  async *watch(id, options2 = {}) {
+    const deadline = Date.now() + (options2.timeoutMs ?? 6e4), maxPoll = options2.maxPollMs ?? MAX_JOB_POLL_MS;
+    let wait = options2.pollMs ?? POLL_MS2, seen = "";
+    for (; ; ) {
+      const job = await this.get(id);
+      const now = JSON.stringify([job.state, job.progress ?? null, job.message ?? ""]);
+      if (now !== seen) {
+        seen = now;
+        yield job;
+      }
+      const left = deadline - Date.now();
+      if (job.state !== "running" || left <= 0)
+        return;
+      await new Promise((done) => setTimeout(done, Math.min(wait, left)));
+      wait = Math.min(maxPoll, wait * 2);
+    }
+  }
+  /** Follow the job and resolve to it done; `onProgress` gets each new state. A failed job throws its typed error
+   * (its `error_code`). When the time passes first, it resolves to the job still `running`. A job the engine no longer
+   * knows (it restarted) is `NotFound`. */
+  async wait(id, options2 = {}) {
+    let last;
+    for await (const job of this.watch(id, options2)) {
+      last = job;
+      options2.onProgress?.(job);
+    }
+    if (last.state === "failed") {
+      const code = last.error_code ?? "internal";
+      throw new (BY_CODE[code] ?? EngineError)(`the job ${last.kind || id} failed (${code})`, { code });
+    }
+    return last;
   }
 };
 

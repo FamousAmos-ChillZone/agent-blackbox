@@ -89,5 +89,13 @@ Blackbox judges actions against a threat graph it keeps on this machine.
 | `bb.threats.sync()` | `bb.threats.sync()` | bring the local copy up to date; returns a job |
 | `bb.threats.accept_listing()` | `bb.threats.acceptListing()` | accept that some verified records are gone (waits for the person) |
 | `bb.jobs.get(id)` | `bb.jobs.get(id)` | how a long call, such as a sync, is going |
+| `bb.jobs.wait(id, on_progress=…)` | `bb.jobs.wait(id, { onProgress })` | follow a job to its end; it calls you with each new state |
+| `bb.jobs.watch(id)` | `bb.jobs.watch(id)` | each new state of a job, as an iterator (`for await` in TypeScript) |
+
+A job says how far it is (`progress`, 0 to 1, or nothing when it can not tell) and what it is doing (`message`).
+`wait` asks again with growing pauses (half a second at first, then up to 5 seconds), so a long sync is not asked
+every half second for an hour. It returns the job when it is done, raises the job's own error when it failed (for
+example `graph_unavailable`), and returns the job still running when `timeout` (`timeoutMs`) passes first. A job
+Blackbox no longer knows, after a restart, is `NotFound`.
 
 Every argument and field is in the [reference](reference/README.md).

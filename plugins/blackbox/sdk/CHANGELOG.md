@@ -18,6 +18,12 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- Jobs say how they are going and can be waited for: `Job.progress` (0 to 1, null when it can not tell) and
+  `Job.message`; the engine's threats sync and agent rescan report what they are doing. `bb.jobs.wait(id,
+  timeout=, poll_every=, max_poll=, on_progress=)` / `bb.jobs.wait(id, { timeoutMs, pollMs, maxPollMs, onProgress })`
+  follows a job with a backoff (doubled up to 5 s), returns it done, raises its typed error when it failed, and returns
+  it still running when the time passes; `bb.jobs.watch(...)` yields each new state (an async iterator in
+  TypeScript). Both test engines serve scripted jobs (`script_job` / `scriptJob`).
 - Idempotency keys on changes: every change (every POST but a check) carries an `Idempotency-Key`, the one set by
   `with bb.idempotency_key(key):` / `bb.withIdempotencyKey(run, key)` or a fresh one. The engine answers a change
   sent again with its key with its FIRST outcome (`Idempotent-Replayed: true`, `Change.replayed`), applying it once.

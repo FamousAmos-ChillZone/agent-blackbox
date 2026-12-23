@@ -19,7 +19,7 @@
 import { type AgentClient, type ConnectOptions } from "./client.ts";
 import * as m from "./models.ts";
 /** The operations it serves; every other v1 route answers 501. */
-export declare const SERVED: readonly ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request", "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage", "agents.instance_actions", "agents.profiles", "agents.process"];
+export declare const SERVED: readonly ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request", "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage", "agents.instance_actions", "agents.profiles", "agents.process", "jobs.get"];
 /** What `troubleOnCheck` can make a check answer (the client must block on each, security review S3). */
 export declare const TROUBLES: readonly ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"];
 export declare class FakeEngine {
@@ -69,6 +69,8 @@ export declare class FakeEngine {
     private wake;
     /** The next `times` calls of `operation` answer `status` (a 5xx or a 429 is marked retryable), with a `Retry-After`
      * of `retryAfter` seconds when given. */
+    /** `jobs.get` of `id` answers `states` one per read, then the last one again: for testing a wait. */
+    scriptJob(id: string, states: m.Job[]): void;
     failNext(operation: string, times?: number, status?: number, retryAfter?: number | null): void;
     /** The person said yes: the same change, sent again, applies (as the engine's approvals do). */
     approve(id: string): void;

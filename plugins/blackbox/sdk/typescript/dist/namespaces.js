@@ -10,7 +10,7 @@
  *
  * Not here on purpose: the assistant and per-shield actions.
  */
-import { ApprovalDenied, ApprovalExpired, EngineError } from "./errors.js";
+import { ApprovalDenied, ApprovalExpired, BY_CODE, EngineError } from "./errors.js";
 import { HELD } from "./wire.js";
 export const POLL_MS = 500;
 /** This page holds a cursor the page itself can not follow; the message says what to do instead (for events:
@@ -339,6 +339,42 @@ export class Protection extends Namespace {
     get() { return this.fetchOne("/api/v1/protection"); }
     set(stopped) { return this.change("/api/v1/protection", { stopped }); }
 }
+/** How often `jobs.wait` asks at most, after its first quick asks (milliseconds). */
+export const MAX_JOB_POLL_MS = 5000;
+/** Long calls running in the engine: read one, or follow it to its end with its progress. */
 export class Jobs extends Namespace {
     get(id) { return this.fetchOne(`/api/v1/jobs/${one(id)}`); }
+    /** Each new state of the job (its state, `progress` or `message` changed) until it ends or the time passes. */
+    async *watch(id, options = {}) {
+        const deadline = Date.now() + (options.timeoutMs ?? 60_000), maxPoll = options.maxPollMs ?? MAX_JOB_POLL_MS;
+        let wait = options.pollMs ?? POLL_MS, seen = "";
+        for (;;) {
+            const job = await this.get(id);
+            const now = JSON.stringify([job.state, job.progress ?? null, job.message ?? ""]);
+            if (now !== seen) {
+                seen = now;
+                yield job;
+            }
+            const left = deadline - Date.now();
+            if (job.state !== "running" || left <= 0)
+                return;
+            await new Promise((done) => setTimeout(done, Math.min(wait, left)));
+            wait = Math.min(maxPoll, wait * 2);
+        }
+    }
+    /** Follow the job and resolve to it done; `onProgress` gets each new state. A failed job throws its typed error
+     * (its `error_code`). When the time passes first, it resolves to the job still `running`. A job the engine no longer
+     * knows (it restarted) is `NotFound`. */
+    async wait(id, options = {}) {
+        let last;
+        for await (const job of this.watch(id, options)) {
+            last = job;
+            options.onProgress?.(job);
+        }
+        if (last.state === "failed") {
+            const code = last.error_code ?? "internal";
+            throw new (BY_CODE[code] ?? EngineError)(`the job ${last.kind || id} failed (${code})`, { code });
+        }
+        return last;
+    }
 }

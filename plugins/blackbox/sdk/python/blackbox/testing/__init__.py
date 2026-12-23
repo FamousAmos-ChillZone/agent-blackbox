@@ -38,7 +38,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from .. import client, discovery, errors, models, proof
 from ..routes import ROUTES, Route
-from . import agents
+from . import agents, jobs
 from .event_log import EventLog
 from .impostor import start_impostor
 from .serving import Dropped as _Dropped
@@ -48,6 +48,8 @@ from .serving import Refused as _Refused
 from .serving import handler_class
 from .serving import plain as _plain
 
+#: The operation families another module of this package serves, by their first word.
+_FAMILIES = {"agents": agents.serve, "jobs": jobs.serve}
 _ROUTES = [(route, re.compile("^" + re.escape(route.path).replace(r"\{id\}", "([^/]+)") + "$")) for route in ROUTES]
 
 
@@ -58,7 +60,7 @@ class FakeEngine:
     SERVED = ("health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get",
               "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
               "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage",
-              "agents.instance_actions", "agents.profiles", "agents.process")
+              "agents.instance_actions", "agents.profiles", "agents.process", "jobs.get")
     #: What ``trouble_on_check`` can make a check answer: no verdict in time, an error, or a body that
     #: is not a verdict (the client must block on each, security review S3).
     TROUBLES = ("late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage")
@@ -78,6 +80,7 @@ class FakeEngine:
         self.checked: list[dict] = []            # every check's body, in order
         self.clients: list[str] = []             # every request's Blackbox-Client header ("" none), in order
         self.keys = Keys()                       # the Idempotency-Keys it has seen (as the engine's router)
+        self.scripted_jobs: dict[str, list[models.Job]] = {}   # job id -> the states jobs.get answers in turn
         self.tokens_seen: list[str] = []         # every credential a request carried, in order
         self.impostor_tokens: list[str] = []     # what an impostor on the port was sent (swap_in_impostor)
         self._impostor: Optional[ThreadingHTTPServer] = None
@@ -138,6 +141,10 @@ class FakeEngine:
         ``Retry-After`` of *retry_after* seconds when given, then it serves again: for testing a client's retries."""
         with self._lock:
             self._failures.setdefault(operation, []).extend([(status, retry_after)] * times)
+
+    def script_job(self, job_id: str, states: list[models.Job]) -> None:
+        """``jobs.get`` of *job_id* answers *states* one per read, then the last one again: for testing a wait."""
+        self.scripted_jobs[job_id] = list(states)
 
     def approve(self, approval_id: str) -> None:
         """The person said yes: the same change, sent again, applies (as the engine's approvals do)."""
@@ -261,8 +268,9 @@ class FakeEngine:
             return {"items": _plain(self._asks), "next_cursor": None}
         if op == "shields.list":
             return {"items": _plain(self.shields), "next_cursor": None}
-        if op.startswith("agents."):
-            return agents.serve(self, op, ident, query, plain=_plain, missing=_missing)
+        family = _FAMILIES.get(op.split(".", 1)[0])   # the operations another module of this package serves
+        if family is not None:
+            return family(self, op, ident, query, plain=_plain, missing=_missing)
         raise _Refused(501, "internal", f"the fake engine does not serve {op}")
 
     def _check(self, body: dict) -> object:

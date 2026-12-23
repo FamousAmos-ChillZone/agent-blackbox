@@ -5,6 +5,7 @@ Usage::
 
     job = JOBS.start("threats.sync", work)   # work() -> None when it succeeded, else an error code (errors.CODES)
     JOBS.get(job.id)                          # -> models.Job (running, done or failed), None for an unknown id
+    JOBS.report(0.5, "half the graph read")   # inside work(): its job's progress (0 to 1, None unknown) and words
 
 WHY a daemon thread (``spawn_context_thread``, so the profile scope follows) and not a ThreadPoolExecutor: a sync can wait on the network for an hour, and
 ``concurrent.futures`` joins its workers at interpreter exit, so one stuck job would hold the engine's exit
@@ -29,12 +30,17 @@ MAX_JOBS = 64
 Work = Callable[[], Optional[str]]
 
 
+#: The longest words a job reports about itself.
+MAX_MESSAGE = 200
+
+
 class JobBook:
     """The jobs one engine process started (module doc)."""
 
     def __init__(self) -> None:
         self._jobs: dict[str, models.Job] = {}
         self._lock = threading.Lock()
+        self._current = threading.local()   # the job a job thread runs (report() finds its own job by it)
 
     def start(self, kind: str, work: Work, *, one_at_a_time: bool = False) -> models.Job:
         """Start *work* as a job of *kind*; with *one_at_a_time*, a job of that kind still running is answered instead
@@ -57,15 +63,31 @@ class JobBook:
         with self._lock:
             return self._jobs.get(job_id)
 
+    def report(self, progress: Optional[float] = None, message: str = "") -> None:
+        """Called from inside a job's work: how far it is (clamped to 0..1; None when it can not tell) and what it is
+        doing, in words (cut to :data:`MAX_MESSAGE`). Outside a job's own thread it does nothing."""
+        job_id = getattr(self._current, "job_id", None)
+        if job_id is None:
+            return
+        if progress is not None:
+            progress = min(1.0, max(0.0, float(progress)))
+        with self._lock:
+            job = self._jobs.get(job_id)
+            if job is not None and job.state == "running":
+                words = " ".join(message.split())[:MAX_MESSAGE]
+                self._jobs[job_id] = dataclasses.replace(job, progress=progress, message=words)
+
     def _run(self, job_id: str, work: Work) -> None:
+        self._current.job_id = job_id
         try:
             error = work()
         except Exception:   # health: allow BLE001 -- a broken job reads failed, never running for ever
             logger.exception("blackbox: engine job %s failed", job_id)
             error = "internal"
         with self._lock:
-            self._jobs[job_id] = dataclasses.replace(self._jobs[job_id], state="failed" if error else "done",
-                                                     finished_at=time.time(), error_code=error)
+            done = self._jobs[job_id]
+            self._jobs[job_id] = dataclasses.replace(done, state="failed" if error else "done", finished_at=time.time(),
+                                                     error_code=error, progress=done.progress if error else 1.0)
 
     def _forget_old(self) -> None:
         finished = [job_id for job_id, job in self._jobs.items() if job.state != "running"]
