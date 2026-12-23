@@ -14,14 +14,11 @@ from typing import Sequence
 
 from ..kernel import constants, sparql_text
 
-_SELECT_COLUMNS = """?threat ?rdfType ?identifier ?severity ?name ?description
-       ?pattern ?toolName ?argShape ?packageName ?packageVersion
-       ?packageEcosystem ?advisoryId ?curated ?category ?skillName
-       ?skillVersion ?dangerShape ?kind ?iocValue ?targetSubject
-       ?correctionAction ?canonicalType ?observationCategory
-       ?lifecycleStatus ?normalizedValue ?provenanceJson ?sourceId
-       ?signedStatement ?targetEntity ?observes ?affectedJson ?skillRegistry
-       ?contentSha256"""
+_SELECT_COLUMNS = """?threat ?rdfType ?identifier ?severity ?name ?description ?pattern ?toolName ?argShape
+       ?packageName ?packageVersion ?packageEcosystem ?advisoryId ?curated ?category ?skillName ?skillVersion
+       ?dangerShape ?kind ?iocValue ?targetSubject ?correctionAction ?canonicalType ?observationCategory
+       ?lifecycleStatus ?normalizedValue ?provenanceJson ?sourceId ?signedStatement ?targetEntity ?observes
+       ?affectedJson ?skillRegistry ?contentSha256"""
 
 _DEFENDER_PREFIXES = """PREFIX defender: <urn:defender:>
 PREFIX dp: <urn:defender:p:>
@@ -153,9 +150,7 @@ def _threats_sparql(limit: int, after: str = "", graph_uri: str = "") -> str:
     OPTIONAL { ?threat dp:version ?packageVersion . }
     OPTIONAL { ?threat dp:ecosystem ?packageEcosystem . }
     OPTIONAL { ?threat dp:advisoryId ?advisoryId . }""",
-        limit,
-        after,
-        graph_uri,
+        limit, after, graph_uri,
     )
 
 
@@ -173,9 +168,7 @@ def _defender_threats_sparql(
     OPTIONAL { ?threat schema:name ?name . }
     OPTIONAL { ?threat schema:description ?description . }
     OPTIONAL { ?threat dp:pattern ?pattern . }""",
-            limit,
-            after,
-            graph_uri,
+            limit, after, graph_uri,
         ),
         _defender_page_sparql(
             "SkillSignal",
@@ -183,9 +176,7 @@ def _defender_threats_sparql(
     OPTIONAL { ?threat dp:severity ?severity . }
     OPTIONAL { ?threat schema:name ?name . }
     OPTIONAL { ?threat schema:description ?description . }""",
-            limit,
-            after,
-            graph_uri,
+            limit, after, graph_uri,
         ),
         _defender_page_sparql(
             "IocSignal",
@@ -195,16 +186,11 @@ def _defender_threats_sparql(
     OPTIONAL { ?threat schema:description ?description . }
     OPTIONAL { ?threat dp:iocType ?category . }
     OPTIONAL { ?threat dp:value ?iocValue . }""",
-            limit,
-            after,
-            graph_uri,
+            limit, after, graph_uri,
         ),
         _defender_page_sparql(
             "CorrectionSignal",
-            CORRECTION_PROPERTIES,
-            limit,
-            after,
-            graph_uri,
+            CORRECTION_PROPERTIES, limit, after, graph_uri,
         ),
         _defender_page_sparql("Correction", BB_CORRECTION_PROPERTIES, limit, after, graph_uri, vocabulary="blackbox"),
         _source_observations_sparql(limit, after, graph_uri),
