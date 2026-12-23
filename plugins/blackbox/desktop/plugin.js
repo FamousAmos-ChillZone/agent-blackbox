@@ -3137,6 +3137,8 @@ async function startSetup(protectNewAgents) {
   try {
     const answer = await rest('/setup', { method: 'POST', body: { protectNewAgents: protectNewAgents === true } })
     if (!answer || answer.started !== true) host.notify({ kind: 'warning', message: `Setup did not start: ${(answer && (answer.reason || answer.error)) || 'unknown reason'}` })
+    // DEC-355: the root step asks through the system's own password window, never this page; say which one first.
+    else if (answer.rootDialog) host.notify({ kind: 'info', message: `When setup reaches the system protection step, your computer's own password window opens for Blackbox's system protection helper v${answer.rootDialog.version} (checksum ${answer.rootDialog.checksum}). Blackbox never sees the password.` })
   } catch (error) {
     host.notify({ kind: 'error', message: `Setup did not start: ${String((error && error.message) || error)}` })
   }

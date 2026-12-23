@@ -6833,7 +6833,7 @@ helper_obstacle() {
         return 0   # a machine set up without a password
     elif [ "$OS" = macos ] && ! id -Gn | tr ' ' '\n' | grep -qx admin; then
         echo "this account is not an administrator of this Mac"
-    elif ! blackbox_terminal_here; then
+    elif ! blackbox_terminal_here && ! root_runner_ok; then
         echo "nobody is at a terminal to type the administrator password"
     fi
 }
@@ -7052,6 +7052,58 @@ fi
 ROOT
 }
 
+# With nobody at a terminal (setup started from the dashboard's Set up), the root step asks for the
+# administrator password through the system's own window instead of sudo (DEC-355). Its program is
+# this install's setup/elevate: it needs the click's single-use ticket, refuses an AI agent among its
+# parents and builds every word root runs itself. BLACKBOX_ROOT_RUNNER is honoured only when it
+# resolves to that very file, and the file and every folder above it are held by root or this person
+# and writable by no one else (a sticky folder root holds, like /tmp, is no one else's to change).
+root_runner_ok() {
+    [ -n "${BLACKBOX_ROOT_RUNNER:-}" ] && [ -n "${BLACKBOX_PLUGIN_DIR:-}" ] && [ -x "$VENV_DIR/bin/python" ] || return 1
+    "$VENV_DIR/bin/python" -I - "$BLACKBOX_ROOT_RUNNER" "$BLACKBOX_PLUGIN_DIR/setup/elevate/__main__.py" <<'PYEOF'
+import os, stat, sys
+given, own = (os.path.realpath(path) for path in sys.argv[1:3])
+if given != own or not os.path.isfile(own):
+    sys.exit(1)
+path = own
+while True:
+    facts = os.lstat(path)
+    shared_but_sticky = stat.S_ISDIR(facts.st_mode) and facts.st_mode & stat.S_ISVTX and facts.st_uid == 0
+    if facts.st_uid not in (0, os.getuid()) or (facts.st_mode & 0o022 and not shared_but_sticky):
+        sys.exit(1)
+    if os.path.dirname(path) == path:
+        sys.exit(0)
+    path = os.path.dirname(path)
+PYEOF
+}
+
+# Whether the root step goes through the system's window: not root, nobody at a terminal, and this
+# install's own elevate named (root_runner_ok).
+root_dialog_wanted() {
+    [ "$(id -u)" != 0 ] && ! blackbox_terminal_here && root_runner_ok
+}
+
+# The root step VERB through setup/elevate. The checked download is handed over in elevate's own
+# folder (elevate checks it against the manifest again, root checks its own copy once more), and the
+# plugin is loaded under a private name, as Hermes' own `plugins` package would shadow ours.
+root_step_with_dialog() {
+    local verb="$1" drop="$BLACKBOX_HOME/setup/helper-download" code=0
+    rm -rf "${drop:?}"
+    mkdir -p "$drop" && chmod 700 "$drop" && cp "$BLACKBOX_HELPER_FOLDER/blackbox-netd" "$drop/blackbox-netd" || return 1
+    BLACKBOX_HOME="$BLACKBOX_HOME" "$VENV_DIR/bin/python" -I - "$BLACKBOX_PLUGIN_DIR" "$verb" <<'PYEOF' || code=$?
+import importlib, importlib.util, os, sys
+plugin, verb = sys.argv[1], sys.argv[2]
+spec = importlib.util.spec_from_file_location(
+    "_installed_blackbox", os.path.join(plugin, "__init__.py"), submodule_search_locations=[plugin])
+package = importlib.util.module_from_spec(spec)
+sys.modules[spec.name] = package
+spec.loader.exec_module(package)
+sys.exit(importlib.import_module("_installed_blackbox.setup.elevate.__main__").main([verb]))
+PYEOF
+    rm -rf "${drop:?}"
+    return "$code"
+}
+
 # `install_system_protection [upgrade]` installs the file preflight_system_protection checked — with "upgrade", a helper is already installed: a failure
 # leaves it in place (the helper's own install puts it back and starts it again), never removes it.
 # A key an earlier install wrote under a moved XDG_CONFIG_HOME goes to the one fixed place
@@ -7074,6 +7126,19 @@ install_system_protection() {
         step "Installing Blackbox's system protection helper."
     else
         step "Installing Blackbox's system protection helper. $BLACKBOX_ADMIN_PROMPT."
+    fi
+    if root_dialog_wanted; then
+        step "Your computer's own password window opens for it: Blackbox never sees the password."
+        if root_step_with_dialog install; then
+            forget_helper_download
+            ok "System protection is installed. Turn on DNS Shield and the Threat Firewall in the dashboard's Network Shield."
+            return 0
+        fi
+        # No second window to roll back (one window per click, never retried): the person is told to
+        # run setup at a terminal, which installs the helper again or removes what is left of it.
+        warn "System protection was not installed through the password window. Open a terminal and run: hermes blackbox setup"
+        forget_helper_download
+        return 1
     fi
     # Root never runs the file in this (the person's) folder: it copies it to a root-only place,
     # checks that copy's checksum itself and runs the copy (helper_as_root_script); the helper's own

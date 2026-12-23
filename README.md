@@ -926,28 +926,28 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,090 Python files, 161,759 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,093 Python files, 162,185 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 210 | 30,252 | `████████████████████` |
-| `kernel/` | 143 | 18,792 | `████████████` |
-| `detection/` | 89 | 14,862 | `██████████` |
+| `kernel/` | 144 | 18,982 | `█████████████` |
+| `detection/` | 89 | 14,869 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
-| `agent_hooks/` | 58 | 11,786 | `████████` |
+| `agent_hooks/` | 58 | 11,792 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
 | `engine/` | 66 | 9,426 | `██████` |
 | `ruleset/` | 48 | 8,925 | `██████` |
 | `dashboard/` | 68 | 8,240 | `█████` |
 | `sdk/` | 60 | 7,401 | `█████` |
 | `sync/` | 41 | 7,108 | `█████` |
-| `setup/` | 20 | 2,811 | `██` |
+| `setup/` | 22 | 3,024 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
 | `audit/` | 15 | 2,364 | `██` |
 | `approvals/` | 13 | 1,856 | `█` |
 | `notify/` | 12 | 1,621 | `█` |
-| `desktop/` | 4 | 886 | `█` |
+| `desktop/` | 4 | 896 | `█` |
 | `devtools/` | 2 | 683 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
@@ -990,7 +990,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 89 files · 14,862 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 89 files · 14,869 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1743,7 +1743,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 143 files · 18,792 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 144 files · 18,982 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1852,6 +1852,7 @@ Click a module to open its file list.
 | `remote_hosts/__init__.py` | Is an ssh destination clearly ANOTHER machine? |
 | `reporter_key.py` | This node's reporter key — the private key that signs its community reports |
 | `root_owned/__init__.py` | Whether a path is out of a sandboxed agent's reach because ROOT holds it (shared by the sandbox's POSIX ports and |
+| `root_ticket/__init__.py` | One click's permission for setup's one root step: the single-use TICKET the dashboard's Set up writes |
 | `scan_windows/__init__.py` | The parts of a long text a scan reads — ONE rule for every scanner (secrets, injection |
 | `session_token/__init__.py` | The dashboard's change token, where Blackbox's OWN programs read it — never through the dashboard — and the |
 | `settings.py` | Read/write the user-tunable Blackbox detection policy |
@@ -1894,7 +1895,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 58 files · 11,786 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 58 files · 11,792 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1981,7 +1982,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>desktop/</code></b> · 4 files · 886 lines</summary>
+<summary><b><code>desktop/</code></b> · 4 files · 896 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2228,7 +2229,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>setup/</code></b> · 20 files · 2,811 lines</summary>
+<summary><b><code>setup/</code></b> · 22 files · 3,024 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2238,6 +2239,8 @@ Click a module to open its file list.
 | `blackbox-dkg-runtime-fingerprint.py` | Compute and atomically record the DKG runtime loaded by Blackbox |
 | `checkout_layout.py` | What the installer's checkout of the repository holds on this machine: Hermes (the host) and the |
 | `command_files.py` | Hermes's commands in the person's ``~/.local/bin``: which of them are this install's, and the person's own |
+| `elevate/__init__.py` | The installer's one root step, asked through the system's own password dialog when nobody is at a terminal |
+| `elevate/__main__.py` | ``python -m plugins.blackbox.setup.elevate install\|uninstall``: the installer's root step through the system's |
 | `host_removal.py` | Which parts of the Hermes host an install set up may go, and which stay because the person has |
 | `install_manifest.py` | What Blackbox's installer put on this machine besides Blackbox itself — the install manifest — and |
 | `notifier.py` | ``blackbox notifications`` — the plugin's own native notifier, from the command line |

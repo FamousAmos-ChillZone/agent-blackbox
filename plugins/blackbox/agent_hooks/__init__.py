@@ -44,7 +44,7 @@ from . import judge_python, owners, process_facts, profiles, prompt_text, tracki
 from .instances import entry_id, instance_of
 from .observe import hook_trust
 from .observe.launched import SandboxedProcess, still_sandboxed
-from .observe.asker import Asker, launch_folder, process_started, who_asks
+from .observe.asker import Asker, launch_folder, process_asker, process_started, who_asks
 from .observe.sender import Sender
 from .protect import config_edit, foreign_hooks, hook_watch, own_files, recorder, spool, unverified
 from .protect.identity import LOOKUP_FILE, LOOKUP_SOURCES
@@ -55,7 +55,7 @@ from .protect.events import answer_event, note_error, read_state, record_event, 
 from .observe.session_start import SessionStart, on_session_start, refuse_sessions_with
 from ..kernel.agent_hosts import BY_ID, HOSTS, Host, agent_installs, runner_record
 
-__all__ = ["KINDS", "AgentRow", "Asker", "RefusalSeen", "SandboxedProcess", "Sender", "SessionStart", "answer_event", "answer_hidden_sockets_with", "answer_retry_with", "entry_id", "hooked_agents", "install_runner", "instance_of", "keep_hooks", "launch_folder", "note_error", "on_sandbox_refusal", "on_session_start", "owners", "present", "process_facts", "process_started", "prompt_text", "record_event", "refuse_sessions_with", "remove_all", "rows", "set_protection", "settle", "spool_folder", "still_sandboxed", "sweep", "tracking", "unverified", "versions", "who_asks"]
+__all__ = ["KINDS", "AgentRow", "Asker", "RefusalSeen", "SandboxedProcess", "Sender", "SessionStart", "answer_event", "answer_hidden_sockets_with", "answer_retry_with", "entry_id", "hooked_agents", "install_runner", "instance_of", "keep_hooks", "launch_folder", "note_error", "on_sandbox_refusal", "on_session_start", "owners", "present", "process_asker", "process_facts", "process_started", "prompt_text", "record_event", "refuse_sessions_with", "remove_all", "rows", "set_protection", "settle", "spool_folder", "still_sandboxed", "sweep", "tracking", "unverified", "versions", "who_asks"]
 
 #: Where hook events wait while the dashboard is away (``protect.spool``); uninstall deletes it with the data.
 spool_folder = spool.folder

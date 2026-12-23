@@ -30,6 +30,9 @@ run_as_admin: Optional[Callable[..., tuple[int, str]]] = getattr(HERE, "run_as_a
 #: through the same dialog without the agent-word checks (DEC-355; only ``setup.elevate`` calls it); None on an OS whose
 #: module has none yet (the caller says it can not run here).
 run_fixed: Optional[Callable[[list[str], str], tuple[int, str]]] = getattr(HERE, "run_fixed", None)
+#: Whether this OS has :data:`run_fixed`: what its one caller asks before it calls it (the choke-point guard lets
+#: ``setup.elevate`` name ``run_fixed`` only in the call itself).
+FIXED_DIALOG: bool = run_fixed is not None
 
 
 def _no_refusal(argv: list[str], prompt: str, folder: str = "/") -> str:
@@ -51,5 +54,5 @@ OSASCRIPT: str = getattr(HERE, "OSASCRIPT", "")
 #: The most output a run through the dialog keeps (macOS's; None, no cut, on an OS that does not cut it).
 MAX_OUTPUT_CHARS: Optional[int] = getattr(HERE, "MAX_OUTPUT_CHARS", None)
 
-__all__ = ["ADMIN_LOG_NOTE", "MAX_OUTPUT_CHARS", "OSASCRIPT", "admin_dialog_cancelled", "admin_refusal", "run_as_admin",
+__all__ = ["ADMIN_LOG_NOTE", "FIXED_DIALOG", "MAX_OUTPUT_CHARS", "OSASCRIPT", "admin_dialog_cancelled", "admin_refusal", "run_as_admin",
            "run_fixed"]
