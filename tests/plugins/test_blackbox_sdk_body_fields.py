@@ -7,11 +7,17 @@ on a connection that keeps what is sent, and the body sent must carry every fiel
 table below says only HOW each method is called. Completeness: an operation with a body that has no entry in a client's
 table fails, so a new method can not slip past; an operation no namespace sends is named in :data:`NOT_A_NAMESPACE`
 with the test that covers it, and a field left out on purpose in :data:`LEFT_OUT` with its reason.
+
+Each method is called twice (:data:`SAMPLES`): every field truthy, then every field falsy (False, 0, "", [], {}), so a
+client that drops an explicit false or zero is caught; on the falsy pass a field may be left out only when its value
+is the record's own default (leaving it out then means the same to the engine). The TypeScript half needs node: it is
+skipped, with the reason, on a machine without it, and fails in CI (``CI`` set) rather than skip.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -48,35 +54,66 @@ def _contract():
                            if route.request and not route.internal and route.request in engine.models.MODELS]
 
 
-def _value(fact: Any, models: Any) -> Any:
+#: The two passes: every field set to a truthy value, then to its falsy one (False, 0, "", [] and {}: review, Low — a
+#: client that drops an explicit false or zero would pass a truthy-only guard).
+SAMPLES = ("truthy", "falsy")
+_NO_DEFAULT = object()
+
+
+def _value(fact: Any, models: Any, falsy: bool) -> Any:
     if fact.kind == "record":
-        one: Any = _sample(fact.inner, models)
+        one: Any = _sample(fact.inner, models, falsy)
     elif fact.kind in ("object", "map"):
-        one = {"k": "v"}
+        one = {} if falsy else {"k": "v"}
     elif fact.choices:
-        one = fact.choices[0]
+        one = fact.choices[0]   # a field that takes only some words has no falsy value
     else:
-        one = {"str": f"{fact.name}-1", "int": 7, "float": 2.5, "bool": True}[fact.kind]
-    return [one] if fact.many else one
+        one = ({"str": "", "int": 0, "float": 0.0, "bool": False} if falsy
+               else {"str": f"{fact.name}-1", "int": 7, "float": 2.5, "bool": True})[fact.kind]
+    if fact.many:
+        return [] if falsy else [one]
+    return one
 
 
-def _sample(record: type, models: Any) -> dict[str, Any]:
-    """Every field of *record* set, each to a value of its type (a choice it takes, when it takes only some)."""
-    return {fact.name: _value(fact, models) for fact in models.fields_of(record)}
+def _sample(record: type, models: Any, falsy: bool = False) -> dict[str, Any]:
+    """Every field of *record* set, each to a value of its type (a choice it takes, when it takes only some); *falsy*:
+    each to its falsy value."""
+    return {fact.name: _value(fact, models, falsy) for fact in models.fields_of(record)}
 
 
-def _missing(body: Any, record: type, models: Any, where: str = "") -> list[str]:
-    """The fields of *record* (and of its nested records) *body* does not carry."""
+def _default(fact: Any) -> Any:
+    """What the engine reads when the field is left out (:data:`_NO_DEFAULT`: it is required)."""
+    if fact.required:
+        return _NO_DEFAULT
+    if fact.default is None and not fact.optional and (fact.many or fact.kind in ("object", "map")):
+        return {} if fact.kind in ("object", "map") and not fact.many else ()   # a default_factory: an empty one
+    return fact.default
+
+
+def _same(value: Any, default: Any) -> bool:
+    if isinstance(value, (list, tuple)) and isinstance(default, (list, tuple)):
+        return list(value) == list(default)
+    return default is not _NO_DEFAULT and value == default and type(value) is type(default)
+
+
+def _missing(body: Any, record: type, models: Any, where: str = "", sample: Any = None) -> list[str]:
+    """The fields of *record* (and of its nested records) *body* does not carry. With the *sample* that was sent, a
+    field may be left out only when its value is the record's own default: leaving it out then means the same."""
     if not isinstance(body, dict):
         return [where or "(the body)"]
     gone = []
     for fact in models.fields_of(record):
         name = where + fact.name
         if body.get(fact.name) is None:
-            gone.append(name)
+            if sample is None or not _same(sample.get(fact.name), _default(fact)):
+                gone.append(name)
         elif fact.kind == "record":
-            for item in body[fact.name] if fact.many else [body[fact.name]]:
-                gone += _missing(item, fact.inner, models, name + ".")
+            items = body[fact.name] if fact.many else [body[fact.name]]
+            given = (sample or {}).get(fact.name)
+            for index, item in enumerate(items):
+                inner = (given[index] if fact.many and isinstance(given, list) and index < len(given)
+                         else given if not fact.many else None)
+                gone += _missing(item, fact.inner, models, name + ".", inner if isinstance(inner, dict) else None)
     return gone
 
 
@@ -183,13 +220,15 @@ def test_every_python_method_with_a_body_is_in_the_table():
     assert set(PY_CALLS) | set(NOT_A_NAMESPACE) == {route.operation for route in routes}
 
 
+@pytest.mark.parametrize("sample", SAMPLES)
 @pytest.mark.parametrize("operation", sorted(PY_CALLS))
-def test_the_python_client_sends_every_field_of_the_request_record(operation):
+def test_the_python_client_sends_every_field_of_the_request_record(operation, sample):
     models, routes = _contract()
     record = models.MODELS[next(route.request for route in routes if route.operation == operation)]
-    body = _merged(_sent(PY_CALLS[operation], _sample(record, models)))
-    missing = [name for name in _missing(body, record, models) if name not in LEFT_OUT.get(operation, {})]
-    assert not missing, f"{operation} drops {missing}"
+    fields = _sample(record, models, sample == "falsy")
+    body = _merged(_sent(PY_CALLS[operation], fields))
+    missing = [name for name in _missing(body, record, models, sample=fields) if name not in LEFT_OUT.get(operation, {})]
+    assert not missing, f"{operation} drops {missing} ({sample} values)"
 
 
 # -- the TypeScript client ----------------------------------------------------------------------------------------
@@ -238,11 +277,22 @@ def test_every_typescript_method_with_a_body_is_in_the_table():
     assert set(TS_CALLS) | set(NOT_A_NAMESPACE) == {route.operation for route in routes}
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
-def test_the_typescript_client_sends_every_field_of_the_request_record():
+def _node() -> str:
+    """node, or a skip with the reason on a machine without it; never a skip in CI (review, Low: CI must run it)."""
+    node = shutil.which("node")
+    if node is None:
+        if os.environ.get("CI"):
+            pytest.fail("node is not installed in CI: the TypeScript client's body fields can not be checked")
+        pytest.skip("node not installed (CI fails here instead)")
+    return node
+
+
+@pytest.mark.parametrize("sample", SAMPLES)
+def test_the_typescript_client_sends_every_field_of_the_request_record(sample):
+    node = _node()
     models, routes = _contract()
     records = {route.operation: models.MODELS[route.request] for route in routes if route.operation in TS_CALLS}
-    samples = {operation: _sample(record, models) for operation, record in records.items()}
+    samples = {operation: _sample(record, models, sample == "falsy") for operation, record in records.items()}
     calls = ",\n".join(f"  {json.dumps(operation)}: async (c, f) => {code}" for operation, code in TS_CALLS.items())
     script = f"""
       const {{ AgentPermissions, Agents, Approvals, FileShield, NetworkShield, Notifications, Permissions, Protection,
@@ -263,14 +313,14 @@ def test_the_typescript_client_sends_every_field_of_the_request_record():
       }}
       console.log(JSON.stringify(sent));
     """
-    done = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True,
+    done = subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True,
                           timeout=60, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     sent = json.loads(done.stdout)
     dropped = {}
     for operation, record in records.items():
-        missing = [name for name in _missing(_merged(sent[operation]), record, models)
+        missing = [name for name in _missing(_merged(sent[operation]), record, models, sample=samples[operation])
                    if name not in LEFT_OUT.get(operation, {})]
         if missing:
             dropped[operation] = missing
-    assert not dropped, f"the TypeScript client drops: {dropped}"
+    assert not dropped, f"the TypeScript client drops ({sample} values): {dropped}"
