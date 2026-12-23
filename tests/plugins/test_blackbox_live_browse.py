@@ -9,7 +9,7 @@ import pytest
 
 from plugins.blackbox.dashboard import graph_pages
 from plugins.blackbox.kernel.store import StoreAnswer, StoreClient
-from plugins.blackbox.ruleset import compiler, live
+from plugins.blackbox.ruleset import compiler, live, one_rule
 from plugins.blackbox.ruleset.live import browse
 from test_blackbox_live_lookup import CG, FOREIGN, GRAPHS, PART_A, PART_B, SCOPE, _dep, _ioc
 
@@ -159,11 +159,11 @@ def test_rule_for_falls_back_to_the_live_lookup_for_public_identifiers(monkeypat
     from test_blackbox_live_lookup import FakeStore
     rs = compiler.Ruleset(verified_scope=SCOPE)
     monkeypatch.setattr(rs, "live_lookup", lambda: live.VerifiedLookup(SCOPE, FakeStore(GRAPHS)))
-    rule = graph_pages.rule_for(rs, "public", "dep:npm:wallet-security-checker@2.0.3")
+    rule = one_rule.rule_for(rs, "public", "dep:npm:wallet-security-checker@2.0.3")
     assert rule["subject"] == "urn:defender:signal:a1" and rule["severity"] == "critical"
-    assert graph_pages.rule_for(rs, "public", "ioc:domain:loader.example")["subject"] == "urn:defender:signal:a3"
-    assert graph_pages.rule_for(rs, "public", "dep:npm:react@18.3.1") == {}
-    assert graph_pages.rule_for(rs, "community", "dep:npm:wallet-security-checker@2.0.3") == {}
+    assert one_rule.rule_for(rs, "public", "ioc:domain:loader.example")["subject"] == "urn:defender:signal:a3"
+    assert one_rule.rule_for(rs, "public", "dep:npm:react@18.3.1") == {}
+    assert one_rule.rule_for(rs, "community", "dep:npm:wallet-security-checker@2.0.3") == {}
 
 
 # ------------------------------------------------------------------ already verified?

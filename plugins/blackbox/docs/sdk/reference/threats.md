@@ -28,6 +28,20 @@ What the threat graph says about one exact value.
 |---|---|---|---|---|
 | `value` | query | yes | text | A domain, an address or a package, exactly. |
 
+## `threats.rule`
+
+`GET /api/v1/threats/rules/{id}`
+
+What the verified threat graph says about one rule, by its identifier (a finding's rule id). The owner's only: a rule id would let an agent map the rules to probe them.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [ThreatRule](records.md#threatrule)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
+
 ## `threats.status`
 
 `GET /api/v1/threats`

@@ -89,13 +89,17 @@ def _endpoint(route: Any):
 
 #: The routes whose ``{id}`` is an agent instance's id, which holds a ``/`` for a sub-agent (``<agent>:<16 hex>/<12 hex>``).
 _INSTANCE_ID = "/api/v1/agents/instances/{id}"
+#: Every route whose ``{id}`` may hold a ``/``: an agent instance's, and a threat rule's (a URL indicator
+#: ``ioc:url:https://…``, a scoped package ``dep:npm:@scope/name@1.0``; DEC-324).
+_SLASHED_IDS = (_INSTANCE_ID, "/api/v1/threats/rules/{id}")
 
 
 def _mounted_path(path: str) -> str:
-    """*path* as the app mounts it: an instance's ``{id}`` takes a ``/``. WHY: the SDKs send a sub-agent id
+    """*path* as the app mounts it: an ``{id}`` of :data:`_SLASHED_IDS` takes a ``/``. WHY: the SDKs send such an id
     ``%2F``-encoded, the server decodes it before routing, and a plain ``{id}`` then answered 404 (§17). The contract's
     own path (the spec, the clients) stays ``{id}``."""
-    return path.replace(_INSTANCE_ID, _INSTANCE_ID[:-1] + ":path}", 1) if path.startswith(_INSTANCE_ID) else path
+    slashed = next((prefix for prefix in _SLASHED_IDS if path.startswith(prefix)), None)
+    return path.replace(slashed, slashed[:-1] + ":path}", 1) if slashed else path
 
 
 def _specific_first(route: Any) -> int:

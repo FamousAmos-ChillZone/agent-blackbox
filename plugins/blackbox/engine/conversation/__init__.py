@@ -15,7 +15,8 @@ from __future__ import annotations
 
 from ... import approvals
 from ...kernel import settings as kernel_settings
-from .read import READ_EVENT, Asker, Refused, finding_conversation, kept_prompt, shield_event
+from .read import OCCURRENCE, READ_EVENT, Asker, Refused, finding_conversation, kept_prompt, shield_event
+from .watch import watch_suggestion
 from .setting import (
     MAX_HISTORY,
     OFF,
@@ -40,6 +41,7 @@ approvals.SECTION_JUDGES[SECTION] = weakening
 
 __all__ = [
     "MAX_HISTORY",
+    "OCCURRENCE",
     "OFF",
     "ON",
     "ON_FOR_SECONDS",
@@ -59,5 +61,6 @@ __all__ = [
     "stamp",
     "validate",
     "validate_stamp",
+    "watch_suggestion",
     "weakening",
 ]

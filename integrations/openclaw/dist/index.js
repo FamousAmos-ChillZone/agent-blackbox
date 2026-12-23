@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:63fa48a0df9d68cbc984f88c9c152758571466616695a68d738dc6c8c7874d11 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:b159decb274ff022881c966ca55fb6e3e0c12ef55429b198c153064b8f6d0eb0 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4019,6 +4019,10 @@ var Findings = class extends Namespace {
   occurrence(occurrence, options2 = {}) {
     return this.fetchOne(`/api/v1/findings/occurrences/${one(occurrence)}`, { include: options2.conversation ? "conversation" : void 0 });
   }
+  /** A watch rule pre-filled from one stored finding (the host or package it names; `suggested` false when none). Owner only. */
+  watchSuggestion(occurrence) {
+    return this.fetchOne(`/api/v1/findings/occurrences/${one(occurrence)}/watch`);
+  }
 };
 var AgentPermissions = class extends Namespace {
   list(agent) {
@@ -4086,6 +4090,10 @@ var OwnerThreats = class extends Threats {
   /** Accept that verified records the node listed before are gone; it waits for the person. */
   acceptListing() {
     return this.change("/api/v1/threats/accept-listing", {});
+  }
+  /** What the verified graph says about one rule, by its identifier (a finding's rule id); NotFound when unlisted. */
+  rule(identifier) {
+    return this.fetchOne(`/api/v1/threats/rules/${one(identifier)}`);
   }
 };
 var Settings = class extends Namespace {

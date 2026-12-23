@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Generic, Optional, TypeVar
 
 from ..kernel import agent_hosts
-from . import asks, configuration, instances, models, network, readings
+from . import asks, configuration, instances, models, network, readings, threat_rules
 from .changes import Outcome, through_approvals
 from .jobs import JobBook
 from .proof import sign_proof
@@ -158,7 +158,6 @@ class Engine:
                 return agent_view(found) if agent is not None else found
         return None
 
-
     def threat_status(self) -> models.ThreatStatus:
         """How current the local threat graph is (``sync.threat_status``: only a finished sync is synced)."""
         from .. import ruleset, sync
@@ -175,6 +174,10 @@ class Engine:
         if found.outcome == "could-not-tell":
             raise LookupError(found.reason or "the threat graph could not be asked")
         return readings.threat_record(found)
+
+    def threat_rule(self, identifier: str) -> Optional[models.ThreatRule]:
+        """One verified rule by its *identifier* (``engine.threat_rules``); None when the graph does not list it."""
+        return threat_rules.rule(self.wiring, identifier)
 
     def start_sync(self) -> models.Job:
         """Bring the local graph up to date (``sync.run_once``) as a job. When another caller's sync runs, the job

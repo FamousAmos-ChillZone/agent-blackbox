@@ -36,7 +36,8 @@ READ_EVENT = "sdk.conversation_read"
 REPEAT_SECONDS = 60 * 60
 #: How much of the asking program's arguments the audit row keeps (secrets removed first).
 MAX_ARGUMENTS = 400
-_OCCURRENCE = re.compile(r"[0-9a-f]{32}")
+#: An occurrence's id: 128 random bits as hex (``audit.FindingRow.occurrence``); anything else names none.
+OCCURRENCE = re.compile(r"[0-9a-f]{32}")
 _ROLES = ("user", "assistant", "system", "tool")
 _seen: dict[tuple[tuple[tuple[str, str], ...], str, str], tuple[float, int]] = {}
 _seen_lock = threading.Lock()
@@ -110,7 +111,7 @@ def finding_conversation(occurrence: str, *, include: bool, asker: Asker) -> mod
     """The finding met as *occurrence*, with its conversation when *include* and allowed (module doc)."""
     from ... import audit
     from ..verdicts import to_finding
-    row = audit.finding_by_occurrence(occurrence) if _OCCURRENCE.fullmatch(occurrence or "") else None
+    row = audit.finding_by_occurrence(occurrence) if OCCURRENCE.fullmatch(occurrence or "") else None
     if row is None:
         raise Refused(404, "not_found", "no finding occurrence by that id")
     finding = to_finding(audit.FindingRow.of(row))
@@ -123,7 +124,8 @@ def finding_conversation(occurrence: str, *, include: bool, asker: Asker) -> mod
         raise Refused(503, "engine_unavailable", _UNRECORDED_WORDS)
     context = row.get("context") if isinstance(row.get("context"), dict) else {}
     return models.FindingConversation(finding=finding, included=True, conversation=_turns(context),
-                                      tool_input=str(context.get("input") or ""))
+                                      tool_input=str(context.get("input") or ""), tool_result=str(context.get("result") or ""),
+                                      truncated=context.get("truncated") is True)
 
 
 def kept_prompt(instance: str, entry: str, *, asker: Asker) -> models.KeptPrompt:

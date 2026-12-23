@@ -47,3 +47,17 @@ What Blackbox found, newest first (an agent sees only its own).
 |---|---|---|---|---|
 | `limit` | query | no | text | The most items to return (the engine caps it). |
 | `cursor` | query | no | text | Where the previous page ended. |
+
+## `findings.watch`
+
+`GET /api/v1/findings/occurrences/{id}/watch`
+
+A watch rule pre-filled from one stored finding (the host or package it names), computed by the engine from what it stored: the page never sends the finding back.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [WatchSuggestion](records.md#watchsuggestion)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |

@@ -25,13 +25,28 @@ class ConversationTurn:
 
 @dataclass(frozen=True)
 class FindingConversation:
-    """One finding occurrence. ``conversation`` and ``tool_input`` are filled only when asked for
-    (``include=conversation``) and allowed; ``included`` says which it was."""
+    """One finding occurrence. ``conversation``, ``tool_input`` and ``tool_result`` (what the tool answered) are
+    filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was, and
+    ``truncated`` that the kept text was cut short when it was recorded."""
 
     finding: Finding = field(default_factory=lambda: Finding(id="", category=""))
     included: bool = False
     conversation: tuple[ConversationTurn, ...] = ()
     tool_input: str = ""
+    tool_result: str = ""
+    truncated: bool = False
+
+
+@dataclass(frozen=True)
+class WatchSuggestion:
+    """A watch rule pre-filled from one stored finding (``watch``: a host or a package to watch before blocking):
+    ``suggested`` False when the finding names neither, or is a watch rule's own finding; else its ``kind`` ("host" or
+    "package"), the normalised ``value`` and a ``note`` naming the finding."""
+
+    suggested: bool = False
+    kind: str = ""
+    value: str = ""
+    note: str = ""
 
 
 @dataclass(frozen=True)

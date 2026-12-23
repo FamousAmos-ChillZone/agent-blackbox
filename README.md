@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,005 Python files, 150,489 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,009 Python files, 150,880 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,11 +936,11 @@ plugins/blackbox/
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,711 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 68 | 8,863 | `██████` |
-| `ruleset/` | 45 | 8,218 | `█████` |
-| `engine/` | 34 | 5,556 | `████` |
+| `dashboard/` | 67 | 8,742 | `██████` |
+| `ruleset/` | 46 | 8,410 | `██████` |
+| `engine/` | 37 | 5,805 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
-| `sdk/` | 29 | 4,232 | `███` |
+| `sdk/` | 30 | 4,303 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
@@ -1087,7 +1087,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 45 files · 8,218 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 46 files · 8,410 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1125,6 +1125,7 @@ Click a module to open its file list.
 | `live/scope.py` | The verified scope: what a live lookup is allowed to believe |
 | `locks.py` | One ruleset refresh at a time, across threads and across agent processes |
 | `memory_cache.py` | The process's in-memory ruleset generation, kept in step with the disk cache |
+| `one_rule/__init__.py` | What the threat graph says about one rule, by its identifier |
 | `partitions/__init__.py` | Verified partitions: the row builder, refresh progress, download totals |
 | `partitions/growth_watch.py` | Notice, within seconds, that the node holds a verified asset the last refresh did not read |
 | `partitions/observations.py` | Which bb source observations count: for each source and threat, the latest one |
@@ -1502,7 +1503,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 68 files · 8,863 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 67 files · 8,742 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1560,7 +1561,6 @@ Click a module to open its file list.
 | `sync_meter/lookup_alarm.py` | The finding that says the threat graph cannot answer — never silent, never a flood |
 | `sync_meter/progress.py` | Is the verified sync moving, and which step is it on? |
 | `sync_timing.py` | When the dashboard's ruleset worker runs its first refresh |
-| `threat_detail_fields.py` | Predicate IRI -> the field name the dashboard's single-threat view shows it under |
 | `trust_routes.py` | The dashboard's trust panel endpoint |
 | `v1_routes/__init__.py` | ``/api/v1``: the engine's versioned API, the one way an application reaches the engine |
 | `v1_routes/answers.py` | The shapes every v1 answer takes: a record (or a page of records) as JSON, or the error envelope |
@@ -2008,7 +2008,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 34 files · 5,556 lines</summary>
+<summary><b><code>engine/</code></b> · 37 files · 5,805 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2025,6 +2025,7 @@ Click a module to open its file list.
 | `conversation/__init__.py` | Conversation text through v1: the person's switch for who may READ the conversation text |
 | `conversation/read.py` | Reading the conversation around ONE finding occurrence through v1 (DEC-290, design §16.3; privacy review L1, L2, (b); security review |
 | `conversation/setting.py` | The person's switch for conversation text read through v1: who may READ the conversation |
+| `conversation/watch.py` | The watch suggestion for one stored finding occurrence |
 | `custom_agents.py` | A developer's own agent (``bb.agent(name)``, design P7): the label ``custom:<name>`` its checks carry, bound to the |
 | `errors.py` | The engine's side of the error contract: the stable codes, and the envelope every failed v1 answer carries |
 | `facade.py` | The ``Engine``: the one object the v1 handlers (and later the CLI) use over the existing packages |
@@ -2041,9 +2042,11 @@ Click a module to open its file list.
 | `models/schema.py` | Read a public record's fields as plain facts: their type, whether they may be left out, their choices |
 | `models/shield_records.py` | The shields screen's public records (engine SDK §18): a shield's card and its parts, and Network Shield's SSH access |
 | `models/shield_settings_records.py` | The public records of a shield's settings form (``/api/v1/shields/{id}/settings``): what Settings draws for one |
+| `models/threat_records.py` | The public record of one threat-graph rule, read by its identifier |
 | `network.py` | The engine's Network Shield page entries: the page's reads as the public |
 | `proof.py` | The engine's side of the connection proof and the credential (the client's ``blackbox/proof.py``) |
 | `readings.py` | How the engine's reads map each package's own answer onto a public record (``engine.models``): the agents, the |
+| `threat_rules.py` | What the verified threat graph says about one rule, by its identifier |
 | `verdicts.py` | Today's guard and audit answers as the public records: a ``ToolCallVerdict`` as a ``Verdict``, a |
 | `wiring.py` | ``Wiring``: the pieces one dashboard run builds once and every route reads — the settings, the clients of the local |
 
@@ -2094,7 +2097,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 29 files · 4,232 lines</summary>
+<summary><b><code>sdk/</code></b> · 30 files · 4,303 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2109,6 +2112,7 @@ Click a module to open its file list.
 | `python/blackbox/_models/permission.py` | The engine SDK's permission screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_models/shield.py` | The engine SDK's shield screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_models/shield_settings.py` | The engine SDK's shield_settings screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
+| `python/blackbox/_models/threat.py` | The engine SDK's threat screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_network.py` | Network Shield's namespace of a client (``bb.shields.network``): the Network Shield page's reads and writes (engine |
 | `python/blackbox/_record.py` | The base every client record extends: ``from_json`` with nested records, tuples, defaults and ``extra`` |
 | `python/blackbox/agent.py` | ``bb.agent(name)``: protect your own agent or bot with the same judgement every coding agent gets |

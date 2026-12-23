@@ -584,6 +584,7 @@ One thing Blackbox found in an action: what kind, how severe, which rule tier, a
 | `fields` | map of text to text | no |
 | `folder` | text | no |
 | `found_in` | text | no |
+| `host_agent` | text | no |
 | `id` | text | yes |
 | `key` | text | no |
 | `kind` | text or null | no |
@@ -594,13 +595,14 @@ One thing Blackbox found in an action: what kind, how severe, which rule tier, a
 | `rule` | text | no |
 | `session` | text | no |
 | `severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | yes |
+| `source` | `public` \| `community` \| `heuristic` \| `custom` \| `llm` \| `secret` \| `engine` \| `helper` \| `` | no |
 | `tier` | `verified` \| `community` \| `heuristic` \| `custom` \| `local` | no |
 | `title` | text | no |
 | `tool` | text | no |
 
 ## FindingConversation
 
-One finding occurrence. ``conversation`` and ``tool_input`` are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was.
+One finding occurrence. ``conversation``, ``tool_input`` and ``tool_result`` (what the tool answered) are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was, and ``truncated`` that the kept text was cut short when it was recorded.
 
 | Field | Type | Always there |
 |---|---|---|
@@ -608,6 +610,8 @@ One finding occurrence. ``conversation`` and ``tool_input`` are filled only when
 | `finding` | [Finding](records.md#finding) | no |
 | `included` | true or false | no |
 | `tool_input` | text | no |
+| `tool_result` | text | no |
+| `truncated` | true or false | no |
 
 ## FolderClear
 
@@ -1392,6 +1396,35 @@ What the threat graph says about one value (a domain, an address, a package).
 | `title` | text or null | no |
 | `value` | text | yes |
 
+## ThreatRule
+
+One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is "".
+
+| Field | Type | Always there |
+|---|---|---|
+| `arg_shape` | text | no |
+| `category` | text | no |
+| `contributor` | text | no |
+| `danger_shape` | text | no |
+| `description` | text | no |
+| `ecosystem` | text | no |
+| `file_category` | text | no |
+| `fixed_version` | text | no |
+| `identifier` | text | yes |
+| `ioc_type` | text | no |
+| `kind` | text | no |
+| `modified` | text | no |
+| `owasp` | text | no |
+| `package` | text | no |
+| `references` | list of text | no |
+| `skill` | text | no |
+| `skill_version` | text | no |
+| `source_id` | text | no |
+| `sources` | list of text | no |
+| `tier` | `verified` | no |
+| `tool` | text | no |
+| `version` | text | no |
+
 ## ThreatStatus
 
 The local copy of the threat graph: how current it is and how many rules it holds.
@@ -1441,3 +1474,14 @@ Blackbox's judgement of one action. ``checked`` is False when the engine could n
 | `message` | text | no |
 | `overridden` | true or false | no |
 | `reason` | text | no |
+
+## WatchSuggestion
+
+A watch rule pre-filled from one stored finding (``watch``: a host or a package to watch before blocking): ``suggested`` False when the finding names neither, or is a watch rule's own finding; else its ``kind`` ("host" or "package"), the normalised ``value`` and a ``note`` naming the finding.
+
+| Field | Type | Always there |
+|---|---|---|
+| `kind` | text | no |
+| `note` | text | no |
+| `suggested` | true or false | no |
+| `value` | text | no |

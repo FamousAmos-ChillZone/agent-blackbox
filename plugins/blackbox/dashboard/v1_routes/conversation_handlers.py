@@ -40,6 +40,12 @@ def _occurrence(call: Call) -> Any:
                    call)
 
 
+def _watch(call: Call) -> Any:
+    found = engine.conversation.watch_suggestion(call.ident)
+    return answers.ok(found) if found is not None else answers.error(call.request, 404, "not_found",
+                                                                     "no finding occurrence by that id")
+
+
 def _missing(call: Call, name: str) -> Any:
     """The answer for a read whose required query parameter *name* was not given: 400 naming it, never a 404."""
     return answers.error(call.request, 400, "invalid_request", f"{name} is required", param=name)
@@ -59,6 +65,6 @@ def _shield_event(call: Call) -> Any:
     return _served(lambda: engine.conversation.shield_event(call.ident, event, asker=_asker(call)), call)
 
 
-CONVERSATION_HANDLERS: dict[str, Callable[[Call], Any]] = {"findings.occurrence": _occurrence,
+CONVERSATION_HANDLERS: dict[str, Callable[[Call], Any]] = {"findings.occurrence": _occurrence, "findings.watch": _watch,
                                                            "agents.kept_prompt": _kept_prompt,
                                                            "shields.event": _shield_event}

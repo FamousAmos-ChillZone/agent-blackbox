@@ -1482,6 +1482,9 @@
           "found_in": {
             "type": "string"
           },
+          "host_agent": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -1526,6 +1529,20 @@
             ],
             "type": "string"
           },
+          "source": {
+            "enum": [
+              "public",
+              "community",
+              "heuristic",
+              "custom",
+              "llm",
+              "secret",
+              "engine",
+              "helper",
+              ""
+            ],
+            "type": "string"
+          },
           "tier": {
             "enum": [
               "verified",
@@ -1551,7 +1568,7 @@
         "type": "object"
       },
       "FindingConversation": {
-        "description": "One finding occurrence. ``conversation`` and ``tool_input`` are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was.",
+        "description": "One finding occurrence. ``conversation``, ``tool_input`` and ``tool_result`` (what the tool answered) are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was, and ``truncated`` that the kept text was cut short when it was recorded.",
         "properties": {
           "conversation": {
             "items": {
@@ -1567,6 +1584,12 @@
           },
           "tool_input": {
             "type": "string"
+          },
+          "tool_result": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -3475,6 +3498,90 @@
         ],
         "type": "object"
       },
+      "ThreatRule": {
+        "description": "One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is \"\".",
+        "properties": {
+          "arg_shape": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "contributor": {
+            "type": "string"
+          },
+          "danger_shape": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "ecosystem": {
+            "type": "string"
+          },
+          "file_category": {
+            "type": "string"
+          },
+          "fixed_version": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "ioc_type": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "modified": {
+            "type": "string"
+          },
+          "owasp": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "skill_version": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tier": {
+            "enum": [
+              "verified"
+            ],
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "identifier"
+        ],
+        "type": "object"
+      },
       "ThreatStatus": {
         "description": "The local copy of the threat graph: how current it is and how many rules it holds.",
         "properties": {
@@ -3613,6 +3720,24 @@
         "required": [
           "decision"
         ],
+        "type": "object"
+      },
+      "WatchSuggestion": {
+        "description": "A watch rule pre-filled from one stored finding (``watch``: a host or a package to watch before blocking): ``suggested`` False when the finding names neither, or is a watch rule's own finding; else its ``kind`` (\"host\" or \"package\"), the normalised ``value`` and a ``note`` naming the finding.",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "suggested": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
         "type": "object"
       }
     },
@@ -5333,6 +5458,48 @@
           }
         ],
         "summary": "One finding occurrence; with include=conversation, the conversation around it, while the person's conversation-text switch allows this caller (owner only, every read audited first, never cached).",
+        "tags": [
+          "findings"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/findings/occurrences/{id}/watch": {
+      "get": {
+        "operationId": "findings.watch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchSuggestion"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "A watch rule pre-filled from one stored finding (the host or package it names), computed by the engine from what it stored: the page never sends the finding back.",
         "tags": [
           "findings"
         ],
@@ -8066,6 +8233,48 @@
         "x-blackbox-scopes": [
           "owner",
           "agent"
+        ]
+      }
+    },
+    "/api/v1/threats/rules/{id}": {
+      "get": {
+        "operationId": "threats.rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreatRule"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "What the verified threat graph says about one rule, by its identifier (a finding's rule id). The owner's only: a rule id would let an agent map the rules to probe them.",
+        "tags": [
+          "threats"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
         ]
       }
     },

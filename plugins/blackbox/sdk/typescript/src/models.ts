@@ -41,6 +41,8 @@ export interface Finding {
   folder?: string;
   after_install?: boolean;
   occurrence?: string;
+  source?: "public" | "community" | "heuristic" | "custom" | "llm" | "secret" | "engine" | "helper" | "";
+  host_agent?: string;
 }
 
 /** Blackbox's judgement of one action. ``checked`` is False when the engine could not judge it (the client then applies its fail-open policy); ``ask_id`` names the question put to the person. */
@@ -587,12 +589,14 @@ export interface ConversationTurn {
   text?: string;
 }
 
-/** One finding occurrence. ``conversation`` and ``tool_input`` are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was. */
+/** One finding occurrence. ``conversation``, ``tool_input`` and ``tool_result`` (what the tool answered) are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was, and ``truncated`` that the kept text was cut short when it was recorded. */
 export interface FindingConversation {
   finding?: Finding;
   included?: boolean;
   conversation?: readonly ConversationTurn[];
   tool_input?: string;
+  tool_result?: string;
+  truncated?: boolean;
 }
 
 /** A prompt the person chose to keep (``agent_activity.record_prompt_text``), as one entry of an agent instance's timeline: which instance and entry (``AgentAction.entry_id``), when, and its text (secrets removed when kept). */
@@ -601,6 +605,40 @@ export interface KeptPrompt {
   entry: string;
   at?: number;
   text?: string;
+}
+
+/** A watch rule pre-filled from one stored finding (``watch``: a host or a package to watch before blocking): ``suggested`` False when the finding names neither, or is a watch rule's own finding; else its ``kind`` ("host" or "package"), the normalised ``value`` and a ``note`` naming the finding. */
+export interface WatchSuggestion {
+  suggested?: boolean;
+  kind?: string;
+  value?: string;
+  note?: string;
+}
+
+/** One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is "". */
+export interface ThreatRule {
+  identifier: string;
+  tier?: "verified";
+  category?: string;
+  kind?: string;
+  description?: string;
+  references?: readonly string[];
+  ecosystem?: string;
+  package?: string;
+  version?: string;
+  fixed_version?: string;
+  owasp?: string;
+  tool?: string;
+  arg_shape?: string;
+  file_category?: string;
+  ioc_type?: string;
+  source_id?: string;
+  skill?: string;
+  skill_version?: string;
+  danger_shape?: string;
+  sources?: readonly string[];
+  contributor?: string;
+  modified?: string;
 }
 
 /** One labelled fact of a shield event; ``mono``: shown in a fixed-width font. */
@@ -1107,6 +1145,7 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/findings", operation: "findings.recent", scopes: ["owner", "agent"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/findings/{id}", operation: "findings.get", scopes: ["owner", "agent"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/findings/occurrences/{id}", operation: "findings.occurrence", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/findings/occurrences/{id}/watch", operation: "findings.watch", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/events", operation: "events.read", scopes: ["owner", "agent"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/approvals", operation: "approvals.waiting", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/approvals/{id}", operation: "approvals.get", scopes: ["owner"], changes: false, mayHold: false },
@@ -1170,6 +1209,7 @@ export const ROUTES: readonly Route[] = [
   { method: "POST", path: "/api/v1/shields/file-shield/sandbox/open", operation: "shields.files.open", scopes: ["owner"], changes: true, mayHold: false },
   { method: "GET", path: "/api/v1/threats", operation: "threats.status", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/threats/lookup", operation: "threats.lookup", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/threats/rules/{id}", operation: "threats.rule", scopes: ["owner"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/threats/sync", operation: "threats.sync", scopes: ["owner"], changes: true, mayHold: false },
   { method: "GET", path: "/api/v1/jobs/{id}", operation: "jobs.get", scopes: ["owner"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/hooks/event", operation: "hooks.event", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },

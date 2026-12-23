@@ -30,5 +30,15 @@ class KeptPrompt(_Record):
     text: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
+@dataclass(frozen=True)
+class WatchSuggestion(_Record):
+    """A watch rule pre-filled from one stored finding (``watch``: a host or a package to watch before blocking): ``suggested`` False when the finding names neither, or is a watch rule's own finding; else its ``kind`` ("host" or "package"), the normalised ``value`` and a ``note`` naming the finding."""
 
-__all__ = ["ConversationTurn", "KeptPrompt"]
+    suggested: bool = False
+    kind: str = ''
+    value: str = ''
+    note: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+
+__all__ = ["ConversationTurn", "KeptPrompt", "WatchSuggestion"]

@@ -77,6 +77,8 @@ export declare class Findings extends Namespace {
     occurrence(occurrence: string, options?: {
         conversation?: boolean;
     }): Promise<m.FindingConversation>;
+    /** A watch rule pre-filled from one stored finding (the host or package it names; `suggested` false when none). Owner only. */
+    watchSuggestion(occurrence: string): Promise<m.WatchSuggestion>;
 }
 export declare class AgentPermissions extends Namespace {
     list(agent?: string): Promise<Page<m.Permission>>;
@@ -136,6 +138,8 @@ export declare class OwnerThreats extends Threats {
     sync(): Promise<m.Job>;
     /** Accept that verified records the node listed before are gone; it waits for the person. */
     acceptListing(): Promise<Change<m.ListingAccepted>>;
+    /** What the verified graph says about one rule, by its identifier (a finding's rule id); NotFound when unlisted. */
+    rule(identifier: string): Promise<m.ThreatRule>;
 }
 export declare class Settings extends Namespace {
     get(): Promise<m.Settings>;

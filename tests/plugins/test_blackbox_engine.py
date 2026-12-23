@@ -85,7 +85,7 @@ def test_a_finding_is_mapped_to_the_public_record(the_engine, monkeypatch):
     assert found == models.Finding(id="f-1", category="dependency", severity="high", title="a bad package",
                                    tier="verified", confirmed=True, tool="bash", kind="malware", rule="urn:rule:1",
                                    advice="do not install it", matched="x", evidence="secret-ish text",
-                                   fields={"pattern": "p"})
+                                   fields={"pattern": "p"}, source="public")
 
 
 def test_the_findings_that_block_the_call_are_marked(the_engine, monkeypatch):

@@ -133,6 +133,9 @@ ROUTES: tuple[Route, ...] = (
           "One finding occurrence; with include=conversation, the conversation around it, while the person's "
           "conversation-text switch allows this caller (owner only, every read audited first, never cached).",
           _OWNER, "FindingConversation", params=(Param("include", "conversation: the conversation text too."),)),
+    Route("GET", "/api/v1/findings/occurrences/{id}/watch", "findings.watch", "findings",
+          "A watch rule pre-filled from one stored finding (the host or package it names), computed by the engine "
+          "from what it stored: the page never sends the finding back.", _OWNER, "WatchSuggestion"),
     Route("GET", "/api/v1/events", "events.read", "events",
           "Events after a cursor, in order; a gap event when some can no longer be read.", _OWNER_AGENT, "Event",
           many=True, params=(_CURSOR, Param("kinds", "Comma-separated kinds to keep."),
@@ -296,6 +299,9 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/threats/lookup", "threats.lookup", "threats",
           "What the threat graph says about one exact value.", _OWNER_AGENT, "ThreatMatch",
           params=(Param("value", "A domain, an address or a package, exactly.", required=True),)),
+    Route("GET", "/api/v1/threats/rules/{id}", "threats.rule", "threats",
+          "What the verified threat graph says about one rule, by its identifier (a finding's rule id). The owner's "
+          "only: a rule id would let an agent map the rules to probe them.", _OWNER, "ThreatRule"),
     Route("POST", "/api/v1/threats/sync", "threats.sync", "threats",
           "Bring the local threat graph up to date.", _OWNER, "Job", changes=True),
     Route("GET", "/api/v1/jobs/{id}", "jobs.get", "jobs", "How a long call is going.", _OWNER, "Job"),
