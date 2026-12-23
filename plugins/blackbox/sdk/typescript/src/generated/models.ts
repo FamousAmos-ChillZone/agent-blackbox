@@ -127,6 +127,19 @@ export interface ApprovalChallenge {
   folder: string;
 }
 
+/** Whether a companion app's key is paired, and where the person can confirm a held change: in the system's own dialog (``confirm_here``) or with ``blackbox approve`` in a terminal (``confirm_in_terminal``). */
+export interface Pairing {
+  paired: boolean;
+  confirm_here?: boolean;
+  confirm_in_terminal?: boolean;
+}
+
+/** A companion app's key to pair (64 hex characters: 32 bytes), with ``proof``, the key in force's signature of the new key (``HMAC-SHA256(current, "pair:<new key hex>")``), when one is paired; without it a key is held for the person. */
+export interface PairingRequest {
+  key: string;
+  proof?: string;
+}
+
 /** One capability's setting for an agent (or every agent) and a project (or every project). */
 export interface Permission {
   capability: string;
@@ -2005,6 +2018,8 @@ export const ROUTES: readonly Route[] = [
   { method: "POST", path: "/api/v1/approvals/{id}/answer", operation: "approvals.answer", scopes: ["owner"], changes: true, mayHold: false, response: "Approval" },
   { method: "POST", path: "/api/v1/approvals/{id}/challenge", operation: "approvals.challenge", scopes: ["owner"], changes: true, mayHold: false, response: "ApprovalChallenge" },
   { method: "POST", path: "/api/v1/approvals/{id}/confirm", operation: "approvals.confirm", scopes: ["owner"], changes: true, mayHold: false, response: "Approval" },
+  { method: "GET", path: "/api/v1/pairing", operation: "approvals.pairing", scopes: ["owner"], changes: false, mayHold: false, response: "Pairing" },
+  { method: "POST", path: "/api/v1/pairing", operation: "approvals.pair", scopes: ["owner"], changes: true, mayHold: false, response: "Pairing" },
   { method: "GET", path: "/api/v1/permissions", operation: "permissions.list", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Permission" },
   { method: "POST", path: "/api/v1/permissions", operation: "permissions.set", scopes: ["owner"], changes: true, mayHold: true, response: "Permission" },
   { method: "GET", path: "/api/v1/permissions/catalogue", operation: "permissions.catalogue", scopes: ["owner"], changes: false, mayHold: false, response: "PermissionCatalogue" },

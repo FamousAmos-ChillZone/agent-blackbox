@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:f17764bdc0cda280729f77a094cc6d23a4e4ca870c3b9ac3d9a1851aea50eda9 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9fae80cda9315ce7cd710675e4219d8af31eccabb52636549943fbe3f019dda8 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4245,6 +4245,21 @@ var APPROVALCHALLENGE_FIELDS = [
 function decodeApprovalChallenge(body) {
   return decodeWith(body, "ApprovalChallenge", APPROVALCHALLENGE_FIELDS);
 }
+var PAIRING_FIELDS = [
+  ["paired", null],
+  ["confirm_here", () => false],
+  ["confirm_in_terminal", () => false]
+];
+function decodePairing(body) {
+  return decodeWith(body, "Pairing", PAIRING_FIELDS);
+}
+var PAIRINGREQUEST_FIELDS = [
+  ["key", null],
+  ["proof", () => ""]
+];
+function decodePairingRequest(body) {
+  return decodeWith(body, "PairingRequest", PAIRINGREQUEST_FIELDS);
+}
 var PERMISSION_FIELDS = [
   ["capability", null],
   ["mode", null],
@@ -6295,6 +6310,8 @@ var DECODERS2 = {
   Approval: decodeApproval,
   ApprovalAnswer: decodeApprovalAnswer,
   ApprovalChallenge: decodeApprovalChallenge,
+  Pairing: decodePairing,
+  PairingRequest: decodePairingRequest,
   Permission: decodePermission,
   PermissionChange: decodePermissionChange,
   ShieldRow: decodeShieldRow,
@@ -6499,6 +6516,8 @@ var ROUTES = [
   { method: "POST", path: "/api/v1/approvals/{id}/answer", operation: "approvals.answer", scopes: ["owner"], changes: true, mayHold: false, response: "Approval" },
   { method: "POST", path: "/api/v1/approvals/{id}/challenge", operation: "approvals.challenge", scopes: ["owner"], changes: true, mayHold: false, response: "ApprovalChallenge" },
   { method: "POST", path: "/api/v1/approvals/{id}/confirm", operation: "approvals.confirm", scopes: ["owner"], changes: true, mayHold: false, response: "Approval" },
+  { method: "GET", path: "/api/v1/pairing", operation: "approvals.pairing", scopes: ["owner"], changes: false, mayHold: false, response: "Pairing" },
+  { method: "POST", path: "/api/v1/pairing", operation: "approvals.pair", scopes: ["owner"], changes: true, mayHold: false, response: "Pairing" },
   { method: "GET", path: "/api/v1/permissions", operation: "permissions.list", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Permission" },
   { method: "POST", path: "/api/v1/permissions", operation: "permissions.set", scopes: ["owner"], changes: true, mayHold: true, response: "Permission" },
   { method: "GET", path: "/api/v1/permissions/catalogue", operation: "permissions.catalogue", scopes: ["owner"], changes: false, mayHold: false, response: "PermissionCatalogue" },
@@ -6882,6 +6901,18 @@ var Approvals = class extends Namespace {
    */
   answer(id, answer) {
     return this.post(op("approvals.answer", id), { approve: answer.approve === true, proof: String(answer.proof) });
+  }
+  /** Whether a companion app's key is paired, and where the person can confirm a held change. */
+  pairing() {
+    return this.fetchOne(op("approvals.pairing"));
+  }
+  /**
+   * Pair a companion app's `key` (64 hex characters). With `proof`, the hex HMAC-SHA256 of `pair:<key>` made with the
+   * key in force, it pairs at once; a first or fresh key is held for the person (`Change.approval`). Paired only from
+   * the companion app the person paired: any other program, or a proof that does not fit, is refused (`NotAuthorized`).
+   */
+  pair(key, options2 = {}) {
+    return this.change(op("approvals.pair"), { key: String(key), proof: String(options2.proof ?? "") });
   }
 };
 var Agents = class extends Namespace {

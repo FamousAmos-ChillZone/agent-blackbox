@@ -1530,6 +1530,25 @@ One health item: what is wrong (``message``) and what to do about it (``what_to_
 | `red` | true or false | no |
 | `what_to_do` | text | no |
 
+## Pairing
+
+Whether a companion app's key is paired, and where the person can confirm a held change: in the system's own dialog (``confirm_here``) or with ``blackbox approve`` in a terminal (``confirm_in_terminal``).
+
+| Field | Type | Always there |
+|---|---|---|
+| `confirm_here` | true or false | no |
+| `confirm_in_terminal` | true or false | no |
+| `paired` | true or false | yes |
+
+## PairingRequest
+
+A companion app's key to pair (64 hex characters: 32 bytes), with ``proof``, the key in force's signature of the new key (``HMAC-SHA256(current, "pair:<new key hex>")``), when one is paired; without it a key is held for the person.
+
+| Field | Type | Always there |
+|---|---|---|
+| `key` | text | yes |
+| `proof` | text | no |
+
 ## Permission
 
 One capability's setting for an agent (or every agent) and a project (or every project).

@@ -138,6 +138,7 @@ def _pairs(rows: list[dict]) -> dict[str, list[str]]:
 #: operation -> how to call the Python method with *f* (the record's fields, every one set) on connection *c*.
 PY_CALLS: dict[str, Callable[[Any, dict], Any]] = {
     "approvals.answer": lambda c, f: Approvals(c).answer("a-1", approve=f["approve"], proof=f["proof"]),
+    "approvals.pair": lambda c, f: Approvals(c).pair(f["key"], proof=f["proof"]),
     "permissions.set": lambda c, f: Permissions(c).set(f["capability"], f["mode"], agents=tuple(f["agents"]),
                                                        project=f["project"], ports=tuple(f["ports"])),
     "permissions.clear": lambda c, f: Permissions(c).clear(f["permission"], agent=f["agent"], project=f["project"],
@@ -235,6 +236,7 @@ def test_the_python_client_sends_every_field_of_the_request_record(operation, sa
 #: operation -> the TypeScript call, with `f` the record's fields (every one set) and the namespace classes in scope.
 TS_CALLS = {
     "approvals.answer": "new Approvals(c).answer('a-1', { approve: f.approve, proof: f.proof })",
+    "approvals.pair": "new Approvals(c).pair(f.key, { proof: f.proof })",
     "permissions.set": "new Permissions(c).set(f.capability, f.mode, { agents: f.agents, project: f.project, ports: f.ports })",
     "permissions.clear": "new Permissions(c).clear({ permission: f.permission, agent: f.agent, project: f.project, target: f.target, row: f.row })",
     "permissions.folders_set": "new Permissions(c).setFolder(f.path, f.access, { agent: f.agent, project: f.project })",

@@ -228,6 +228,26 @@ class ApprovalAnswer:
 
 
 @dataclass(frozen=True)
+class Pairing:
+    """Whether a companion app's key is paired, and where the person can confirm a held change: in the system's own
+    dialog (``confirm_here``) or with ``blackbox approve`` in a terminal (``confirm_in_terminal``)."""
+
+    paired: bool
+    confirm_here: bool = False
+    confirm_in_terminal: bool = False
+
+
+@dataclass(frozen=True)
+class PairingRequest:
+    """A companion app's key to pair (64 hex characters: 32 bytes), with ``proof``, the key in force's signature of
+    the new key (``HMAC-SHA256(current, "pair:<new key hex>")``), when one is paired; without it a key is held for
+    the person."""
+
+    key: str
+    proof: str = ""
+
+
+@dataclass(frozen=True)
 class Permission:
     """One capability's setting for an agent (or every agent) and a project (or every project)."""
 
@@ -335,7 +355,8 @@ class ErrorBody:
 
 #: Every public record, by name, in the order the spec and the client list them.
 MODELS: dict[str, type] = {model.__name__: model for model in (
-    Health, Finding, Verdict, CheckRequest, AskChoice, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, ApprovalChallenge, Permission,
+    Health, Finding, Verdict, CheckRequest, AskChoice, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, ApprovalChallenge, Pairing, PairingRequest,
+    Permission,
     PermissionChange, ShieldRow, ShieldSection, ShieldOption, ShieldStatus,
     SshKey, SshLogin, SshUnreadable, SshNote, SshControl, SshOrganisation, SshApproval, FreezeStatus, SshAccessStatus, ProtectionState, ProtectionChange, ListingAccepted,
     NotificationPolicy, Event, Job, HookAnswer, ErrorBody,

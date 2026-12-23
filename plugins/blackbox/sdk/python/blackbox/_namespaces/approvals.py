@@ -8,6 +8,8 @@ Usage::
     step = bb.approvals.challenge(held.id)      # blackbox approve: root writes step.nonce into step.folder
     bb.approvals.confirm(held.id)               # approved only once root wrote it
     bb.approvals.answer(held.id, approve=True, proof=proof)   # the paired companion app's signed answer
+    bb.approvals.pairing()                      # Pairing: paired, confirm_here, confirm_in_terminal
+    change = bb.approvals.pair(key_hex, proof=proof)   # Change[Pairing]: paired, or held for the person
 
 Every call is the owner's.
 """
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 from .. import models
 from ..namespaces import Page, _Namespace, _op
+from ..pages import Change
 
 
 class Approvals(_Namespace):
@@ -46,6 +49,17 @@ class Approvals(_Namespace):
         body = {"approve": bool(approve), "proof": str(proof)}
         return models.Approval.from_json(
             self._send(_op("approvals.answer", approval_id), body=body).body)
+
+    def pairing(self) -> models.Pairing:
+        """Whether a companion app's key is paired, and where the person can confirm a held change."""
+        return self._get(_op("approvals.pairing"), models.Pairing)
+
+    def pair(self, key: str, *, proof: str = "") -> Change[models.Pairing]:
+        """Pair a companion app's *key* (64 hex characters). With *proof*, the hex HMAC-SHA256 of ``pair:<key>`` made
+        with the key in force, it pairs at once; a first or fresh key is held for the person (``Change.approval``).
+        Paired only from the companion app the person paired: any other program, or a proof that does not fit, is
+        refused (:class:`errors.NotAuthorized`)."""
+        return self._change(_op("approvals.pair"), {"key": str(key), "proof": str(proof)}, models.Pairing)
 
 
 __all__ = ["Approvals"]

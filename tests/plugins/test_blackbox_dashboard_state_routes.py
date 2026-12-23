@@ -87,6 +87,8 @@ ROUTES = {
     "/api/v1/approvals/{id}/challenge": (V1, "blackbox approve's one-time challenge for one held change (owner only)"),
     "/api/v1/approvals/{id}/confirm": (V1, "approved only when root wrote the challenge (approvals.terminal.proved)"),
     "/api/v1/approvals/{id}/answer": (V1, "a paired companion key's signed answer (waits for the TOFU record, S4)"),
+    "/api/v1/pairing": (V1, "the companion app pairs a key: proved by the key in force, else held for the person "
+                            "(the same decision as /api/companion/approvals/pair)"),
     "/api/v1/permissions": (V1, "tightening applies; loosening is held for the person"),
     "/api/v1/protection": (V1, "the person's Stop is held for them; Start applies at once"),
     "/api/v1/threats/accept-listing": (V1, "believing a smaller verified listing: always held for the person"),

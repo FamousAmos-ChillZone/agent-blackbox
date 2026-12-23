@@ -75,6 +75,12 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", "/api/v1/approvals/{id}/confirm", "approvals.confirm", "approvals",
           "Its second step: the held change is approved only when root wrote the challenge.", _OWNER, "Approval",
           changes=True),
+    Route("GET", "/api/v1/pairing", "approvals.pairing", "approvals",
+          "Whether a companion app's key is paired, and where the person can confirm a held change.", _OWNER, "Pairing"),
+    Route("POST", "/api/v1/pairing", "approvals.pair", "approvals",
+          "A companion app pairs its key: proved with the key in force it pairs at once; a first or fresh key is held "
+          "for the person. Sent by the app the person paired, checked as an answer is.", _OWNER, "Pairing",
+          "PairingRequest", changes=True),
     Route("GET", "/api/v1/permissions", "permissions.list", "permissions",
           "Each capability's setting for an agent (an agent may read its own).", _OWNER_AGENT, "Permission",
           many=True, params=(Param("agent", "Only this agent's settings."),)),

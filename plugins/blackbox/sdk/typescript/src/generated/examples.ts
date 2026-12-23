@@ -29,6 +29,8 @@ export const EXAMPLES: Readonly<Record<string, unknown>> = {
  "approvals.challenge": {"nonce":"","folder":""},
  "approvals.confirm": {"id":"","summary":"","state":"waiting","expires_at":0,"reasons":[""],"route":"","body_sha256":""},
  "approvals.get": {"id":"","summary":"","state":"waiting","expires_at":0,"reasons":[""],"route":"","body_sha256":""},
+ "approvals.pair": {"paired":false,"confirm_here":false,"confirm_in_terminal":false},
+ "approvals.pairing": {"paired":false,"confirm_here":false,"confirm_in_terminal":false},
  "approvals.waiting": {"items":[{"id":"","summary":"","state":"waiting","expires_at":0,"reasons":[""],"route":"","body_sha256":""}],"next_cursor":"","total":0},
  "check.run": {"decision":"allow","checked":false,"reason":"","message":"","findings":[{"id":"","category":"","severity":"info","title":"","tier":"verified","confirmed":false,"tool":"","kind":"","rule":"","advice":"","at":0,"agent":"","project":"","matched":"","evidence":"","fields":{},"key":"","blocking":false,"rank":0,"event":"","decision":"","found_in":"","session":"","folder":"","after_install":false,"occurrence":"","source":"public","host_agent":"","tool_call_id":""}],"overridden":false,"ask_id":"","doc_url":""},
  "events.read": {"items":[{"cursor":"","kind":"finding","at":0,"ref":"","summary":"","gap_from":"","gap_to":""}],"next_cursor":"","total":0},

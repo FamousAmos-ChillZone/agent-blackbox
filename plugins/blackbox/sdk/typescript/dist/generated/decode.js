@@ -163,6 +163,21 @@ const APPROVALCHALLENGE_FIELDS = [
 export function decodeApprovalChallenge(body) {
     return decodeWith(body, "ApprovalChallenge", APPROVALCHALLENGE_FIELDS);
 }
+const PAIRING_FIELDS = [
+    ["paired", null],
+    ["confirm_here", () => false],
+    ["confirm_in_terminal", () => false],
+];
+export function decodePairing(body) {
+    return decodeWith(body, "Pairing", PAIRING_FIELDS);
+}
+const PAIRINGREQUEST_FIELDS = [
+    ["key", null],
+    ["proof", () => ""],
+];
+export function decodePairingRequest(body) {
+    return decodeWith(body, "PairingRequest", PAIRINGREQUEST_FIELDS);
+}
 const PERMISSION_FIELDS = [
     ["capability", null],
     ["mode", null],
@@ -2211,6 +2226,8 @@ export const DECODERS = {
     Approval: decodeApproval,
     ApprovalAnswer: decodeApprovalAnswer,
     ApprovalChallenge: decodeApprovalChallenge,
+    Pairing: decodePairing,
+    PairingRequest: decodePairingRequest,
     Permission: decodePermission,
     PermissionChange: decodePermissionChange,
     ShieldRow: decodeShieldRow,

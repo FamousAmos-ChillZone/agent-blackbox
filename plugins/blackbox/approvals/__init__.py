@@ -20,7 +20,7 @@ from __future__ import annotations
 from . import companion, decision, system_prompt, terminal
 from .companion import Caller, CompanionPin
 from .decision import Decision, decide
-from .gate import Challenge, Gate, NotConfirmable
+from .gate import Challenge, Gate, NotConfirmable, Pairing
 from .held import PRIVACY, PROTECTION, Held, PrivacyReason, answer_message, kind_of, meaning_of, pair_message, privacy, sign
 from .stop_command import add_terminal_parsers
 from .store import APPROVAL_TTL_SECONDS, GONE, Approvals
@@ -40,4 +40,4 @@ STORE = Approvals()
 GATE = Gate(lambda: STORE)
 
 
-__all__ = ["APPROVAL_TTL_SECONDS", "CUSTOM_FORGET_ROUTE", "GATE", "GONE", "PRIVACY", "PROTECTION", "SECTION_JUDGES", "STORE", "Approvals", "Caller", "Challenge", "CompanionPin", "Current", "Decision", "Gate", "Held", "NotConfirmable", "PrivacyReason", "Verdict", "add_terminal_parsers", "answer_message", "companion", "decide", "decision", "gated", "judge", "kind_of", "meaning_of", "pair_message", "privacy", "reasons", "sign", "system_prompt", "terminal"]
+__all__ = ["APPROVAL_TTL_SECONDS", "CUSTOM_FORGET_ROUTE", "GATE", "GONE", "PRIVACY", "PROTECTION", "SECTION_JUDGES", "STORE", "Approvals", "Caller", "Challenge", "CompanionPin", "Current", "Decision", "Gate", "Held", "NotConfirmable", "Pairing", "PrivacyReason", "Verdict", "add_terminal_parsers", "answer_message", "companion", "decide", "decision", "gated", "judge", "kind_of", "meaning_of", "pair_message", "privacy", "reasons", "sign", "system_prompt", "terminal"]

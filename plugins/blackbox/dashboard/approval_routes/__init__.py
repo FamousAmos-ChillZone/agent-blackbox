@@ -156,17 +156,14 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
     from starlette.middleware import Middleware
 
     store = store if store is not None else approvals.STORE
+    gate = approvals.Gate(lambda: store)   # the ONE pairing decision and status, v1's too
     # WHY append to user_middleware instead of add_middleware: add_middleware puts a layer
     # OUTSIDE the ones already there, i.e. before the browser boundary's token check — then an
     # unauthenticated request could raise dialogs. Starlette builds the stack from this list,
     # first = outermost, when the app starts.
     app.user_middleware.append(Middleware(Gate, store=store))
 
-    @app.get("/api/companion/approvals")
-    def approvals_waiting() -> Any:
-        return JSONResponse({"paired": store.paired(), "confirm_here": approvals.system_prompt.available(),
-                             "confirm_in_terminal": approvals.terminal.needed(),
-                             "waiting": [held.as_json() for held in store.waiting()]}, headers={"Cache-Control": "no-store"})
+    _register_waiting(app, store, gate)
 
     @app.get("/approvals.js")
     def approvals_script() -> Any:
@@ -183,9 +180,9 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
         body = await _small_json(request)
         key, proof = str(body.get("key") or ""), str(body.get("proof") or "")
         caller = await run_in_threadpool(_caller, request, store)
-        if store.pair(key, proof, caller=caller):
+        paired, held = gate.pair(key, proof, caller)   # held: a first key, a fresh one, or a re-signed app's
+        if paired:
             return JSONResponse({"ok": True})
-        held = store.hold_pair(key, proof, caller=caller)   # a first key, a fresh one, or a re-signed app's: held
         if held is None:
             return JSONResponse({"ok": False}, status_code=403)
         return JSONResponse({"ok": False, "approval": held.as_json(), "errors": [not_paired(), *held.reasons]},
@@ -197,6 +194,18 @@ def register(app: Any, _swr: Any = None, store: Approvals | None = None) -> None
         caller = await run_in_threadpool(_caller, request, store)
         ok = store.answer(str(body.get("id") or ""), body.get("approve") is True, str(body.get("proof") or ""), caller=caller)
         return JSONResponse({"ok": ok}, status_code=200 if ok else 403)
+
+
+def _register_waiting(app: Any, store: Approvals, gate: approvals.Gate) -> None:
+    """The companion app's waiting list, with the pairing status v1's ``approvals.pairing`` gives (one ``Gate``)."""
+    from fastapi.responses import JSONResponse
+
+    @app.get("/api/companion/approvals")
+    def approvals_waiting() -> Any:
+        status = gate.pairing()
+        return JSONResponse({"paired": status.paired, "confirm_here": status.confirm_here,
+                             "confirm_in_terminal": status.confirm_in_terminal,
+                             "waiting": [held.as_json() for held in store.waiting()]}, headers={"Cache-Control": "no-store"})
 
 
 def _caller(request: Any, store: Approvals) -> approvals.Caller:

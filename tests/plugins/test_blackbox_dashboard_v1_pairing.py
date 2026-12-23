@@ -85,7 +85,7 @@ def test_a_proof_that_does_not_fit_pairs_nothing_and_holds_nothing(v1):
     v1.store._key = KEY
     refused = v1.client.post("/api/v1/pairing", headers=_from(v1), json={"key": NEW.hex(), "proof": _pair_proof(NEW, NEW)})
     assert refused.status_code == 403 and refused.json()["error"]["code"] == "not_authorized"
-    assert v1.store._key == KEY and v1.store.waiting() == ()
+    assert v1.store._key == KEY and not v1.store.waiting()
 
 
 @pytest.mark.parametrize("driven", [{"automated": "--remote-debugging-port"}, {"scope": "agent-claude-code.scope"},
@@ -93,11 +93,11 @@ def test_a_proof_that_does_not_fit_pairs_nothing_and_holds_nothing(v1):
 def test_an_app_process_an_agent_drives_or_runs_pairs_nothing_and_holds_nothing(v1, driven):
     refused = v1.client.post("/api/v1/pairing", headers=_from(v1, **driven), json={"key": KEY.hex()})
     assert refused.status_code == 403
-    assert v1.store.paired() is False and v1.store.waiting() == ()
+    assert v1.store.paired() is False and not v1.store.waiting()
 
 
 def test_an_agent_can_not_read_or_pair(v1):
     as_agent(v1)
     assert v1.client.get("/api/v1/pairing").status_code == 403
     assert v1.client.post("/api/v1/pairing", json={"key": KEY.hex()}).status_code == 403
-    assert v1.store.waiting() == ()
+    assert not v1.store.waiting()

@@ -10,6 +10,8 @@ export declare function decodeAskAnswer(body: unknown): m.AskAnswer;
 export declare function decodeApproval(body: unknown): m.Approval;
 export declare function decodeApprovalAnswer(body: unknown): m.ApprovalAnswer;
 export declare function decodeApprovalChallenge(body: unknown): m.ApprovalChallenge;
+export declare function decodePairing(body: unknown): m.Pairing;
+export declare function decodePairingRequest(body: unknown): m.PairingRequest;
 export declare function decodePermission(body: unknown): m.Permission;
 export declare function decodePermissionChange(body: unknown): m.PermissionChange;
 export declare function decodeShieldRow(body: unknown): m.ShieldRow;

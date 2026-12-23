@@ -15,6 +15,11 @@ Usage::
     step = approvals.GATE.challenge(request_id)   # Challenge(nonce, folder), or NotConfirmable
     approvals.GATE.confirm(request_id)        # True once root wrote the challenge's proof
     approvals.GATE.answer(request_id, True, proof, caller)   # the app's signed answer (caller: its checked process)
+    approvals.GATE.pairing()                  # Pairing(paired, confirm_here, confirm_in_terminal)
+    paired, held = approvals.GATE.pair(key_hex, proof, caller)   # (True, None) | (False, Held) | (False, None)
+
+The pairing decision is ONE method for the old companion route and v1 alike, so the two can not judge a key or an app
+differently.
 """
 
 from __future__ import annotations
@@ -22,10 +27,20 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Callable, Optional
 
-from . import terminal
+from . import system_prompt, terminal
 from .companion import Caller
 from .held import Held
 from .store import Approvals
+
+
+@dataclass(frozen=True)
+class Pairing:
+    """Whether a companion app's key is *paired*, and where the person can confirm a held change: in the system's own
+    dialog (*confirm_here*) or with ``blackbox approve`` in a terminal (*confirm_in_terminal*)."""
+
+    paired: bool
+    confirm_here: bool
+    confirm_in_terminal: bool
 
 
 class NotConfirmable(Exception):
@@ -72,10 +87,24 @@ class Gate:
         (``CompanionPin.caller``): checked against the pinned app where apps are pinned (``Approvals.answer``)."""
         return self._store().answer(request_id, approve, proof, caller=caller)
 
+    def pairing(self) -> Pairing:
+        return Pairing(paired=self._store().paired(), confirm_here=system_prompt.available(),
+                       confirm_in_terminal=terminal.needed())
+
+    def pair(self, key_hex: str, proof: str, caller: Caller) -> tuple[bool, Optional[Held]]:
+        """Pair *key_hex* from *caller* (its process as ``CompanionPin.caller`` checked it): ``(True, None)`` paired now
+        (the key in force proved it, or the person confirmed it, or it is the pinned app's fresh key); ``(False, held)``
+        held for the person (a first key, a fresh one, a re-signed app's: ``Approvals.hold_pair``); ``(False, None)``
+        refused (not a key, a proof that does not fit, a caller that is no program at all)."""
+        store = self._store()
+        if store.pair(key_hex, proof, caller=caller):
+            return True, None
+        return False, store.hold_pair(key_hex, proof, caller=caller)
+
     def confirm(self, request_id: str) -> bool:
         """Approve *request_id* only when root wrote its challenge into the root-held folder (``terminal.proved``)."""
         folder = terminal.ROOT_FOLDER
         return self._store().confirm_from_terminal(request_id, lambda rid, nonce: terminal.proved(folder, rid, nonce))
 
 
-__all__ = ["Challenge", "Gate", "NotConfirmable"]
+__all__ = ["Challenge", "Gate", "NotConfirmable", "Pairing"]

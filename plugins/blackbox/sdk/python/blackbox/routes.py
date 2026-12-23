@@ -41,6 +41,8 @@ ROUTES: tuple[Route, ...] = (
     Route('POST', '/api/v1/approvals/{id}/answer', 'approvals.answer', ('owner',), 'Approval', many=False, changes=True, may_hold=False),
     Route('POST', '/api/v1/approvals/{id}/challenge', 'approvals.challenge', ('owner',), 'ApprovalChallenge', many=False, changes=True, may_hold=False),
     Route('POST', '/api/v1/approvals/{id}/confirm', 'approvals.confirm', ('owner',), 'Approval', many=False, changes=True, may_hold=False),
+    Route('GET', '/api/v1/pairing', 'approvals.pairing', ('owner',), 'Pairing', many=False, changes=False, may_hold=False),
+    Route('POST', '/api/v1/pairing', 'approvals.pair', ('owner',), 'Pairing', many=False, changes=True, may_hold=False),
     Route('GET', '/api/v1/permissions', 'permissions.list', ('owner', 'agent'), 'Permission', many=True, changes=False, may_hold=False),
     Route('POST', '/api/v1/permissions', 'permissions.set', ('owner',), 'Permission', many=True, changes=True, may_hold=True),
     Route('GET', '/api/v1/permissions/catalogue', 'permissions.catalogue', ('owner',), 'PermissionCatalogue', many=False, changes=False, may_hold=False),

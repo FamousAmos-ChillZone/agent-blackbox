@@ -298,6 +298,16 @@ export class Approvals extends Namespace {
   answer(id: string, answer: { approve: boolean; proof: string }): Promise<m.Approval> {
     return this.post(op("approvals.answer", id), { approve: answer.approve === true, proof: String(answer.proof) });
   }
+  /** Whether a companion app's key is paired, and where the person can confirm a held change. */
+  pairing(): Promise<m.Pairing> { return this.fetchOne(op("approvals.pairing")); }
+  /**
+   * Pair a companion app's `key` (64 hex characters). With `proof`, the hex HMAC-SHA256 of `pair:<key>` made with the
+   * key in force, it pairs at once; a first or fresh key is held for the person (`Change.approval`). Paired only from
+   * the companion app the person paired: any other program, or a proof that does not fit, is refused (`NotAuthorized`).
+   */
+  pair(key: string, options: { proof?: string } = {}): Promise<Change<m.Pairing>> {
+    return this.change(op("approvals.pair"), { key: String(key), proof: String(options.proof ?? "") });
+  }
 }
 
 export class Agents extends Namespace {

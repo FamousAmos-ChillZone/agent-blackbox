@@ -111,6 +111,17 @@ export interface ApprovalChallenge {
     nonce: string;
     folder: string;
 }
+/** Whether a companion app's key is paired, and where the person can confirm a held change: in the system's own dialog (``confirm_here``) or with ``blackbox approve`` in a terminal (``confirm_in_terminal``). */
+export interface Pairing {
+    paired: boolean;
+    confirm_here?: boolean;
+    confirm_in_terminal?: boolean;
+}
+/** A companion app's key to pair (64 hex characters: 32 bytes), with ``proof``, the key in force's signature of the new key (``HMAC-SHA256(current, "pair:<new key hex>")``), when one is paired; without it a key is held for the person. */
+export interface PairingRequest {
+    key: string;
+    proof?: string;
+}
 /** One capability's setting for an agent (or every agent) and a project (or every project). */
 export interface Permission {
     capability: string;

@@ -130,6 +130,17 @@ def _answer_approval(call: Call) -> Any:
                                              "sent by that app", param="proof")
 
 
+def _pair(call: Call) -> Any:
+    """A companion app pairs its key: paired now, held for the person (428), or refused. Its process is checked by the
+    one :func:`companion_caller` the old pairing route and :func:`_answer_approval` use (DEC-314, AO1)."""
+    request = record(call, engine.models.PairingRequest)
+    result = call.front.asks.pair(request, companion_caller(call.caller.asker, approvals.STORE))
+    if result is None:
+        return answers.error(call.request, 403, "not_authorized", "this key can not be paired: not a key, a proof that "
+                                                                  "does not fit the key in force, or not sent by the app", param="key")
+    return outcome(call, result)
+
+
 def _approval(call: Call) -> Any:
     found = call.front.asks.approval(call.ident)
     return answers.ok(found) if found else answers.error(call.request, 404, "not_found", "no such held change")
@@ -242,6 +253,8 @@ CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for nam
     "approvals.answer": _answer_approval,
     "approvals.challenge": _challenge,
     "approvals.confirm": _confirm,
+    "approvals.pairing": lambda call: answers.ok(call.front.asks.pairing()),
+    "approvals.pair": _pair,
 }.items()}
 
 __all__ = ["CHANGE_HANDLERS", "SHIELD_CODES", "guarded", "outcome", "record"]

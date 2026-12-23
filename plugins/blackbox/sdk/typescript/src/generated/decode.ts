@@ -193,6 +193,25 @@ export function decodeApprovalChallenge(body: unknown): m.ApprovalChallenge {
   return decodeWith(body, "ApprovalChallenge", APPROVALCHALLENGE_FIELDS) as unknown as m.ApprovalChallenge;
 }
 
+const PAIRING_FIELDS: readonly Field[] = [
+  ["paired", null],
+  ["confirm_here", () => false],
+  ["confirm_in_terminal", () => false],
+];
+
+export function decodePairing(body: unknown): m.Pairing {
+  return decodeWith(body, "Pairing", PAIRING_FIELDS) as unknown as m.Pairing;
+}
+
+const PAIRINGREQUEST_FIELDS: readonly Field[] = [
+  ["key", null],
+  ["proof", () => ""],
+];
+
+export function decodePairingRequest(body: unknown): m.PairingRequest {
+  return decodeWith(body, "PairingRequest", PAIRINGREQUEST_FIELDS) as unknown as m.PairingRequest;
+}
+
 const PERMISSION_FIELDS: readonly Field[] = [
   ["capability", null],
   ["mode", null],
@@ -2611,6 +2630,8 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   Approval: decodeApproval,
   ApprovalAnswer: decodeApprovalAnswer,
   ApprovalChallenge: decodeApprovalChallenge,
+  Pairing: decodePairing,
+  PairingRequest: decodePairingRequest,
   Permission: decodePermission,
   PermissionChange: decodePermissionChange,
   ShieldRow: decodeShieldRow,

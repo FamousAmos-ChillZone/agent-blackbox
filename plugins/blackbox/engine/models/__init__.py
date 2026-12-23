@@ -44,7 +44,8 @@ from .permission_records import (AgentStop, AskHeldBack, CataloguePermission, Fo
 from .fields import BadRecord, read_record
 from .records import (ERROR_CODES, MODELS, Approval, ApprovalAnswer, ApprovalChallenge, Ask, AskAnswer, AskChoice,
                       AskRequest, CheckRequest, ErrorBody, Event, Finding, FreezeStatus, Health, HookAnswer, Job,
-                      ListingAccepted, NotificationPolicy, Permission, PermissionChange, ProtectionChange,
+                      ListingAccepted, NotificationPolicy, Pairing, PairingRequest, Permission, PermissionChange,
+                      ProtectionChange,
                       ProtectionState, ShieldOption, ShieldRow, ShieldSection, ShieldStatus, SshAccessStatus, Verdict)
 from .fields import FieldFact, choices, fields_of, json_schema
 from .settings_records import CategoryChange, CategorySetting, PromptTextDeleted, Settings, SettingsChange
@@ -112,7 +113,7 @@ __all__ = ["ERROR_CODES", "EVENT_KINDS", "LOOKUP_STATES", "MODELS", "RISKS", "SE
            "NetworkAlert", "NetworkInterface", "NetworkOverview", "NetworkTraffic", "Notice", "NotificationDelivery",
            "NotificationFeed", "NotificationLease", "NotificationPolicy", "NotificationPolicyChange",
            "NotificationTest", "NotifierState", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Overview",
-           "OverviewEnforcer", "OverviewHealthItem", "Permission", "PermissionCatalogue", "PermissionChange",
+           "OverviewEnforcer", "OverviewHealthItem", "Pairing", "PairingRequest", "Permission", "PermissionCatalogue", "PermissionChange",
            "PermissionClear", "PermissionRule", "PostureCheck", "PostureFix", "PostureFixes",
            "PostureRefreshRequested", "PostureView", "ProgramSignature", "PromptTextDeleted", "PromptTextState",
            "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "PublicList", "RemoteAccess",

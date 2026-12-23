@@ -8,6 +8,7 @@ Usage::
     asks(agent=None); ask(models.AskRequest(...), agent="codex", pid=4242)   # -> tuple[models.Ask] / models.Ask
     answer_ask("r-1", models.AskAnswer(answer="once"))      # -> changes.Outcome (value: models.Ask)
     approvals_waiting(); approval("a1b2…")                  # -> tuple[models.Approval] / models.Approval
+    pairing(); pair(models.PairingRequest(key=...), caller)  # -> models.Pairing / changes.Outcome | None
 
 A loosening (a capability allowed, an ask answered once or always) goes through :func:`changes.through_approvals`:
 judged and held as the dashboard's gate holds the same change on its File Shield route. ``deny`` maps to the
@@ -163,6 +164,26 @@ def answer_approval(approval_id: str, answer: models.ApprovalAnswer,
     return approval(approval_id)
 
 
+def pairing() -> models.Pairing:
+    """Whether a companion app's key is paired, and where the person can confirm (``approvals.GATE.pairing``)."""
+    from .. import approvals
+    status = approvals.GATE.pairing()
+    return models.Pairing(paired=status.paired, confirm_here=status.confirm_here,
+                          confirm_in_terminal=status.confirm_in_terminal)
+
+
+def pair(request: models.PairingRequest, caller: approvals.Caller) -> Optional[Outcome]:
+    """Pair a companion app's key from *caller* (its process as the pairing route checks it) through the one pairing
+    decision the old companion route uses too (``approvals.GATE.pair``): an Outcome whose value is the
+    :class:`models.Pairing` once paired, or whose ``approval`` is the pairing held for the person; None when refused
+    (not a key, a proof that does not fit, or a caller that is no program at all)."""
+    from .. import approvals
+    paired, held = approvals.GATE.pair(request.key, request.proof, caller)
+    if paired:
+        return Outcome(value=pairing())
+    return Outcome(approval=approval_record(held)) if held is not None else None
+
+
 def confirm(approval_id: str) -> Optional[models.Approval]:
     """Its second step: the change approved only when root wrote the challenge (``approvals.GATE.confirm``); None
     when not."""
@@ -184,6 +205,8 @@ __all__ = [
     "challenge",
     "confirm",
     "held_back",
+    "pair",
+    "pairing",
     "permissions",
     "set_permission",
 ]

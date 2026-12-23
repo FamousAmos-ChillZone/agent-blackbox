@@ -143,7 +143,14 @@ In Python, put both sends inside `with bb.idempotency_key():`. In TypeScript, pu
 | `bb.approvals.get(id)` | `bb.approvals.get(id)` | one of them |
 | `bb.approvals.challenge(id)` | `bb.approvals.challenge(id)` | the first step of approving in a terminal (`blackbox approve`) |
 | `bb.approvals.confirm(id)` | `bb.approvals.confirm(id)` | its second step: approved only when the administrator step proved the person said yes |
+| `bb.approvals.pairing()` | `bb.approvals.pairing()` | whether a companion app's key is paired, and where the person can confirm (`confirm_here`, `confirm_in_terminal`) |
+| `bb.approvals.pair(key, proof=...)` | `bb.approvals.pair(key, { proof })` | a companion app pairs its key: at once when the key in force proves it, else held for the person |
+| `bb.approvals.answer(id, approve=..., proof=...)` | `bb.approvals.answer(id, { approve, proof })` | the paired companion app's signed answer to one held change |
 
 A program can never approve its own change by itself: the person's yes is always a step only
-they can take. A paired companion app answers with its own signed key; that path is not part of
-these guides yet.
+they can take. A companion app the person paired answers in their name with its own key:
+- the person confirms the app's first key once, and a later key is proved with the key in force;
+- each answer is an HMAC-SHA256, with that key, of `<approve|deny>:<id>:<route>:<body_sha256>`, the held
+  change's own fields;
+- Blackbox checks the process that sends a pairing or an answer: a process an agent started or drives is
+  never the app.
