@@ -132,13 +132,14 @@ def shell_startup_open(places: Places, lifted: frozenset[str], home: str) -> Pla
                                           for name in ("startup_files", "no_write_files")})
 
 
-def agent_record_folders() -> list[str]:
-    """Every agent's timeline and kept prompts as this home spells them (``kernel.protected_defaults``'s
-    ``AGENT_RECORD_PLACES`` below Blackbox's home, canonical: the kernel matches real paths). The profile hides each
-    and has the launcher make a missing one first, so an agent can neither read one nor create one the dashboard
-    would fill (review, 1.10 whole-branch, security 10)."""
-    home = constants.blackbox_home()
-    return [os.path.realpath(home / place) for place in protected_defaults.AGENT_RECORD_PLACES]
+def agent_timelines_folder() -> str:
+    """Every agent's records folder (``kernel.protected_defaults.AGENT_TIMELINES`` below Blackbox's home, the one
+    definition; canonical: the kernel matches real paths), which the profile hides and has the launcher make first.
+    WHY a Linux step beside the protected places every profile gets: Linux closes a place by mounting over it, and the
+    protected places name this folder only once it exists. An agent started before the dashboard's first record (a
+    first run) had no mount over the folder the dashboard then made, and read its timelines (proven on a real kernel:
+    ``test_blackbox_linux_agent_records_live.py``; review, 1.10 whole-branch, security 10). macOS's rules are by path."""
+    return os.path.realpath(constants.blackbox_home().joinpath(*protected_defaults.AGENT_TIMELINES))
 
 
-__all__ = ["HIDDEN", "HIDDEN_WHILE_ALONE", "READ_ONLY", "SHELL_STARTUP_PERMISSION", "agent_record_folders", "apart", "hidden_folders", "must_close", "read_only_folders", "shell_startup_open", "whole"]
+__all__ = ["HIDDEN", "HIDDEN_WHILE_ALONE", "READ_ONLY", "SHELL_STARTUP_PERMISSION", "agent_timelines_folder", "apart", "hidden_folders", "must_close", "read_only_folders", "shell_startup_open", "whole"]
