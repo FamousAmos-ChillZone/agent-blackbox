@@ -8,11 +8,9 @@ const runShell = agent.guard((command: string) => `ran: ${command}`, {
   describe: (command) => ({ command }),
 });
 
-await agent.session("nightly-cleanup", async () => {
-  try {
-    console.log(await runShell("rm -rf build"));
-  } catch (error) {
-    if (!(error instanceof blackbox.Blocked)) throw error;
-    console.log("Refused:", error.message);
-  }
-});
+try {
+  console.log(await runShell("rm -rf build"));
+} catch (error) {
+  if (!(error instanceof blackbox.Blocked)) throw error;
+  console.log("Refused:", error.message);
+}

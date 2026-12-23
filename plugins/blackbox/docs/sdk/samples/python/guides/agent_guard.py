@@ -10,8 +10,7 @@ def run_shell(command: str) -> str:
     return f"ran: {command}"
 
 
-with agent.session("nightly-cleanup"):
-    try:
-        print(run_shell("rm -rf build"))
-    except errors.Blocked as refused:
-        print("Refused:", refused.message)
+try:
+    print(run_shell("rm -rf build"))
+except errors.Blocked as refused:
+    print("Refused:", refused.message)

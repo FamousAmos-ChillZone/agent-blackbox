@@ -45,7 +45,7 @@ each release.
 - `check()` follows the fail-open policy: an engine that is not there allows (or blocks, by choice); an
   engine that was reached and gave no verdict blocks — late, an error, a half-formed answer, or a connection
   that ended without one (`EngineConnectionLost`). It is cooperative, not a boundary.
-- `bb.agent(name)`: checks labelled `custom:<name>`, `session()`, and a `guard` for plain and async calls.
+- `bb.agent(name)`: checks labelled `custom:<name>` and a `guard` for plain and async calls.
 - Typed client options (timeout, read retries, backoff, `on_unavailable`). Reads are retried, changes and
   checks never.
 - Typed records generated from the engine (Python `models`, TypeScript `models.ts`) and the committed

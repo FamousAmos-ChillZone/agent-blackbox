@@ -41,7 +41,7 @@ def _occurrence(call: Call) -> Any:
 
 
 def _watch(call: Call) -> Any:
-    found = engine.conversation.watch_suggestion(call.ident)
+    found = engine.findings.watch_suggestion(call.ident)
     return answers.ok(found) if found is not None else answers.error(call.request, 404, "not_found",
                                                                      "no finding occurrence by that id")
 

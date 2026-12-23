@@ -22,11 +22,10 @@ def run_shell(command: str) -> str:
     return f"ran: {command}"
 
 
-with agent.session("nightly-cleanup"):
-    try:
-        print(run_shell("rm -rf build"))
-    except errors.Blocked as refused:
-        print("Refused:", refused.message)
+try:
+    print(run_shell("rm -rf build"))
+except errors.Blocked as refused:
+    print("Refused:", refused.message)
 ```
 
 <!-- sample: typescript/guides/agent_guard.ts -->
@@ -41,14 +40,12 @@ const runShell = agent.guard((command: string) => `ran: ${command}`, {
   describe: (command) => ({ command }),
 });
 
-await agent.session("nightly-cleanup", async () => {
-  try {
-    console.log(await runShell("rm -rf build"));
-  } catch (error) {
-    if (!(error instanceof blackbox.Blocked)) throw error;
-    console.log("Refused:", error.message);
-  }
-});
+try {
+  console.log(await runShell("rm -rf build"));
+} catch (error) {
+  if (!(error instanceof blackbox.Blocked)) throw error;
+  console.log("Refused:", error.message);
+}
 ```
 
 When Blackbox blocks the command, you will see:
@@ -97,11 +94,6 @@ console.log("decision:", verdict.decision);
 ```text
 decision: allow
 ```
-
-## Sessions
-
-`agent.session(name)` labels the checks inside it, so that, in Blackbox 1.10, the activity trail
-shows them together (one nightly run, one task). It changes nothing about the decisions.
 
 ## Names
 
