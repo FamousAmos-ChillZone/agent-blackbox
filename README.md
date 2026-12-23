@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,005 Python files, 150,119 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,006 Python files, 150,201 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,11 +936,11 @@ plugins/blackbox/
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,711 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 67 | 8,628 | `██████` |
+| `dashboard/` | 67 | 8,634 | `██████` |
 | `ruleset/` | 46 | 8,410 | `██████` |
-| `engine/` | 35 | 5,528 | `████` |
+| `engine/` | 36 | 5,588 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
-| `sdk/` | 29 | 4,179 | `███` |
+| `sdk/` | 29 | 4,195 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
@@ -1503,7 +1503,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 67 files · 8,628 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 67 files · 8,634 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -2007,7 +2007,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 35 files · 5,528 lines</summary>
+<summary><b><code>engine/</code></b> · 36 files · 5,588 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2024,6 +2024,7 @@ Click a module to open its file list.
 | `conversation/__init__.py` | Conversation text through v1: the person's switch for who may READ the conversation text |
 | `conversation/read.py` | Reading the conversation around ONE finding occurrence through v1 (DEC-290, design §16.3; privacy review L1, L2, (b); security review |
 | `conversation/setting.py` | The person's switch for conversation text read through v1: who may READ the conversation |
+| `conversation/watch.py` | The watch suggestion for one stored finding occurrence |
 | `custom_agents.py` | A developer's own agent (``bb.agent(name)``, design P7): the label ``custom:<name>`` its checks carry, bound to the |
 | `errors.py` | The engine's side of the error contract: the stable codes, and the envelope every failed v1 answer carries |
 | `facade.py` | The ``Engine``: the one object the v1 handlers (and later the CLI) use over the existing packages |
@@ -2094,7 +2095,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 29 files · 4,179 lines</summary>
+<summary><b><code>sdk/</code></b> · 29 files · 4,195 lines</summary>
 
 | File | What it does |
 |---|---|

@@ -1405,3 +1405,14 @@ Blackbox's judgement of one action. ``checked`` is False when the engine could n
 | `message` | text | no |
 | `overridden` | true or false | no |
 | `reason` | text | no |
+
+## WatchSuggestion
+
+A watch rule pre-filled from one stored finding (``watch``: a host or a package to watch before blocking): ``suggested`` False when the finding names neither, or is a watch rule's own finding; else its ``kind`` ("host" or "package"), the normalised ``value`` and a ``note`` naming the finding.
+
+| Field | Type | Always there |
+|---|---|---|
+| `kind` | text | no |
+| `note` | text | no |
+| `suggested` | true or false | no |
+| `value` | text | no |

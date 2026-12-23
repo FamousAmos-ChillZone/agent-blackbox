@@ -77,6 +77,8 @@ export declare class Findings extends Namespace {
     occurrence(occurrence: string, options?: {
         conversation?: boolean;
     }): Promise<m.FindingConversation>;
+    /** A watch rule pre-filled from one stored finding (the host or package it names; `suggested` false when none). Owner only. */
+    watchSuggestion(occurrence: string): Promise<m.WatchSuggestion>;
 }
 export declare class AgentPermissions extends Namespace {
     list(agent?: string): Promise<Page<m.Permission>>;

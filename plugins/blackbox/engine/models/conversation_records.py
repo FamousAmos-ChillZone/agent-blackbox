@@ -38,6 +38,18 @@ class FindingConversation:
 
 
 @dataclass(frozen=True)
+class WatchSuggestion:
+    """A watch rule pre-filled from one stored finding (``watch``: a host or a package to watch before blocking):
+    ``suggested`` False when the finding names neither, or is a watch rule's own finding; else its ``kind`` ("host" or
+    "package"), the normalised ``value`` and a ``note`` naming the finding."""
+
+    suggested: bool = False
+    kind: str = ""
+    value: str = ""
+    note: str = ""
+
+
+@dataclass(frozen=True)
 class KeptPrompt:
     """A prompt the person chose to keep (``agent_activity.record_prompt_text``), as one entry of an agent instance's
     timeline: which instance and entry (``AgentAction.entry_id``), when, and its text (secrets removed when kept)."""

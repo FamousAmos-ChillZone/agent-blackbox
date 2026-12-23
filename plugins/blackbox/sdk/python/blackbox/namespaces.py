@@ -71,6 +71,11 @@ class Findings(_Namespace):
         return self._get(f"/api/v1/findings/occurrences/{_one(occurrence)}", models.FindingConversation,
                          include="conversation" if conversation else None)
 
+    def watch_suggestion(self, occurrence: str) -> models.WatchSuggestion:
+        """A watch rule pre-filled from one stored finding (the host or package it names; ``suggested`` False when
+        none). Owner only."""
+        return self._get(f"/api/v1/findings/occurrences/{_one(occurrence)}/watch", models.WatchSuggestion)
+
     def get(self, finding_id: str) -> models.Finding:
         return self._get(f"/api/v1/findings/{_one(finding_id)}", models.Finding)
 

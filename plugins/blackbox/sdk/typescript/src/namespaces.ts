@@ -143,6 +143,10 @@ export class Findings extends Namespace {
   occurrence(occurrence: string, options: { conversation?: boolean } = {}): Promise<m.FindingConversation> {
     return this.fetchOne(`/api/v1/findings/occurrences/${one(occurrence)}`, { include: options.conversation ? "conversation" : undefined });
   }
+  /** A watch rule pre-filled from one stored finding (the host or package it names; `suggested` false when none). Owner only. */
+  watchSuggestion(occurrence: string): Promise<m.WatchSuggestion> {
+    return this.fetchOne(`/api/v1/findings/occurrences/${one(occurrence)}/watch`);
+  }
 }
 
 export class AgentPermissions extends Namespace {

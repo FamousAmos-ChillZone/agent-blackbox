@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:2d3b9d71bd8a14c6771bf0cce725711699ece16a3b4229ed3a934999fd0d21ab */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:1a81684ad984ea9ad68e260e608eaeb109f19fbb65e28500669462c02044e593 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4018,6 +4018,10 @@ var Findings = class extends Namespace {
    * program (else `ScopeRefused`). Owner only; every read is audited first. */
   occurrence(occurrence, options2 = {}) {
     return this.fetchOne(`/api/v1/findings/occurrences/${one(occurrence)}`, { include: options2.conversation ? "conversation" : void 0 });
+  }
+  /** A watch rule pre-filled from one stored finding (the host or package it names; `suggested` false when none). Owner only. */
+  watchSuggestion(occurrence) {
+    return this.fetchOne(`/api/v1/findings/occurrences/${one(occurrence)}/watch`);
   }
 };
 var AgentPermissions = class extends Namespace {

@@ -3551,6 +3551,24 @@
           "decision"
         ],
         "type": "object"
+      },
+      "WatchSuggestion": {
+        "description": "A watch rule pre-filled from one stored finding (``watch``: a host or a package to watch before blocking): ``suggested`` False when the finding names neither, or is a watch rule's own finding; else its ``kind`` (\"host\" or \"package\"), the normalised ``value`` and a ``note`` naming the finding.",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "suggested": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -5270,6 +5288,48 @@
           }
         ],
         "summary": "One finding occurrence; with include=conversation, the conversation around it, while the person's conversation-text switch allows this caller (owner only, every read audited first, never cached).",
+        "tags": [
+          "findings"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/findings/occurrences/{id}/watch": {
+      "get": {
+        "operationId": "findings.watch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WatchSuggestion"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "A watch rule pre-filled from one stored finding (the host or package it names), computed by the engine from what it stored: the page never sends the finding back.",
         "tags": [
           "findings"
         ],
