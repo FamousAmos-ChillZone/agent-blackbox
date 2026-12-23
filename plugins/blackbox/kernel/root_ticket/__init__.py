@@ -97,7 +97,7 @@ def issue(action: str) -> Ticket:
 
 def take(action: str, helper: Release) -> str:
     """Use the ticket up and say why it does not allow *action* for *helper* ("" when it does)."""
-    taken = ticket_file().with_name(f"root-ticket.taken-{os.getpid()}")
+    taken = ticket_file().with_name(f"root-ticket.taken-{os.getpid()}.json")
     try:
         os.replace(ticket_file(), taken)   # WHY first: a second run, or a retry, finds no ticket
     except OSError:

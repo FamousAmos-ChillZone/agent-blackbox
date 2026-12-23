@@ -2,7 +2,7 @@
 eng/setup-os-dialog, item (i)). Contracts:
 
 * an agent that WRITES code importing ``setup.elevate`` or ``kernel.root_ticket`` (a test, a fix) is flagged — the
-  finding is recorded (``ROOT_STEP_CODE``) — and never refused, in Audit or Block mode: the root step's own refusal
+  finding is recorded (``guard_commands.ROOT_STEP_CODE``) — and never refused, in Audit or Block mode: the root step's own refusal
   of an agent among its parents and the click's single-use ticket are the boundary, and a refusal misfired on the
   team's own engineers' agents;
 * RUNNING it stays refused in every mode (the 'switch-off commands' cases: ``-m …setup.elevate``, ``python -c`` and
@@ -17,7 +17,7 @@ import pytest
 
 from _blackbox_self_protection_machine import here, make_machine, refused_in_every_mode
 from plugins.blackbox import guard
-from plugins.blackbox.detection.paths import guard_settings
+from plugins.blackbox.detection.paths import guard_commands
 
 TEST_CODE = "from plugins.blackbox.setup import elevate\nfrom plugins.blackbox.kernel import root_ticket\n"
 WRITES = [
@@ -44,7 +44,7 @@ def test_writing_code_that_imports_the_root_step_is_flagged_never_refused(machin
     machine(mode)
     verdict = guard.tool_call_verdict(tool, here(args))
     assert verdict["decision"] != "block" and verdict["blocked"] == [], verdict
-    assert guard_settings.ROOT_STEP_CODE in [finding["matched"] for finding in verdict["findings"]], verdict
+    assert guard_commands.ROOT_STEP_CODE in [finding["matched"] for finding in verdict["findings"]], verdict
 
 
 @pytest.mark.parametrize("mode", ["audit", "block"])
