@@ -127,3 +127,51 @@ def test_no_one_else_reads_the_tiers_progress(with_progress):
         status = answer.json()
         assert status.get("sync_progress") is None and status.get("community_version") is None
     assert with_progress.asked == []
+
+
+# ---------------------------------------------- the community page (threats.community)
+#
+# The Graph page's community tab shows the community tier's counts, how many machines contribute, this node's
+# standing with the graph and whether it shares, from the old GET /api/community-stats. v1's threats.community
+# reads the same code over the same two reads (community.page_counts; the membership cache; the reports reader).
+
+COMMUNITY_KEYS = ("community_threats", "corroborated_2plus", "new_today", "contributing_agents", "join_text",
+                  "admission_text", "sharing_enabled")
+
+
+@pytest.fixture()
+def with_community(v1, monkeypatch):
+    import time
+    from types import SimpleNamespace
+    community = load_blackbox("community")
+    now = time.time()
+    rules = {f"ioc:domain:c{n}.example": {"reporterCount": 2 if n < 3 else 1, "firstSeen": now - 60, "lastSeen": now - 30}
+             for n in range(5)}
+    monkeypatch.setattr(load_blackbox("ruleset"), "peek",
+                        lambda cfg=None: SimpleNamespace(community=rules, community_paused=False, synced_at=now - 120))
+    membership = SimpleNamespace(join=community.JoinState.JOINED, admission=community.Admission.APPROVED)
+    monkeypatch.setattr(community.MEMBERSHIP_STATUS, "read", lambda cfg: membership)
+    monkeypatch.setattr(community.reports_reader(), "reports", lambda cfg: ["r1", "r2"])
+    monkeypatch.setattr(community, "contributing_agent_count", lambda reports: len(reports) + 1)
+    config = load_blackbox("kernel.config")
+    graph = config.BlackboxConfig(context_graph_id="0x" + "a" * 40 + "/agent-blackbox")
+    monkeypatch.setattr(v1.app.state.wiring, "config", lambda: graph)
+    monkeypatch.setattr(config, "load_blackbox_config", lambda *a, **k: graph)
+    return v1
+
+
+def test_the_owner_reads_the_community_pages_counts_as_the_dashboard_shows_them(with_community):
+    as_plain_program(with_community)
+    answer = with_community.client.get("/api/v1/threats/community", headers={"X-Blackbox-Token": with_community.bearer})
+    assert answer.status_code == 200, answer.text
+    stats = answer.json()
+    assert (stats["community_threats"], stats["corroborated_2plus"], stats["new_today"]) == (5, 3, 5)
+    assert stats["contributing_agents"] == 3 and stats["join_text"] and stats["admission_text"]
+    shown = load_blackbox("dashboard.community_routes").community_stats_payload(
+        lambda cfg: ["r1", "r2"], settings=with_community.app.state.wiring.config)
+    assert {key: stats[key] for key in COMMUNITY_KEYS} == {key: shown[key] for key in COMMUNITY_KEYS}
+
+
+def test_an_agent_is_refused_the_community_page(with_community):
+    as_agent(with_community)
+    assert with_community.client.get("/api/v1/threats/community").status_code == 403
