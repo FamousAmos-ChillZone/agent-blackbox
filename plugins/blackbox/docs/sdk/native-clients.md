@@ -30,8 +30,16 @@ Any program can set up a home and a key of its own.
 
 Do this on every connection, before its first owner request, and keep the request on the same connection.
 
-1. Open one TCP connection to `127.0.0.1` on the recorded port: no proxy, no redirect.
-2. Make a fresh nonce: random, URL-safe, never reused.
+1. Open one TCP connection to `127.0.0.1` on the recorded port: no proxy, no redirect. It must be one real
+   connection that carries both the proof and the request. Turn off your HTTP library's connection pooling,
+   automatic reconnect and retry for it. If the connection closes before your owner request is sent, start again
+   from step 1 on a new connection.
+2. Make a fresh nonce for every proof:
+   - at least 24 bytes (192 bits) from the operating system's cryptographic random source;
+   - written as base64url without padding (what both SDK clients send);
+   - never reused, and never a counter, a timestamp or a weaker random.
+   The health route answers without a key, so with a nonce it could guess, a program could collect proofs ahead of
+   time and replay one after the engine stops.
 3. On that connection, send `GET /api/v1/health?nonce=<nonce>`. The answer is `200` with a JSON body. Its `proof` is
    the engine's signature.
 4. Compute what the engine must have signed, and compare it with `proof` in constant time:
@@ -47,8 +55,10 @@ Do this on every connection, before its first owner request, and keep the reques
    - `instance_id` is the one from `engine.json`.
    - The owner key is used as its text, never decoded.
 
-5. If `proof` is missing or different, stop. The program on that port is not the engine your record names: send
-   nothing secret to it. The SDK clients raise `EngineIdentityUnproven`.
+5. If `proof` is missing or different, stop. The same goes for an answer that is not `200` or not JSON. The program
+   on that port is not the engine your record names: send nothing secret to it. The SDK clients raise
+   `EngineIdentityUnproven`. There is no fallback: never retry with the raw owner key, an older route or another
+   port.
 
 Why it holds:
 
@@ -68,6 +78,9 @@ bearer = hex( HMAC-SHA256( key = UTF-8 bytes of the owner key, message = "blackb
 
 The raw owner key is never sent. A connection that did not prove itself never sees the bearer: prove each new
 connection again, as the SDK clients do for every owner request.
+
+The bearer is as powerful as the owner key. Never log it or store it; keep it in memory only for the request that
+carries it.
 
 Vector: `bearer`.
 
