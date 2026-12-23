@@ -22,9 +22,10 @@ sandbox, 2026-12-21, C1/C2/C4/C5):
   asker's *folder* is refused, since in ``/`` it would name another file; *folder* must be one absolute existing folder
   in its own spelling.
 * **Timed in two parts** (C6): the dialog's wait (:data:`DIALOG_SECONDS`, while the child is still pkexec, read from
-  ``/proc/<pid>/comm``) and the command's run (:data:`RUN_SECONDS`). A dialog nobody answers is closed and "nothing was
-  run" is said only when closing it worked; a command past its time is said to be still running as administrator and is
-  never stopped (it is root's by then) — the agent is never told a command that ran did not (LES-142).
+  ``/proc/<pid>/comm``) and the command's run (:data:`RUN_SECONDS`). A dialog nobody answers is closed, and the answer
+  says the command may not have run, or may have started just before (CR2: one approved just before the close may run);
+  a command past its time is said to be still running as administrator and is never stopped (it is root's by then) —
+  the agent is never told a command that ran did not (LES-142).
 * **Once**: polkit's ``org.freedesktop.policykit.exec`` asks every time (``auth_admin``); nothing is kept between runs;
   a cleared environment and no input.
 
@@ -218,7 +219,10 @@ def _close_dialog(child) -> str:
     except (OSError, subprocess.TimeoutExpired):
         return (f"The password dialog waited {DIALOG_SECONDS} seconds and could not be closed: the person may still answer it, "
                 "so check whether the command ran before asking again.")
-    return f"The password dialog waited {DIALOG_SECONDS} seconds and nobody answered: it was closed and nothing was run."
+    # WHY never "nothing was run" (CR2, review): the person may have approved just before the close, and a root command
+    # that pkexec had already started keeps running after the dialog's process is stopped.
+    return (f"The password dialog waited {DIALOG_SECONDS} seconds and nobody answered: it was closed. The command may not have "
+            "run, or may have started just before: check its effect before asking again.")
 
 
 def _outcome(child) -> tuple[int | None, str]:
@@ -283,8 +287,14 @@ def run_as_admin(argv: list[str], prompt: str, folder: str = "/") -> tuple[int, 
     program = program_of(argv[0])
     if not program:
         return REFUSED, f"{_not_the_systems(argv[0])}; {YOURSELF}."
+    return _through_pkexec(pkexec, program, argv[1:])
+
+
+def _through_pkexec(pkexec: str, program: str, args: list[str]) -> tuple[int, str]:
+    """Run the resolved *program* with *args* through *pkexec*, in ``/`` with a cleared environment and no input, the
+    dialog and the run timed apart (C6): ``(exit code, output)``. Every check is the caller's, done before this."""
     try:
-        child = _start([pkexec, *_in_root_folder(pkexec), program, *argv[1:]], env={"PATH": SYSTEM_PATH, "LANG": "C.UTF-8"}, cwd="/", stdin=subprocess.DEVNULL,
+        child = _start([pkexec, *_in_root_folder(pkexec), program, *args], env={"PATH": SYSTEM_PATH, "LANG": "C.UTF-8"}, cwd="/", stdin=subprocess.DEVNULL,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     except OSError as error:
         return REFUSED, f"pkexec could not be started ({error.strerror}); nothing was run; {YOURSELF}."
@@ -302,4 +312,31 @@ def run_as_admin(argv: list[str], prompt: str, folder: str = "/") -> tuple[int, 
     return code, output
 
 
-__all__ = ["ADMIN_LOG_NOTE", "CANCELLED_WORDS", "DIALOG_SECONDS", "KEEP_CWD_SINCE", "MAX_OUTPUT", "NO_DIALOG", "PKEXEC_PLACES", "REFUSED", "RUN_SECONDS", "SYSTEM_ENV", "SYSTEM_PATH", "TIMED_OUT", "admin_dialog_cancelled", "admin_refusal", "pkexec_version", "program_of", "refusal", "run_as_admin", "system_pkexec"]
+
+#: The one program :func:`run_fixed` runs: Blackbox's own fixed root step is a ``/bin/sh -c`` script it built itself.
+FIXED_SHELL = "/bin/sh"
+
+
+def run_fixed(argv: list[str], prompt: str) -> tuple[int, str]:
+    """Run Blackbox's OWN fixed root step through the system's pkexec, once: ``(exit code, output)``. Only the
+    dashboard's Set up calls it (``setup.elevate``, DEC-355), with a ``/bin/sh -c`` script it built itself.
+
+    WHY no agent-word checks (:func:`refusal`): this command is Blackbox's, never an agent's, and those checks would
+    refuse ``/bin/sh`` (it runs other programs). In their place the program must be exactly :data:`FIXED_SHELL`, the
+    system's, resolved once and held by root (:func:`program_of`): a shell anything else installed is never run. The
+    rest is the agent runner's own (:func:`_through_pkexec`): the system's pkexec, ``/``, no input, the dialog closed
+    after :data:`DIALOG_SECONDS`, a session with no polkit agent answering :data:`NO_DIALOG`. *prompt* is the caller's;
+    polkit shows its own text with the command line."""
+    del prompt
+    if not argv or argv[0] != FIXED_SHELL:
+        return REFUSED, f"Blackbox runs only its own {FIXED_SHELL} step this way: nothing was run."
+    shell = program_of(FIXED_SHELL)
+    if not shell:
+        return REFUSED, f"{FIXED_SHELL} is not the system's (root's, in {SYSTEM_PATH}): nothing was run."
+    pkexec = system_pkexec()
+    if not pkexec:
+        return REFUSED, f"This machine has no system pkexec (root's, set-user-id, at {', '.join(PKEXEC_PLACES)}): nothing was run."
+    return _through_pkexec(pkexec, shell, argv[1:])
+
+
+__all__ = ["ADMIN_LOG_NOTE", "CANCELLED_WORDS", "DIALOG_SECONDS", "FIXED_SHELL", "KEEP_CWD_SINCE", "MAX_OUTPUT", "NO_DIALOG", "PKEXEC_PLACES", "REFUSED", "RUN_SECONDS", "SYSTEM_ENV", "SYSTEM_PATH", "TIMED_OUT", "admin_dialog_cancelled", "admin_refusal", "pkexec_version", "program_of", "refusal", "run_as_admin", "run_fixed", "system_pkexec"]

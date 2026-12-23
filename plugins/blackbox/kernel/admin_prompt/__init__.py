@@ -13,8 +13,8 @@ Usage::
         reason = admin_prompt.admin_refusal(argv, prompt, folder)        # "" when it would run
         code, output = admin_prompt.run_as_admin(argv, prompt, folder)   # (exit code, output)
         admin_prompt.admin_dialog_cancelled(code, output)                # the person said no
-    if admin_prompt.run_fixed is not None:                                # Blackbox's own /bin/sh script (setup only)
-        code, output = admin_prompt.run_fixed(["/bin/sh", "-c", script], prompt)
+    if admin_prompt.run_fixed is not None:                               # Blackbox's own root step (setup only)
+        code, output = admin_prompt.run_fixed(["/bin/sh", "-c", script, ...], prompt)
     admin_prompt.ADMIN_LOG_NOTE   # what the system logs of the command ("" when it says nothing)
 """
 
@@ -26,8 +26,8 @@ from .platform import HERE
 
 #: ``(argv, prompt, folder) -> (exit code, output)``, or None on an OS with no administrator runner.
 run_as_admin: Optional[Callable[..., tuple[int, str]]] = getattr(HERE, "run_as_admin", None)
-#: ``(argv, prompt) -> (exit code, output)``: Blackbox's OWN fixed ``/bin/sh`` command through the same dialog, without
-#: the agent-word checks (DEC-355; only ``setup.elevate`` calls it), or None on an OS without one.
+#: ``(argv, prompt) -> (exit code, output)``: Blackbox's OWN fixed root step (the dashboard's Set up, ``setup.elevate``
+#: only), without the agent-word checks; None on an OS whose module has none yet (the caller says it can not run here).
 run_fixed: Optional[Callable[[list[str], str], tuple[int, str]]] = getattr(HERE, "run_fixed", None)
 
 
