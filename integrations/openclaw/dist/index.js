@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:508e10cccd2863a854f1e06c217dec71a907be9a2e53ddc346f5b51dd7018f05 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:e28d22a1ccf750b290ac56fc2d613cc8aea3d5edd9ccee441f9e5097af16c18b */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4289,6 +4289,20 @@ var Shields = class extends Namespace {
    * conversation-text switch allows this program (else `ScopeRefused`). */
   event(id, eventId) {
     return this.fetchOne(`/api/v1/shields/${one(id)}/event`, { event: eventId });
+  }
+  /** The shield's settings form (its fields, the engage switch first) and its saved values. */
+  settings(id) {
+    return this.fetchOne(`/api/v1/shields/${one(id)}/settings`);
+  }
+  /** Switch the shield on or off and/or replace some fields' values (by key), or remove stored entries not in force
+   * (by key, their text). What is not named is kept; turning protection down waits for the person. */
+  updateSettings(id, options2) {
+    const pairs = (found = {}) => Object.entries(found).map(([key, values]) => ({ key, values }));
+    return this.change(`/api/v1/shields/${one(id)}/settings`, {
+      values: pairs(options2.values),
+      remove_unreadable: pairs(options2.removeUnreadable),
+      ...options2.enabled !== void 0 ? { enabled: options2.enabled } : {}
+    });
   }
 };
 var Protection = class extends Namespace {

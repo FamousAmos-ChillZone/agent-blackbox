@@ -41,6 +41,12 @@ File Shield: on, blocks
 | `bb.shields.list()` | `bb.shields.list()` | every shield, on or off, blocking or recording only |
 | `bb.shields.get(id)` | `bb.shields.get(id)` | one shield's card |
 | `bb.shields.events(id)` | `bb.shields.events(id)` | a shield's report: what happened and what to do |
+| `bb.shields.settings(id)` | `bb.shields.settings(id)` | a shield's settings form, as Settings draws it, and its saved values |
+| `bb.shields.update_settings(id, enabled=…, values=…)` | `bb.shields.updateSettings(id, { enabled, values })` | switch a shield on or off, or change its settings |
+
+A shield's settings change names only what changes; the rest is kept. Switching a shield on or
+protecting more applies at once. Switching it off, picking fewer protections, allowing more or
+protecting fewer entries waits for the person, as the same change does in Settings.
 
 ## File Shield
 

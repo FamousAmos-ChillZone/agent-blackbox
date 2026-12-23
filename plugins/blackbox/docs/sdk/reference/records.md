@@ -987,6 +987,75 @@ A titled group of rows on a shield's card ("Found on this machine", "Always watc
 | `rows` | list of [ShieldRow](records.md#shieldrow) | no |
 | `title` | text | no |
 
+## ShieldSettingField
+
+One field of a shield's form. *kind*: ``toggle`` (the engage switch, ``ShieldSettingsForm.enabled``), ``multi-pick`` (ids from *options*) or ``lines`` (text typed one per line; each must match *pattern* in full when it has one — the shield still decides). *guards_key_places*: each picked option guards that choice's own key places (a wallet's).
+
+| Field | Type | Always there |
+|---|---|---|
+| `guards_key_places` | true or false | no |
+| `help` | text | no |
+| `key` | text | yes |
+| `kind` | `toggle` \| `multi-pick` \| `lines` | yes |
+| `label` | text | no |
+| `options` | list of [ShieldSettingOption](records.md#shieldsettingoption) | no |
+| `pattern` | text | no |
+
+## ShieldSettingOption
+
+One choice of a multi-pick field: its id, its name, its ``status`` (``supported`` or why it is not, such as ``needs-helper``), a ``logo`` path on this engine ("" none) and ``note``, the sentence that says why when it is not plainly supported.
+
+| Field | Type | Always there |
+|---|---|---|
+| `id` | text | yes |
+| `logo` | text | no |
+| `name` | text | no |
+| `note` | text | no |
+| `status` | text | no |
+
+## ShieldSettingUnread
+
+A stored entry the shield keeps out of force (it can not be read, or it is past the list's limit): its option, its text as stored (what a removal names), how Settings shows it, and why.
+
+| Field | Type | Always there |
+|---|---|---|
+| `option` | text | yes |
+| `shown` | text | no |
+| `text` | text | no |
+| `why` | text | no |
+
+## ShieldSettingValues
+
+One option's values: a multi-pick field's chosen ids, or a lines field's lines (by the field's *key*).
+
+| Field | Type | Always there |
+|---|---|---|
+| `key` | text | yes |
+| `values` | list of text | no |
+
+## ShieldSettingsChange
+
+Switch the shield on or off (*enabled*), replace the *values* of some of its fields, and/or remove stored entries not in force (*remove_unreadable*, by their option and text). Anything not named is kept. Switching it off, picking less, allowing more or listing fewer protected entries waits for the person.
+
+| Field | Type | Always there |
+|---|---|---|
+| `enabled` | true or false or null | no |
+| `remove_unreadable` | list of [ShieldSettingValues](records.md#shieldsettingvalues) | no |
+| `values` | list of [ShieldSettingValues](records.md#shieldsettingvalues) | no |
+
+## ShieldSettingsForm
+
+One shield's settings as Settings draws them: its *fields* in order, whether it is *enabled*, the saved *values* of its other fields, the *problems* of the saved settings and the stored entries not in force.
+
+| Field | Type | Always there |
+|---|---|---|
+| `enabled` | true or false | no |
+| `fields` | list of [ShieldSettingField](records.md#shieldsettingfield) | no |
+| `id` | text | yes |
+| `problems` | list of text | no |
+| `unreadable` | list of [ShieldSettingUnread](records.md#shieldsettingunread) | no |
+| `values` | list of [ShieldSettingValues](records.md#shieldsettingvalues) | no |
+
 ## ShieldStatus
 
 One shield: whether it is on, and whether Blackbox stops what it finds (block) or records it — and the card the person sees: its tagline, whether it is in beta, the identifier patterns of the findings it claims (its mark on a finding), its chosen options, what is wrong with its settings, and its card's sections.

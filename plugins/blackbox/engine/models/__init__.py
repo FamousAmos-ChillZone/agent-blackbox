@@ -125,6 +125,14 @@ from .shield_records import (
     SshOrganisation,
     SshUnreadable,
 )
+from .shield_settings_records import (
+    ShieldSettingField,
+    ShieldSettingOption,
+    ShieldSettingsChange,
+    ShieldSettingsForm,
+    ShieldSettingUnread,
+    ShieldSettingValues,
+)
 
 MODELS.update({model.__name__: model for model in (AgentInstance, AgentCoverage, AgentAction, AgentProblem, AgentProfile,
                                                     AgentProcess)})   # the agents screen's records (A3)
@@ -140,6 +148,9 @@ MODELS.update({model.__name__: model for model in (   # the permissions card's r
     PermissionCatalogue, PermissionClear, FolderClear, OpenPlaceChange, AgentStop)})
 MODELS.update({model.__name__: model for model in (   # the Network Shield page's records (A4, §20)
     DiskUse, SystemStatus, AppConnection, AppTraffic, NetworkTraffic, PublicList, BruteForce, AutoBlock, BlockedAddress, FailedLogin, RemoteAccess, RemoteLock, SshSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval, SshKeyRemovalRequested, ListSizeAcceptance, RemoteSettingsChange, AddressUnblock, Freeze, Unfreeze)})
+MODELS.update({model.__name__: model for model in (   # a shield's settings form (the companion-app gaps)
+    ShieldSettingOption, ShieldSettingField, ShieldSettingValues, ShieldSettingUnread, ShieldSettingsForm,
+    ShieldSettingsChange)})
 
 __all__ = [
     "MODELS",
@@ -225,6 +236,12 @@ __all__ = [
     "ShieldOption",
     "ShieldRow",
     "ShieldSection",
+    "ShieldSettingField",
+    "ShieldSettingOption",
+    "ShieldSettingUnread",
+    "ShieldSettingValues",
+    "ShieldSettingsChange",
+    "ShieldSettingsForm",
     "ShieldStatus",
     "SshAccessStatus",
     "SshControl",

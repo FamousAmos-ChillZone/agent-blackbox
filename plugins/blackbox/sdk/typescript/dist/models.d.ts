@@ -808,6 +808,51 @@ export interface Unfreeze {
     expires_at?: number;
     machine_id?: string;
 }
+/** One choice of a multi-pick field: its id, its name, its ``status`` (``supported`` or why it is not, such as ``needs-helper``), a ``logo`` path on this engine ("" none) and ``note``, the sentence that says why when it is not plainly supported. */
+export interface ShieldSettingOption {
+    id: string;
+    name?: string;
+    status?: string;
+    logo?: string;
+    note?: string;
+}
+/** One field of a shield's form. *kind*: ``toggle`` (the engage switch, ``ShieldSettingsForm.enabled``), ``multi-pick`` (ids from *options*) or ``lines`` (text typed one per line; each must match *pattern* in full when it has one — the shield still decides). *guards_key_places*: each picked option guards that choice's own key places (a wallet's). */
+export interface ShieldSettingField {
+    key: string;
+    kind: "toggle" | "multi-pick" | "lines";
+    label?: string;
+    help?: string;
+    options?: readonly ShieldSettingOption[];
+    pattern?: string;
+    guards_key_places?: boolean;
+}
+/** One option's values: a multi-pick field's chosen ids, or a lines field's lines (by the field's *key*). */
+export interface ShieldSettingValues {
+    key: string;
+    values?: readonly string[];
+}
+/** A stored entry the shield keeps out of force (it can not be read, or it is past the list's limit): its option, its text as stored (what a removal names), how Settings shows it, and why. */
+export interface ShieldSettingUnread {
+    option: string;
+    text?: string;
+    shown?: string;
+    why?: string;
+}
+/** One shield's settings as Settings draws them: its *fields* in order, whether it is *enabled*, the saved *values* of its other fields, the *problems* of the saved settings and the stored entries not in force. */
+export interface ShieldSettingsForm {
+    id: string;
+    enabled?: boolean;
+    fields?: readonly ShieldSettingField[];
+    values?: readonly ShieldSettingValues[];
+    problems?: readonly string[];
+    unreadable?: readonly ShieldSettingUnread[];
+}
+/** Switch the shield on or off (*enabled*), replace the *values* of some of its fields, and/or remove stored entries not in force (*remove_unreadable*, by their option and text). Anything not named is kept. Switching it off, picking less, allowing more or listing fewer protected entries waits for the person. */
+export interface ShieldSettingsChange {
+    enabled?: boolean | null;
+    values?: readonly ShieldSettingValues[];
+    remove_unreadable?: readonly ShieldSettingValues[];
+}
 /** One v1 operation: its method, path and the scopes that may call it. */
 export interface Route {
     method: string;

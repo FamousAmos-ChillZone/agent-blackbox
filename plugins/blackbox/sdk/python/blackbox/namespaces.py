@@ -18,7 +18,7 @@ settled), the assistant and per-shield actions.
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Mapping, Optional, Sequence
 from urllib.parse import quote
 
 from . import models
@@ -308,6 +308,23 @@ class Shields(_Namespace):
         """One event whole (the person's request and the story that quotes it) by its ``event_id``, while the
         person's conversation-text switch allows this program (else ``ScopeRefused``)."""
         return self._get(f"/api/v1/shields/{_one(shield_id)}/event", models.ShieldEvent, event=event_id)
+
+    def settings(self, shield_id: str) -> models.ShieldSettingsForm:
+        """The shield's settings form (its fields, the engage switch first) and its saved values."""
+        return self._get(f"/api/v1/shields/{_one(shield_id)}/settings", models.ShieldSettingsForm)
+
+    def update_settings(self, shield_id: str, *, enabled: Optional[bool] = None,
+                        values: Optional[Mapping[str, Sequence[str]]] = None,
+                        remove_unreadable: Optional[Mapping[str, Sequence[str]]] = None,
+                        ) -> Change[models.ShieldSettingsForm]:
+        """Switch the shield on or off and/or replace some fields' *values* (by key), or remove stored entries not in
+        force (by key, their text). What is not named is kept; turning protection down waits for the person."""
+        def pairs(found: Optional[Mapping[str, Sequence[str]]]) -> list:
+            return [{"key": key, "values": list(each)} for key, each in (found or {}).items()]
+        body: dict = {"values": pairs(values), "remove_unreadable": pairs(remove_unreadable)}
+        if enabled is not None:
+            body["enabled"] = enabled
+        return self._change(f"/api/v1/shields/{_one(shield_id)}/settings", body, models.ShieldSettingsForm)
 
 
 class Protection(_Namespace):
