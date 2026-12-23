@@ -34,6 +34,8 @@ PERSON = Asker(pid=4242, program="/usr/bin/python3", signer="", agent="")
 @pytest.fixture()
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    # the account's password-database home and $HOME agree, as on a person's machine (their disagreement: its own tests)
+    monkeypatch.setattr(system_helper, "account_key_folder", lambda: system_helper.user_key_folder())
     for name in elevate.REFUSED_VARIABLES:
         monkeypatch.delenv(name, raising=False)
     release = root_ticket.release()
@@ -374,3 +376,27 @@ def test_the_pipe_survives_the_installer_s_shell_and_its_own_descriptors(home):
     finally:
         os.close(fd)
     assert done.stdout.strip() == secret, done.stderr
+
+
+# -- the key folder root writes the plan key to is the account's own (the security review's finding 3, with the macOS
+# -- password-database home): never $HOME alone, which the caller sets ----------------------------------------------
+
+@pytest.mark.parametrize("account", ["no-reader", "unknown", "other"])
+def test_an_install_whose_key_folder_is_not_the_accounts_own_is_refused(home, monkeypatch, tmp_path, account):
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    _issue("install")
+    reader = {"no-reader": None, "unknown": lambda: None, "other": lambda: tmp_path / "elsewhere"}[account]
+    monkeypatch.setattr(system_helper, "account_key_folder", reader)
+    dialog = Dialog()
+    code, said = _run(dialog=dialog)
+    assert code != 0 and not dialog.calls and "key folder" in said
+
+
+def test_an_uninstall_needs_no_key_folder(home, monkeypatch):
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    _issue("uninstall")
+    monkeypatch.setattr(system_helper, "account_key_folder", None)   # an OS without the reader yet (Linux, for now)
+    dialog = Dialog()
+    assert _run("uninstall", dialog=dialog)[0] == 0 and dialog.calls
