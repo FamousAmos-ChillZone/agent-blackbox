@@ -130,9 +130,10 @@ def _prompt(action: str, helper: Release) -> str:
 Dialog = Callable[[list[str], str], tuple[int, str]]
 
 
-def run(action: str, *, dialog: Optional[Dialog], parents: Callable[[], object],
-        env: Mapping[str, str]) -> tuple[int, str]:
-    """Run the root step for *action* through *dialog* (see the module doc): ``(exit code, what to say)``."""
+def run(action: str, *, dialog: Optional[Dialog], parents: Callable[[], object], env: Mapping[str, str],
+        say: Callable[[str], None] = lambda text: None) -> tuple[int, str]:
+    """Run the root step for *action* through *dialog* (see the module doc): ``(exit code, what to say)``. *say* gets
+    the line the person reads just before the window opens (the setup log the page shows)."""
     with _one_dialog() as mine:
         if not mine:
             _audit("refused", action=action, reason="already open")
@@ -147,6 +148,8 @@ def run(action: str, *, dialog: Optional[Dialog], parents: Callable[[], object],
             _audit("refused", action=action, reason=why)
             return REFUSED, f"Nothing was run as administrator: {why}."
         _audit("asked", action=action, version=helper.version, sha256=helper.sha256)
+        say(f"A password window opens now for the system protection helper v{helper.version} "
+            f"(checksum {helper.sha256[:12]}).")
         code, output = dialog(root_command(action, helper), _prompt(action, helper))
         _audit("answered", action=action, exit=code)
         return code, output

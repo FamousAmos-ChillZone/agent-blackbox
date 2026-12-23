@@ -5,6 +5,8 @@ step that uses it up (``setup.elevate``), which may not import each other.
 * :func:`release` — this machine's helper in ``helper/release-manifest.txt``: version, sha256, asset name.
 * :func:`issue` — the ticket for one action, bound to that helper, for :data:`TICKET_SECONDS` (0600, in Blackbox's
   home); a newer one replaces it.
+* :func:`clean_environment` — the allow-listed environment setup started from the click runs with, naming this
+  install's own root-step program (:func:`runner_file`).
 * :func:`take` — uses the ticket up FIRST (renamed away, so a retry finds none), then says why it does not allow the
   action for the helper ("" when it does).
 
@@ -24,6 +26,7 @@ import secrets
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Mapping
 
 from .. import constants
 from ..bounded_files import atomic_write, read_small_text
@@ -113,5 +116,31 @@ def take(action: str, helper: Release) -> str:
     return ""
 
 
-__all__ = ["ACTIONS", "HELPER_NAME", "TICKET_BYTES", "TICKET_SECONDS", "Release", "Ticket", "issue", "release", "take",
-           "ticket_file"]
+#: The variables setup started from the dashboard keeps (DEC-355): what an install needs, the session's display for
+#: the password dialog, and nothing that loads code (LD_PRELOAD, DYLD_*, PYTHONPATH, BASH_ENV) or names another
+#: helper. Every other variable is dropped.
+SETUP_VARIABLES = ("HOME", "USER", "LOGNAME", "SHELL", "PATH", "TMPDIR", "TZ", "LANG", "LANGUAGE", "LC_ALL", "LC_CTYPE",
+                   "HERMES_HOME", "BLACKBOX_HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME",
+                   "XDG_RUNTIME_DIR", "XDG_SESSION_TYPE", "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY",
+                   "DBUS_SESSION_BUS_ADDRESS", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "http_proxy",
+                   "https_proxy", "no_proxy", "all_proxy", "SSL_CERT_FILE", "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE",
+                   "NODE_EXTRA_CA_CERTS")
+#: The variable that tells the installer to ask through the dialog: the path of this install's own elevate.
+RUNNER_VARIABLE = "BLACKBOX_ROOT_RUNNER"
+
+
+def runner_file() -> Path:
+    """This install's own root-step program (``setup/elevate/__main__.py``): the one value :data:`RUNNER_VARIABLE` may
+    hold (the installer refuses any other)."""
+    return _plugin() / "setup" / "elevate" / "__main__.py"
+
+
+def clean_environment(environ: Mapping[str, str]) -> dict[str, str]:
+    """The environment setup started from the dashboard runs with: :data:`SETUP_VARIABLES` from *environ*, and
+    :data:`RUNNER_VARIABLE` naming :func:`runner_file`."""
+    kept = {name: environ[name] for name in SETUP_VARIABLES if environ.get(name)}
+    return {**kept, "PATH": kept.get("PATH") or "/usr/bin:/bin:/usr/sbin:/sbin", RUNNER_VARIABLE: str(runner_file())}
+
+
+__all__ = ["ACTIONS", "HELPER_NAME", "RUNNER_VARIABLE", "SETUP_VARIABLES", "TICKET_BYTES", "TICKET_SECONDS", "Release", "Ticket",
+           "clean_environment", "issue", "release", "runner_file", "take", "ticket_file"]

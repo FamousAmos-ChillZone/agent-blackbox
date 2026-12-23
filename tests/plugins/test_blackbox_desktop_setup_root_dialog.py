@@ -1,12 +1,12 @@
 """The Hermes Desktop page's Set up click is what allows setup's one root step through the system's password dialog
 (DEC-355). Contracts of ``desktop.readiness.start_setup``:
 
-* a run it starts gets the click's single-use ticket (``setup.elevate.issue("install")``), and the page is told the
+* a run it starts gets the click's single-use ticket (``setup.root_ticket.issue("install")``), and the page is told the
   helper's version and checksum so it can say, just before, which password window opens;
 * a click that starts nothing (a run already going) writes no ticket;
 * setup starts with an allow-listed environment: what an install needs (home, path, language, proxies, the session's
   display for the dialog), never a variable that loads code or names another helper, and ``BLACKBOX_ROOT_RUNNER``
-  naming this install's own elevate.
+  naming this install's own root_ticket.
 
 The route itself refuses a caller an AI agent may have started (``plugin_api._refuse_agent_callers``, X1), so a
 ticket is only ever written for a click the person's app made.
@@ -20,7 +20,7 @@ import pytest
 
 from plugins.blackbox.desktop import readiness
 from plugins.blackbox.desktop.readiness import SetupRun
-from plugins.blackbox.setup import elevate
+from plugins.blackbox.kernel import root_ticket
 
 
 class _Process:
@@ -53,18 +53,18 @@ def run(tmp_path, monkeypatch):
 
 def test_a_started_run_gets_the_clicks_ticket_and_the_page_learns_the_helper(run):
     answer = readiness.start_setup(run)
-    release = elevate.release()
+    release = root_ticket.release()
     assert answer["started"] is True
     assert answer["rootDialog"] == {"version": release.version, "checksum": release.sha256[:12]}
-    ticket = elevate.ticket_file()
+    ticket = root_ticket.ticket_file()
     assert ticket.is_file() and '"action": "install"' in ticket.read_text(encoding="utf-8")
 
 
 def test_a_click_that_starts_nothing_writes_no_ticket(run):
     readiness.start_setup(run)
-    elevate.ticket_file().unlink()
+    root_ticket.ticket_file().unlink()
     second = readiness.start_setup(run)
-    assert second["started"] is False and not elevate.ticket_file().exists() and "rootDialog" not in second
+    assert second["started"] is False and not root_ticket.ticket_file().exists() and "rootDialog" not in second
 
 
 def test_setup_starts_with_only_the_variables_an_install_needs(run, monkeypatch):
@@ -80,4 +80,4 @@ def test_setup_starts_with_only_the_variables_an_install_needs(run, monkeypatch)
     for name in ("LD_PRELOAD", "DYLD_INSERT_LIBRARIES", "PYTHONPATH", "BASH_ENV", "BLACKBOX_HELPER_PATH",
                  "BLACKBOX_HELPER_SHA256"):
         assert name not in env, name
-    assert env["BLACKBOX_ROOT_RUNNER"] == str(elevate.runner_file())
+    assert env["BLACKBOX_ROOT_RUNNER"] == str(root_ticket.runner_file())

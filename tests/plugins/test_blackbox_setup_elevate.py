@@ -215,3 +215,16 @@ def test_the_release_is_the_manifests_for_this_machine():
 def test_the_program_asks_nothing_without_one_action(capsys):
     from plugins.blackbox.setup.elevate.__main__ import main
     assert main([]) == elevate.REFUSED and main(["install", "extra"]) == elevate.REFUSED
+
+
+def test_just_before_the_dialog_it_says_which_helper_the_window_is_for(home, monkeypatch):
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    root_ticket.issue("install")
+    order = []
+    dialog = Dialog()
+    elevate.run("install", dialog=lambda argv, prompt: order.append("dialog") or dialog(argv, prompt),
+                parents=lambda: PERSON, env={}, say=order.append)
+    helper = root_ticket.release()
+    assert order[-1] == "dialog" and order[0] == (f"A password window opens now for the system protection helper "
+                                                  f"v{helper.version} (checksum {helper.sha256[:12]}).")

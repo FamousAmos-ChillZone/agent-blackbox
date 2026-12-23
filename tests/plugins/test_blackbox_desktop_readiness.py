@@ -116,7 +116,7 @@ class _FakeProcess:
 def run(tmp_path):
     started = []
 
-    def spawn(command, log, cwd):
+    def spawn(command, log, cwd, env=None):
         process = _FakeProcess()
         started.append((command, process))
         return process
@@ -216,8 +216,8 @@ def test_the_pages_protect_every_agent_switch_reaches_the_setup_command(monkeypa
     # before Set up — the person's yes, KI-429) becomes setup's flag, then BLACKBOX_AUTO_ATTACH.
     commands = []
     monkeypatch.setattr(desktop, "readiness_status", lambda: {"stage": "setup-needed"})
-    monkeypatch.setattr(readiness.RUN, "start", lambda command: commands.append(command) or {"started": True})
-    assert desktop.start_setup(answer) == {"started": True}
+    monkeypatch.setattr(readiness.RUN, "start", lambda command, env=None: commands.append(command) or {"started": True})
+    assert desktop.start_setup(answer)["started"] is True   # and the root step's ticket (DEC-355: its own test)
     assert commands == [[sys.executable, "-m", "hermes_cli.main", "blackbox", "setup", *flag]]
 
 

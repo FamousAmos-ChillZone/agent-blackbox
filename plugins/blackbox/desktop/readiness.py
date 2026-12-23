@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
 import subprocess
 import threading
@@ -41,7 +42,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Optional, TypedDict
 
-from ..kernel import constants, health
+from ..kernel import constants, health, root_ticket
 from ..kernel.bounded_files import atomic_write, read_json_object
 from ..kernel.config import load_blackbox_config
 from ..kernel.dkg_client import DkgClient
@@ -170,7 +171,7 @@ class SetupRun:
     pinned DKG release for its first two weeks, and setup rolled back.
     """
 
-    def __init__(self, folder: Callable[[], Path], spawn: Optional[Callable[[list[str], Any, Path], Any]] = None,
+    def __init__(self, folder: Callable[[], Path], spawn: Optional[Callable[..., Any]] = None,
                  clock: Callable[[], float] = time.time) -> None:
         self._folder = folder
         self._spawn = spawn or _spawn_detached
@@ -234,8 +235,8 @@ class SetupRun:
         self._write_record(record)
         return record
 
-    def start(self, command: list[str]) -> dict[str, Any]:
-        """Start setup unless a run is going. Returns ``{"started": bool, "reason"?: str}``."""
+    def start(self, command: list[str], env: Optional[dict[str, str]] = None) -> dict[str, Any]:
+        """Start setup with *env* (None: this process's) unless a run is going. ``{"started": bool, "reason"?: str}``."""
         with self._lock:
             if self._state_locked()["state"] == "running":
                 return {"started": False, "reason": "setup is already running"}
@@ -243,7 +244,7 @@ class SetupRun:
             with open(self.log_path, "w", encoding="utf-8") as log:
                 log.write("Blackbox setup, started from Hermes Desktop\n")
                 log.flush()
-                self._process = self._spawn(command, log, self._folder())
+                self._process = self._spawn(command, log, self._folder(), env)
             self._write_record({"started": self._clock(), "finished": None, "exitCode": None, "pid": self._process.pid})
             threading.Thread(target=self._wait, args=(self._process,), name="blackbox-hermes-ui-setup", daemon=True).start()
             return {"started": True}
@@ -254,11 +255,11 @@ class SetupRun:
             self._write_record({**self._read_record(), "finished": self._clock(), "exitCode": int(code)})
 
 
-def _spawn_detached(command: list[str], log: Any, cwd: Path) -> subprocess.Popen:
-    """Run *command* in *cwd* and its own session (a Hermes restart does not stop it), output to *log*.
+def _spawn_detached(command: list[str], log: Any, cwd: Path, env: Optional[dict[str, str]] = None) -> subprocess.Popen:
+    """Run *command* in *cwd* and its own session (a Hermes restart does not stop it), output to *log*, with *env*.
     stdin is closed: the installer asks on the terminal itself and takes its defaults without one."""
     return subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
-                            cwd=str(cwd), start_new_session=True)
+                            cwd=str(cwd), start_new_session=True, env=env)
 
 
 def setup_command(protect_new_agents: Optional[bool] = None) -> list[str]:
@@ -363,7 +364,16 @@ def readiness_payload(rules: RuleCount, link: Any, run: SetupRun = RUN) -> dict[
 
 
 def start_setup(run: SetupRun = RUN, *, protect_new_agents: Optional[bool] = None) -> dict[str, Any]:
-    """Start ``hermes blackbox setup`` from Hermes Desktop (see :class:`SetupRun`); refuses a second run."""
-    answer = run.start(setup_command(protect_new_agents))
+    """Start ``hermes blackbox setup`` from Hermes Desktop (see :class:`SetupRun`); refuses a second run. A run it
+    starts carries the click's single-use ticket for the root step's password dialog (``kernel.root_ticket``, DEC-355) and
+    an allow-listed environment; the answer's ``rootDialog`` names the helper the dialog will ask about."""
+    answer = run.start(setup_command(protect_new_agents), env=root_ticket.clean_environment(os.environ))
     _cache.clear()
+    if answer.get("started"):
+        try:
+            ticket = root_ticket.issue("install")
+        except (OSError, ValueError) as error:   # no helper for this machine, or no home: the root step asks at a terminal
+            logger.info("no password-dialog ticket for setup's root step: %s", error)
+        else:
+            answer["rootDialog"] = {"version": ticket.version, "checksum": ticket.sha256[:12]}
     return answer

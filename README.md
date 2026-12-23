@@ -926,12 +926,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,092 Python files, 161,794 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,092 Python files, 161,837 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 210 | 30,252 | `████████████████████` |
-| `kernel/` | 144 | 18,845 | `████████████` |
+| `kernel/` | 144 | 18,874 | `████████████` |
 | `detection/` | 89 | 14,862 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,792 | `████████` |
@@ -941,13 +941,13 @@ plugins/blackbox/
 | `dashboard/` | 68 | 8,212 | `█████` |
 | `sdk/` | 59 | 7,329 | `█████` |
 | `sync/` | 41 | 7,106 | `█████` |
-| `setup/` | 22 | 2,993 | `██` |
+| `setup/` | 22 | 2,997 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
 | `audit/` | 15 | 2,364 | `██` |
 | `approvals/` | 13 | 1,827 | `█` |
 | `notify/` | 12 | 1,621 | `█` |
-| `desktop/` | 4 | 886 | `█` |
+| `desktop/` | 4 | 896 | `█` |
 | `devtools/` | 2 | 683 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
@@ -1743,7 +1743,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 144 files · 18,845 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 144 files · 18,874 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1982,7 +1982,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>desktop/</code></b> · 4 files · 886 lines</summary>
+<summary><b><code>desktop/</code></b> · 4 files · 896 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2228,7 +2228,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>setup/</code></b> · 22 files · 2,993 lines</summary>
+<summary><b><code>setup/</code></b> · 22 files · 2,997 lines</summary>
 
 | File | What it does |
 |---|---|
