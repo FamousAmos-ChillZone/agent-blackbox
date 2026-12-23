@@ -596,3 +596,26 @@ def test_connect_is_typed_as_the_owner_client_and_as_agent_as_the_agent_client()
              for each in typing.get_overloads(client.connect)}
     assert typed == {"typing.Literal[True]": client.AgentClient, "typing.Literal[False]": client.Client,
                      "<class 'bool'>": client.Client | client.AgentClient}   # a plain bool: either
+
+
+#: The functions the client types with ``@overload``: each overload must take exactly what the implementation takes.
+def _overloaded():
+    from blackbox import client
+    return [client.connect]
+
+
+@pytest.mark.parametrize("implementation", _overloaded(), ids=lambda function: function.__qualname__)
+def test_every_typed_overload_takes_exactly_the_implementations_parameters(implementation):
+    """The code-quality review: connect()'s typed overloads left out ``retry_budget``, so a type checker refused the
+    documented ``blackbox.connect(retry_budget=5)`` that runs. A type checker reads only the overloads, so each one
+    names every parameter the implementation takes, of the same kind, and no other."""
+    import inspect
+    import typing
+
+    def shape(function):
+        return {(parameter.name, parameter.kind) for parameter in inspect.signature(function).parameters.values()}
+    overloads = typing.get_overloads(implementation)
+    assert overloads, f"{implementation.__qualname__} has no typed overloads"
+    for overload in overloads:
+        assert shape(overload) == shape(implementation), (sorted(shape(implementation) - shape(overload)),
+                                                          sorted(shape(overload) - shape(implementation)))
