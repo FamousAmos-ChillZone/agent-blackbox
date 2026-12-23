@@ -17,8 +17,6 @@ skipped, with the reason, on a machine without it, and fails in CI (``CI`` set) 
 from __future__ import annotations
 
 import json
-import os
-import shutil
 import subprocess
 import sys
 import types
@@ -27,6 +25,7 @@ from typing import Any, Callable
 
 import pytest
 from _blackbox_loader import load_blackbox
+from _node_check import node as node_check
 
 SDK = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "sdk"
 if str(SDK / "python") not in sys.path:
@@ -277,19 +276,9 @@ def test_every_typescript_method_with_a_body_is_in_the_table():
     assert set(TS_CALLS) | set(NOT_A_NAMESPACE) == {route.operation for route in routes}
 
 
-def _node() -> str:
-    """node, or a skip with the reason on a machine without it; never a skip in CI (review, Low: CI must run it)."""
-    node = shutil.which("node")
-    if node is None:
-        if os.environ.get("CI"):
-            pytest.fail("node is not installed in CI: the TypeScript client's body fields can not be checked")
-        pytest.skip("node not installed (CI fails here instead)")
-    return node
-
-
 @pytest.mark.parametrize("sample", SAMPLES)
 def test_the_typescript_client_sends_every_field_of_the_request_record(sample):
-    node = _node()
+    node = node_check()
     models, routes = _contract()
     records = {route.operation: models.MODELS[route.request] for route in routes if route.operation in TS_CALLS}
     samples = {operation: _sample(record, models, sample == "falsy") for operation, record in records.items()}

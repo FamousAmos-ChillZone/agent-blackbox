@@ -14,13 +14,12 @@ Contracts, on a connection that records what each call sends:
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 import sys
 import types
 from pathlib import Path
 
-import pytest
+from _node_check import node
 
 SDK = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "sdk"
 if str(SDK / "python") not in sys.path:
@@ -70,7 +69,6 @@ def test_the_python_clients_long_poll_reads_wait_on_top_of_its_own_timeout():
     assert feed.sent[-1][4] == 20 + CLIENT_TIMEOUT
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_the_typescript_client_sends_ports_and_row_and_waits_on_top_of_its_own_timeout():
     script = f"""
       const {{ Permissions, Agents, Notifications }} = await import({json.dumps(TS_NAMESPACES)});
@@ -86,7 +84,7 @@ def test_the_typescript_client_sends_ports_and_row_and_waits_on_top_of_its_own_t
       await new Notifications(connection).feed({{ waitSeconds: 20 }});
       console.log(JSON.stringify(sent));
     """
-    sent = json.loads(subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True,
+    sent = json.loads(subprocess.run([node(), "--input-type=module", "-e", script], capture_output=True,
                                      text=True, timeout=60, check=True).stdout)
     (_, permission, _), (_, place, _), (_, _, waited), (_, _, plain), (_, _, fed) = sent
     assert permission == {"capability": "local-ports", "mode": "allow", "agents": ["codex"], "project": None,
@@ -110,7 +108,6 @@ def test_the_python_client_leaves_an_omitted_ports_out_and_keeps_its_timeout_wit
     assert [call[4] for call in instances.sent + feed.sent] == [None, None, None, None]   # the client's own timeout
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_the_typescript_client_leaves_an_omitted_ports_out_keeps_its_timeout_and_sends_a_plain_path():
     script = f"""
       const {{ Permissions, Agents, Notifications }} = await import({json.dumps(TS_NAMESPACES)});
@@ -127,7 +124,7 @@ def test_the_typescript_client_leaves_an_omitted_ports_out_keeps_its_timeout_and
       await new Notifications(connection).feed();
       console.log(JSON.stringify(sent));
     """
-    sent = json.loads(subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True,
+    sent = json.loads(subprocess.run([node(), "--input-type=module", "-e", script], capture_output=True,
                                      text=True, timeout=60, check=True).stdout)
     (_, permission, _), (_, place, _), *reads = sent
     assert "ports" not in permission
