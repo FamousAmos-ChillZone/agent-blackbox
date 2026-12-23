@@ -3,16 +3,17 @@ design §17; DEC-298). Pattern: **Adapter** (the tracker's rows in, ``models.Age
 
 An agent reads only its OWN instance and the sub-agents it started (security review U1): *instance* is the one the
 connection resolved to (``agent_hooks.instance_of``); "" for an agent means none could be told, and it reads nothing
-(LES-159). The owner (*agent* None) reads every one.
+(LES-159). The owner (*agent* None) reads every one; the owner's own fields (the pid, working folder and config home)
+come only with *owner* True, which the caller sets for the owner alone (review BB2: a viewer has no agent either).
 
 Usage::
 
-    live(agent=None, instance="", cursor="", wait=0)   # (items, cursor): running now, or ended in the last minute;
+    live(agent=None, instance="", cursor="", wait=0, owner=False)   # (items, cursor): running now, or ended in the last minute;
                                                        # with *wait*, up to that many seconds for the next change
-    ended(limit=20, cursor=None, agent=None, instance="", filters=HistoryFilters())   # (items, next cursor), newest first
+    ended(limit=20, cursor=None, agent=None, instance="", filters=HistoryFilters(), owner=False)   # (items, next cursor), newest first
     history_facets(kind="session")                    # AgentHistoryFacets: the agents and projects history offers
     profile(agent, home, project="")                  # AgentProfileDetail | None: what one profile runs under
-    one(instance_id, agent=None, instance="")          # AgentInstance or None
+    one(instance_id, agent=None, instance="", owner=False)   # AgentInstance or None
     actions(instance_id, agent=None, instance="", limit=50, cursor=None)   # (tuple[AgentAction, ...], next cursor) | None
     coverage(); profiles(); process(pid)               # AgentCoverage / AgentProfile tuples, an AgentProcess
 """
@@ -113,7 +114,7 @@ def _visible(row: Mapping[str, Any], agent: Optional[str], instance: str) -> boo
 
 
 def live(agent: Optional[str] = None, instance: str = "", cursor: str = "",
-         wait: float = 0.0) -> tuple[tuple[models.AgentInstance, ...], str]:
+         wait: float = 0.0, owner: bool = False) -> tuple[tuple[models.AgentInstance, ...], str]:
     """The instances running now (or ended in the last minute), sessions first in start order, each followed by its
     sub-agents, and the cursor of this view. With *wait* and the *cursor* a previous view answered, it first waits up
     to that many seconds (at most :data:`MAX_WAIT_SECONDS`) for the next change (the dashboard's live long-poll)."""
@@ -124,12 +125,12 @@ def live(agent: Optional[str] = None, instance: str = "", cursor: str = "",
     tree = agent_hooks.tracking.live()
     sessions = [row for product in tree.get("products") or () for profile in product.get("profiles") or ()
                 for row in profile.get("instances") or ()]
-    return (tuple(to_instance(row, owner=agent is None) for row in _flattened(sessions) if _visible(row, agent, instance)),
+    return (tuple(to_instance(row, owner=owner) for row in _flattened(sessions) if _visible(row, agent, instance)),
             str(tree.get("cursor") or ""))
 
 
 def ended(limit: int = 20, cursor: Optional[str] = None, agent: Optional[str] = None, instance: str = "",
-          filters: HistoryFilters = HistoryFilters()) -> tuple[tuple[models.AgentInstance, ...], Optional[str]]:
+          filters: HistoryFilters = HistoryFilters(), owner: bool = False) -> tuple[tuple[models.AgentInstance, ...], Optional[str]]:
     """The ended sessions, newest first, a page at a time (*cursor*: the previous page's next cursor, the ``ended``
     time its last row had). An agent's history is its own instance, when it has ended. Kind :data:`ALL` pages the
     sessions the same way (the filters and *limit* bound the sessions) and follows each with its sub-agents, oldest
@@ -149,7 +150,7 @@ def ended(limit: int = 20, cursor: Optional[str] = None, agent: Optional[str] = 
     found = page.get("instances") or ()
     rows = [row for row in (_flattened(found) if filters.kind == ALL else found) if _visible(row, agent, instance)]
     following = page.get("next_before")
-    return tuple(to_instance(row, owner=agent is None) for row in rows), (str(following) if following and agent is None else None)
+    return tuple(to_instance(row, owner=owner) for row in rows), (str(following) if following and agent is None else None)
 
 
 def history_facets(kind: str = "session") -> models.AgentHistoryFacets:
@@ -165,12 +166,12 @@ def history_facets(kind: str = "session") -> models.AgentHistoryFacets:
         projects=tuple(str(project) for project in facets.get("projects") or ()))
 
 
-def one(instance_id: str, agent: Optional[str] = None, instance: str = "") -> Optional[models.AgentInstance]:
+def one(instance_id: str, agent: Optional[str] = None, instance: str = "", owner: bool = False) -> Optional[models.AgentInstance]:
     """One instance by its id; None when there is none, or it is not the asking agent's."""
     from .. import agent_hooks
     found = agent_hooks.tracking.detail(instance_id)
     row = (found or {}).get("instance")
-    return to_instance(row, owner=agent is None) if row and _visible(row, agent, instance) else None
+    return to_instance(row, owner=owner) if row and _visible(row, agent, instance) else None
 
 
 def actions(instance_id: str, agent: Optional[str] = None, instance: str = "", limit: int = 50,

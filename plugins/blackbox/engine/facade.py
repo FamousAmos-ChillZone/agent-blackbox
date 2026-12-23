@@ -208,15 +208,15 @@ class Engine:
                 + tuple(readings.custom_agent_record(name) for name in sorted(custom_agents.bound())))
 
     def agent_instances(self, *, state: str = "live", limit: int = 20, cursor: Optional[str] = None,
-                        agent: Optional[str] = None, instance: str = "", wait: float = 0.0,
+                        agent: Optional[str] = None, instance: str = "", wait: float = 0.0, owner: bool = False,
                         filters: instances.HistoryFilters = instances.HistoryFilters()) -> Page[models.AgentInstance]:
         """The agent sessions running now (*state* "live": the page's cursor is the view's, for a long-poll *wait*) or
         ended ("ended", newest first, a page at a time, narrowed by *filters*: ``instances.BadFilter`` for an unknown
-        agent or outcome); an *agent* sees only its own *instance* (``engine.instances``, security review U1)."""
+        agent or outcome); an *agent* sees only its own *instance* (U1), the *owner* alone its own fields (BB2)."""
         if state == "ended":
-            items, following = instances.ended(limit, cursor, agent, instance, filters)
+            items, following = instances.ended(limit, cursor, agent, instance, filters, owner)
             return Page(items, following)
-        items, view = instances.live(agent, instance, cursor or "", wait)
+        items, view = instances.live(agent, instance, cursor or "", wait, owner)
         return Page(items, view or None)
 
     def agent_actions(self, instance_id: str, *, limit: int = 50, cursor: Optional[str] = None,
@@ -235,9 +235,9 @@ class Engine:
         return instances.process(pid)
 
     def agent_instance(self, instance_id: str, *, agent: Optional[str] = None,
-                       instance: str = "") -> Optional[models.AgentInstance]:
+                       instance: str = "", owner: bool = False) -> Optional[models.AgentInstance]:
         """One agent session or sub-agent; None when there is none or it is not the asking agent's."""
-        return instances.one(instance_id, agent, instance)
+        return instances.one(instance_id, agent, instance, owner)
 
     def agent_history_facets(self, kind: str = "session") -> models.AgentHistoryFacets:
         """The agents and projects a history view of *kind* offers (``instances.BadFilter`` for an unknown kind)."""

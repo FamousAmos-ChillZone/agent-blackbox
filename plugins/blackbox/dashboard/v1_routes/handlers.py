@@ -159,7 +159,7 @@ def _agent_instances(call: Call) -> Any:
     try:
         found = call.front.agent_instances(state=state, limit=int(numbers["limit"] or 20), cursor=call.query.get("cursor"),
                                            agent=_own_agent(call), instance=own_instance(call), wait=numbers["wait"],
-                                           filters=filters)
+                                           owner=call.caller.scope == OWNER, filters=filters)
     except instances.BadFilter:
         return answers.error(call.request, 400, "invalid_request", "unknown agent, outcome or kind")
     return answers.page(found.items, found.next_cursor)
@@ -235,7 +235,8 @@ HANDLERS: dict[str, Callable[[Call], Any]] = {
     "agents.instances": _agent_instances,
     "agents.history_facets": _agent_history_facets,
     "agents.instance": lambda call: _found(call, call.front.agent_instance(call.ident, agent=_own_agent(call),
-                                                                          instance=own_instance(call)), "agent instance"),
+                                                                          instance=own_instance(call),
+                                                                          owner=call.caller.scope == OWNER), "agent instance"),
     "agents.coverage": lambda call: answers.page(call.front.agent_coverage(), None),
     "agents.unprotected": lambda call: answers.page(call.front.agent_unprotected(), None),
     "agents.map": _found_map,
