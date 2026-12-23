@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9fae80cda9315ce7cd710675e4219d8af31eccabb52636549943fbe3f019dda8 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:34bc0edc4978dade6b1397e59d66a6e77aef2f887f89bbca1de128212a2b024f */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -7359,6 +7359,8 @@ var Subscription = class {
   handler;
   gaps = [];
   done;
+  /** The error that ended the subscription, or `null` while it runs or after `cancel()`. */
+  error = null;
   constructor(stream, kind, handler) {
     this.stream = stream;
     this.kind = kind;
@@ -7372,17 +7374,24 @@ var Subscription = class {
     this.stream.close();
   }
   async run() {
-    for await (const event of this.stream) {
-      if (this.kind === event.kind || this.kind === "*") {
-        try {
-          await this.handler(event);
-        } catch (error) {
-          console.error(`blackbox: an events handler failed on ${event.kind} ${event.cursor}:`, error);
-        }
-      } else if (event.kind === "gap") {
-        this.gaps.push(event);
-        console.warn(`blackbox: events from ${event.gap_from} to ${event.gap_to} can no longer be read`);
+    try {
+      for await (const event of this.stream)
+        await this.deliver(event);
+    } catch (error) {
+      this.error = error instanceof Error ? error : new Error(String(error));
+      console.warn(`blackbox: the events subscription for "${this.kind}" ended at ${this.cursor ?? "the start"}:`, this.error);
+    }
+  }
+  async deliver(event) {
+    if (this.kind === event.kind || this.kind === "*") {
+      try {
+        await this.handler(event);
+      } catch (error) {
+        console.error(`blackbox: an events handler failed on ${event.kind} ${event.cursor}:`, error);
       }
+    } else if (event.kind === "gap") {
+      this.gaps.push(event);
+      console.warn(`blackbox: events from ${event.gap_from} to ${event.gap_to} can no longer be read`);
     }
   }
 };
