@@ -219,7 +219,7 @@ def _found(call: Call, record: Any, what: str) -> Any:
 HANDLERS: dict[str, Callable[[Call], Any]] = {
     "health.get": _health, "check.run": _check, "findings.recent": _findings_recent, "findings.get": _findings_get,
     "events.read": _events,
-    "threats.status": lambda call: answers.ok(call.front.threat_status()),
+    "threats.status": lambda call: answers.ok(call.front.threat_status(owner_view=call.caller.scope == OWNER)),
     "threats.lookup": _threat_lookup,
     "threats.rule": _threat_rule,
     "threats.sync": lambda call: answers.ok(call.front.start_sync()),

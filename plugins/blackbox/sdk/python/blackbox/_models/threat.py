@@ -13,13 +13,31 @@ from .._record import _Record
 
 
 @dataclass(frozen=True)
+class LookupSource(_Record):
+    """Where a verified check's answer comes from right now (the dashboard's verified-sync meter): ``state`` — ``live`` (the store answers), ``loading`` (it answers, but its first download is not complete), ``partial`` (it answers, but some verified assets are not believed: checks flag, clear nothing), ``fallback`` (the store is down and the opt-in local index answers), ``paused`` (the store is down and nothing answers), ``not-live`` (no store yet) or ``unknown`` (the node is not answering); ``label`` the few words beside the mark, ``text`` the sentence."""
+
+    state: str = 'unknown'
+    label: str = ''
+    text: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
 class ThreatStatus(_Record):
-    """The local copy of the threat graph: how current it is and how many rules it holds."""
+    """The local copy of the threat graph: how current it is and how many rules it holds. The owner also reads the verified-sync meter (null for anyone else: it says what this machine holds): assets the node downloaded (``downloaded_assets``, with ``downloaded_triples``), turned into rules (``compiled_assets``), the graph's size (``graph_assets``: None while the node has not said it), ``percent_downloaded``, the sync's step as a sentence (``phase_text``, "" when there is nothing to say) and where verified answers come from (``lookups``). A number nobody could read is None, never 0."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"lookups": LookupSource}
 
     state: str = ""
     verified_rules: int = 0
     community_rules: int = 0
     last_sync: Optional[float] = None
+    downloaded_assets: Optional[int] = None
+    compiled_assets: Optional[int] = None
+    graph_assets: Optional[int] = None
+    downloaded_triples: Optional[int] = None
+    percent_downloaded: Optional[float] = None
+    phase_text: Optional[str] = None
+    lookups: Optional[LookupSource] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -81,4 +99,4 @@ class ThreatRule(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["CommunityStanding", "ThreatMatch", "ThreatRule", "ThreatStatus"]
+__all__ = ["CommunityStanding", "LookupSource", "ThreatMatch", "ThreatRule", "ThreatStatus"]

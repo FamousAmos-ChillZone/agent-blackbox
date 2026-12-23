@@ -82,7 +82,7 @@ def test_v1_and_the_dashboards_route_show_the_same_reading(tmp_path, monkeypatch
     shared = meter.shared_reader()
     monkeypatch.setattr(meter, "read_sync_meter", lambda cfg, **_: _reading())
     monkeypatch.setattr(meter, "CACHE_SECONDS", 3600.0)
-    route = found.client.get("/api/verified-sync").json()
+    route = load_blackbox("dashboard.sync_meter")._READER.handler()   # what GET /api/verified-sync answers
     status = _status(found, owner=True).json()
     assert meter.shared_reader() is shared, "the dashboard registered its reader as the process's"
     assert (status["downloaded_assets"], status["graph_assets"]) == (route["downloaded_assets"], route["graph_assets"])

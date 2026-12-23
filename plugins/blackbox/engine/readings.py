@@ -218,5 +218,16 @@ def shield_event_record(event: Any, shield_id: str, *, whole: bool = False) -> m
                                               this=bool(step.this))
                        for step in event.timeline), event_id=shields.event_id(shield_id, event))
 
-__all__ = ["AGENT_NAMES", "agent_id", "agent_record", "catalogue_record", "change_record", "custom_agent_record", "protected_record",
-           "refusal_record", "sandbox_record", "shield_event_record", "shield_record", "threat_record"]
+
+def meter_fields(reading: Any) -> dict[str, Any]:
+    """The owner's verified-sync meter fields of ``ThreatStatus`` from one ``sync.meter`` reading (a ``SyncMeter``)."""
+    lookups = getattr(reading, "lookups", None) or {}
+    states = {"live", "loading", "partial", "fallback", "paused", "not-live", "unknown"}
+    return {"downloaded_assets": reading.downloaded_assets, "compiled_assets": reading.compiled_assets,
+            "graph_assets": reading.graph_assets, "downloaded_triples": reading.downloaded_triples,
+            "percent_downloaded": reading.percent_downloaded, "phase_text": reading.phase_text or "",
+            "lookups": models.LookupSource(state=lookups.get("state") if lookups.get("state") in states else "unknown",
+                                           label=str(lookups.get("label") or ""), text=str(lookups.get("text") or ""))}
+
+
+__all__ = ["AGENT_NAMES", "agent_id", "agent_record", "catalogue_record", "change_record", "custom_agent_record", "meter_fields", "protected_record", "refusal_record", "sandbox_record", "shield_event_record", "shield_record", "threat_record"]

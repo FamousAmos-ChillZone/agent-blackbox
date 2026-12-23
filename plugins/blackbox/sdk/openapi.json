@@ -1883,6 +1883,30 @@
         },
         "type": "object"
       },
+      "LookupSource": {
+        "description": "Where a verified check's answer comes from right now (the dashboard's verified-sync meter): ``state`` — ``live`` (the store answers), ``loading`` (it answers, but its first download is not complete), ``partial`` (it answers, but some verified assets are not believed: checks flag, clear nothing), ``fallback`` (the store is down and the opt-in local index answers), ``paused`` (the store is down and nothing answers), ``not-live`` (no store yet) or ``unknown`` (the node is not answering); ``label`` the few words beside the mark, ``text`` the sentence.",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "live",
+              "loading",
+              "partial",
+              "fallback",
+              "paused",
+              "not-live",
+              "unknown"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "NamedRule": {
         "description": "One entry of a list no setting relaxes (always on, never allowed, not controllable, refused in every mode); ``permission``: the permission that lets an agent outside the sandbox through, when there is one.",
         "properties": {
@@ -3653,15 +3677,85 @@
         "type": "object"
       },
       "ThreatStatus": {
-        "description": "The local copy of the threat graph: how current it is and how many rules it holds.",
+        "description": "The local copy of the threat graph: how current it is and how many rules it holds. The owner also reads the verified-sync meter (null for anyone else: it says what this machine holds): assets the node downloaded (``downloaded_assets``, with ``downloaded_triples``), turned into rules (``compiled_assets``), the graph's size (``graph_assets``: None while the node has not said it), ``percent_downloaded``, the sync's step as a sentence (``phase_text``, \"\" when there is nothing to say) and where verified answers come from (``lookups``). A number nobody could read is None, never 0.",
         "properties": {
           "community_rules": {
             "type": "integer"
+          },
+          "compiled_assets": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "downloaded_assets": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "downloaded_triples": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "graph_assets": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "last_sync": {
             "anyOf": [
               {
                 "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lookups": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LookupSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "percent_downloaded": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "phase_text": {
+            "anyOf": [
+              {
+                "type": "string"
               },
               {
                 "type": "null"

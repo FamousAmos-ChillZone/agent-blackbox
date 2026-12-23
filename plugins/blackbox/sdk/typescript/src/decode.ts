@@ -808,11 +808,28 @@ export function decodeWatchSuggestion(body: unknown): m.WatchSuggestion {
   return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS) as unknown as m.WatchSuggestion;
 }
 
+const LOOKUPSOURCE_FIELDS: readonly Field[] = [
+  ["state", () => "unknown"],
+  ["label", () => ""],
+  ["text", () => ""],
+];
+
+export function decodeLookupSource(body: unknown): m.LookupSource {
+  return decodeWith(body, "LookupSource", LOOKUPSOURCE_FIELDS) as unknown as m.LookupSource;
+}
+
 const THREATSTATUS_FIELDS: readonly Field[] = [
   ["state", null],
   ["verified_rules", () => 0],
   ["community_rules", () => 0],
   ["last_sync", () => null],
+  ["downloaded_assets", () => null],
+  ["compiled_assets", () => null],
+  ["graph_assets", () => null],
+  ["downloaded_triples", () => null],
+  ["percent_downloaded", () => null],
+  ["phase_text", () => null],
+  ["lookups", () => null, decodeLookupSource],
 ];
 
 export function decodeThreatStatus(body: unknown): m.ThreatStatus {
@@ -1597,6 +1614,7 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,
   WatchSuggestion: decodeWatchSuggestion,
+  LookupSource: decodeLookupSource,
   ThreatStatus: decodeThreatStatus,
   ThreatMatch: decodeThreatMatch,
   CommunityStanding: decodeCommunityStanding,

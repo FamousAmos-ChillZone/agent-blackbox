@@ -740,6 +740,16 @@ The person accepted that verified threat records the DKG node listed before are 
 | `accepted` | whole number | no |
 | `still_listed` | whole number | no |
 
+## LookupSource
+
+Where a verified check's answer comes from right now (the dashboard's verified-sync meter): ``state`` — ``live`` (the store answers), ``loading`` (it answers, but its first download is not complete), ``partial`` (it answers, but some verified assets are not believed: checks flag, clear nothing), ``fallback`` (the store is down and the opt-in local index answers), ``paused`` (the store is down and nothing answers), ``not-live`` (no store yet) or ``unknown`` (the node is not answering); ``label`` the few words beside the mark, ``text`` the sentence.
+
+| Field | Type | Always there |
+|---|---|---|
+| `label` | text | no |
+| `state` | `live` \| `loading` \| `partial` \| `fallback` \| `paused` \| `not-live` \| `unknown` | no |
+| `text` | text | no |
+
 ## NamedRule
 
 One entry of a list no setting relaxes (always on, never allowed, not controllable, refused in every mode); ``permission``: the permission that lets an agent outside the sandbox through, when there is one.
@@ -1448,12 +1458,19 @@ One rule of the threat graph, by its ``identifier``: a ``verified`` rule, or a `
 
 ## ThreatStatus
 
-The local copy of the threat graph: how current it is and how many rules it holds.
+The local copy of the threat graph: how current it is and how many rules it holds. The owner also reads the verified-sync meter (null for anyone else: it says what this machine holds): assets the node downloaded (``downloaded_assets``, with ``downloaded_triples``), turned into rules (``compiled_assets``), the graph's size (``graph_assets``: None while the node has not said it), ``percent_downloaded``, the sync's step as a sentence (``phase_text``, "" when there is nothing to say) and where verified answers come from (``lookups``). A number nobody could read is None, never 0.
 
 | Field | Type | Always there |
 |---|---|---|
 | `community_rules` | whole number | no |
+| `compiled_assets` | whole number or null | no |
+| `downloaded_assets` | whole number or null | no |
+| `downloaded_triples` | whole number or null | no |
+| `graph_assets` | whole number or null | no |
 | `last_sync` | number or null | no |
+| `lookups` | [LookupSource](records.md#lookupsource) or null | no |
+| `percent_downloaded` | number or null | no |
+| `phase_text` | text or null | no |
 | `state` | `synced` \| `syncing` \| `behind` \| `unavailable` \| `unknown` | yes |
 | `verified_rules` | whole number | no |
 

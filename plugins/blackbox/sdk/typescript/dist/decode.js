@@ -684,11 +684,26 @@ const WATCHSUGGESTION_FIELDS = [
 export function decodeWatchSuggestion(body) {
     return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS);
 }
+const LOOKUPSOURCE_FIELDS = [
+    ["state", () => "unknown"],
+    ["label", () => ""],
+    ["text", () => ""],
+];
+export function decodeLookupSource(body) {
+    return decodeWith(body, "LookupSource", LOOKUPSOURCE_FIELDS);
+}
 const THREATSTATUS_FIELDS = [
     ["state", null],
     ["verified_rules", () => 0],
     ["community_rules", () => 0],
     ["last_sync", () => null],
+    ["downloaded_assets", () => null],
+    ["compiled_assets", () => null],
+    ["graph_assets", () => null],
+    ["downloaded_triples", () => null],
+    ["percent_downloaded", () => null],
+    ["phase_text", () => null],
+    ["lookups", () => null, decodeLookupSource],
 ];
 export function decodeThreatStatus(body) {
     return decodeWith(body, "ThreatStatus", THREATSTATUS_FIELDS);
@@ -1351,6 +1366,7 @@ export const DECODERS = {
     FindingConversation: decodeFindingConversation,
     KeptPrompt: decodeKeptPrompt,
     WatchSuggestion: decodeWatchSuggestion,
+    LookupSource: decodeLookupSource,
     ThreatStatus: decodeThreatStatus,
     ThreatMatch: decodeThreatMatch,
     CommunityStanding: decodeCommunityStanding,

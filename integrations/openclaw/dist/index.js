@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:f4d3beb0bc3f26493c0e4b9ad6708b481f80b30527a97bd12c81dd4690642411 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:cd7d7d4e5cc559bd14c086d093be88bb453277bb7faa5393d16dd167b6670712 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4667,11 +4667,26 @@ var WATCHSUGGESTION_FIELDS = [
 function decodeWatchSuggestion(body) {
   return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS);
 }
+var LOOKUPSOURCE_FIELDS = [
+  ["state", () => "unknown"],
+  ["label", () => ""],
+  ["text", () => ""]
+];
+function decodeLookupSource(body) {
+  return decodeWith(body, "LookupSource", LOOKUPSOURCE_FIELDS);
+}
 var THREATSTATUS_FIELDS = [
   ["state", null],
   ["verified_rules", () => 0],
   ["community_rules", () => 0],
-  ["last_sync", () => null]
+  ["last_sync", () => null],
+  ["downloaded_assets", () => null],
+  ["compiled_assets", () => null],
+  ["graph_assets", () => null],
+  ["downloaded_triples", () => null],
+  ["percent_downloaded", () => null],
+  ["phase_text", () => null],
+  ["lookups", () => null, decodeLookupSource]
 ];
 function decodeThreatStatus(body) {
   return decodeWith(body, "ThreatStatus", THREATSTATUS_FIELDS);
@@ -5333,6 +5348,7 @@ var DECODERS2 = {
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,
   WatchSuggestion: decodeWatchSuggestion,
+  LookupSource: decodeLookupSource,
   ThreatStatus: decodeThreatStatus,
   ThreatMatch: decodeThreatMatch,
   CommunityStanding: decodeCommunityStanding,
