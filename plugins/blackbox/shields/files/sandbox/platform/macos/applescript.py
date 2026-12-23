@@ -16,9 +16,9 @@ from __future__ import annotations
 import os
 import subprocess
 
-OSASCRIPT = "/usr/bin/osascript"
+from ......kernel.admin_prompt import MAX_OUTPUT_CHARS, OSASCRIPT   # one definition: the kernel's (LES-137)
+
 TIMEOUT_SECONDS = 60
-MAX_OUTPUT_CHARS = 64 * 1024
 
 
 def run_script(script: str) -> tuple[int, str]:

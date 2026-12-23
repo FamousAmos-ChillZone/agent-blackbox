@@ -13,6 +13,8 @@ Usage::
         reason = admin_prompt.admin_refusal(argv, prompt, folder)        # "" when it would run
         code, output = admin_prompt.run_as_admin(argv, prompt, folder)   # (exit code, output)
         admin_prompt.admin_dialog_cancelled(code, output)                # the person said no
+    if admin_prompt.run_fixed is not None:                                # Blackbox's own /bin/sh script (setup only)
+        code, output = admin_prompt.run_fixed(["/bin/sh", "-c", script], prompt)
     admin_prompt.ADMIN_LOG_NOTE   # what the system logs of the command ("" when it says nothing)
 """
 
@@ -24,6 +26,9 @@ from .platform import HERE
 
 #: ``(argv, prompt, folder) -> (exit code, output)``, or None on an OS with no administrator runner.
 run_as_admin: Optional[Callable[..., tuple[int, str]]] = getattr(HERE, "run_as_admin", None)
+#: ``(argv, prompt) -> (exit code, output)``: Blackbox's OWN fixed ``/bin/sh`` command through the same dialog, without
+#: the agent-word checks (DEC-355; only ``setup.elevate`` calls it), or None on an OS without one.
+run_fixed: Optional[Callable[[list[str], str], tuple[int, str]]] = getattr(HERE, "run_fixed", None)
 
 
 def _no_refusal(argv: list[str], prompt: str, folder: str = "/") -> str:
@@ -40,5 +45,10 @@ admin_refusal: Callable[..., str] = getattr(HERE, "admin_refusal", _no_refusal)
 admin_dialog_cancelled: Callable[[int, str], bool] = getattr(HERE, "admin_dialog_cancelled", _never_cancelled)
 #: What the system's log keeps of the command (Linux: pkexec logs it), "" where nothing is said.
 ADMIN_LOG_NOTE: str = getattr(HERE, "ADMIN_LOG_NOTE", "")
+#: macOS's ``osascript`` (the dialog's program, and the sandbox's AppleScript runner's), "" on another OS.
+OSASCRIPT: str = getattr(HERE, "OSASCRIPT", "")
+#: The most output a run through the dialog keeps (macOS's; None, no cut, on an OS that does not cut it).
+MAX_OUTPUT_CHARS: Optional[int] = getattr(HERE, "MAX_OUTPUT_CHARS", None)
 
-__all__ = ["ADMIN_LOG_NOTE", "admin_dialog_cancelled", "admin_refusal", "run_as_admin"]
+__all__ = ["ADMIN_LOG_NOTE", "MAX_OUTPUT_CHARS", "OSASCRIPT", "admin_dialog_cancelled", "admin_refusal", "run_as_admin",
+           "run_fixed"]
