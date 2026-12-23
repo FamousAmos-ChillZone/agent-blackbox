@@ -167,3 +167,38 @@ def test_an_unchanged_runner_file_a_group_could_write_is_narrowed(home, group_wr
         path.chmod(0o775 if path.is_dir() else 0o664)
     agent_hooks.install_runner()
     assert all(_only_ours(path) for path in (folder, folder / identity.LOOKUP_FILE, folder / agent_hooks.JUDGE_HERE_FILE))
+
+
+def test_a_runner_install_that_fails_any_way_never_stops_the_hook_watch(home, monkeypatch):
+    """Security review AX1: only an OSError from install_runner was caught; any other (a damaged judge-here.json raising
+    a decode error) ended the round before the hook watch, and every later round too, so the tamper watch, present()
+    and the alarms stopped for as long as the engine ran."""
+    from plugins.blackbox import agent_hooks
+    from plugins.blackbox.dashboard import agent_hooks_routes, sync_meter
+    watched = []
+
+    def broken():
+        raise ValueError("judge-here.json does not decode")
+
+    monkeypatch.setattr(agent_hooks, "install_runner", broken)
+    monkeypatch.setattr(agent_hooks.tracking, "observe_now", lambda: watched.append("look"))
+    for name in ("present", "keep_hooks", "sweep"):
+        monkeypatch.setattr(agent_hooks, name, lambda *a, **k: frozenset())
+    monkeypatch.setattr(sync_meter.lookup_alarm, "check", lambda *a, **k: False)
+    sweeper = agent_hooks_routes._Sweeper()
+    sweeper.step()
+    sweeper.step()
+    assert watched == ["look", "look"] and sweeper.runner_installed is False   # watched both times, tried again
+
+
+def test_narrowing_a_mode_refuses_a_symlink_and_leaves_what_it_points_to(tmp_path):
+    """Review nit: narrow_mode followed a symlink and changed the mode of whatever it pointed to."""
+    from plugins.blackbox.kernel import bounded_files
+    target = tmp_path / "elsewhere"
+    target.write_text("x", encoding="utf-8")
+    os.chmod(target, 0o666)
+    link = tmp_path / "runner.py"
+    link.symlink_to(target)
+    with pytest.raises(OSError):
+        bounded_files.narrow_mode(link, 0o644)
+    assert stat.S_IMODE(os.stat(target).st_mode) == 0o666
