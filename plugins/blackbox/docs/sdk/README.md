@@ -34,6 +34,8 @@ There is one client for Python and one for TypeScript. They work the same way.
 
 - [Verdicts and failures](concepts.md): what an answer means, and what happens when Blackbox is not there.
 - [Security notes](security.md): what Blackbox guarantees, and what your program must do.
+- [Native clients: the engine proof](native-clients.md): what a client in another language must do to prove
+  Blackbox and sign as a companion app, with test vectors.
 - [How the SDK is designed, and how it compares](design.md): with Docker, Stripe, Kubernetes, Tailscale and Ollama.
 
 ## Reference
