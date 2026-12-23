@@ -303,7 +303,7 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/shields/{id}/event", "shields.event", "shields",
           "One event of a shield's report by its event_id, WHOLE: the person's request (asked) and the story that "
           "quotes it, while the person's conversation-text switch allows this caller (owner only, every read audited "
-          "first, never cached).", _OWNER, "ShieldEvent",
+          "first, never cached); while sandbox mode is on, a Playground test's too, marked sandbox.", _OWNER, "ShieldEvent",
           params=(Param("event", "The event's event_id.", required=True),)),
     Route("GET", "/api/v1/shields/network-shield/ssh", "shields.network.ssh", "shields",
           "SSH access as Network Shield sees it.", _OWNER, "SshAccessStatus"),

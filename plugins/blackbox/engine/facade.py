@@ -277,7 +277,11 @@ class Engine:
         from .. import shields
         if shields.get(shield_id) is None:
             return None
-        return readings.shield_event_records(shield_id, playground=playground and self.wiring.config().community_sandbox)
+        return readings.shield_event_records(shield_id, playground=self.playground_shown(owner=playground))
+
+    def playground_shown(self, *, owner: bool) -> bool:
+        """Whether a read serves the Playground's tests: the *owner*'s only, and only while sandbox mode is on."""
+        return owner and self.wiring.config().community_sandbox
 
     def shield(self, shield_id: str) -> Optional[models.ShieldStatus]:
         return next((each for each in self.shields() if each.id == shield_id), None)
