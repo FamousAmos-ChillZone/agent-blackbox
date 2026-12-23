@@ -12,13 +12,23 @@ Contracts:
   exactly as File Shield's ``permissions`` view gives them, and each agent waiting for a restart its ``pid``;
 * an ask carries the shield's ``name``, ``cost``, ``agent_name``, ``project`` and ``text`` for the OWNER (the old
   ``permission-requests`` read is the owner's: it needs the session token); an agent reading or opening its own ask
-  gets none of them.
+  gets none of them;
+* both clients send ``permissions.folders_set``: the Python client's ``bb.permissions.set_folder(path, access, agent=,
+  project=)`` and the TypeScript client's ``permissions.setFolder(path, access, {agent, project})`` post the
+  ``FolderSet`` body and answer as every other permissions write: a ``Change`` applied with the card, or held with its
+  approval for a widening.
 
 ``sandbox.sync`` is faked (it writes launchers and shell startup files), as are the tracker's sandboxed runs. The
 settings writes are real (a temp home).
 """
 
 from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import types
+from pathlib import Path
 
 import pytest
 
@@ -197,3 +207,65 @@ def test_an_agent_reading_or_opening_its_own_ask_gets_none_of_the_owners_fields(
             dict.fromkeys(OWNER_ASK_FIELDS, ""), answer
     (owned,) = v1.client.get("/api/v1/asks", headers=_owner(v1)).json()["items"]
     assert (owned["name"], owned["agent_name"], owned["text"]) == ("Docker", "Codex", "Codex wants to use Docker.")
+
+
+# -- the clients' set_folder / setFolder ------------------------------------------------------------------------------
+
+#: The TypeScript client's built namespaces (committed ``dist``), and the node run's limit (LES-268).
+TS_NAMESPACES = (Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "sdk" / "typescript" / "dist"
+                 / "namespaces.js")
+NODE_SECONDS = 60
+
+
+class _Bridge:
+    """The Python client's connection, answered by the real v1 app with the owner's bearer."""
+
+    def __init__(self, v1):
+        self.v1, self.sent = v1, []
+
+    def request(self, method, path, query=None, body=None, **_options):
+        self.sent.append((method, path, body))
+        answer = (self.v1.client.get(path, headers=_owner(self.v1), params=query or {}) if method == "GET"
+                  else _post(self.v1, path, body))
+        return types.SimpleNamespace(status=answer.status_code, body=answer.json(), replayed=False)
+
+
+def test_the_python_clients_set_folder_sends_folders_set_and_answers_a_change(v1):
+    from blackbox import models, namespaces
+    bridge = _Bridge(v1)
+    permissions = namespaces.Permissions(bridge)
+    applied = permissions.set_folder("~/Secrets", "none", agent="codex", project="~/work/shop")
+    assert applied.applied and isinstance(applied.value, models.PermissionCatalogue)
+    assert [(each.path, each.access, each.agent) for each in applied.value.folders] == [("~/Secrets", "none", "codex")]
+    held = permissions.set_folder("~/Secrets", "read", agent="codex", project="~/work/shop")
+    assert not held.applied and held.approval.state == "waiting"
+    body = {"path": "~/Secrets", "access": "none", "agent": "codex", "project": "~/work/shop"}
+    assert bridge.sent == [("POST", FOLDERS, body), ("POST", FOLDERS, {**body, "access": "read"})]
+    assert [(each.access, each.agent) for each in permissions.set_folder("~/Notes", "read").value.folders
+            if each.path == "~/Notes"] == [("read", "")]   # agent and project default to every one
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_the_typescript_clients_set_folder_sends_the_same_body_and_answers_a_change(v1):
+    rule = {"path": "~/Secrets", "agent": "codex", "project": "~/work/shop"}
+    applied, held = _post(v1, FOLDERS, {**rule, "access": "none"}), _post(v1, FOLDERS, {**rule, "access": "read"})
+    assert (applied.status_code, held.status_code) == (200, 428)
+    answers = [{"status": each.status_code, "body": each.json(), "requestId": "r"} for each in (applied, held)]
+    script = f"""
+      const {{ Permissions }} = await import({json.dumps(TS_NAMESPACES.as_uri())});
+      const answers = {json.dumps(answers)}; const sent = [];
+      const connection = {{ request: async (method, path, options = {{}}) => {{
+        sent.push([method, path, options.body ?? null]); return answers.shift(); }} }};
+      const permissions = new Permissions(connection);
+      const scope = {{ agent: "codex", project: "~/work/shop" }};
+      const first = await permissions.setFolder("~/Secrets", "none", scope);
+      const second = await permissions.setFolder("~/Secrets", "read", scope);
+      const folders = first.value.folders.map((f) => [f.path, f.access]);
+      console.log(JSON.stringify({{ sent, applied: first.applied, folders,
+                                    heldApplied: second.applied, approval: second.approval.state }}));"""
+    shown = json.loads(subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True,
+                                      text=True, timeout=NODE_SECONDS, check=True).stdout)
+    sent = [["POST", FOLDERS, {**rule, "access": "none"}], ["POST", FOLDERS, {**rule, "access": "read"}]]
+    assert shown["sent"] == sent
+    assert shown["applied"] is True and shown["folders"] == [["~/Secrets", "none"]]
+    assert shown["heldApplied"] is False and shown["approval"] == "waiting"
