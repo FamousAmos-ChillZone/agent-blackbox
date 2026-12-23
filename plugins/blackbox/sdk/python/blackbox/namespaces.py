@@ -188,26 +188,6 @@ class Settings(_Namespace):
         return self._change("/api/v1/settings", {k: v for k, v in body.items() if v is not None}, models.Settings)
 
 
-class Approvals(_Namespace):
-    """Changes waiting for the person (answering comes with the closed pairing record, S4)."""
-
-    def waiting(self) -> Page[models.Approval]:
-        return self._list("/api/v1/approvals", models.Approval)
-
-    def get(self, approval_id: str) -> models.Approval:
-        return self._get(f"/api/v1/approvals/{_one(approval_id)}", models.Approval)
-
-    def challenge(self, approval_id: str) -> models.ApprovalChallenge:
-        """``blackbox approve``'s first step: a one-time challenge root proves from the person's own terminal."""
-        return models.ApprovalChallenge.from_json(
-            self._c.request("POST", f"/api/v1/approvals/{_one(approval_id)}/challenge", body={}).body)
-
-    def confirm(self, approval_id: str) -> models.Approval:
-        """Its second step: approved only when root wrote the challenge (refused: :class:`errors.ApprovalDenied`)."""
-        return models.Approval.from_json(
-            self._c.request("POST", f"/api/v1/approvals/{_one(approval_id)}/confirm", body={}).body)
-
-
 class Agents(_Namespace):
     """The agents on this machine."""
 
@@ -319,7 +299,9 @@ class FileShield(_Namespace):
         return self._change("/api/v1/shields/file-shield/sandbox/open", {"app": app}, models.SandboxOpened)
 
 
-from ._network import NetworkShield   # WHY here, not at the top: it builds on _Namespace, Change and Page above
+# WHY here, not at the top: each builds on _Namespace, Change and Page above.
+from ._namespaces.approvals import Approvals
+from ._namespaces.network import NetworkShield
 
 
 class Shields(_Namespace):

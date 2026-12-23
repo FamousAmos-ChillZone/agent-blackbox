@@ -21,4 +21,4 @@ classifiers = [
 ]
 
 [tool.setuptools]
-packages = ["blackbox", "blackbox._models", "blackbox.testing"]
+packages = ["blackbox", "blackbox._models", "blackbox._namespaces", "blackbox.testing"]

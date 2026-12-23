@@ -19,8 +19,8 @@ from __future__ import annotations
 
 from typing import Optional, Sequence
 
-from . import models
-from .namespaces import Change, Page, _Namespace
+from .. import models
+from ..namespaces import Change, Page, _Namespace
 
 _PATH = "/api/v1/shields/network-shield/"
 
