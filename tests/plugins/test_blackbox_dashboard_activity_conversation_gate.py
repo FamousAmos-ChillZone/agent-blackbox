@@ -122,3 +122,14 @@ def test_the_playgrounds_local_graph_is_gated_the_same_way(tmp_path, monkeypatch
     # /api/findings and /api/audit do, and as v1 serves them to the owner)
     assert not [marker for marker in QUOTED if marker in json.dumps(payload["local"])]
     assert TURN in json.dumps(routes.local_payload(settings, show=lambda value, keys: value))
+
+
+def test_an_agents_process_holding_the_pairing_cookie_and_the_token_is_not_the_page(page, monkeypatch):
+    """Review (Low): as /api/session already asks (X2), the page is a paired browser AND a process no agent started;
+    an unsandboxed agent's script holding both the cookie and the token gets no conversation, even with on."""
+    _switch(monkeypatch, "on")
+    gate = load_blackbox("dashboard.session_gate")
+    agents_script = gate.agent_hooks.Asker(4242, "/usr/bin/python3", "", "claude-code")
+    monkeypatch.setattr(gate, "asker_of", lambda request: agents_script)
+    for path in ("/api/local-activity", "/api/findings", "/api/audit"):
+        assert not [marker for marker in CONVERSATION if marker in page(path)], path
