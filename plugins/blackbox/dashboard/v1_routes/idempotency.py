@@ -23,7 +23,8 @@ The rules, each a WHY:
 * The same key while its first request is still being applied waits for it (at most :data:`WAIT_SECONDS`, at most
   :data:`MAX_WAITERS` at once; more are answered busy), then answers its outcome; it never applies a second time.
 * Each caller keeps at most :data:`MAX_PER_CALLER` keys, and when the book is full the caller holding the most loses
-  its oldest: one caller (an agent sending many keys) can never push out another's answers.
+  its oldest: one caller (an agent sending many keys) can not push out the answers of a caller that keeps its fair
+  share (no more keys than the one holding the most).
 * The same key with another body or for another operation is refused (409 ``idempotency_key_reused``).
 * Memory only: an engine restart forgets every key, so a change sent again after a restart applies again (a restart
   also changes the owner key, so a client reconnects before it sends).

@@ -5,18 +5,23 @@ Usage::
     bb = await blackbox.connect_async()
     verdict = await bb.check("bash", {"command": "ls"})
     page = await bb.findings.recent(limit=20)
+    async for job in bb.jobs.watch(job_id):   # an iterator of the sync client is an async iterator here
+        print(job.state, job.progress)
     bb.scope                                  # plain attributes stay plain
 
 WHY a wrapper and not a second client: one implementation of the connection rule, the proof and the
 fail-open policy. Each call runs the synchronous client in a worker thread (``asyncio.to_thread``), so an
-event loop never waits on the engine; namespaces are wrapped the same way, all the way down.
+event loop never waits on the engine; namespaces are wrapped the same way, all the way down. A method that yields
+(``jobs.watch``) becomes an async iterator whose every step — the read and the pause before it — runs in a worker
+thread too: awaiting the call alone would hand back the sync generator, and iterating that would block the loop.
 """
 
 from __future__ import annotations
 
 import asyncio
 import functools
-from typing import Any
+import inspect
+from typing import Any, AsyncIterator, Iterator
 
 from . import client
 from .namespaces import _Namespace
@@ -40,6 +45,11 @@ class _Awaitable:
         value = getattr(self._wrapped, name)
         if name in self.PLAIN or name.startswith("_"):
             return value
+        if inspect.isgeneratorfunction(value):
+            @functools.wraps(value)
+            def steps(*args: Any, **kwargs: Any) -> AsyncIterator[Any]:
+                return _off_the_loop(value(*args, **kwargs))   # nothing runs until the first step is awaited
+            return steps
         if callable(value):
             @functools.wraps(value)
             async def call(*args: Any, **kwargs: Any) -> Any:
@@ -49,6 +59,13 @@ class _Awaitable:
 
     def __repr__(self) -> str:
         return f"<async {self._wrapped!r}>"
+
+
+async def _off_the_loop(steps: Iterator[Any]) -> AsyncIterator[Any]:
+    """*steps*, each ``next`` in a worker thread (as ``Page.aiter_all``)."""
+    done = object()
+    while (item := await asyncio.to_thread(next, steps, done)) is not done:
+        yield item
 
 
 class AsyncAgent(_Awaitable):

@@ -255,6 +255,33 @@ def test_an_event_stream_iterates_in_asyncio_without_blocking_the_loop(fake):
     assert seen == ["f-1", "f-2"] and ticks == [1, 1]
 
 
+def test_the_async_jobs_watch_follows_a_job_without_blocking_the_loop(fake):
+    """The review's change on jobs.watch: from the async client it is an async iterator whose every step (the read
+    and the pause between reads) runs in a worker thread, so the loop's other tasks keep running."""
+    job = models.Job
+    fake.script_job("job_1", [job(id="job_1", kind="threats.sync", state="running", progress=0.2),
+                              job(id="job_1", kind="threats.sync", state="running", progress=0.6),
+                              job(id="job_1", kind="threats.sync", state="done", progress=1.0)])
+
+    async def run():
+        bb = await blackbox.connect_async(home=fake.home)
+        ticks, watching = [], True
+
+        async def ticker():   # counts while the watch pauses between its reads
+            while watching:
+                ticks.append(1)
+                await asyncio.sleep(0)   # only yields: a free loop comes back at once, a blocked one not at all
+        task = asyncio.create_task(ticker())
+        seen = [(state.state, state.progress) async for state in bb.jobs.watch("job_1", poll_every=0.1)]
+        watching = False
+        await task
+        return seen, len(ticks)
+
+    seen, ticks = asyncio.run(run())
+    assert seen == [("running", 0.2), ("running", 0.6), ("done", 1.0)]
+    assert ticks >= 10, f"the loop ran only {ticks} times while the watch paused 0.3 s"
+
+
 def test_a_subscription_keeps_a_gap_it_does_not_listen_to(fake):
     """LES-226: a gap is never dropped: a finding subscriber keeps it in ``gaps`` (and warns)."""
     fake.max_events = 1

@@ -23,7 +23,7 @@ each release.
   timeout=, poll_every=, max_poll=, on_progress=)` / `bb.jobs.wait(id, { timeoutMs, pollMs, maxPollMs, onProgress })`
   follows a job with a backoff (doubled up to 5 s), returns it done, raises its typed error when it failed, and returns
   it still running when the time passes; `bb.jobs.watch(...)` yields each new state (an async iterator in
-  TypeScript). Both test engines serve scripted jobs (`script_job` / `scriptJob`).
+  TypeScript, and from Python's `connect_async()`, each step off the event loop). Both test engines serve scripted jobs (`script_job` / `scriptJob`).
 - Idempotency keys on changes: every change (every POST but a check) carries an `Idempotency-Key`, the one set by
   `with bb.idempotency_key(key):` / `bb.withIdempotencyKey(run, key)` or a fresh one. The engine answers a change
   sent again with its key with its FIRST outcome (`Idempotent-Replayed: true`, `Change.replayed`), applying it once.
