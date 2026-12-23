@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
-from typing import Any
+from typing import Any, Generic, TypeVar
 
 from . import client
 from .namespaces import _Namespace
@@ -54,7 +54,11 @@ class _Awaitable:
         return f"<async {self._wrapped!r}>"
 
 
-class AsyncChange:
+#: The record a change answers with (the stub types ``AsyncChange[models.Agent]`` and the like).
+_Record = TypeVar("_Record")
+
+
+class AsyncChange(Generic[_Record]):
     """A change's result from the async client: ``applied``, ``value`` and ``approval`` as :class:`~pages.Change`'s,
     and ``await change.wait()``. WHY its own wait and not the sync one in a thread: a person can take minutes, and a
     worker thread held for each waiting change starves the loop's thread pool; here each ask runs in a thread and the

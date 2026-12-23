@@ -206,7 +206,10 @@ class StubBuilder:
             entry = self.classes[kind]
             body += ["", "", f"class {entry.name}{f'({entry.base})' if entry.base else ''}:", f'    """{entry.doc}"""', ""]
             body += entry.members or ["    ..."]
-        return "\n".join([GENERATED, "", self.imports.text(), ASYNC_CHANGE, *body, tail]) + "\n"
+        rest = "\n".join([ASYNC_CHANGE, *body, tail])
+        code = re.sub(r'"[^"\n]*"', "", re.sub(r'"""[\s\S]*?"""', "", rest))   # names in docs are no use
+        used = [line for line in self.imports.text().split("\n") if re.search(rf"(?<![\w.]){re.escape(line.split()[-1])}\b", code)]
+        return "\n".join([GENERATED, "", *used, rest]) + "\n"   # WHY filtered: only the names the stub uses
 
 
 def _async_answer(returns: str) -> str:
