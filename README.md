@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,026 Python files, 152,558 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,031 Python files, 153,084 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -934,13 +934,13 @@ plugins/blackbox/
 | `kernel/` | 135 | 17,466 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
-| `agent_hooks/` | 58 | 11,721 | `████████` |
+| `agent_hooks/` | 58 | 11,737 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 69 | 9,057 | `██████` |
+| `dashboard/` | 69 | 9,105 | `██████` |
 | `ruleset/` | 46 | 8,410 | `█████` |
-| `engine/` | 42 | 6,258 | `████` |
+| `engine/` | 45 | 6,578 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
-| `sdk/` | 39 | 4,849 | `███` |
+| `sdk/` | 41 | 4,991 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
@@ -1504,7 +1504,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 69 files · 9,057 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 69 files · 9,105 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1567,7 +1567,7 @@ Click a module to open its file list.
 | `v1_routes/__init__.py` | ``/api/v1``: the engine's versioned API, the one way an application reaches the engine |
 | `v1_routes/answers.py` | The shapes every v1 answer takes: a record (or a page of records) as JSON, or the error envelope |
 | `v1_routes/browser_files.py` | The files the dashboard page needs to speak v1 itself: the TypeScript client's Node-free core |
-| `v1_routes/change_handlers.py` | The v1 operations over the settings, agent protection, permissions, asks and held changes: parse the body as its public record, call the engine |
+| `v1_routes/change_handlers.py` | The v1 operations over the settings (and the person's kept prompt text), agent protection, permissions, asks and held |
 | `v1_routes/conversation_handlers.py` | The v1 reads of conversation text: one finding occurrence, and (``include=conversation``) |
 | `v1_routes/file_handlers.py` | The v1 operations of the File Shield page and its permissions card: parse the |
 | `v1_routes/handlers.py` | What each served v1 operation does: parse, call the Engine, answer a record (design §6: a handler only parses |
@@ -1877,7 +1877,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 58 files · 11,721 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 58 files · 11,737 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2011,7 +2011,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 42 files · 6,258 lines</summary>
+<summary><b><code>engine/</code></b> · 45 files · 6,578 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2034,6 +2034,7 @@ Click a module to open its file list.
 | `facade.py` | The ``Engine``: the one object the v1 handlers (and later the CLI) use over the existing packages |
 | `findings/__init__.py` | The engine's reads about one stored finding that are not conversation text: the watch rule a finding |
 | `findings/watch.py` | The watch suggestion for one stored finding occurrence |
+| `history/__init__.py` | The person's own agent history through v1, the owner's (the companion app's Settings screen): whether the text of |
 | `instances.py` | The agents screen's instances and coverage, read from ``agent_hooks`` and mapped to the public records |
 | `jobs.py` | The engine's long calls (a graph sync, an agent rescan): each runs on a daemon thread of its own and is asked |
 | `models/__init__.py` | The engine SDK's public records (``records``) and the facts the generators read from them (``schema``) |
@@ -2047,12 +2048,14 @@ Click a module to open its file list.
 | `models/reading.py` | ``read_record(model, data)``: a request body as a public record, strictly — the fields the record declares, each |
 | `models/records.py` | The public records of the engine SDK: what every ``/api/v1`` answer and request holds (design §5.2) |
 | `models/schema.py` | Read a public record's fields as plain facts: their type, whether they may be left out, their choices |
+| `models/settings_records.py` | The public records of the protection settings through v1 (``settings.get`` / ``settings.update``): what the |
 | `models/shield_records.py` | The shields screen's public records (engine SDK §18): a shield's card and its parts, and Network Shield's SSH access |
 | `models/shield_settings_records.py` | The public records of a shield's settings form (``/api/v1/shields/{id}/settings``): what Settings draws for one |
 | `models/threat_records.py` | The public record of one threat-graph rule, read by its identifier |
 | `network.py` | The engine's Network Shield page entries: the page's reads as the public |
 | `overview/__init__.py` | The overview through v1 (``overview.get``, owner only): the companion app's Overview screen |
 | `proof.py` | The engine's side of the connection proof and the credential (the client's ``blackbox/proof.py``) |
+| `protection_settings/__init__.py` | The protection settings the companion app's Settings screen reads and changes through v1 beyond the mode, the block |
 | `readings.py` | How the engine's reads map each package's own answer onto a public record (``engine.models``): the agents, the |
 | `threat_rules.py` | What the verified threat graph says about one rule, by its identifier |
 | `verdicts.py` | Today's guard and audit answers as the public records: a ``ToolCallVerdict`` as a ``Verdict``, a |
@@ -2105,7 +2108,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 39 files · 4,849 lines</summary>
+<summary><b><code>sdk/</code></b> · 41 files · 4,991 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2120,6 +2123,7 @@ Click a module to open its file list.
 | `python/blackbox/_models/network.py` | The engine SDK's network screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_models/overview.py` | The engine SDK's overview screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_models/permission.py` | The engine SDK's permission screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
+| `python/blackbox/_models/settings.py` | The engine SDK's settings screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_models/shield.py` | The engine SDK's shield screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_models/shield_settings.py` | The engine SDK's shield_settings screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_models/threat.py` | The engine SDK's threat screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
@@ -2129,6 +2133,7 @@ Click a module to open its file list.
 | `python/blackbox/_namespaces/jobs.py` | The long calls' namespace of a client (``bb.jobs``): read one job, or follow it to its end with its progress |
 | `python/blackbox/_namespaces/network.py` | Network Shield's namespace of a client (``bb.shields.network``): the Network Shield page's reads and writes (engine |
 | `python/blackbox/_namespaces/overview.py` | The overview's namespace of a client (``bb.overview``), the owner's: is this machine protected right now, and what |
+| `python/blackbox/_namespaces/settings.py` | The protection settings' namespace of a client (``bb.settings``), the owner's. Split out of |
 | `python/blackbox/_record.py` | The base every client record extends: ``from_json`` with nested records, tuples, defaults and ``extra`` |
 | `python/blackbox/agent.py` | ``bb.agent(name)``: protect your own agent or bot with the same judgement every coding agent gets |
 | `python/blackbox/aio.py` | ``AsyncClient``: the same client, every call awaitable (design §2: sync and async have one shape) |

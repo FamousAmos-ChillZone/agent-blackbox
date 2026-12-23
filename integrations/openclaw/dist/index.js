@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:43c025d7aae8b1955f28d6bc56e8d11b764e8b19dda0c52c0bc6704b49c2eb4c */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:adf37c59f3d6350268d0daded797783942bf67ad6d90bb7287ef734810bd241b */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4333,40 +4333,6 @@ var THREATMATCH_FIELDS = [
 function decodeThreatMatch(body) {
   return decodeWith(body, "ThreatMatch", THREATMATCH_FIELDS);
 }
-var NOTIFICATIONPOLICY_FIELDS = [
-  ["enabled", () => true],
-  ["security", () => true],
-  ["lifecycle", () => false],
-  ["digest", () => false]
-];
-function decodeNotificationPolicy(body) {
-  return decodeWith(body, "NotificationPolicy", NOTIFICATIONPOLICY_FIELDS);
-}
-var SETTINGS_FIELDS = [
-  ["mode", null],
-  ["block_severity", () => "critical"],
-  ["notifications", () => decodeNotificationPolicy({}), decodeNotificationPolicy],
-  ["conversation_text", () => "off"],
-  ["conversation_text_until", () => null],
-  ["auto_attach", () => null],
-  ["record_prompt_text", () => false],
-  ["history_days", () => 30]
-];
-function decodeSettings(body) {
-  return decodeWith(body, "Settings", SETTINGS_FIELDS);
-}
-var SETTINGSCHANGE_FIELDS = [
-  ["mode", () => null],
-  ["block_severity", () => null],
-  ["notifications", () => null, decodeNotificationPolicy],
-  ["conversation_text", () => null],
-  ["auto_attach", () => null],
-  ["record_prompt_text", () => null],
-  ["history_days", () => null]
-];
-function decodeSettingsChange(body) {
-  return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS);
-}
 var EVENT_FIELDS = [
   ["cursor", null],
   ["kind", null],
@@ -4413,6 +4379,87 @@ var ERRORBODY_FIELDS = [
 ];
 function decodeErrorBody(body) {
   return decodeWith(body, "ErrorBody", ERRORBODY_FIELDS);
+}
+var NOTIFICATIONPOLICY_FIELDS = [
+  ["enabled", () => true],
+  ["security", () => true],
+  ["lifecycle", () => false],
+  ["digest", () => false]
+];
+function decodeNotificationPolicy(body) {
+  return decodeWith(body, "NotificationPolicy", NOTIFICATIONPOLICY_FIELDS);
+}
+var CATEGORYSETTING_FIELDS = [
+  ["key", null],
+  ["enabled", () => true],
+  ["min_severity", () => "info"]
+];
+function decodeCategorySetting(body) {
+  return decodeWith(body, "CategorySetting", CATEGORYSETTING_FIELDS);
+}
+var CATEGORYCHANGE_FIELDS = [
+  ["key", null],
+  ["enabled", () => null],
+  ["min_severity", () => null]
+];
+function decodeCategoryChange(body) {
+  return decodeWith(body, "CategoryChange", CATEGORYCHANGE_FIELDS);
+}
+var SETTINGS_FIELDS = [
+  ["mode", null],
+  ["block_severity", () => "critical"],
+  ["notifications", () => decodeNotificationPolicy({}), decodeNotificationPolicy],
+  ["conversation_text", () => "off"],
+  ["conversation_text_until", () => null],
+  ["auto_attach", () => null],
+  ["record_prompt_text", () => false],
+  ["history_days", () => 30],
+  ["categories", () => [], decodeCategorySetting],
+  ["category_labels", () => {
+  }],
+  ["protected_paths", () => []],
+  ["default_protected_paths", () => []],
+  ["discover", () => true],
+  ["osv_lookup", () => true],
+  ["community_sandbox", () => false],
+  ["report_min_severity", () => "high"],
+  ["sharing_on", () => null]
+];
+function decodeSettings(body) {
+  return decodeWith(body, "Settings", SETTINGS_FIELDS);
+}
+var SETTINGSCHANGE_FIELDS = [
+  ["mode", () => null],
+  ["block_severity", () => null],
+  ["notifications", () => null, decodeNotificationPolicy],
+  ["conversation_text", () => null],
+  ["auto_attach", () => null],
+  ["record_prompt_text", () => null],
+  ["history_days", () => null],
+  ["categories", () => [], decodeCategoryChange],
+  ["protected_paths", () => null],
+  ["discover", () => null],
+  ["osv_lookup", () => null],
+  ["community_sandbox", () => null],
+  ["report_min_severity", () => null]
+];
+function decodeSettingsChange(body) {
+  return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS);
+}
+var PROMPTTEXTSTATE_FIELDS = [
+  ["stored", () => 0],
+  ["since", () => null],
+  ["statement", () => ""]
+];
+function decodePromptTextState(body) {
+  return decodeWith(body, "PromptTextState", PROMPTTEXTSTATE_FIELDS);
+}
+var PROMPTTEXTDELETED_FIELDS = [
+  ["deleted", () => 0],
+  ["prompt_text", () => decodePromptTextState({}), decodePromptTextState]
+];
+function decodePromptTextDeleted(body) {
+  return decodeWith(body, "PromptTextDeleted", PROMPTTEXTDELETED_FIELDS);
 }
 var AGENT_FIELDS = [
   ["id", null],
@@ -4658,6 +4705,13 @@ var AGENTUNPROTECTEDRUN_FIELDS = [
 ];
 function decodeAgentUnprotectedRun(body) {
   return decodeWith(body, "AgentUnprotectedRun", AGENTUNPROTECTEDRUN_FIELDS);
+}
+var EXPORTEDINSTANCE_FIELDS = [
+  ["instance", null, decodeAgentInstance],
+  ["actions", () => [], decodeAgentAction]
+];
+function decodeExportedInstance(body) {
+  return decodeWith(body, "ExportedInstance", EXPORTEDINSTANCE_FIELDS);
 }
 var CONVERSATIONTURN_FIELDS = [
   ["role", () => "user"],
@@ -5343,13 +5397,17 @@ var DECODERS2 = {
   ListingAccepted: decodeListingAccepted,
   ThreatStatus: decodeThreatStatus,
   ThreatMatch: decodeThreatMatch,
-  NotificationPolicy: decodeNotificationPolicy,
-  Settings: decodeSettings,
-  SettingsChange: decodeSettingsChange,
   Event: decodeEvent,
   Job: decodeJob,
   HookAnswer: decodeHookAnswer,
   ErrorBody: decodeErrorBody,
+  NotificationPolicy: decodeNotificationPolicy,
+  CategorySetting: decodeCategorySetting,
+  CategoryChange: decodeCategoryChange,
+  Settings: decodeSettings,
+  SettingsChange: decodeSettingsChange,
+  PromptTextState: decodePromptTextState,
+  PromptTextDeleted: decodePromptTextDeleted,
   Agent: decodeAgent,
   AgentProtection: decodeAgentProtection,
   AgentAction: decodeAgentAction,
@@ -5369,6 +5427,7 @@ var DECODERS2 = {
   AgentProtectAll: decodeAgentProtectAll,
   ConnectedAgent: decodeConnectedAgent,
   AgentUnprotectedRun: decodeAgentUnprotectedRun,
+  ExportedInstance: decodeExportedInstance,
   ConversationTurn: decodeConversationTurn,
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,
@@ -5521,7 +5580,10 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/settings", operation: "settings.get", scopes: ["owner"], changes: false, mayHold: false, response: "Settings" },
   { method: "GET", path: "/api/v1/shields/{id}/settings", operation: "shields.settings", scopes: ["owner"], changes: false, mayHold: false, response: "ShieldSettingsForm" },
   { method: "POST", path: "/api/v1/shields/{id}/settings", operation: "shields.update_settings", scopes: ["owner"], changes: true, mayHold: true, response: "ShieldSettingsForm" },
-  { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true, response: "Settings" }
+  { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true, response: "Settings" },
+  { method: "GET", path: "/api/v1/settings/prompt-text", operation: "settings.prompt_text", scopes: ["owner"], changes: false, mayHold: false, response: "PromptTextState" },
+  { method: "POST", path: "/api/v1/settings/prompt-text/delete", operation: "settings.delete_prompt_text", scopes: ["owner"], changes: true, mayHold: false, response: "PromptTextDeleted" },
+  { method: "GET", path: "/api/v1/settings/history/export", operation: "settings.export_history", scopes: ["owner"], changes: false, mayHold: false, response: "ExportedInstance" }
 ];
 
 // ../../plugins/blackbox/sdk/typescript/dist/wire.js
@@ -5739,6 +5801,18 @@ var Settings = class extends Namespace {
   /** Lowering protection resolves to a held change (sharing consent is not a setting). */
   update(change) {
     return this.change(op("settings.update"), Object.fromEntries(Object.entries(change).filter(([, value]) => value !== null && value !== void 0)));
+  }
+  /** Whether the text of the person's prompts is kept: how many entries hold it, since when, in one sentence. */
+  promptText() {
+    return this.fetchOne(op("settings.prompt_text"));
+  }
+  /** Delete every kept prompt text now; it can not be undone (the entries, findings and audit trail stay). */
+  deletePromptText() {
+    return this.post(op("settings.delete_prompt_text"), {});
+  }
+  /** The person's agent history to keep, a page at a time (oldest first, with its total); never a prompt's text. */
+  exportHistory(options2 = {}) {
+    return this.fetchPage(op("settings.export_history"), { limit: options2.limit ?? 10, cursor: options2.cursor ?? null });
   }
 };
 var Approvals = class extends Namespace {
