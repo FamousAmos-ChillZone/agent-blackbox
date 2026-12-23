@@ -79,6 +79,11 @@ def test_with_the_dashboard_stopped_a_graph_listed_package_is_still_refused_in_b
     assert rows and rows[0]["framework"] == "gemini-cli"      # recorded after the answer, not lost
 
 
+#: How late past its 4 s share the runner may stop waiting for the dashboard, and past the 6.5 s budget it may
+#: answer. WHY: a refusal made at the deadline is still printed after it (6.508 s on a loaded Mac), and the agent
+#: waits 10 s (``kernel.agent_hosts.HOOK_WAIT_SECONDS``). That the budget is kept is proven by the stuck and held
+#: judgements below; this test proves the dashboard's share, measured where the local judgement starts.
+DASHBOARD_SLACK, ANSWER_SLACK = 1.0, 0.5
 #: Holds the slow dashboard's answer until the test is done with it.
 _ANSWER = threading.Event()
 
@@ -109,15 +114,19 @@ def test_a_slow_dashboard_never_weakens_the_verdict(machine, monkeypatch, capsys
     """The dashboard that answers too late is not waited for past its share of the budget; the
     runner's own judgement — the same checks, the same graph rules — refuses the listed package."""
     monkeypatch.setattr(identity, "prove_dashboard", lambda url, lookup=None, body=None: None)   # this test's own listener, proven (the proof: test_blackbox_hook_runner_dashboard_identity)
+    judged_from, judge = [], judge_here._judge_in_time
+    monkeypatch.setattr(judge_here, "_judge_in_time", lambda *a: judged_from.append(time.monotonic()) or judge(*a))
     server = HTTPServer(("127.0.0.1", 0), _SlowDashboard)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    began = time.monotonic()
     try:
         _code, out, took = _run(monkeypatch, capsys, f"http://127.0.0.1:{server.server_port}", INSTALL)
     finally:
         _ANSWER.set()
         server.shutdown()
-    assert _refused(out), out
-    assert judge_here.TIMEOUT_SECONDS - 0.2 < took < judge_here.BUDGET_SECONDS
+    assert _refused(out), out   # the slow dashboard would have said allow
+    assert judge_here.TIMEOUT_SECONDS - 0.2 < judged_from[0] - began < judge_here.TIMEOUT_SECONDS + DASHBOARD_SLACK
+    assert took < judge_here.BUDGET_SECONDS + ANSWER_SLACK
 
 
 # --- the installed runner copy, as an agent runs it --------------------------------------------
