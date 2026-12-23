@@ -65,11 +65,12 @@ def set_permission(change: models.PermissionChange) -> Outcome:
 def _ask(row: shields.front.OpenAsk, state: str = "waiting", *, owner: bool = True) -> models.Ask:
     """*row* as the public ask. WHY *owner*: the old ``permission-requests`` read is the owner's (it needs the session
     token), so its ``name``, ``cost``, ``agent_name``, ``project`` and ``text`` are left "" for an agent reading or
-    opening its own ask."""
+    opening its own ask. ``detail`` is the same sentence as ``text`` (what the person reads before answering), so it
+    is the owner's alone too: one dict holds every owner-only field, so no field can carry one to an agent."""
     mine = {"name": row.name, "cost": row.cost, "agent_name": row.agent_name, "project": row.project,
-            "text": row.text} if owner else {}
+            "text": row.text, "detail": row.text} if owner else {}
     return models.Ask(id=row.id, agent=row.agent, capability=row.permission, what=row.what, state=state,
-                      asked_at=row.created, detail=row.text, project_choice=row.project_choice,
+                      asked_at=row.created, project_choice=row.project_choice,
                       default=_OFFERED.get(row.default, ""),
                       answers=tuple(models.AskChoice(choice=_OFFERED[choice], label=label)
                                     for choice, label in row.answers if choice in _OFFERED), **mine)
