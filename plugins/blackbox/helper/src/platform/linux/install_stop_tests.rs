@@ -4,7 +4,8 @@
 //! timed out (the upgrade kept the old helper), and an uninstall put DNS back while the helper could
 //! still apply one more plan, then be killed at systemd's 90 s with DNS on its resolver.
 
-use super::systemd::{fake::FakeSystemd, STOP_TRIES};
+use super::systemd::{fake::FakeSystemd, STOP_WAIT};
+use std::time::Duration;
 use super::tests::{args_for, layout};
 use super::*;
 use std::cell::Cell;
@@ -38,11 +39,19 @@ fn an_uninstall_puts_dns_back_only_once_the_helper_has_stopped() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// The wait is bounded: a unit that never stops (systemd itself stuck) does not hang the install.
+/// The wait is bounded IN TIME: a unit that never stops (systemd itself stuck) does not hang the
+/// install, even when every ask itself takes a while (a `systemctl show` is bounded at 10 s, so a
+/// bound in tries could wait 400 x 10 s).
 #[test]
-fn the_wait_for_a_stop_gives_up_after_its_bound() {
+fn the_wait_for_a_stop_gives_up_after_its_bound_in_time() {
     let systemd = FakeSystemd::default();
-    systemd.state.borrow_mut().stopping_for = u32::MAX;
+    {
+        let mut state = systemd.state.borrow_mut();
+        state.stopping_for = u32::MAX;
+        state.ask_takes = Duration::from_secs(10);
+    }
     assert!(!systemd::stop_and_wait(&systemd, UNIT_NAME));
-    assert_eq!(u32::MAX - systemd.state.borrow().stopping_for, STOP_TRIES, "asked exactly its bound");
+    let waited = systemd.state.borrow().elapsed;
+    assert!(waited >= STOP_WAIT, "gave up early: {waited:?}");
+    assert!(waited <= STOP_WAIT + Duration::from_secs(11), "waited {waited:?}, past its bound of {STOP_WAIT:?}");
 }
