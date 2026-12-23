@@ -243,6 +243,10 @@ class Engine:
         """Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session."""
         return instances.coverage()
 
+    def agent_unprotected(self) -> tuple[models.AgentUnprotectedRun, ...]:
+        """Each agent process running now with no Blackbox session."""
+        return instances.unprotected()
+
     def start_rescan(self) -> models.Job:
         """Look for agents again and attach the new ones (``attach.AgentRescan``, one forced round), as a job."""
         from .. import attach

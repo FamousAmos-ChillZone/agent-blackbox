@@ -36,6 +36,7 @@ export const ROUTES = [
     { method: "GET", path: "/api/v1/agents/profiles/detail", operation: "agents.profile", scopes: ["owner"], changes: false, mayHold: false },
     { method: "GET", path: "/api/v1/agents/processes/{id}", operation: "agents.process", scopes: ["owner"], changes: false, mayHold: false },
     { method: "GET", path: "/api/v1/agents/coverage", operation: "agents.coverage", scopes: ["owner"], changes: false, mayHold: false },
+    { method: "GET", path: "/api/v1/agents/unprotected", operation: "agents.unprotected", scopes: ["owner"], changes: false, mayHold: false },
     { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true },
     { method: "POST", path: "/api/v1/agents/{id}/forget", operation: "agents.forget", scopes: ["owner"], changes: true, mayHold: true },
     { method: "GET", path: "/api/v1/agents/connected", operation: "agents.connected", scopes: ["owner"], changes: false, mayHold: false },

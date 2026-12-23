@@ -81,6 +81,7 @@ class AgentInstance(_Record):
     latest_action: Optional[AgentAction] = None
     cwd: str = ''
     profile: str = ''
+    agent_name: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -271,5 +272,19 @@ class ConnectedAgent(_Record):
     dashboard_managed: bool = False
     extra: Mapping[str, object] = field(default_factory=dict)
 
+@dataclass(frozen=True)
+class AgentUnprotectedRun(_Record):
+    """One agent process running now with no Blackbox session (the owner's): its ``pid``, ``agent`` and product ``name``, how it was started (``launch``), its config home (``profile``), when it ``started``, its working ``folder``, and why it counts as unprotected (``reason``, plain words)."""
 
-__all__ = ["Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AttachedAgent", "ConnectedAgent"]
+    pid: int = 0
+    agent: str = ""
+    name: str = ''
+    launch: str = ''
+    profile: str = ''
+    started: float = 0.0
+    folder: str = ''
+    reason: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+
+__all__ = ["Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentUnprotectedRun", "AttachedAgent", "ConnectedAgent"]

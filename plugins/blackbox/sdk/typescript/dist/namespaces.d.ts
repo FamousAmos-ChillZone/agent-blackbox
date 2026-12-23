@@ -181,6 +181,8 @@ export declare class Agents extends Namespace {
     instance(id: string): Promise<m.AgentInstance>;
     /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
     coverage(): Promise<Page<m.AgentCoverage>>;
+    /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
+    unprotected(): Promise<Page<m.AgentUnprotectedRun>>;
     protect(id: string, on?: boolean): Promise<Change<m.Agent>>;
     /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
     forget(id: string): Promise<Change<m.Agent>>;

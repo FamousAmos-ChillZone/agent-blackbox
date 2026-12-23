@@ -93,6 +93,7 @@ One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", i
 | Field | Type | Always there |
 |---|---|---|
 | `agent` | text | yes |
+| `agent_name` | text | no |
 | `checked` | whole number | no |
 | `cwd` | text | no |
 | `end_reason` | text | no |
@@ -261,6 +262,21 @@ A running agent instance to stop so it restarts with its new permissions (the pe
 | Field | Type | Always there |
 |---|---|---|
 | `instance` | text | yes |
+
+## AgentUnprotectedRun
+
+One agent process running now with no Blackbox session (the owner's): its ``pid``, ``agent`` and product ``name``, how it was started (``launch``), its config home (``profile``), when it ``started``, its working ``folder``, and why it counts as unprotected (``reason``, plain words).
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | yes |
+| `folder` | text | no |
+| `launch` | text | no |
+| `name` | text | no |
+| `pid` | whole number | yes |
+| `profile` | text | no |
+| `reason` | text | no |
+| `started` | number | no |
 
 ## AppConnection
 

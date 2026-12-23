@@ -219,6 +219,7 @@ HANDLERS: dict[str, Callable[[Call], Any]] = {
     "agents.instance": lambda call: _found(call, call.front.agent_instance(call.ident, agent=_own_agent(call),
                                                                           instance=own_instance(call)), "agent instance"),
     "agents.coverage": lambda call: answers.page(call.front.agent_coverage(), None),
+    "agents.unprotected": lambda call: answers.page(call.front.agent_unprotected(), None),
     "agents.instance_actions": _agent_actions,
     "agents.profiles": lambda call: answers.page(call.front.agent_profiles(), None),
     "agents.connected": _connected,

@@ -214,3 +214,13 @@ Look for agents again.
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** yes
 - **Answers:** [Job](records.md#job)
+
+## `agents.unprotected`
+
+`GET /api/v1/agents/unprotected`
+
+Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object

@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:4f8e45342d9a19f64bb4d8f3eecc5ceadbbb014aa78edab90fc7f12120bca118 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:500e7bd3daaf09144987912240ecea0bd00f664c91e1b25acb54d293b5019a6b */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4158,6 +4158,10 @@ var Agents = class extends Namespace {
   /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
   coverage() {
     return this.fetchPage("/api/v1/agents/coverage");
+  }
+  /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
+  unprotected() {
+    return this.fetchPage("/api/v1/agents/unprotected");
   }
   protect(id, on = true) {
     return this.change(`/api/v1/agents/${one(id)}/protection`, { on });

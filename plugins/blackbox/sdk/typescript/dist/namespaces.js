@@ -216,6 +216,8 @@ export class Agents extends Namespace {
     instance(id) { return this.fetchOne(`/api/v1/agents/instances/${one(id)}`); }
     /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
     coverage() { return this.fetchPage("/api/v1/agents/coverage"); }
+    /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
+    unprotected() { return this.fetchPage("/api/v1/agents/unprotected"); }
     protect(id, on = true) { return this.change(`/api/v1/agents/${one(id)}/protection`, { on }); }
     /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
     forget(id) { return this.change(`/api/v1/agents/${one(id)}/forget`, {}); }

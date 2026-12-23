@@ -22,6 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional
 
+from ..kernel.agent_hosts import product_name
 from . import models
 
 #: The most instances one history page holds (the tracker's own bound), and actions one timeline page.
@@ -68,7 +69,8 @@ def to_instance(row: Mapping[str, Any], *, owner: bool = False) -> models.AgentI
         too_late=int(row.get("too_late") or 0), last_action=last_action[:200], root_note=str(row.get("root_note") or ""),
         type=str(row.get("type") or "")[:120], prompts=int(row.get("prompts") or 0),
         latest_action=_action(str(row["key"]), action) if action else None,
-        cwd=str(row.get("cwd") or "")[:4096] if owner else "", profile=str(row.get("profile") or "")[:4096] if owner else "")
+        cwd=str(row.get("cwd") or "")[:4096] if owner else "", profile=str(row.get("profile") or "")[:4096] if owner else "",
+        agent_name=product_name(str(row.get("agent") or "")))
 
 
 def _action(instance_id: str, row: Mapping[str, Any]) -> models.AgentAction:
@@ -204,8 +206,19 @@ def coverage() -> tuple[models.AgentCoverage, ...]:
                                       unprotected_runs=unprotected.get(row.id, 0)) for row in agent_hooks.rows())
 
 
+def unprotected() -> tuple[models.AgentUnprotectedRun, ...]:
+    """Each agent process running now with no Blackbox session (``agent_hooks.tracking.live``'s ``unprotected``):
+    what the live view lists under its product. The owner's."""
+    from .. import agent_hooks
+    return tuple(models.AgentUnprotectedRun(
+        pid=int(run.get("pid") or 0), agent=str(run.get("agent") or ""), name=str(run.get("name") or ""),
+        launch=str(run.get("launch") or ""), profile=str(run.get("profile") or "")[:4096], started=float(run.get("started") or 0),
+        folder=str(run.get("folder") or "")[:4096], reason=str(run.get("reason") or "")[:300])
+        for run in agent_hooks.tracking.live().get("unprotected") or ())
+
+
 __all__ = ["MAX_ACTIONS_PAGE", "MAX_HISTORY_PAGE", "MAX_WAIT_SECONDS", "BadFilter", "HistoryFilters", "actions", "coverage",
-           "ended", "live", "one", "process", "profiles", "to_instance"]
+           "ended", "live", "one", "process", "profiles", "to_instance", "unprotected"]
 
 
 def profile(agent: str, home: str, project: str = "") -> Optional[models.AgentProfileDetail]:

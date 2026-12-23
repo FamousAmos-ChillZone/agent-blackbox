@@ -101,6 +101,23 @@ class AgentInstance:
     latest_action: Optional[AgentAction] = None
     cwd: str = ""
     profile: str = ""
+    agent_name: str = ""   # the product's name, as the person reads it ("Claude Code", "Hermes")
+
+
+@dataclass(frozen=True)
+class AgentUnprotectedRun:
+    """One agent process running now with no Blackbox session (the owner's): its ``pid``, ``agent`` and product
+    ``name``, how it was started (``launch``), its config home (``profile``), when it ``started``, its working
+    ``folder``, and why it counts as unprotected (``reason``, plain words)."""
+
+    pid: int
+    agent: str
+    name: str = ""
+    launch: str = ""
+    profile: str = ""
+    started: float = 0.0
+    folder: str = ""
+    reason: str = ""
 
 
 @dataclass(frozen=True)

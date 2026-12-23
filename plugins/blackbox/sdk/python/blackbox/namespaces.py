@@ -244,6 +244,10 @@ class Agents(_Namespace):
         """Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session."""
         return self._list("/api/v1/agents/coverage", models.AgentCoverage)
 
+    def unprotected(self) -> Page[models.AgentUnprotectedRun]:
+        """Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why."""
+        return self._list("/api/v1/agents/unprotected", models.AgentUnprotectedRun)
+
     def protect(self, agent_id: str, on: bool = True) -> Change[models.Agent]:
         return self._change(f"/api/v1/agents/{_one(agent_id)}/protection", {"on": on}, models.Agent)
 

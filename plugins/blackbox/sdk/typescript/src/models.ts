@@ -414,6 +414,7 @@ export interface AgentInstance {
   latest_action?: AgentAction | null;
   cwd?: string;
   profile?: string;
+  agent_name?: string;
 }
 
 /** One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``). */
@@ -566,6 +567,18 @@ export interface ConnectedAgent {
   local?: boolean;
   blackbox_host?: boolean;
   dashboard_managed?: boolean;
+}
+
+/** One agent process running now with no Blackbox session (the owner's): its ``pid``, ``agent`` and product ``name``, how it was started (``launch``), its config home (``profile``), when it ``started``, its working ``folder``, and why it counts as unprotected (``reason``, plain words). */
+export interface AgentUnprotectedRun {
+  pid: number;
+  agent: string;
+  name?: string;
+  launch?: string;
+  profile?: string;
+  started?: number;
+  folder?: string;
+  reason?: string;
 }
 
 /** One turn of the conversation around a finding. */
@@ -1071,6 +1084,7 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/agents/profiles/detail", operation: "agents.profile", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/agents/processes/{id}", operation: "agents.process", scopes: ["owner"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/agents/coverage", operation: "agents.coverage", scopes: ["owner"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/agents/unprotected", operation: "agents.unprotected", scopes: ["owner"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true },
   { method: "POST", path: "/api/v1/agents/{id}/forget", operation: "agents.forget", scopes: ["owner"], changes: true, mayHold: true },
   { method: "GET", path: "/api/v1/agents/connected", operation: "agents.connected", scopes: ["owner"], changes: false, mayHold: false },

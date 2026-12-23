@@ -210,6 +210,9 @@
           "agent": {
             "type": "string"
           },
+          "agent_name": {
+            "type": "string"
+          },
           "checked": {
             "type": "integer"
           },
@@ -696,6 +699,40 @@
         },
         "required": [
           "instance"
+        ],
+        "type": "object"
+      },
+      "AgentUnprotectedRun": {
+        "description": "One agent process running now with no Blackbox session (the owner's): its ``pid``, ``agent`` and product ``name``, how it was started (``launch``), its config home (``profile``), when it ``started``, its working ``folder``, and why it counts as unprotected (``reason``, plain words).",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "launch": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "started": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pid",
+          "agent"
         ],
         "type": "object"
       },
@@ -4221,6 +4258,63 @@
           }
         ],
         "summary": "Look for agents again.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/agents/unprotected": {
+      "get": {
+        "operationId": "agents.unprotected",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/AgentUnprotectedRun"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why.",
         "tags": [
           "agents"
         ],
