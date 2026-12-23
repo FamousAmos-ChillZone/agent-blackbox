@@ -29,7 +29,7 @@ def agent_id(value: str) -> str:
 
 
 def agent_name(value: str) -> str:
-    return value if not value or value in AGENT_NAMES else viewer.CUSTOM_AGENT
+    return value if not value or value in AGENT_NAMES or value == HOSTS.UNKNOWN_AGENT else viewer.CUSTOM_AGENT
 
 
 def tool(value: str) -> str:
