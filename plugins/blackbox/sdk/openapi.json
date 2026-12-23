@@ -1551,7 +1551,7 @@
         "type": "object"
       },
       "FindingConversation": {
-        "description": "One finding occurrence. ``conversation`` and ``tool_input`` are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was.",
+        "description": "One finding occurrence. ``conversation``, ``tool_input`` and ``tool_result`` (what the tool answered) are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was, and ``truncated`` that the kept text was cut short when it was recorded.",
         "properties": {
           "conversation": {
             "items": {
@@ -1567,6 +1567,12 @@
           },
           "tool_input": {
             "type": "string"
+          },
+          "tool_result": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
           }
         },
         "type": "object"

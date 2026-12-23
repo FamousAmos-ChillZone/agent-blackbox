@@ -342,7 +342,7 @@ class ErrorBody(_Record):
 
 @dataclass(frozen=True)
 class FindingConversation(_Record):
-    """One finding occurrence. ``conversation`` and ``tool_input`` are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was."""
+    """One finding occurrence. ``conversation``, ``tool_input`` and ``tool_result`` (what the tool answered) are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was, and ``truncated`` that the kept text was cut short when it was recorded."""
 
     _NESTED: ClassVar[dict[str, type]] = {"finding": Finding, "conversation": ConversationTurn}
 
@@ -350,6 +350,8 @@ class FindingConversation(_Record):
     included: bool = False
     conversation: tuple[ConversationTurn, ...] = ()
     tool_input: str = ''
+    tool_result: str = ''
+    truncated: bool = False
     extra: Mapping[str, object] = field(default_factory=dict)
 
 

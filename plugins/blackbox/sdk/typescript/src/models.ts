@@ -587,12 +587,14 @@ export interface ConversationTurn {
   text?: string;
 }
 
-/** One finding occurrence. ``conversation`` and ``tool_input`` are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was. */
+/** One finding occurrence. ``conversation``, ``tool_input`` and ``tool_result`` (what the tool answered) are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was, and ``truncated`` that the kept text was cut short when it was recorded. */
 export interface FindingConversation {
   finding?: Finding;
   included?: boolean;
   conversation?: readonly ConversationTurn[];
   tool_input?: string;
+  tool_result?: string;
+  truncated?: boolean;
 }
 
 /** A prompt the person chose to keep (``agent_activity.record_prompt_text``), as one entry of an agent instance's timeline: which instance and entry (``AgentAction.entry_id``), when, and its text (secrets removed when kept). */

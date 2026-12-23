@@ -25,13 +25,16 @@ class ConversationTurn:
 
 @dataclass(frozen=True)
 class FindingConversation:
-    """One finding occurrence. ``conversation`` and ``tool_input`` are filled only when asked for
-    (``include=conversation``) and allowed; ``included`` says which it was."""
+    """One finding occurrence. ``conversation``, ``tool_input`` and ``tool_result`` (what the tool answered) are
+    filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was, and
+    ``truncated`` that the kept text was cut short when it was recorded."""
 
     finding: Finding = field(default_factory=lambda: Finding(id="", category=""))
     included: bool = False
     conversation: tuple[ConversationTurn, ...] = ()
     tool_input: str = ""
+    tool_result: str = ""
+    truncated: bool = False
 
 
 @dataclass(frozen=True)

@@ -600,7 +600,7 @@ One thing Blackbox found in an action: what kind, how severe, which rule tier, a
 
 ## FindingConversation
 
-One finding occurrence. ``conversation`` and ``tool_input`` are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was.
+One finding occurrence. ``conversation``, ``tool_input`` and ``tool_result`` (what the tool answered) are filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was, and ``truncated`` that the kept text was cut short when it was recorded.
 
 | Field | Type | Always there |
 |---|---|---|
@@ -608,6 +608,8 @@ One finding occurrence. ``conversation`` and ``tool_input`` are filled only when
 | `finding` | [Finding](records.md#finding) | no |
 | `included` | true or false | no |
 | `tool_input` | text | no |
+| `tool_result` | text | no |
+| `truncated` | true or false | no |
 
 ## FolderClear
 

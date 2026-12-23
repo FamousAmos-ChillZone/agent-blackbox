@@ -123,7 +123,8 @@ def finding_conversation(occurrence: str, *, include: bool, asker: Asker) -> mod
         raise Refused(503, "engine_unavailable", _UNRECORDED_WORDS)
     context = row.get("context") if isinstance(row.get("context"), dict) else {}
     return models.FindingConversation(finding=finding, included=True, conversation=_turns(context),
-                                      tool_input=str(context.get("input") or ""))
+                                      tool_input=str(context.get("input") or ""), tool_result=str(context.get("result") or ""),
+                                      truncated=context.get("truncated") is True)
 
 
 def kept_prompt(instance: str, entry: str, *, asker: Asker) -> models.KeptPrompt:
