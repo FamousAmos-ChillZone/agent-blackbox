@@ -127,3 +127,38 @@ def test_the_old_reads_bound_of_entries_is_served(v1, monkeypatch):
     _on(monkeypatch)
     answer = _read(v1, ",".join([first] + ["0" * 16] * (MAX_ENTRIES - 1)))
     assert answer.status_code == 200 and [item["entry"] for item in answer.json()["items"]] == [first]
+
+
+def _many_kept(count):
+    """One instance with *count* kept prompts; answers their ids in order."""
+    instances, model, hooks = (load_blackbox("agent_hooks.instances"), load_blackbox("agent_hooks.instances.model"),
+                               load_blackbox("agent_hooks"))
+    now = time.time()
+    instances.store.put(model.Instance(key=KEY, agent="claude-code", kind="session", started=now, last=now,
+                                       pid=os.getppid(), folder="project-a"), flush=True)
+    actions = [model.Action(ts=now + n, kind="prompt", what="a prompt", text=f"prompt {n}") for n in range(count)]
+    for at, action in enumerate(actions, 1):
+        instances.store.append_action(KEY, action, at)
+    return [hooks.entry_id(KEY, action) for action in actions]
+
+
+def test_the_audit_rows_of_a_full_batch_name_every_entry_served(v1, monkeypatch):
+    """Review BB1: one row cut its entries at 2000 characters, so about 117 of 500 served entries were named and the
+    rest read with no record (DEC-290: audited first). Every served entry is named, each in one row."""
+    entries = _many_kept(MAX_ENTRIES)
+    _on(monkeypatch)
+    answer = _read(v1, ",".join(entries))
+    assert answer.status_code == 200 and len(answer.json()["items"]) == MAX_ENTRIES
+    named = [entry for row in _read_rows() for entry in row["detail"]["entries"].split(",")]
+    assert sorted(named) == sorted(entries)
+
+
+def test_a_batch_whose_audit_rows_can_not_all_be_written_serves_no_text(v1, monkeypatch):
+    entries = _many_kept(MAX_ENTRIES)
+    _on(monkeypatch)
+    audit, written = load_blackbox("audit"), []
+    real = audit.record_strict
+    monkeypatch.setattr(audit, "record_strict", lambda *a, **k: bool(written.append(1)) or (len(written) < 2 and real(*a, **k)))
+    answer = _read(v1, ",".join(entries))
+    assert answer.status_code == 503, answer.json()
+    assert "prompt 0" not in answer.text
