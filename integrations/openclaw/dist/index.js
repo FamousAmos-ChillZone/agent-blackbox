@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9fae80cda9315ce7cd710675e4219d8af31eccabb52636549943fbe3f019dda8 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:47dc861e92977f7633d63f5564ec2e0ce4e815c2a9972c902e3e4ebb42abd91b */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -1474,9 +1474,6 @@ var ReportSigner = class {
     this.environment = environment;
     this.graph = graph;
   }
-  privateKey;
-  environment;
-  graph;
   sign(statementType, payload) {
     return signEnvelope(this.privateKey, { statementType, environment: this.environment, graph: this.graph }, payload);
   }
@@ -6608,8 +6605,8 @@ var ROUTES = [
   { method: "POST", path: "/api/v1/settings/prompt-text/delete", operation: "settings.delete_prompt_text", scopes: ["owner"], changes: true, mayHold: false, response: "PromptTextDeleted" },
   { method: "GET", path: "/api/v1/settings/history/export", operation: "settings.export_history", scopes: ["owner"], changes: false, mayHold: false, response: "ExportedInstance" },
   { method: "GET", path: "/api/v1/notifications/feed", operation: "notifications.feed", scopes: ["owner"], changes: false, mayHold: false, response: "NotificationFeed" },
-  { method: "POST", path: "/api/v1/notifications/lease", operation: "notifications.lease", scopes: ["owner"], changes: true, mayHold: false, response: "NotificationLease" },
-  { method: "POST", path: "/api/v1/notifications/delivered", operation: "notifications.delivered", scopes: ["owner"], changes: true, mayHold: false, response: "DeliveredCursor" },
+  { method: "POST", path: "/api/v1/notifications/lease", operation: "notifications.lease", scopes: ["owner"], changes: true, mayHold: true, response: "NotificationLease" },
+  { method: "POST", path: "/api/v1/notifications/delivered", operation: "notifications.delivered", scopes: ["owner"], changes: true, mayHold: true, response: "DeliveredCursor" },
   { method: "GET", path: "/api/v1/notifications/notifier", operation: "notifications.notifier", scopes: ["owner"], changes: false, mayHold: false, response: "NotifierState" },
   { method: "POST", path: "/api/v1/notifications/test", operation: "notifications.test", scopes: ["owner"], changes: true, mayHold: false, response: "NotificationTest" },
   { method: "POST", path: "/api/v1/notifications/allow", operation: "notifications.allow", scopes: ["owner"], changes: true, mayHold: false, response: "NotifierState" }
@@ -7215,13 +7212,16 @@ var Notifications = class extends Namespace {
     return this.fetchOne(op("notifications.feed"), { since: options2.since, limit: options2.limit ?? 100, wait: options2.waitSeconds || void 0 });
   }
   /** `holder` (this app's name) shows the notifications for `seconds` (at most 120; 0 gives the lease up): the plugin's
-   * own notifier is silent meanwhile. A later claim by another app takes the lease over. */
+   * own notifier is silent meanwhile. A later claim by another app takes the lease over. The first claim waits for the
+   * person (`Change.approval`) unless this is the companion app they paired; once they confirmed it, this process renews
+   * at once. While it waits, Blackbox goes on showing the notifications. */
   lease(holder, seconds) {
-    return this.post(op("notifications.lease"), { holder, seconds });
+    return this.change(op("notifications.lease"), { holder, seconds });
   }
-  /** The feed is shown up to `seq`; the cursor moves forward only, never past the feed's top. */
+  /** The feed is shown up to `seq`; the cursor moves forward only, never past the feed's top. From a program that may not
+   * show the notifications, passing one nobody has shown waits for the person. */
   markDelivered(seq) {
-    return this.post(op("notifications.delivered"), { seq });
+    return this.change(op("notifications.delivered"), { seq });
   }
   notifier() {
     return this.fetchOne(op("notifications.notifier"));
