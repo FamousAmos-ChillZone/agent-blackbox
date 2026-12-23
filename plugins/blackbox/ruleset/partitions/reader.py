@@ -135,8 +135,9 @@ def older_full_read(compiled: object, held: object, read_at: object, *, lookups_
     if not (lookups_live and isinstance(compiled, int) and isinstance(held, int) and compiled < held):
         return ""
     count = f"{compiled:,} of {held:,} assets"
-    # a corrupt record ("at": NaN, 1e20, negative) names no date and never raises out of the meter or status
-    if not isinstance(read_at, (int, float)) or not math.isfinite(read_at) or not 0 < read_at <= LATEST_READ_AT:
+    # a corrupt record ("at": NaN, 1e20, negative, a boolean) names no date and never raises out of the meter or status
+    if (isinstance(read_at, bool) or not isinstance(read_at, (int, float)) or not math.isfinite(read_at)
+            or not 0 < read_at <= LATEST_READ_AT):
         return f"{count}, from an older full read"
     current = time.time() if now is None else now
     day, today = time.gmtime(read_at), time.gmtime(current)
