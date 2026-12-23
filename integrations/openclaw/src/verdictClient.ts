@@ -293,11 +293,15 @@ export class VerdictClient {
       const answer = await (await this.link()).request("POST", "/api/v1/check", { body: { tool: toolName, args }, timeoutMs: this.left(deadline) });
       return fromV1(answer.body) ?? await this.afterFailure(deadline);   // an answer that is not a verdict
     } catch (error) {
-      // An engine older than v1 (404), or older than this SDK needs (OpenClaw can update before the engine): asked on
-      // the route it had (the Linux live proof: it was refused outright).
-      if (error instanceof NotFound || error instanceof EngineTooOld) return this.legacy.ask(toolName, args);
+      // An engine older than v1, or older than this SDK needs (OpenClaw can update before the engine): asked on the
+      // route it had (the Linux live proof: it was refused outright). WHY these four (BB-118, keyed on what the released
+      // 1.9.1 and 1.9.2 really answer, LES-PENDING-ba087f): they write no engine.json, so connect() finds none
+      // (EngineNotRunning), and their gate refuses every /api/v1 path with a bare 403 before any router; a newer one
+      // answers 404 or says it is too old. Their old verdict route answers; when nothing listens at all, it is null as
+      // before (the plugin's own checks decide).
+      if (error instanceof NotFound || error instanceof EngineTooOld || error instanceof EngineNotRunning
+          || (error instanceof BlackboxError && error.status === 403)) return this.legacy.ask(toolName, args);
       if (error instanceof EngineTimeout || Date.now() >= deadline) return LATE;
-      if (error instanceof EngineNotRunning) return null;
       if (error instanceof BlackboxError && NOT_READ.has(error.status)) return UNREAD;
       return this.afterFailure(deadline);   // an error status, a cut connection, a call this process can not write
     }

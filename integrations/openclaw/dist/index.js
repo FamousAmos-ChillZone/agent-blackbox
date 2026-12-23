@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:f160be3e01235d6349308a139a7a954e1724988007358a6545776843afae9e05 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:a573057e7a846455e3a0da97203d9f4e066357106abac922692db7611611aec7 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -8063,9 +8063,8 @@ var VerdictClient = class {
       const answer = await (await this.link()).request("POST", "/api/v1/check", { body: { tool: toolName, args }, timeoutMs: this.left(deadline) });
       return fromV1(answer.body) ?? await this.afterFailure(deadline);
     } catch (error) {
-      if (error instanceof NotFound || error instanceof EngineTooOld) return this.legacy.ask(toolName, args);
+      if (error instanceof NotFound || error instanceof EngineTooOld || error instanceof EngineNotRunning || error instanceof BlackboxError && error.status === 403) return this.legacy.ask(toolName, args);
       if (error instanceof EngineTimeout || Date.now() >= deadline) return LATE;
-      if (error instanceof EngineNotRunning) return null;
       if (error instanceof BlackboxError && NOT_READ.has(error.status)) return UNREAD;
       return this.afterFailure(deadline);
     }
