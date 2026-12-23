@@ -15858,7 +15858,7 @@
             "ownerKey": []
           }
         ],
-        "summary": "One event of a shield's report by its event_id, WHOLE: the person's request (asked) and the story that quotes it, while the person's conversation-text switch allows this caller (owner only, every read audited first, never cached); while sandbox mode is on, a Playground test's too, marked sandbox.",
+        "summary": "One event of a shield's report by its event_id, WHOLE: the person's request (asked) and its story (which never quotes the request), while the person's conversation-text switch allows this caller (owner only, every read audited first, never cached); while sandbox mode is on, a Playground test's too, marked sandbox.",
         "tags": [
           "shields"
         ],

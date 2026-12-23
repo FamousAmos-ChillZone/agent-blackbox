@@ -197,8 +197,8 @@ def prompt_text_state() -> models.PromptTextState:
 
 def shield_event(shield_id: str, event: str, *, asker: Asker, playground: bool = False) -> models.ShieldEvent:
     """One event of *shield_id*'s report by its ``event_id`` (``shields.event_id``), WHOLE: the person's request
-    (``asked``) and the story that quotes it, which a list never serves. Through the same order as a finding's
-    conversation: the caller, the switch, the event (404 when the shield has no event by that id), the audit row
+    (``asked``) and its story (which never quotes the request), which a list never serves. Through the same order as
+    a finding's conversation: the caller, the switch, the event (404 when the shield has no event by that id), the audit row
     first (kind ``shield-event``: the shield and the event id, never the text), then the answer. *playground* (the
     owner's read while sandbox mode is on; the caller decides both, as for the list): an id no real event has is
     looked for among the Playground's tests too (the sandbox's own logs), and one found is marked ``sandbox``; its

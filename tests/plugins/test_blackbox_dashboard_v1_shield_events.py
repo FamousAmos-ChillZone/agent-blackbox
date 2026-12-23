@@ -2,9 +2,9 @@
 
 * ``GET /api/v1/shields/{id}/events`` serves the shield's local events report, owner only, newest first; an unknown
   shield is 404;
-* a LIST never carries the person's request: ``asked`` is always "", and an event whose story holds the request
-  (Trader Shield writes it into the sentence) is served without its story — never with the quote stripped out of the
-  finished text. Proven with a marker request: it is nowhere in the list's JSON, ``facts`` and ``timeline`` included;
+* a LIST never carries the person's request: ``asked`` is always "", and an event that has one (Trader Shield's) is
+  served without its story. Since R5 (1.9.2) no story quotes the request; the list drops it anyway, never trusting a
+  story's text. Proven with a marker request: it is nowhere in the list's JSON, ``facts`` and ``timeline`` included;
 * an event with no request keeps its story (File Shield's, Network Shield's).
 """
 

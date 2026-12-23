@@ -208,8 +208,8 @@ ROUTES: tuple[Route, ...] = (
           "(never the person's request in a list); while sandbox mode is on, the Playground's tests too, merged by time, "
           "each marked sandbox (the owner only).", _OWNER_VIEWER, "ShieldEvent", many=True),
     Route("GET", "/api/v1/shields/{id}/event", "shields.event", "shields",
-          "One event of a shield's report by its event_id, WHOLE: the person's request (asked) and the story that "
-          "quotes it, while the person's conversation-text switch allows this caller (owner only, every read audited "
+          "One event of a shield's report by its event_id, WHOLE: the person's request (asked) and its story (which "
+          "never quotes the request), while the person's conversation-text switch allows this caller (owner only, every read audited "
           "first, never cached); while sandbox mode is on, a Playground test's too, marked sandbox.", _OWNER, "ShieldEvent",
           params=(Param("event", "The event's event_id.", required=True),)),
     # -- what installed add-ons serve on a shield (DEC-346, engine.additions): owner only; the view through a reduction

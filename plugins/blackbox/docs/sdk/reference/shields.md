@@ -96,7 +96,7 @@ Example answer:
 
 `GET /api/v1/shields/{id}/event`
 
-One event of a shield's report by its event_id, WHOLE: the person's request (asked) and the story that quotes it, while the person's conversation-text switch allows this caller (owner only, every read audited first, never cached); while sandbox mode is on, a Playground test's too, marked sandbox.
+One event of a shield's report by its event_id, WHOLE: the person's request (asked) and its story (which never quotes the request), while the person's conversation-text switch allows this caller (owner only, every read audited first, never cached); while sandbox mode is on, a Playground test's too, marked sandbox.
 
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads
