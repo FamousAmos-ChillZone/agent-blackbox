@@ -169,6 +169,15 @@ def _update_shield_settings(call: Call) -> Any:
     return outcome(call, result) if result else answers.error(call.request, 404, "not_found", "no such shield")
 
 
+def _export_history(call: Call) -> Any:
+    """One page of the person's history export (``engine.history.export``), with its total."""
+    limit = call.query.get("limit") or str(engine.history.MAX_EXPORT_PAGE)
+    if not limit.isdigit():
+        return answers.error(call.request, 400, "invalid_request", "limit is a number", param="limit")
+    items, next_cursor, total = engine.history.export(int(limit), call.query.get("cursor"))
+    return answers.page(items, next_cursor, total=total)
+
+
 def _protect_agent(call: Call) -> Any:
     result = call.front.configuration.protect_agent(call.ident, record(call, engine.models.AgentProtection))
     return outcome(call, result) if result else answers.error(call.request, 404, "not_found", "no such agent")
@@ -215,6 +224,7 @@ CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for nam
     "agents.forget": _forget_agent,
     "settings.prompt_text": lambda call: answers.ok(engine.history.prompt_text()),
     "settings.delete_prompt_text": _delete_prompt_text,
+    "settings.export_history": _export_history,
     "protection.get": lambda call: answers.ok(call.front.configuration.protection_state()),
     "protection.set": lambda call: outcome(call, call.front.configuration.set_protection(
         record(call, engine.models.ProtectionChange))),

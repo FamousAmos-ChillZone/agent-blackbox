@@ -18,6 +18,11 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- The history export (owner only): `GET /api/v1/settings/history/export` (`settings.export_history`;
+  `bb.settings.export_history(limit=, cursor=)` / `bb.settings.exportHistory({ limit, cursor })`) answers a page of
+  `ExportedInstance` (at most 10, oldest first, with its `total`): each `instance` (an `AgentInstance`) and its
+  `actions` (`AgentAction`, at most 500), as the dashboard's export holds them. It never carries a prompt's text: a
+  kept prompt is read by its entry's `entry_id` with `agents.kept_prompt`, behind the person's switch.
 - The kept prompt text (owner only): `GET /api/v1/settings/prompt-text` (`settings.prompt_text`;
   `bb.settings.prompt_text()` / `promptText()`) answers a `PromptTextState` (`stored`, `since`, `statement`), and
   `POST /api/v1/settings/prompt-text/delete` (`settings.delete_prompt_text`; `delete_prompt_text()` /

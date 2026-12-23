@@ -59,6 +59,7 @@ export declare function decodeAgentAttachCoverage(body: unknown): m.AgentAttachC
 export declare function decodeAgentProtectAll(body: unknown): m.AgentProtectAll;
 export declare function decodeConnectedAgent(body: unknown): m.ConnectedAgent;
 export declare function decodeAgentUnprotectedRun(body: unknown): m.AgentUnprotectedRun;
+export declare function decodeExportedInstance(body: unknown): m.ExportedInstance;
 export declare function decodeConversationTurn(body: unknown): m.ConversationTurn;
 export declare function decodeFindingConversation(body: unknown): m.FindingConversation;
 export declare function decodeKeptPrompt(body: unknown): m.KeptPrompt;

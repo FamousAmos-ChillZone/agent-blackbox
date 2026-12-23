@@ -87,4 +87,5 @@ export const ROUTES = [
     { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true, response: "Settings" },
     { method: "GET", path: "/api/v1/settings/prompt-text", operation: "settings.prompt_text", scopes: ["owner"], changes: false, mayHold: false, response: "PromptTextState" },
     { method: "POST", path: "/api/v1/settings/prompt-text/delete", operation: "settings.delete_prompt_text", scopes: ["owner"], changes: true, mayHold: false, response: "PromptTextDeleted" },
+    { method: "GET", path: "/api/v1/settings/history/export", operation: "settings.export_history", scopes: ["owner"], changes: false, mayHold: false, response: "ExportedInstance" },
 ];

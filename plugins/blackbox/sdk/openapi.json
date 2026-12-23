@@ -1412,6 +1412,24 @@
         ],
         "type": "object"
       },
+      "ExportedInstance": {
+        "description": "One instance of the person's agent history export (``settings.export_history``): the instance as the owner sees it and its timeline, oldest first (at most 500 entries, as the dashboard's export holds). Never a prompt's text: a kept prompt is read by its entry's ``entry_id`` (``agents.kept_prompt``), behind the person's own switch.",
+        "properties": {
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/AgentAction"
+            },
+            "type": "array"
+          },
+          "instance": {
+            "$ref": "#/components/schemas/AgentInstance"
+          }
+        },
+        "required": [
+          "instance"
+        ],
+        "type": "object"
+      },
       "FailedLogin": {
         "description": "One address that failed to log in lately: how many times, as which users, and when last.",
         "properties": {
@@ -7261,6 +7279,83 @@
           }
         ],
         "summary": "Change protection settings (lowering protection waits for the person).",
+        "tags": [
+          "settings"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/settings/history/export": {
+      "get": {
+        "operationId": "settings.export_history",
+        "parameters": [
+          {
+            "description": "The most items to return (the engine caps it).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Where the previous page ended.",
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/ExportedInstance"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The person's agent history to keep, a page at a time (at most 10 instances, oldest first, with total): each instance and its timeline, as the dashboard's export holds them, never a prompt's text (a kept prompt is read by its entry_id, agents.kept_prompt).",
         "tags": [
           "settings"
         ],

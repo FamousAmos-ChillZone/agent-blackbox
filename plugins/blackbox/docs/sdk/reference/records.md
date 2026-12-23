@@ -567,6 +567,15 @@ One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names wh
 | `ref` | text | no |
 | `summary` | text | no |
 
+## ExportedInstance
+
+One instance of the person's agent history export (``settings.export_history``): the instance as the owner sees it and its timeline, oldest first (at most 500 entries, as the dashboard's export holds). Never a prompt's text: a kept prompt is read by its entry's ``entry_id`` (``agents.kept_prompt``), behind the person's own switch.
+
+| Field | Type | Always there |
+|---|---|---|
+| `actions` | list of [AgentAction](records.md#agentaction) | no |
+| `instance` | [AgentInstance](records.md#agentinstance) | yes |
+
 ## FailedLogin
 
 One address that failed to log in lately: how many times, as which users, and when last.

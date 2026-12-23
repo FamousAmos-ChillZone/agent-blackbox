@@ -843,6 +843,15 @@ export function decodeAgentUnprotectedRun(body: unknown): m.AgentUnprotectedRun 
   return decodeWith(body, "AgentUnprotectedRun", AGENTUNPROTECTEDRUN_FIELDS) as unknown as m.AgentUnprotectedRun;
 }
 
+const EXPORTEDINSTANCE_FIELDS: readonly Field[] = [
+  ["instance", null, decodeAgentInstance],
+  ["actions", () => [], decodeAgentAction],
+];
+
+export function decodeExportedInstance(body: unknown): m.ExportedInstance {
+  return decodeWith(body, "ExportedInstance", EXPORTEDINSTANCE_FIELDS) as unknown as m.ExportedInstance;
+}
+
 const CONVERSATIONTURN_FIELDS: readonly Field[] = [
   ["role", () => "user"],
   ["text", () => ""],
@@ -1692,6 +1701,7 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   AgentProtectAll: decodeAgentProtectAll,
   ConnectedAgent: decodeConnectedAgent,
   AgentUnprotectedRun: decodeAgentUnprotectedRun,
+  ExportedInstance: decodeExportedInstance,
   ConversationTurn: decodeConversationTurn,
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,

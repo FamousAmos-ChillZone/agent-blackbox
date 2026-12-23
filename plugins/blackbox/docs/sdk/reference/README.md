@@ -23,8 +23,8 @@ Each operation says who may call it: the person's own programs (**owner**), code
 | [overview](overview.md) | 1 |
 | [permissions](permissions.md) | 12 |
 | [protection](protection.md) | 2 |
-| [settings](settings.md) | 4 |
+| [settings](settings.md) | 5 |
 | [shields](shields.md) | 28 |
 | [threats](threats.md) | 5 |
 
-All 127 records are on [one page](records.md).
+All 128 records are on [one page](records.md).

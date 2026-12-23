@@ -25,13 +25,13 @@ from typing import Any, Mapping, Optional
 from ..kernel.agent_hosts import BY_ID, HERMES_ID, HOSTS
 from . import hermes_load, hermes_sessions, observe, profiles, prompt_text, root_watch, state_secrets, unguarded
 from .instances import kernel_refusals, links, record, store, sub_key, views
-from .instances.model import Profile, Running
+from .instances.model import Instance, Profile, Running
 from .protect import config_edit, own_files, spool
 from .protect.events import session_key as key_of_session
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["HISTORY_OUTCOMES", "Captured", "capture", "detail", "export", "history", "kept_prompt", "live", "new_profiles", "observe_now", "process_table", "profile", "profile_rows", "prompt_text", "track", "wait"]
+__all__ = ["EXPORT_ACTIONS", "HISTORY_OUTCOMES", "Captured", "capture", "detail", "export", "export_keys", "history", "kept_prompt", "live", "new_profiles", "observe_now", "process_table", "profile", "profile_rows", "prompt_text", "track", "wait"]
 
 #: How long one reading of the process list is reused.
 TABLE_SECONDS = 1.5
@@ -301,13 +301,29 @@ def kept_prompt(key: str, entry: str) -> Optional[tuple[float, str]]:
     return None
 
 
+#: The most of one instance's timeline an export holds (its oldest entries).
+EXPORT_ACTIONS = 500
+
+
+def _export_order() -> list[Instance]:
+    return sorted(store.all_instances(), key=lambda item: item.started)
+
+
 def export() -> dict[str, Any]:
     """Everything the agent history holds, as JSON the person can keep (their own data): every
     instance with its timeline, stored prompt text included."""
     rows = []
-    for item in sorted(store.all_instances(), key=lambda item: item.started):
-        rows.append({"instance": asdict(item), "actions": [asdict(action) for action in store.actions(item.key, limit=500)]})
+    for item in _export_order():
+        rows.append({"instance": asdict(item),
+                     "actions": [asdict(action) for action in store.actions(item.key, limit=EXPORT_ACTIONS)]})
     return {"exported_at": time.time(), "prompt_text": asdict(prompt_text.status()), "instances": rows}
+
+
+def export_keys(offset: int = 0, limit: int = 10) -> tuple[list[str], int]:
+    """The keys of the instances :func:`export` holds, in its order (oldest start first), from *offset*, at most
+    *limit*; and how many there are in all — the one order the engine's v1 export pages through."""
+    items = _export_order()
+    return [item.key for item in items[max(0, offset):max(0, offset) + max(1, limit)]], len(items)
 
 
 def profile(agent: str, home: str, project: str = "") -> Optional[dict[str, Any]]:

@@ -715,6 +715,13 @@ const AGENTUNPROTECTEDRUN_FIELDS = [
 export function decodeAgentUnprotectedRun(body) {
     return decodeWith(body, "AgentUnprotectedRun", AGENTUNPROTECTEDRUN_FIELDS);
 }
+const EXPORTEDINSTANCE_FIELDS = [
+    ["instance", null, decodeAgentInstance],
+    ["actions", () => [], decodeAgentAction],
+];
+export function decodeExportedInstance(body) {
+    return decodeWith(body, "ExportedInstance", EXPORTEDINSTANCE_FIELDS);
+}
 const CONVERSATIONTURN_FIELDS = [
     ["role", () => "user"],
     ["text", () => ""],
@@ -1430,6 +1437,7 @@ export const DECODERS = {
     AgentProtectAll: decodeAgentProtectAll,
     ConnectedAgent: decodeConnectedAgent,
     AgentUnprotectedRun: decodeAgentUnprotectedRun,
+    ExportedInstance: decodeExportedInstance,
     ConversationTurn: decodeConversationTurn,
     FindingConversation: decodeFindingConversation,
     KeptPrompt: decodeKeptPrompt,

@@ -34,6 +34,7 @@ from .agent_records import (
     AgentScopeSettings,
     AttachedAgent,
     ConnectedAgent,
+    ExportedInstance,
 )
 from .conversation_records import ConversationTurn, FindingConversation, KeptPrompt, WatchSuggestion
 from .file_records import (
@@ -158,7 +159,7 @@ MODELS.update({model.__name__: model for model in (NotificationPolicy, CategoryS
 MODELS.update({model.__name__: model for model in (Agent, AgentProtection, AgentAction, AgentInstance, AgentCoverage, AgentProblem, AgentProfile,
                                                     AgentProcess, AgentFacet, AgentHistoryFacets, AgentInstructionFile,
                                                     AgentScopeSettings, AgentMcpServer, AgentProfileDetail, AttachedAgent,
-                                                    AgentAttachCoverage, AgentProtectAll, ConnectedAgent, AgentUnprotectedRun)})   # a nested record before its user   # the agents screen's records (A3)
+                                                    AgentAttachCoverage, AgentProtectAll, ConnectedAgent, AgentUnprotectedRun, ExportedInstance)})   # a nested record before its user   # the agents screen's records (A3)
 MODELS.update({model.__name__: model for model in (ConversationTurn, FindingConversation, KeptPrompt, WatchSuggestion)})   # DEC-290
 MODELS.update({model.__name__: model for model in (ActivityFinding, ActivityEntry)})   # the activity trail (activity.recent)
 MODELS.update({model.__name__: model for model in (OverviewEnforcer, OverviewHealthItem, Overview)})   # the overview (overview.get)
@@ -225,6 +226,7 @@ __all__ = [
     "DiskUse",
     "ErrorBody",
     "Event",
+    "ExportedInstance",
     "FailedLogin",
     "FieldFact",
     "FileChange",

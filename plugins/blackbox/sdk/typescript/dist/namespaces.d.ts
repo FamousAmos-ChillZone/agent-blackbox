@@ -161,6 +161,11 @@ export declare class Settings extends Namespace {
     promptText(): Promise<m.PromptTextState>;
     /** Delete every kept prompt text now; it can not be undone (the entries, findings and audit trail stay). */
     deletePromptText(): Promise<m.PromptTextDeleted>;
+    /** The person's agent history to keep, a page at a time (oldest first, with its total); never a prompt's text. */
+    exportHistory(options?: {
+        limit?: number;
+        cursor?: string | null;
+    }): Promise<Page<m.ExportedInstance>>;
 }
 export declare class Approvals extends Namespace {
     waiting(): Promise<Page<m.Approval>>;

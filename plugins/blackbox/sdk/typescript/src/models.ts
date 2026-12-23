@@ -630,6 +630,12 @@ export interface AgentUnprotectedRun {
   reason?: string;
 }
 
+/** One instance of the person's agent history export (``settings.export_history``): the instance as the owner sees it and its timeline, oldest first (at most 500 entries, as the dashboard's export holds). Never a prompt's text: a kept prompt is read by its entry's ``entry_id`` (``agents.kept_prompt``), behind the person's own switch. */
+export interface ExportedInstance {
+  instance: AgentInstance;
+  actions?: readonly AgentAction[];
+}
+
 /** One turn of the conversation around a finding. */
 export interface ConversationTurn {
   role?: "user" | "assistant" | "system" | "tool";
@@ -1313,4 +1319,5 @@ export const ROUTES: readonly Route[] = [
   { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true, response: "Settings" },
   { method: "GET", path: "/api/v1/settings/prompt-text", operation: "settings.prompt_text", scopes: ["owner"], changes: false, mayHold: false, response: "PromptTextState" },
   { method: "POST", path: "/api/v1/settings/prompt-text/delete", operation: "settings.delete_prompt_text", scopes: ["owner"], changes: true, mayHold: false, response: "PromptTextDeleted" },
+  { method: "GET", path: "/api/v1/settings/history/export", operation: "settings.export_history", scopes: ["owner"], changes: false, mayHold: false, response: "ExportedInstance" },
 ];

@@ -565,6 +565,11 @@ export interface AgentUnprotectedRun {
     folder?: string;
     reason?: string;
 }
+/** One instance of the person's agent history export (``settings.export_history``): the instance as the owner sees it and its timeline, oldest first (at most 500 entries, as the dashboard's export holds). Never a prompt's text: a kept prompt is read by its entry's ``entry_id`` (``agents.kept_prompt``), behind the person's own switch. */
+export interface ExportedInstance {
+    instance: AgentInstance;
+    actions?: readonly AgentAction[];
+}
 /** One turn of the conversation around a finding. */
 export interface ConversationTurn {
     role?: "user" | "assistant" | "system" | "tool";

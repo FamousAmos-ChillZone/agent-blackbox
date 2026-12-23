@@ -216,6 +216,10 @@ export class Settings extends Namespace {
     promptText() { return this.fetchOne(op("settings.prompt_text")); }
     /** Delete every kept prompt text now; it can not be undone (the entries, findings and audit trail stay). */
     deletePromptText() { return this.post(op("settings.delete_prompt_text"), {}); }
+    /** The person's agent history to keep, a page at a time (oldest first, with its total); never a prompt's text. */
+    exportHistory(options = {}) {
+        return this.fetchPage(op("settings.export_history"), { limit: options.limit ?? 10, cursor: options.cursor ?? null });
+    }
 }
 export class Approvals extends Namespace {
     waiting() { return this.fetchPage(op("approvals.waiting")); }

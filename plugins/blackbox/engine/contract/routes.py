@@ -354,6 +354,11 @@ ROUTES: tuple[Route, ...] = (
           "Delete every kept prompt text now (it can not be undone; the timeline entries, the findings and the audit "
           "trail stay). The person's own data: it applies at once, as on the dashboard.", _OWNER, "PromptTextDeleted",
           changes=True),
+    Route("GET", "/api/v1/settings/history/export", "settings.export_history", "settings",
+          "The person's agent history to keep, a page at a time (at most 10 instances, oldest first, with total): each "
+          "instance and its timeline, as the dashboard's export holds them, never a prompt's text (a kept prompt is "
+          "read by its entry_id, agents.kept_prompt).", _OWNER, "ExportedInstance", many=True,
+          params=(_LIMIT, _CURSOR)),
 )
 
 __all__ = ["AGENT", "IDEMPOTENCY_KEY", "IDEMPOTENCY_KEY_FORM", "OWNER", "RAW", "ROUTES", "UNIDENTIFIED", "Param", "Route"]

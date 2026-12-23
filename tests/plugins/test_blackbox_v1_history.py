@@ -1,15 +1,18 @@
 """The person's own agent history through v1, owner only (engine SDK; the companion app's Settings screen): whether
-the text of their prompts is kept, and deleting what was kept.
+the text of their prompts is kept, deleting what was kept, and exporting the history.
 
 The Settings screen read ``GET /api/agent-instances/prompt-text`` and deleted with
-``POST /api/agent-instances/prompt-text/delete``. Contracts of ``settings.prompt_text`` and
-``settings.delete_prompt_text``, on the real app and the real instance store:
+``POST /api/agent-instances/prompt-text/delete``, and exported with ``POST /api/agent-instances/export``. Contracts of
+``settings.prompt_text``, ``settings.delete_prompt_text`` and ``settings.export_history``, on the real app and the real
+instance store:
 - the state is the dashboard's own: how many timeline entries hold kept text (``stored``), since when the switch
   stands (``since``; None when it never changed) and the plain sentence the old page shows (``statement``);
 - deleting removes the text from every entry that holds one, at once (the dashboard's route asks for no confirmation:
   it is the person's own data, no protection), says how many, and leaves the entries, the findings and the audit
   trail as they were; a body with a field is refused by name;
-- no answer carries a kept text, so no secret in one can leak;
+- the export pages through the dashboard's own export (the same instances in its order, the same timeline entries),
+  at most 10 instances a page with the total, and never carries a prompt's text (each entry names its ``entry_id`` for
+  the gated kept-prompt read, DEC-290): no answer carries a kept text, so no secret in one can leak;
 - an agent, and any program without the owner key, can neither read the state nor delete.
 Red on the commit before this one: no v1 route GET /api/v1/settings/prompt-text (404).
 """
@@ -111,6 +114,60 @@ def test_an_agent_and_a_program_without_the_owner_key_can_neither_read_nor_delet
     assert any(entry.text for entry in _entries())   # nothing deleted
 
 
+def _instances(count):
+    """*count* instances, started a second apart, each with a kept prompt (secret inside) and a tool call."""
+    instances, model = load_blackbox("agent_hooks.instances"), load_blackbox("agent_hooks.instances.model")
+    start = time.time() - 3600
+    for index in range(count):
+        key = f"claude-code:{index:016x}"
+        instances.store.put(model.Instance(key=key, agent="claude-code", kind="session", started=start + index,
+                                           last=start + index, folder=f"project-{index}"), flush=True)
+        for number, action in enumerate((model.Action(ts=start + index, kind="prompt", what="a prompt", text=KEPT),
+                                         model.Action(ts=start + index + 0.5, kind="pre_tool", tool="Bash",
+                                                      what=f"ls {index}")), 1):
+            instances.store.append_action(key, action, number)
+
+
+def _export(v1, **query):
+    answer = v1.client.get("/api/v1/settings/history/export", headers=_owner(v1), params=query)
+    assert answer.status_code == 200, answer.text
+    return answer.json()
+
+
+def test_the_export_pages_through_the_dashboards_export_in_its_order_with_its_total(v1):
+    _instances(12)
+    token = {"X-Blackbox-Token": v1.token}   # the dashboard page's session token
+    dashboard = v1.client.post("/api/agent-instances/export", headers=token).json()["instances"]
+    first = _export(v1)
+    assert first["total"] == 12 and len(first["items"]) == 10 and first["next_cursor"] == "10"   # at most 10 a page
+    rest = _export(v1, cursor=first["next_cursor"], limit=50)
+    assert rest["next_cursor"] is None and len(rest["items"]) == 2
+    exported = first["items"] + rest["items"]
+    assert [item["instance"]["id"] for item in exported] == [row["instance"]["key"] for row in dashboard]
+    for item, row in zip(exported, dashboard):
+        assert [(a["at"], a["kind"], a["what"]) for a in item["actions"]] == [
+            (action["ts"], action["kind"], action["what"]) for action in row["actions"]]
+        assert all(action["entry_id"] for action in item["actions"])     # each names its kept-prompt read
+    assert item["instance"]["project"] == "project-11" and item["instance"]["cwd"] == ""
+
+
+def test_the_export_carries_no_prompt_text_so_no_secret_in_one_leaks(v1):
+    _instances(2)
+    body = json.dumps(_export(v1))
+    assert SECRET not in body and "zebra-quartz" not in body
+    token = {"X-Blackbox-Token": v1.token}   # the dashboard page's session token
+    assert "zebra-quartz" in v1.client.post("/api/agent-instances/export", headers=token).text   # the dashboard's has it
+
+
+def test_an_agent_and_a_program_without_the_owner_key_can_not_export(v1):
+    _instances(1)
+    as_agent(v1)
+    assert v1.client.get("/api/v1/settings/history/export").status_code == 403
+    as_plain_program(v1)
+    assert v1.client.get("/api/v1/settings/history/export").status_code in (401, 403)
+    assert v1.client.get("/api/v1/settings/history/export", headers=_owner(v1), params={"limit": "x"}).status_code == 400
+
+
 _STATE = {"stored": 2, "since": 1766000000.0, "statement": "Prompt text: recorded on this Mac, kept 30 days."}
 
 
@@ -151,3 +208,32 @@ def test_the_typescript_client_reads_the_state_and_deletes():
     assert shown["state"] == _STATE
     assert shown["done"] == {"deleted": 2, "prompt_text": {"stored": 0, "since": None, "statement": ""}}
 
+
+_EXPORTED = {"items": [{"instance": {"id": "claude-code:1", "agent": "claude-code", "kind": "session", "status": "ended"},
+                        "actions": [{"at": 1.0, "kind": "prompt", "entry_id": "e1"}]}],
+             "next_cursor": None, "total": 1}
+
+
+def test_the_python_client_pages_the_export():
+    from blackbox import models, namespaces
+    stub = _Stub(_EXPORTED)
+    page = namespaces.Settings(stub).export_history(limit=5)
+    assert stub.asked == [("GET", "/api/v1/settings/history/export", None)] and page.total == 1
+    (item,) = page.items
+    assert isinstance(item, models.ExportedInstance) and isinstance(item.instance, models.AgentInstance)
+    assert item.actions[0].entry_id == "e1"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_the_typescript_client_pages_the_export():
+    script = f"""
+      const ns = await import({json.dumps((TS_DIST / 'namespaces.js').as_uri())});
+      const asked = [];
+      const stub = {{ request: async (method, path, options) => {{ asked.push([method, path, options?.query ?? null]);
+        return {{ status: 200, body: {json.dumps(_EXPORTED)}, requestId: "r" }}; }} }};
+      const page = await new ns.Settings(stub).exportHistory({{ limit: 5 }});
+      console.log(JSON.stringify({{ asked, items: page.items, total: page.total }}));"""
+    shown = json.loads(subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True,
+                                      text=True, timeout=60, check=True).stdout)
+    assert shown["asked"] == [["GET", "/api/v1/settings/history/export", {"limit": "5"}]] and shown["total"] == 1
+    assert shown["items"][0]["actions"][0]["entry_id"] == "e1"

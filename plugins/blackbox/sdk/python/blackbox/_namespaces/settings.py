@@ -9,6 +9,8 @@ Usage::
         change = change.wait(timeout=120)
     bb.settings.prompt_text().statement              # "Prompt text: not recorded."
     bb.settings.delete_prompt_text().deleted         # how many kept prompt texts were deleted
+    for instance in bb.settings.export_history().iter_all():   # ExportedInstance: .instance, .actions
+        ...
 """
 
 from __future__ import annotations
@@ -17,7 +19,7 @@ from typing import Optional, Sequence
 
 from .. import models
 from ..namespaces import _Namespace, _op
-from ..pages import Change
+from ..pages import Change, Page
 
 
 class Settings(_Namespace):
@@ -62,6 +64,10 @@ class Settings(_Namespace):
         trail stay."""
         return models.PromptTextDeleted.from_json(self._send(_op("settings.delete_prompt_text"), body={}).body)
 
+    def export_history(self, limit: int = 10, cursor: Optional[str] = None) -> Page[models.ExportedInstance]:
+        """The person's agent history to keep, a page at a time (oldest first; ``total`` is how many instances; walk
+        it with ``iter_all()``): each instance and its timeline, never a prompt's text."""
+        return self._list(_op("settings.export_history"), models.ExportedInstance, limit=limit, cursor=cursor)
 
 
 __all__ = ["Settings"]
