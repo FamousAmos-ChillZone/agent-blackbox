@@ -1235,6 +1235,7 @@ One shield: whether it is on, and whether Blackbox stops what it finds (block) o
 | `id` | text | yes |
 | `name` | text | no |
 | `options` | list of [ShieldOption](records.md#shieldoption) | no |
+| `page` | text | no |
 | `problems` | list of text | no |
 | `sections` | list of [ShieldSection](records.md#shieldsection) | no |
 | `tagline` | text | no |

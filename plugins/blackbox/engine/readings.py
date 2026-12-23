@@ -76,7 +76,8 @@ def shield_record(status: Any, name: str, shield: Any = None) -> models.ShieldSt
                                blocking=bool(status.blocking), tagline=_card_text(getattr(shield, "tagline", "")),
                                beta=bool(getattr(shield, "beta", False)), claims=claims, options=options,
                                problems=tuple(_card_text(problem) for problem in mode.problems),
-                               sections=tuple(_section(section) for section in status.sections))
+                               sections=tuple(_section(section) for section in status.sections),
+                               page=display_safety.local_url(f"/shields/{status.shield_id}"))
 
 
 def threat_record(found: Any) -> models.ThreatMatch:
@@ -179,6 +180,17 @@ def catalogue_record(view: Mapping[str, Any]) -> models.PermissionCatalogue:
 
 # -- the shields screen's events (§18; DEC-290, privacy review R5) --------------------------------------------------------------
 
+#: The longest text of a shield's event served, and of its identifier (as the dashboard's own list cuts them).
+MAX_EVENT_TEXT, MAX_EVENT_IDENTIFIER = 8000, 512
+
+
+def _clean(value: object, cap: int = MAX_EVENT_TEXT) -> str:
+    """*value* as an event's text goes out: control and format characters stripped and the length capped (BB-135, as
+    the old list cleans it: a text can never drive a terminal or a log that shows it)."""
+    from ..kernel import display_safety
+    return display_safety.strip_controls(str(value))[:cap]
+
+
 def shield_event_record(event: Any, shield_id: str, *, whole: bool = False) -> models.ShieldEvent:
     """A shield's event (``shields.ShieldEvent``) as the LIST serves it: never the person's request — ``asked`` is
     always "", and ``story`` is "" when the event holds a request (Trader Shield writes it into the sentence; R5:
@@ -186,18 +198,24 @@ def shield_event_record(event: Any, shield_id: str, *, whole: bool = False) -> m
     ``event_id`` is *shield_id*'s one id for it (``shields.event_id``). *whole*: with the request and the story, for
     the gated one-event read only (``engine.conversation.shield_event``), never a list."""
     from .. import shields
+    from ..kernel import display_safety
     session = event.session
     return models.ShieldEvent(
-        at=float(event.ts), identifier=str(event.identifier), title=str(event.title), severity=str(event.severity),
-        outcome=str(event.outcome), tool=str(event.tool), command=str(event.command), asked=str(event.asked) if whole else "",
-        logo=str(event.logo), story=str(event.story) if whole or not event.asked else "",
-        session=models.ShieldEventSession(id=session.id, agent=session.agent, model=session.model, start=session.start,
-                                          end=session.end, status=session.status, steps=int(session.steps)),
-        what_to_do=tuple(str(each) for each in event.what_to_do),
-        facts=tuple(models.ShieldEventFact(label=fact.label, value=fact.value, mono=bool(fact.mono)) for fact in event.facts),
-        timeline=tuple(models.ShieldEventStep(type=step.type, at=float(step.ts), tool=step.tool, label=step.label,
-                                              result=step.result, threats=tuple(step.threats),
-                                              threat_titles=tuple(step.threat_titles), this=bool(step.this))
+        at=float(event.ts), identifier=_clean(event.identifier, MAX_EVENT_IDENTIFIER), title=_clean(event.title),
+        severity=_clean(event.severity), outcome=_clean(event.outcome), tool=_clean(event.tool), command=_clean(event.command),
+        asked=_clean(event.asked) if whole else "", logo=display_safety.local_url(event.logo),
+        story=_clean(event.story) if whole or not event.asked else "",
+        session=models.ShieldEventSession(id=_clean(session.id), agent=_clean(session.agent), model=_clean(session.model),
+                                          start=_clean(session.start), end=_clean(session.end), status=_clean(session.status),
+                                          steps=int(session.steps)),
+        what_to_do=tuple(_clean(each) for each in event.what_to_do),
+        facts=tuple(models.ShieldEventFact(label=_clean(fact.label), value=_clean(fact.value), mono=bool(fact.mono))
+                    for fact in event.facts),
+        timeline=tuple(models.ShieldEventStep(type=_clean(step.type), at=float(step.ts), tool=_clean(step.tool),
+                                              label=_clean(step.label), result=_clean(step.result),
+                                              threats=tuple(_clean(each, MAX_EVENT_IDENTIFIER) for each in step.threats),
+                                              threat_titles=tuple(_clean(each) for each in step.threat_titles),
+                                              this=bool(step.this))
                        for step in event.timeline), event_id=shields.event_id(shield_id, event))
 
 __all__ = ["AGENT_NAMES", "agent_id", "agent_record", "catalogue_record", "change_record", "custom_agent_record", "protected_record",

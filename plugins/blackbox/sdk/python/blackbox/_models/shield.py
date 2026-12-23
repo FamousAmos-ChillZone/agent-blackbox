@@ -58,6 +58,7 @@ class ShieldStatus(_Record):
     options: tuple[ShieldOption, ...] = ()
     problems: tuple[str, ...] = ()
     sections: tuple[ShieldSection, ...] = ()
+    page: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

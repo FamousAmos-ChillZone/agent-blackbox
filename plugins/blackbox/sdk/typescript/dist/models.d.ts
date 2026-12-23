@@ -150,6 +150,7 @@ export interface ShieldStatus {
     options?: readonly ShieldOption[];
     problems?: readonly string[];
     sections?: readonly ShieldSection[];
+    page?: string;
 }
 /** One key that can log in to this machine: whose ``authorized_keys`` it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key). */
 export interface SshKey {

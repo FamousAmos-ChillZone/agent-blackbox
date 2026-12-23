@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 
 import pytest
 from _blackbox_loader import load_blackbox
@@ -62,3 +63,25 @@ def test_an_unknown_shield_is_not_found_and_an_agent_is_refused(v1, monkeypatch)
     assert v1.client.get("/api/v1/shields/no-such-shield/events", headers={"X-Blackbox-Token": v1.bearer}).status_code == 404
     as_agent(v1)
     assert v1.client.get("/api/v1/shields/trader/events").status_code == 403
+
+
+def test_an_event_is_cleaned_as_the_dashboards_list_cleans_it(v1, monkeypatch):
+    """BB-135: v1 served a shield's event with none of the old list's cleaning: a control character in any text, a
+    story past the cap, a logo that points elsewhere and an identifier with hidden characters all went out as written."""
+    contract = load_blackbox("shields.contract")
+    session = contract.SessionSummary(id="s\x1b[2J1", agent="claude\x07-code", model="m", start="", end="", status="",
+                                      steps=1)
+    raw = contract.ShieldEvent(ts=1.0, identifier="files:protected\u200b-read\x00", title="A protected \x1b[31mfile",
+                               severity="high", outcome="blocked", tool="Re\x08ad", command="cat\x1b]0;x\x07 a",
+                               asked="", logo="https://elsewhere.example/x.png", story="s" * 9000, session=session,
+                               what_to_do=("Remove\x1b[0m it",),
+                               facts=(contract.EventFact("To\x1bol", "Re\x00ad"),),
+                               timeline=(contract.TimelineStep(type="tool", ts=1.0, tool="R\x1bead", label="re\x07ad",
+                                                               result="ok\x1b[0m", this=True),))
+    monkeypatch.setattr(load_blackbox("shields"), "events", lambda shield_id: [raw] if shield_id == "file-shield" else [])
+    as_plain_program(v1)
+    item, = v1.client.get("/api/v1/shields/file-shield/events", headers={"X-Blackbox-Token": v1.bearer}).json()["items"]
+    text = json.dumps(item)
+    assert not any(code in text for code in ("\\u001b", "\\u0007", "\\u0000", "\\b", "\\u200b"))
+    assert len(item["story"]) <= 8000 and item["logo"] == ""
+    assert item["identifier"] == "files:protected-read" and item["title"].startswith("A protected ")

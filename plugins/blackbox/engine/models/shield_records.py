@@ -55,6 +55,7 @@ class ShieldStatus:
     options: tuple[ShieldOption, ...] = ()
     problems: tuple[str, ...] = ()
     sections: tuple[ShieldSection, ...] = ()
+    page: str = ""   # the shield's own page on the dashboard ("/shields/<id>"); "" when it would not be a plain path
 
 
 @dataclass(frozen=True)

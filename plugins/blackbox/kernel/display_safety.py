@@ -48,6 +48,16 @@ _SHOWN_AS_NOTHING = frozenset("\u034f\u115f\u1160\u17b4\u17b5\u180b\u180c\u180d\
     map(chr, (*range(0xFE00, 0xFE10), *range(0xE0100, 0xE01F0))))
 
 
+#: A plain path on this dashboard (``/shields/x/logo.png``): no scheme, no host, no ``..``.
+LOCAL_URL = re.compile(r"/[A-Za-z0-9_-]+(?:[./][A-Za-z0-9_-]+)*")
+
+
+def local_url(value: object) -> str:
+    """*value* when it is a plain path on this dashboard (:data:`LOCAL_URL`), else "": a logo or a page link a payload
+    may carry, kept only when it can not point anywhere else."""
+    return value if isinstance(value, str) and LOCAL_URL.fullmatch(value) else ""
+
+
 def strip_controls(value: object) -> str:
     """*value* without control (Cc) and format (Cf) characters — no escapes,
     no CR/LF, no bidi overrides, no zero-width characters."""

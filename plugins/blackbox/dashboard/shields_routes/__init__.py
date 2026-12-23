@@ -45,13 +45,12 @@ Usage::
 from __future__ import annotations
 
 import logging
-import re
 from collections import Counter
 from pathlib import Path
 from typing import Any, Callable, Optional
 
 from ... import audit, engine, shields
-from ...kernel.display_safety import strip_controls
+from ...kernel.display_safety import local_url as _local_url, strip_controls
 from ..safe_payloads import safe_identifier, safe_text
 
 logger = logging.getLogger(__name__)
@@ -65,7 +64,6 @@ MAX_EVENT_TEXT = 8000
 #: A card's ``logo`` and ``page``: a path on this dashboard (``/shields/trader/packs/metamask/logo.svg``),
 #: served as is or not at all.
 LOCAL_PATHS = ("logo", "page")
-LOCAL_URL = re.compile(r"/[A-Za-z0-9_-]+(?:[./][A-Za-z0-9_-]+)*")
 #: A pack logo is an image, never a document: opened directly, its script cannot run.
 LOGO_HEADERS = {"X-Content-Type-Options": "nosniff",
                 "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
@@ -261,11 +259,6 @@ def register(app: Any, swr: Cache) -> None:
         if payload is None:
             return JSONResponse({"error": "not found"}, status_code=404)
         return payload
-
-
-def _local_url(value: Any) -> str:
-    """*value* when it is a plain path on this dashboard, else "" (no scheme, host or ``..``)."""
-    return value if isinstance(value, str) and LOCAL_URL.fullmatch(value) else ""
 
 
 def register_pages(app: Any) -> None:
