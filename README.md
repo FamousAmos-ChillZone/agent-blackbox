@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,022 Python files, 152,732 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,023 Python files, 152,756 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -940,7 +940,7 @@ plugins/blackbox/
 | `ruleset/` | 46 | 8,410 | `█████` |
 | `engine/` | 40 | 6,413 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
-| `sdk/` | 37 | 4,932 | `███` |
+| `sdk/` | 38 | 4,956 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
@@ -2103,7 +2103,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 37 files · 4,932 lines</summary>
+<summary><b><code>sdk/</code></b> · 38 files · 4,956 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2125,6 +2125,7 @@ Click a module to open its file list.
 | `python/blackbox/_namespaces/jobs.py` | The long calls' namespace of a client (``bb.jobs``): read one job, or follow it to its end with its progress |
 | `python/blackbox/_namespaces/network.py` | Network Shield's namespace of a client (``bb.shields.network``): the Network Shield page's reads and writes (engine |
 | `python/blackbox/_namespaces/notifications.py` | The notifications namespace of a client (``bb.notifications``): the feed a companion app shows, the delivery lease |
+| `python/blackbox/_namespaces/permissions.py` | The owner's permissions namespace of a client (``bb.permissions``): every agent's permissions, the asks' answers and |
 | `python/blackbox/_record.py` | The base every client record extends: ``from_json`` with nested records, tuples, defaults and ``extra`` |
 | `python/blackbox/agent.py` | ``bb.agent(name)``: protect your own agent or bot with the same judgement every coding agent gets |
 | `python/blackbox/aio.py` | ``AsyncClient``: the same client, every call awaitable (design §2: sync and async have one shape) |
