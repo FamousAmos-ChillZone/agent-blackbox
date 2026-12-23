@@ -199,8 +199,12 @@ def test_stored_text_goes_when_its_retention_passes():
     assert prompt_text.expire(now=later + 5 * 86400) == 1 and prompt_text.status().stored == 0   # 8 days old: gone
 
 
-def test_kept_text_is_served_only_with_the_session_token_and_the_history_can_be_exported():
+def test_kept_text_is_served_only_with_the_session_token_and_the_history_can_be_exported(monkeypatch):
     _record(True)
+    # the page's own read, with the conversation-text switch letting the page see it (DEC-290; the gate's own
+    # contracts: test_blackbox_dashboard_agent_instances_conversation_gate)
+    from plugins.blackbox.engine.conversation import setting as conversation_setting
+    monkeypatch.setattr(conversation_setting, "serving", lambda now=None: "this-dashboard")
     _send("claude-code", "prompt", {"session_id": "p6", "cwd": "/w/app", "prompt": PROMPT})
     key = _session().key
     with dashboard_client(server.create_app(), base_url="http://127.0.0.1:9700") as client:
