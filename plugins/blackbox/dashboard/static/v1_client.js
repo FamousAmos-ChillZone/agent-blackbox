@@ -42,8 +42,10 @@ function bearer() {
  * as a failure on every quiet poll. */
 const PLAIN_TIMEOUT_MS = 10000;
 const WAIT_MARGIN_MS = 10000;
+/** The longest the engine holds a long-poll (engine.instances.MAX_WAIT_SECONDS): a longer wait is never armed. */
+const MAX_WAIT_SECONDS = 25;
 function timeoutFor(query) {
-  const wait = Number(query && query.wait);
+  const wait = Math.min(Number(query && query.wait), MAX_WAIT_SECONDS);
   return wait > 0 ? wait * 1000 + WAIT_MARGIN_MS : PLAIN_TIMEOUT_MS;
 }
 
