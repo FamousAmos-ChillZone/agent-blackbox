@@ -192,6 +192,11 @@ class Approval:
     expires_at: float = 0.0
     #: Each reason the change turns protection down, as the person is shown them (``summary`` joins them).
     reasons: tuple[str, ...] = ()
+    #: The change it holds: the route it was sent to ("" once it is no longer held).
+    route: str = ""
+    #: The SHA-256 (hex) of the exact body held: with ``id`` and ``route``, what a companion app's answer signs
+    #: (``<approve|deny>:<id>:<route>:<body_sha256>``, HMAC-SHA256 with its paired key).
+    body_sha256: str = ""
 
 
 @dataclass(frozen=True)

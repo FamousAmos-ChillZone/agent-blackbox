@@ -14,6 +14,7 @@ Usage::
     approvals.GATE.get(request_id)            # Held | None;   .denied(request_id) -> bool
     step = approvals.GATE.challenge(request_id)   # Challenge(nonce, folder), or NotConfirmable
     approvals.GATE.confirm(request_id)        # True once root wrote the challenge's proof
+    approvals.GATE.answer(request_id, True, proof, program, pid, started, started_of)   # the app's signed answer
 """
 
 from __future__ import annotations
@@ -63,6 +64,15 @@ class Gate:
         if nonce is None:
             raise NotConfirmable("nothing to confirm (unknown, expired or already asked)")
         return Challenge(nonce=nonce, folder=str(terminal.ROOT_FOLDER))
+
+    def answer(self, request_id: str, approve: bool, proof: str, program: str, pid: int = 0,
+               started: Optional[float] = None, started_of: Optional[Callable[[int], Optional[float]]] = None) -> bool:
+        """A companion app's signed answer to *request_id*, from process *pid* (started at *started*, as *started_of*
+        reads it) running *program* ("" when it could not be told, or is an agent's): checked against the pinned app
+        where apps are pinned, by its running code (``Approvals.answer``, ``CompanionPin.caller``)."""
+        store = self._store()
+        caller = store.companion.caller(program or None, pid, started, started_of)
+        return store.answer(request_id, approve, proof, caller=caller)
 
     def confirm(self, request_id: str) -> bool:
         """Approve *request_id* only when root wrote its challenge into the root-held folder (``terminal.proved``)."""

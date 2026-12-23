@@ -8,8 +8,7 @@
  *   let change = await bb.settings.update({ mode: "audit" });
  *   if (!change.applied) change = await change.wait({ timeoutMs: 120_000 });
  *
- * Not here on purpose: `approvals.answer` (it waits for the person's paired-app trust to be settled), the
- * assistant and per-shield actions.
+ * Not here on purpose: the assistant and per-shield actions.
  */
 import type * as m from "./models.ts";
 import { type Answer } from "./wire.ts";
@@ -153,6 +152,15 @@ export declare class Approvals extends Namespace {
     challenge(id: string): Promise<m.ApprovalChallenge>;
     /** Its second step: approved only when root wrote the challenge (refused: `ApprovalDenied`). */
     confirm(id: string): Promise<m.Approval>;
+    /**
+     * A companion app's answer: `proof` is the hex HMAC-SHA256, with its paired key, of
+     * `<approve|deny>:<id>:<route>:<bodySha256>` (the held change's own fields). Answered only from the companion app
+     * the person paired: any other program, or a proof that does not fit, is refused (`NotAuthorized`).
+     */
+    answer(id: string, answer: {
+        approve: boolean;
+        proof: string;
+    }): Promise<m.Approval>;
 }
 export declare class Agents extends Namespace {
     list(): Promise<Page<m.Agent>>;

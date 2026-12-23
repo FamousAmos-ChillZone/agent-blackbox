@@ -144,7 +144,8 @@ ROUTES: tuple[Route, ...] = (
           "Changes waiting for the person's confirmation.", _OWNER, "Approval", many=True),
     Route("GET", "/api/v1/approvals/{id}", "approvals.get", "approvals", "One held change.", _OWNER, "Approval"),
     Route("POST", "/api/v1/approvals/{id}/answer", "approvals.answer", "approvals",
-          "A companion app's signed answer to a held change (needs its paired key).", _OWNER, "Approval",
+          "A companion app's signed answer to a held change: its paired key's proof, sent by the app the person paired.",
+          _OWNER, "Approval",
           "ApprovalAnswer", changes=True),
     Route("POST", "/api/v1/approvals/{id}/challenge", "approvals.challenge", "approvals",
           "blackbox approve's first step: a one-time challenge for one held change, proved by root from the "

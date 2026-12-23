@@ -175,6 +175,8 @@ class Approval(_Record):
     state: str = 'waiting'
     expires_at: float = 0.0
     reasons: tuple[str, ...] = ()
+    route: str = ''
+    body_sha256: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

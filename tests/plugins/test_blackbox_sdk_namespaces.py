@@ -11,7 +11,7 @@ Contracts:
   (fail-open) unless the caller chose ``on_unavailable="block"``; an engine that was reached and gave
   anything but a verdict — late, an error, a half-formed answer — is a block; either way ``checked``
   is False and the reason names why;
-- there is no ``approvals.answer`` until the pairing record is closed (S4);
+- ``approvals.answer`` sends the companion app's ``{"approve", "proof"}`` to its own change's route (S4);
 - ``AsyncClient`` has the same shape, every call awaitable.
 """
 
@@ -130,8 +130,18 @@ def test_threats_and_shields_and_agents_read_as_records(fake):
     assert all(isinstance(item, models.Agent) for item in bb.agents.list().items)
 
 
-def test_there_is_no_approval_answer_until_the_pairing_record_is_closed(fake):
-    assert not hasattr(fake.connect().approvals, "answer")
+def test_the_approval_answer_sends_the_apps_proof_to_its_own_change():
+    from blackbox._namespaces import approvals as _approvals
+    sent = []
+
+    class Wire:
+        def request(self, method, path, body=None):
+            sent.append((method, path, body))
+            return type("Answer", (), {"body": {"id": "a" * 24, "state": "approved"}})()
+
+    approval = _approvals.Approvals(Wire()).answer("a" * 24, approve=True, proof="ab")
+    assert sent == [("POST", "/api/v1/approvals/" + "a" * 24 + "/answer", {"approve": True, "proof": "ab"})]
+    assert approval.state == "approved"
 
 
 def test_the_async_client_has_the_same_shape(fake):

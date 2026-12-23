@@ -8,7 +8,7 @@ Back to [the reference](README.md).
 
 `POST /api/v1/approvals/{id}/answer`
 
-A companion app's signed answer to a held change (needs its paired key).
+A companion app's signed answer to a held change: its paired key's proof, sent by the app the person paired.
 
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** yes

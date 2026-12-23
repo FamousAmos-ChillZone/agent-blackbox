@@ -8,8 +8,7 @@
  *   let change = await bb.settings.update({ mode: "audit" });
  *   if (!change.applied) change = await change.wait({ timeoutMs: 120_000 });
  *
- * Not here on purpose: `approvals.answer` (it waits for the person's paired-app trust to be settled), the
- * assistant and per-shield actions.
+ * Not here on purpose: the assistant and per-shield actions.
  */
 import { ApprovalDenied, ApprovalExpired, EngineError } from "./errors.js";
 import { HELD } from "./wire.js";
@@ -194,6 +193,14 @@ export class Approvals extends Namespace {
     challenge(id) { return this.post(`/api/v1/approvals/${one(id)}/challenge`, {}); }
     /** Its second step: approved only when root wrote the challenge (refused: `ApprovalDenied`). */
     confirm(id) { return this.post(`/api/v1/approvals/${one(id)}/confirm`, {}); }
+    /**
+     * A companion app's answer: `proof` is the hex HMAC-SHA256, with its paired key, of
+     * `<approve|deny>:<id>:<route>:<bodySha256>` (the held change's own fields). Answered only from the companion app
+     * the person paired: any other program, or a proof that does not fit, is refused (`NotAuthorized`).
+     */
+    answer(id, answer) {
+        return this.post(`/api/v1/approvals/${one(id)}/answer`, { approve: answer.approve === true, proof: String(answer.proof) });
+    }
 }
 export class Agents extends Namespace {
     list() { return this.fetchPage("/api/v1/agents"); }

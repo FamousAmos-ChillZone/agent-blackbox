@@ -12,8 +12,7 @@ engine holds for the person comes back as a :class:`Change` with its :class:`~mo
 an error. The owner :class:`~client.Client` has every namespace; an :class:`~client.AgentClient` only the
 self-scoped ones (the engine's connection rule): its own findings, its own asks, threat lookups.
 
-Not here on purpose: ``approvals.answer`` (it waits for the person's paired-app trust to be
-settled), the assistant and per-shield actions.
+Not here on purpose: the assistant and per-shield actions.
 """
 
 from __future__ import annotations

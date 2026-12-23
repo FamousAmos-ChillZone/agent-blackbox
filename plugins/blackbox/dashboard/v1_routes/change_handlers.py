@@ -115,6 +115,27 @@ def _confirm(call: Call) -> Any:
                                                                  "not confirmed: protection stays on")
 
 
+def _answer_approval(call: Call) -> Any:
+    """A companion app's signed answer. The process checked against the pinned app is the caller's own, by its pid and
+    start time, and only when its process was read and is no agent's (DEC-314): otherwise none, which a pinned system
+    refuses."""
+    from ... import agent_hooks
+    from ...kernel import code_signing
+    answer = record(call, engine.models.ApprovalAnswer)
+    held = call.front.asks.approval(call.ident)
+    if held is None or held.state in ("denied", "expired"):
+        return answers.error(call.request, 404, "not_found", "no such held change")
+    if held.state != "waiting":
+        return answers.error(call.request, 409, "invalid_request", "this change was already answered")
+    own = bool(call.caller.verified and not call.caller.agent and call.caller.program and call.caller.pid)
+    program, pid = (code_signing.bundle_of(call.caller.program), call.caller.pid) if own else ("", 0)
+    result = call.front.asks.answer_approval(call.ident, answer, program, pid,
+                                             agent_hooks.process_started(pid) if own else None)
+    return answers.ok(result) if result else answers.error(
+        call.request, 403, "not_authorized", "the answer's proof does not fit the paired companion app, or it was not "
+                                             "sent by that app", param="proof")
+
+
 def _approval(call: Call) -> Any:
     found = call.front.asks.approval(call.ident)
     return answers.ok(found) if found else answers.error(call.request, 404, "not_found", "no such held change")
@@ -178,6 +199,7 @@ CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for nam
     "permissions.answer": _answer_ask,
     "approvals.waiting": lambda call: answers.page(call.front.asks.approvals_waiting(), None),
     "approvals.get": _approval,
+    "approvals.answer": _answer_approval,
     "approvals.challenge": _challenge,
     "approvals.confirm": _confirm,
 }.items()}

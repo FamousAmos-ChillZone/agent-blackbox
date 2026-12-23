@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:f21bb238da0e7472e60daef9efee8ba86aa536f303630329e6001aa6a6f4b58c */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:0cf52d2574b708476dccfb0f72f2b88a8394ced239cc4134bc097f46c004b539 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4164,6 +4164,14 @@ var Approvals = class extends Namespace {
   /** Its second step: approved only when root wrote the challenge (refused: `ApprovalDenied`). */
   confirm(id) {
     return this.post(`/api/v1/approvals/${one(id)}/confirm`, {});
+  }
+  /**
+   * A companion app's answer: `proof` is the hex HMAC-SHA256, with its paired key, of
+   * `<approve|deny>:<id>:<route>:<bodySha256>` (the held change's own fields). Answered only from the companion app
+   * the person paired: any other program, or a proof that does not fit, is refused (`NotAuthorized`).
+   */
+  answer(id, answer) {
+    return this.post(`/api/v1/approvals/${one(id)}/answer`, { approve: answer.approve === true, proof: String(answer.proof) });
   }
 };
 var Agents = class extends Namespace {

@@ -45,7 +45,8 @@ def approval_record(held: Any, *, denied: bool = False) -> models.Approval:
     state = "denied" if denied else "approved" if held.approved_at is not None else "waiting"
     reasons = tuple(str(reason) for reason in held.reasons)
     return models.Approval(id=held.id, summary="; ".join(reasons), state=state, reasons=reasons,
-                           expires_at=float(held.created) + approvals.APPROVAL_TTL_SECONDS)
+                           expires_at=float(held.created) + approvals.APPROVAL_TTL_SECONDS,
+                           route=held.route, body_sha256=held.body_sha256)
 
 
 def through_approvals(route: str, payload: Any, apply: Callable[[], Any]) -> Outcome:

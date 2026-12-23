@@ -306,9 +306,11 @@ A change held for the person's confirmation (a weakening change). It applies onl
 
 | Field | Type | Always there |
 |---|---|---|
+| `body_sha256` | text | no |
 | `expires_at` | number | no |
 | `id` | text | yes |
 | `reasons` | list of text | no |
+| `route` | text | no |
 | `state` | `waiting` \| `approved` \| `denied` \| `expired` | no |
 | `summary` | text | no |
 

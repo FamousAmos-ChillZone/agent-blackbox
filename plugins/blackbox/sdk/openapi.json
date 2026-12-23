@@ -788,6 +788,9 @@
       "Approval": {
         "description": "A change held for the person's confirmation (a weakening change). It applies only once they say yes, and only as it was asked.",
         "properties": {
+          "body_sha256": {
+            "type": "string"
+          },
           "expires_at": {
             "type": "number"
           },
@@ -799,6 +802,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "route": {
+            "type": "string"
           },
           "state": {
             "enum": [
@@ -4889,7 +4895,7 @@
             "ownerKey": []
           }
         ],
-        "summary": "A companion app's signed answer to a held change (needs its paired key).",
+        "summary": "A companion app's signed answer to a held change: its paired key's proof, sent by the app the person paired.",
         "tags": [
           "approvals"
         ],

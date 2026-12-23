@@ -106,6 +106,8 @@ export interface Approval {
   state?: "waiting" | "approved" | "denied" | "expired";
   expires_at?: number;
   reasons?: readonly string[];
+  route?: string;
+  body_sha256?: string;
 }
 
 /** A companion app's signed answer to a held change (the proof is made with its paired key). */

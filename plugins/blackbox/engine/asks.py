@@ -144,6 +144,19 @@ def challenge(approval_id: str) -> models.ApprovalChallenge:
     return models.ApprovalChallenge(nonce=step.nonce, folder=step.folder)
 
 
+def answer_approval(approval_id: str, answer: models.ApprovalAnswer, program: str, pid: int = 0,
+                    started: Optional[float] = None) -> Optional[models.Approval]:
+    """A companion app's signed answer to *approval_id* (``approvals.GATE.answer``), sent by process *pid* (started at
+    *started*) running *program* ("" when it could not be told, or is an agent's): the change as it now stands —
+    approved, or denied — or None when the answer was refused (no such waiting change, a proof that does not fit
+    the paired key, or a process that is not the pinned companion app, which is recorded HIGH)."""
+    from .. import agent_hooks, approvals
+    if not approvals.GATE.answer(approval_id, answer.approve, answer.proof, program, pid, started,
+                                 agent_hooks.process_started):
+        return None
+    return approval(approval_id)
+
+
 def confirm(approval_id: str) -> Optional[models.Approval]:
     """Its second step: the change approved only when root wrote the challenge (``approvals.GATE.confirm``); None
     when not."""
@@ -156,6 +169,7 @@ __all__ = [
     "PROJECT_SCOPED",
     "NotAsked",
     "NotConfirmable",
+    "answer_approval",
     "answer_ask",
     "approval",
     "approvals_waiting",
