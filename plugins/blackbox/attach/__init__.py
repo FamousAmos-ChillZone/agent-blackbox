@@ -42,7 +42,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from .coverage import agent_label, coverage, protect_automatically
+from .coverage import agent_label, coverage, protect_all, protect_automatically
 from .command import add_attach_parsers, cmd_attach, cmd_detach, print_hermes_attach_row, print_openclaw_attach_row
 from .hermes_homes import (
     attach_hermes,
@@ -103,6 +103,7 @@ __all__ = [
     "one_discovery",
     "print_hermes_attach_row",
     "print_openclaw_attach_row",
+    "protect_all",
     "protect_automatically",
     "refresh_hermes",
     "repo_root",

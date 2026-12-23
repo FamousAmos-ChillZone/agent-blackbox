@@ -143,14 +143,23 @@ def _agent_instances(call: Call) -> Any:
     if state not in INSTANCE_STATES or numbers is None:
         return answers.error(call.request, 400, "invalid_request", "state is live or ended; limit, wait, since and until are numbers")
     filters = instances.HistoryFilters(agent=call.query.get("agent") or "", project=call.query.get("project") or "",
-                                       since=numbers["since"], until=numbers["until"], outcome=call.query.get("outcome") or "")
+                                       since=numbers["since"], until=numbers["until"], outcome=call.query.get("outcome") or "",
+                                       kind=call.query.get("kind") or "session")
     try:
         found = call.front.agent_instances(state=state, limit=int(numbers["limit"] or 20), cursor=call.query.get("cursor"),
                                            agent=_own_agent(call), instance=own_instance(call), wait=numbers["wait"],
                                            filters=filters)
     except instances.BadFilter:
-        return answers.error(call.request, 400, "invalid_request", "unknown agent or outcome")
+        return answers.error(call.request, 400, "invalid_request", "unknown agent, outcome or kind")
     return answers.page(found.items, found.next_cursor)
+
+
+def _agent_history_facets(call: Call) -> Any:
+    from ...engine import instances
+    try:
+        return answers.ok(call.front.agent_history_facets(call.query.get("kind") or "session"))
+    except instances.BadFilter:
+        return answers.error(call.request, 400, "invalid_request", "kind is session or sub-agent", param="kind")
 
 
 def _agent_actions(call: Call) -> Any:
@@ -168,6 +177,29 @@ def _agent_process(call: Call) -> Any:
     return answers.ok(call.front.agent_process(int(call.ident)))
 
 
+def _agent_profile(call: Call) -> Any:
+    agent, home = call.query.get("agent") or "", call.query.get("home") or ""
+    if not agent or not home:
+        return answers.error(call.request, 400, "invalid_request", "agent and home are both needed",
+                             param="agent" if not agent else "home")
+    return _found(call, call.front.agent_profile(agent, home, call.query.get("project") or ""), "agent profile")
+
+
+def _connected(call: Call) -> Any:
+    """The Connected agents strip: the dashboard's own builder (``agents_routes.agents_payload``), so v1 and the
+    dashboard's route can not drift; its wallet address, report counts and community agents are left out."""
+    from .. import agents_routes
+    sources = getattr(call.request.app.state, "agent_sources", None)
+    if sources is None:
+        return answers.error(call.request, 503, "engine_unavailable", "the agents screen is not set up in this app")
+    cards = tuple(engine.models.ConnectedAgent(
+        kind=str(row.get("framework") or ""), folder=str(row.get("workspace") or ""), label=str(row.get("workspace_label") or ""),
+        active=row.get("is_active") is True, findings=int(row.get("findings") or 0), local=row.get("is_local") is True,
+        blackbox_host=row.get("blackbox_host") is True, dashboard_managed=row.get("dashboard_managed") is True)
+        for row in agents_routes.agents_payload(sources).get("agents") or ())
+    return answers.page(cards, None)
+
+
 def _found(call: Call, record: Any, what: str) -> Any:
     return answers.ok(record) if record is not None else answers.error(call.request, 404, "not_found", f"no such {what}")
 
@@ -183,11 +215,15 @@ HANDLERS: dict[str, Callable[[Call], Any]] = {
     "agents.list": lambda call: answers.page(call.front.agents(), None),
     "agents.rescan": lambda call: answers.ok(call.front.start_rescan()),
     "agents.instances": _agent_instances,
+    "agents.history_facets": _agent_history_facets,
     "agents.instance": lambda call: _found(call, call.front.agent_instance(call.ident, agent=_own_agent(call),
                                                                           instance=own_instance(call)), "agent instance"),
     "agents.coverage": lambda call: answers.page(call.front.agent_coverage(), None),
+    "agents.unprotected": lambda call: answers.page(call.front.agent_unprotected(), None),
     "agents.instance_actions": _agent_actions,
     "agents.profiles": lambda call: answers.page(call.front.agent_profiles(), None),
+    "agents.connected": _connected,
+    "agents.profile": _agent_profile,
     "agents.process": _agent_process,
     "shields.list": lambda call: answers.page(call.front.shields(), None),
     "shields.get": lambda call: _found(call, call.front.shield(call.ident), "shield"),

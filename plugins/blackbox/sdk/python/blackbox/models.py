@@ -15,7 +15,11 @@ from dataclasses import dataclass, field
 from typing import ClassVar, Mapping, Optional
 
 from ._models.agent import (
-    AgentAction, AgentCoverage, AgentInstance, AgentProblem, AgentProcess, AgentProfile,
+    Agent, AgentAction, AgentAttachCoverage, AgentCoverage, AgentFacet,
+    AgentHistoryFacets, AgentInstance, AgentInstructionFile, AgentMcpServer,
+    AgentProblem, AgentProcess, AgentProfile, AgentProfileDetail, AgentProtectAll,
+    AgentProtection, AgentScopeSettings, AgentUnprotectedRun, AttachedAgent,
+    ConnectedAgent,
 )
 from ._models.conversation import ConversationTurn, KeptPrompt
 from ._models.file import (
@@ -207,27 +211,6 @@ class PermissionChange(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
-class Agent(_Record):
-    """An agent on this machine: whether it is installed and whether Blackbox protects it."""
-
-    id: str = ""
-    name: str = ''
-    installed: bool = False
-    protected: bool = False
-    custom: bool = False
-    kind: str = ''
-    folder: str = ''
-    reason: str = ''
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class AgentProtection(_Record):
-    """Turn protection for one agent on or off (off waits for the person)."""
-
-    on: bool = False
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
 class ProtectionState(_Record):
     """Whether the person stopped Blackbox (every agent's hooks then pass everything and record nothing) and since when (``blackbox stop`` / ``start``; the dashboard's Stop)."""
 
@@ -293,6 +276,9 @@ class Settings(_Record):
     notifications: NotificationPolicy = field(default_factory=NotificationPolicy)
     conversation_text: str = 'off'
     conversation_text_until: Optional[float] = None
+    auto_attach: Optional[bool] = None
+    record_prompt_text: bool = False
+    history_days: int = 30
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -305,6 +291,9 @@ class SettingsChange(_Record):
     block_severity: Optional[str] = None
     notifications: Optional[NotificationPolicy] = None
     conversation_text: Optional[str] = None
+    auto_attach: Optional[bool] = None
+    record_prompt_text: Optional[bool] = None
+    history_days: Optional[int] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -368,4 +357,4 @@ class FindingConversation(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["AddressUnblock", "Agent", "AgentAction", "AgentCoverage", "AgentInstance", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProtection", "AgentStop", "AppConnection", "AppTraffic", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "AutoBlock", "BlockedAddress", "BruteForce", "CataloguePermission", "CheckRequest", "ConversationTurn", "DiskUse", "ErrorBody", "Event", "FailedLogin", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "Freeze", "FreezeStatus", "Health", "HookAnswer", "Job", "KeptPrompt", "ListSizeAcceptance", "ListingAccepted", "NamedRule", "NetworkTraffic", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "PublicList", "RemoteAccess", "RemoteLock", "RemoteSettingsChange", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldSettingField", "ShieldSettingOption", "ShieldSettingUnread", "ShieldSettingValues", "ShieldSettingsChange", "ShieldSettingsForm", "ShieldStatus", "SshAccessStatus", "SshControl", "SshKey", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshLogin", "SshNote", "SshOrganisation", "SshSettingsChange", "SshUnreadable", "SystemStatus", "ThreatMatch", "ThreatStatus", "Unfreeze", "UnreadRule", "Verdict"]
+__all__ = ["AddressUnblock", "Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentStop", "AgentUnprotectedRun", "AppConnection", "AppTraffic", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "AttachedAgent", "AutoBlock", "BlockedAddress", "BruteForce", "CataloguePermission", "CheckRequest", "ConnectedAgent", "ConversationTurn", "DiskUse", "ErrorBody", "Event", "FailedLogin", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "Freeze", "FreezeStatus", "Health", "HookAnswer", "Job", "KeptPrompt", "ListSizeAcceptance", "ListingAccepted", "NamedRule", "NetworkTraffic", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "PublicList", "RemoteAccess", "RemoteLock", "RemoteSettingsChange", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldSettingField", "ShieldSettingOption", "ShieldSettingUnread", "ShieldSettingValues", "ShieldSettingsChange", "ShieldSettingsForm", "ShieldStatus", "SshAccessStatus", "SshControl", "SshKey", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshLogin", "SshNote", "SshOrganisation", "SshSettingsChange", "SshUnreadable", "SystemStatus", "ThreatMatch", "ThreatStatus", "Unfreeze", "UnreadRule", "Verdict"]

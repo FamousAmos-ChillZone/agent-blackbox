@@ -9,7 +9,7 @@ Contracts:
 * ``GET /api/v1/agents/instances/{id}`` — one instance; another instance's id answers 404 to an agent;
 * ``GET /api/v1/agents/coverage`` — the owner's: each coding agent kind and its processes running with no session;
   an agent is refused;
-* no record carries a prompt's text, a pid, a working folder path or a sandbox profile.
+* no record carries a prompt's text, a pid or a sandbox profile; the working folder is the owner's only.
 """
 
 from __future__ import annotations
@@ -59,7 +59,8 @@ def test_the_owner_reads_every_running_instance_each_session_followed_by_its_sub
     assert (first["kind"], first["status"], first["project"], first["sub_agents"]) == ("session", "live", "project-a", [SUB])
     assert items[1]["parent"] == A
     shown = repr(items)
-    assert "/Users/me" not in shown and "x.sb" not in shown and "pid" not in items[0]
+    assert "x.sb" not in shown and "pid" not in items[0]
+    assert items[0]["cwd"] == "/Users/me/project-a"   # the owner's own screen shows the working folder (§17, decided)
 
 
 def test_an_agent_reads_only_its_own_instance_and_the_sub_agents_it_started(v1):

@@ -163,7 +163,12 @@ export declare class Agents extends Namespace {
         since?: number;
         until?: number;
         outcome?: "refused" | "too-late" | "stopped";
+        kind?: "session" | "sub-agent";
     }): Promise<Page<m.AgentInstance>>;
+    /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
+    profile(agent: string, home: string, project?: string): Promise<m.AgentProfileDetail>;
+    /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
+    historyFacets(kind?: "session" | "sub-agent"): Promise<m.AgentHistoryFacets>;
     /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
     actions(id: string, options?: {
         limit?: number;
@@ -176,9 +181,18 @@ export declare class Agents extends Namespace {
     instance(id: string): Promise<m.AgentInstance>;
     /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
     coverage(): Promise<Page<m.AgentCoverage>>;
+    /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
+    unprotected(): Promise<Page<m.AgentUnprotectedRun>>;
     protect(id: string, on?: boolean): Promise<Change<m.Agent>>;
     /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
     forget(id: string): Promise<Change<m.Agent>>;
+    /** The Connected agents strip: one card per protected agent, whether it is active and its findings. */
+    connected(): Promise<Page<m.ConnectedAgent>>;
+    /** Whether new agents are protected automatically, the agents not protected, and the recent automatic ones. */
+    attachCoverage(): Promise<m.AgentAttachCoverage>;
+    /** Protect every agent, now and later (never one the person switched off): how many, and every error. A half that
+     * failed is still an answer, not a thrown error: read `errors`. */
+    protectAll(): Promise<m.AgentProtectAll>;
     rescan(): Promise<m.Job>;
     /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
      * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */

@@ -37,6 +37,16 @@ function bearer() {
   return bearerPromise;
 }
 
+/** How long a request may run: a long-poll is given the seconds it asked the engine to wait and a margin, any other
+ * PLAIN_TIMEOUT_MS. WHY: the agents screen's live view waits up to 25 s for the next change, and a flat 10 s cut it off
+ * as a failure on every quiet poll. */
+const PLAIN_TIMEOUT_MS = 10000;
+const WAIT_MARGIN_MS = 10000;
+function timeoutFor(query) {
+  const wait = Number(query && query.wait);
+  return wait > 0 ? wait * 1000 + WAIT_MARGIN_MS : PLAIN_TIMEOUT_MS;
+}
+
 /** The Requester the core namespaces call: same origin, the bearer, the error envelope as the client's errors. */
 export const requester = {
   async request(method, path, options = {}) {
@@ -44,7 +54,7 @@ export const requester = {
     const headers = { Accept: "application/json", "X-Blackbox-Token": await bearer() };
     if (options.body !== undefined) headers["content-type"] = "application/json";
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), options.timeoutMs || 10000);
+    const timer = setTimeout(() => controller.abort(), options.timeoutMs || timeoutFor(options.query));
     try {
       const answer = await fetch(path + query, { method, headers, credentials: "same-origin", signal: controller.signal,
                                                  body: options.body === undefined ? undefined : JSON.stringify(options.body) });

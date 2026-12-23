@@ -1,5 +1,7 @@
 """The public records of the agents screen's instances and coverage (engine SDK A3, design §17; DEC-298).
 
+* ``Agent`` / ``AgentProtection`` — an agent on this machine and whether Blackbox protects it, and the switch that
+  turns that on or off (moved here from ``records``: they are the agents screen's).
 * ``AgentInstance`` — one running or ended agent session or sub-agent, as ``agent_hooks.tracking`` keeps it
   (``agent_hooks.instances``): what the agents screen shows of it. Never a prompt's text, a process id, a full path or
   a sandbox profile: the project is the folder's NAME, the last action its redacted summary.
@@ -19,13 +21,57 @@ from .records import one_of
 
 
 @dataclass(frozen=True)
+class Agent:
+    """An agent on this machine: whether it is installed and whether Blackbox protects it."""
+
+    id: str
+    name: str = ""
+    installed: bool = False
+    protected: bool = False
+    custom: bool = False
+    #: The agent's kind (``hermes``, ``openclaw``, or ``custom`` for a developer's own), the folder it lives in (its
+    #: home or workspace; "" when none was found), and — when it is not installed — why, in words for the person.
+    kind: str = ""
+    folder: str = ""
+    reason: str = ""
+
+
+@dataclass(frozen=True)
+class AgentProtection:
+    """Turn protection for one agent on or off (off waits for the person)."""
+
+    on: bool
+
+
+@dataclass(frozen=True)
+class AgentAction:
+    """One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short
+    redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told.
+    ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt
+    the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch."""
+
+    at: float
+    kind: str = ""
+    tool: str = ""
+    what: str = ""
+    verdict: str = one_of("", "allow", "flag", "block", "too-late", default="")
+    reason: str = ""
+    late: bool = False
+    #: This entry's id (``agent_hooks.entry_id``: never its place, which a trim shifts); the kept-prompt read takes it.
+    entry_id: str = ""
+
+
+@dataclass(frozen=True)
 class AgentInstance:
     """One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``).
 
     ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``).
     ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in
     words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop
-    too late (they ran). ``root_note`` says when a program it started runs as root."""
+    too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type
+    (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest
+    timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the
+    config home it ran with, "" = the default) are the owner's only: "" for any other caller."""
 
     id: str
     agent: str
@@ -50,6 +96,28 @@ class AgentInstance:
     too_late: int = 0
     last_action: str = ""
     root_note: str = ""
+    type: str = ""
+    prompts: int = 0
+    latest_action: Optional[AgentAction] = None
+    cwd: str = ""
+    profile: str = ""
+    agent_name: str = ""   # the product's name, as the person reads it ("Claude Code", "Hermes")
+
+
+@dataclass(frozen=True)
+class AgentUnprotectedRun:
+    """One agent process running now with no Blackbox session (the owner's): its ``pid``, ``agent`` and product
+    ``name``, how it was started (``launch``), its config home (``profile``), when it ``started``, its working
+    ``folder``, and why it counts as unprotected (``reason``, plain words)."""
+
+    pid: int
+    agent: str
+    name: str = ""
+    launch: str = ""
+    profile: str = ""
+    started: float = 0.0
+    folder: str = ""
+    reason: str = ""
 
 
 @dataclass(frozen=True)
@@ -65,24 +133,6 @@ class AgentCoverage:
     last_event: Optional[float] = None
     events: int = 0
     unprotected_runs: int = 0
-
-
-@dataclass(frozen=True)
-class AgentAction:
-    """One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short
-    redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told.
-    ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt
-    the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch."""
-
-    at: float
-    kind: str = ""
-    tool: str = ""
-    what: str = ""
-    verdict: str = one_of("", "allow", "flag", "block", "too-late", default="")
-    reason: str = ""
-    late: bool = False
-    #: This entry's id (``agent_hooks.entry_id``: never its place, which a trim shifts); the kept-prompt read takes it.
-    entry_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -133,4 +183,147 @@ class AgentProcess:
     app_sandbox: Optional[bool] = None
 
 
-__all__ = ["AgentAction", "AgentCoverage", "AgentInstance", "AgentProblem", "AgentProcess", "AgentProfile"]
+@dataclass(frozen=True)
+class AgentFacet:
+    """One agent a history view can be narrowed to: its id and its display name."""
+
+    id: str
+    name: str = ""
+
+
+@dataclass(frozen=True)
+class AgentHistoryFacets:
+    """What a history view offers to narrow by (``agents.history_facets``): the agents and the project folder names
+    among every ended instance of one kind."""
+
+    agents: tuple[AgentFacet, ...] = ()
+    projects: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AgentInstructionFile:
+    """One instruction file in effect for a profile (CLAUDE.md, AGENTS.md, a rules file): where (``scope``: user,
+    project, above the project, rules), how big, when changed, and its ``text`` through Blackbox's redactor ("" when
+    larger than the reader's bound or unreadable; ``truncated`` then says so)."""
+
+    path: str
+    scope: str = ""
+    size: int = 0
+    modified: float = 0.0
+    text: str = ""
+    truncated: bool = False
+
+
+@dataclass(frozen=True)
+class AgentScopeSettings:
+    """One settings file of a profile (``scope`` user or project): its permission mode, allowed and denied tools, the
+    NAMES of its environment overrides, its model, the hooks in it (Blackbox's and others; ``hooks_off``: all hooks
+    switched off), the settings that skip the person's permission prompts and why Blackbox's hooks would not run as
+    written (``unloadable``)."""
+
+    path: str
+    scope: str = ""
+    permission_mode: str = ""
+    allowed: tuple[str, ...] = ()
+    denied: tuple[str, ...] = ()
+    env_names: tuple[str, ...] = ()
+    model: str = ""
+    blackbox_hooks: int = 0
+    other_hooks: int = 0
+    hooks_off: bool = False
+    skips_prompts: tuple[str, ...] = ()
+    unloadable: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AgentMcpServer:
+    """One MCP server a profile configures: its name, the file that configures it and how it starts (its command
+    line or URL, redacted)."""
+
+    name: str
+    source: str = ""
+    launch: str = ""
+
+
+@dataclass(frozen=True)
+class AgentProfileDetail:
+    """What one agent profile (an ``agent`` and its config ``home``, optionally for a ``project`` one of its sessions
+    ran in) actually runs under, read from the real files (the owner's): the ``program``, its ``version`` and code
+    signer (``signature`` in a sentence; ``signer_kind``, ``signer``, ``team``, ``verified`` — None: could not check —
+    and ``notarised``; ``signature_pending``: being checked, ask again), where its sessions are kept (the path only),
+    the flags of its running processes that skip prompts, its instruction files, settings, MCP servers, sub-agent and
+    skill definitions, and the risks those facts make, in sentences."""
+
+    agent: str
+    name: str = ""
+    home: str = ""
+    project: str = ""
+    program: str = ""
+    version: str = ""
+    signature: str = ""
+    signer_kind: str = ""
+    signer: str = ""
+    team: str = ""
+    verified: Optional[bool] = None
+    notarised: bool = False
+    signature_pending: bool = False
+    sessions_path: str = ""
+    sessions_exist: bool = False
+    running_flags: tuple[str, ...] = ()
+    instructions: tuple[AgentInstructionFile, ...] = ()
+    settings: tuple[AgentScopeSettings, ...] = ()
+    mcp_servers: tuple[AgentMcpServer, ...] = ()
+    definitions: tuple[str, ...] = ()
+    risks: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class AttachedAgent:
+    """One Hermes or OpenClaw agent as the coverage bar names it: its ``kind``, its folder (``target``) and a ``label``
+    for people ("Hermes · coder", "OpenClaw"); ``seq`` and ``at``: for one the sweep protected by itself, its place in
+    that list (rising by one each time) and when (0 otherwise)."""
+
+    kind: str
+    target: str = ""
+    label: str = ""
+    seq: int = 0
+    at: float = 0.0
+
+
+@dataclass(frozen=True)
+class AgentAttachCoverage:
+    """The coverage bar (the owner's): whether new agents are protected automatically (``auto_attach``; None while the
+    settings are not read yet, never "off"), each agent Blackbox does not protect that the person did not switch off,
+    and the recent automatic protections, newest last."""
+
+    auto_attach: Optional[bool] = None
+    unprotected: tuple[AttachedAgent, ...] = ()
+    recent: tuple[AttachedAgent, ...] = ()
+
+
+@dataclass(frozen=True)
+class AgentProtectAll:
+    """What "protect every agent, now and later" did: how many agents it protected, and every error (empty: all done)."""
+
+    protected: int = 0
+    errors: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ConnectedAgent:
+    """One card of the agents screen's Connected agents strip (the owner's): the agent's ``kind``, its ``folder`` and a
+    ``label`` ("" for a local agent with no protected folder), whether it is ``active`` now, how many ``findings`` it
+    has, whether it is ``local``, and whether it is the Hermes home Blackbox runs in (``blackbox_host``) or the one the
+    dashboard manages. Never the node's wallet address or community counts."""
+
+    kind: str
+    folder: str = ""
+    label: str = ""
+    active: bool = False
+    findings: int = 0
+    local: bool = False
+    blackbox_host: bool = False
+    dashboard_managed: bool = False
+
+
+__all__ = ["Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AttachedAgent", "ConnectedAgent"]

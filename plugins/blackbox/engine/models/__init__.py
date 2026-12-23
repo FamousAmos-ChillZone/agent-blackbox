@@ -14,12 +14,25 @@ plugins.blackbox.engine.contract``); the drift test fails until both are committ
 from __future__ import annotations
 
 from .agent_records import (
+    Agent,
     AgentAction,
+    AgentAttachCoverage,
     AgentCoverage,
+    AgentFacet,
+    AgentHistoryFacets,
     AgentInstance,
+    AgentInstructionFile,
+    AgentUnprotectedRun,
+    AgentMcpServer,
     AgentProblem,
     AgentProcess,
     AgentProfile,
+    AgentProfileDetail,
+    AgentProtectAll,
+    AgentProtection,
+    AgentScopeSettings,
+    AttachedAgent,
+    ConnectedAgent,
 )
 from .conversation_records import ConversationTurn, FindingConversation, KeptPrompt
 from .file_records import (
@@ -78,8 +91,6 @@ from .permission_records import (
 from .reading import BadRecord, read_record
 from .records import (
     MODELS,
-    Agent,
-    AgentProtection,
     Approval,
     ApprovalAnswer,
     ApprovalChallenge,
@@ -134,8 +145,10 @@ from .shield_settings_records import (
     ShieldSettingValues,
 )
 
-MODELS.update({model.__name__: model for model in (AgentInstance, AgentCoverage, AgentAction, AgentProblem, AgentProfile,
-                                                    AgentProcess)})   # the agents screen's records (A3)
+MODELS.update({model.__name__: model for model in (Agent, AgentProtection, AgentAction, AgentInstance, AgentCoverage, AgentProblem, AgentProfile,
+                                                    AgentProcess, AgentFacet, AgentHistoryFacets, AgentInstructionFile,
+                                                    AgentScopeSettings, AgentMcpServer, AgentProfileDetail, AttachedAgent,
+                                                    AgentAttachCoverage, AgentProtectAll, ConnectedAgent, AgentUnprotectedRun)})   # a nested record before its user   # the agents screen's records (A3)
 MODELS.update({model.__name__: model for model in (ConversationTurn, FindingConversation, KeptPrompt)})   # DEC-290
 MODELS.update({model.__name__: model for model in (   # the shields screen's events (§18)
     ShieldEventFact, ShieldEventStep, ShieldEventSession, ShieldEvent)})
@@ -157,13 +170,22 @@ __all__ = [
     "AddressUnblock",
     "Agent",
     "AgentAction",
+    "AgentAttachCoverage",
     "AgentCoverage",
+    "AgentFacet",
+    "AgentHistoryFacets",
     "AgentInstance",
+    "AgentInstructionFile",
+    "AgentMcpServer",
     "AgentProblem",
     "AgentProcess",
     "AgentProfile",
+    "AgentProfileDetail",
+    "AgentProtectAll",
     "AgentProtection",
+    "AgentScopeSettings",
     "AgentStop",
+    "AgentUnprotectedRun",
     "AppConnection",
     "AppTraffic",
     "Approval",
@@ -174,12 +196,14 @@ __all__ = [
     "AskChoice",
     "AskHeldBack",
     "AskRequest",
+    "AttachedAgent",
     "AutoBlock",
     "BadRecord",
     "BlockedAddress",
     "BruteForce",
     "CataloguePermission",
     "CheckRequest",
+    "ConnectedAgent",
     "ConversationTurn",
     "DiskUse",
     "ErrorBody",

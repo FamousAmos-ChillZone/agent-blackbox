@@ -4,6 +4,26 @@
 
 Back to [the reference](README.md).
 
+## `agents.attach_coverage`
+
+`GET /api/v1/agents/attach-coverage`
+
+Whether new agents are protected automatically, each agent Blackbox does not protect (never one the person switched off) and the recent automatic protections.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [AgentAttachCoverage](records.md#agentattachcoverage)
+
+## `agents.connected`
+
+`GET /api/v1/agents/connected`
+
+The Connected agents strip: one card per protected agent — whether it is active, its findings, whether it is the Hermes home Blackbox runs in.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object
+
 ## `agents.coverage`
 
 `GET /api/v1/agents/coverage`
@@ -27,6 +47,20 @@ Re-trust a developer's own agent (custom:<name>): forget which program its name 
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
+
+## `agents.history_facets`
+
+`GET /api/v1/agents/history/facets`
+
+The agents and project folders a history view of one kind offers to narrow by.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [AgentHistoryFacets](records.md#agenthistoryfacets)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `kind` | query | no | text | session (the default) or sub-agent. |
 
 ## `agents.instance`
 
@@ -79,6 +113,7 @@ The agent sessions running now (state=live, the default) or ended (state=ended, 
 | `since` | query | no | text | ended only: ended at or after this time (unix seconds). |
 | `until` | query | no | text | ended only: ended before this time (unix seconds). |
 | `outcome` | query | no | text | ended only: refused (Blackbox stopped an action), too-late, or stopped (either). |
+| `kind` | query | no | text | ended only: session (the default) or sub-agent. |
 
 ## `agents.kept_prompt`
 
@@ -119,6 +154,22 @@ One process by its id: whose agent session it belongs to, its program, its code 
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
 
+## `agents.profile`
+
+`GET /api/v1/agents/profiles/detail`
+
+What one agent profile runs under, read from the real files: its program and signer, instruction files (redacted), settings, MCP servers, definitions and the risks they make. Only a config home Blackbox knows.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [AgentProfileDetail](records.md#agentprofiledetail)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `agent` | query | yes | text | The agent (claude-code, codex,...). |
+| `home` | query | yes | text | The config home, as agents.profiles lists it. |
+| `project` | query | no | text | A project folder one of its sessions ran in (its project-level files too). |
+
 ## `agents.profiles`
 
 `GET /api/v1/agents/profiles`
@@ -144,6 +195,16 @@ Protect an agent, or stop protecting it (that waits for the person).
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
 
+## `agents.protect_all`
+
+`POST /api/v1/agents/protect-all`
+
+Protect every agent, now and later: protect new agents automatically from now on, and every agent found now except one the person switched off. Answers how many it protected and every error.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes
+- **Answers:** [AgentProtectAll](records.md#agentprotectall)
+
 ## `agents.rescan`
 
 `POST /api/v1/agents/rescan`
@@ -153,3 +214,13 @@ Look for agents again.
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** yes
 - **Answers:** [Job](records.md#job)
+
+## `agents.unprotected`
+
+`GET /api/v1/agents/unprotected`
+
+Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** object

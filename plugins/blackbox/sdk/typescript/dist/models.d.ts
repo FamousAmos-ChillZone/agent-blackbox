@@ -116,21 +116,6 @@ export interface PermissionChange {
     agents?: readonly string[];
     project?: string | null;
 }
-/** An agent on this machine: whether it is installed and whether Blackbox protects it. */
-export interface Agent {
-    id: string;
-    name?: string;
-    installed?: boolean;
-    protected?: boolean;
-    custom?: boolean;
-    kind?: string;
-    folder?: string;
-    reason?: string;
-}
-/** Turn protection for one agent on or off (off waits for the person). */
-export interface AgentProtection {
-    on: boolean;
-}
 /** One row of a shield's card: an icon and a state (``ok``, ``warn``, ``off`` …), its words, a second line, a logo (a path on this engine, "" when none). */
 export interface ShieldRow {
     icon?: string;
@@ -278,6 +263,9 @@ export interface Settings {
     notifications?: NotificationPolicy;
     conversation_text?: "off" | "this-dashboard" | "on";
     conversation_text_until?: number | null;
+    auto_attach?: boolean | null;
+    record_prompt_text?: boolean;
+    history_days?: number;
 }
 /** The settings to change; a field left out stays as it is. Lowering protection waits for the person. */
 export interface SettingsChange {
@@ -285,6 +273,9 @@ export interface SettingsChange {
     block_severity?: string | null;
     notifications?: NotificationPolicy | null;
     conversation_text?: string | null;
+    auto_attach?: boolean | null;
+    record_prompt_text?: boolean | null;
+    history_days?: number | null;
 }
 /** One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip. */
 export interface Event {
@@ -322,7 +313,33 @@ export interface ErrorBody {
     details?: Record<string, string>;
     param?: string;
 }
-/** One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. */
+/** An agent on this machine: whether it is installed and whether Blackbox protects it. */
+export interface Agent {
+    id: string;
+    name?: string;
+    installed?: boolean;
+    protected?: boolean;
+    custom?: boolean;
+    kind?: string;
+    folder?: string;
+    reason?: string;
+}
+/** Turn protection for one agent on or off (off waits for the person). */
+export interface AgentProtection {
+    on: boolean;
+}
+/** One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told. ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch. */
+export interface AgentAction {
+    at: number;
+    kind?: string;
+    tool?: string;
+    what?: string;
+    verdict?: "" | "allow" | "flag" | "block" | "too-late";
+    reason?: string;
+    late?: boolean;
+    entry_id?: string;
+}
+/** One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the config home it ran with, "" = the default) are the owner's only: "" for any other caller. */
 export interface AgentInstance {
     id: string;
     agent: string;
@@ -347,6 +364,12 @@ export interface AgentInstance {
     too_late?: number;
     last_action?: string;
     root_note?: string;
+    type?: string;
+    prompts?: number;
+    latest_action?: AgentAction | null;
+    cwd?: string;
+    profile?: string;
+    agent_name?: string;
 }
 /** One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``). */
 export interface AgentCoverage {
@@ -357,17 +380,6 @@ export interface AgentCoverage {
     last_event?: number | null;
     events?: number;
     unprotected_runs?: number;
-}
-/** One thing an instance did, as its timeline shows it: when, the hook event's ``kind``, the ``tool`` and a short redacted summary of ``what`` it did, Blackbox's ``verdict`` and, for a stop, the ``reason`` the agent was told. ``late``: it arrived after its instance had ended. ``entry_id``: the entry's one id. Never a prompt's text: a prompt the person chose to keep is read by its ``entry_id`` (``agents.kept_prompt``), behind the person's own switch. */
-export interface AgentAction {
-    at: number;
-    kind?: string;
-    tool?: string;
-    what?: string;
-    verdict?: "" | "allow" | "flag" | "block" | "too-late";
-    reason?: string;
-    late?: boolean;
-    entry_id?: string;
 }
 /** What keeps Blackbox's hooks from running in one agent home: its ``kind`` (hooks-off, managed-only, hooks-missing, hook-invalid, unreadable), the ``file`` it is in, in words (``detail``), and whether Blackbox can fix it. */
 export interface AgentProblem {
@@ -402,6 +414,111 @@ export interface AgentProcess {
     notarised?: boolean;
     sandboxed?: boolean | null;
     app_sandbox?: boolean | null;
+}
+/** One agent a history view can be narrowed to: its id and its display name. */
+export interface AgentFacet {
+    id: string;
+    name?: string;
+}
+/** What a history view offers to narrow by (``agents.history_facets``): the agents and the project folder names among every ended instance of one kind. */
+export interface AgentHistoryFacets {
+    agents?: readonly AgentFacet[];
+    projects?: readonly string[];
+}
+/** One instruction file in effect for a profile (CLAUDE.md, AGENTS.md, a rules file): where (``scope``: user, project, above the project, rules), how big, when changed, and its ``text`` through Blackbox's redactor ("" when larger than the reader's bound or unreadable; ``truncated`` then says so). */
+export interface AgentInstructionFile {
+    path: string;
+    scope?: string;
+    size?: number;
+    modified?: number;
+    text?: string;
+    truncated?: boolean;
+}
+/** One settings file of a profile (``scope`` user or project): its permission mode, allowed and denied tools, the NAMES of its environment overrides, its model, the hooks in it (Blackbox's and others; ``hooks_off``: all hooks switched off), the settings that skip the person's permission prompts and why Blackbox's hooks would not run as written (``unloadable``). */
+export interface AgentScopeSettings {
+    path: string;
+    scope?: string;
+    permission_mode?: string;
+    allowed?: readonly string[];
+    denied?: readonly string[];
+    env_names?: readonly string[];
+    model?: string;
+    blackbox_hooks?: number;
+    other_hooks?: number;
+    hooks_off?: boolean;
+    skips_prompts?: readonly string[];
+    unloadable?: readonly string[];
+}
+/** One MCP server a profile configures: its name, the file that configures it and how it starts (its command line or URL, redacted). */
+export interface AgentMcpServer {
+    name: string;
+    source?: string;
+    launch?: string;
+}
+/** What one agent profile (an ``agent`` and its config ``home``, optionally for a ``project`` one of its sessions ran in) actually runs under, read from the real files (the owner's): the ``program``, its ``version`` and code signer (``signature`` in a sentence; ``signer_kind``, ``signer``, ``team``, ``verified`` — None: could not check — and ``notarised``; ``signature_pending``: being checked, ask again), where its sessions are kept (the path only), the flags of its running processes that skip prompts, its instruction files, settings, MCP servers, sub-agent and skill definitions, and the risks those facts make, in sentences. */
+export interface AgentProfileDetail {
+    agent: string;
+    name?: string;
+    home?: string;
+    project?: string;
+    program?: string;
+    version?: string;
+    signature?: string;
+    signer_kind?: string;
+    signer?: string;
+    team?: string;
+    verified?: boolean | null;
+    notarised?: boolean;
+    signature_pending?: boolean;
+    sessions_path?: string;
+    sessions_exist?: boolean;
+    running_flags?: readonly string[];
+    instructions?: readonly AgentInstructionFile[];
+    settings?: readonly AgentScopeSettings[];
+    mcp_servers?: readonly AgentMcpServer[];
+    definitions?: readonly string[];
+    risks?: readonly string[];
+}
+/** One Hermes or OpenClaw agent as the coverage bar names it: its ``kind``, its folder (``target``) and a ``label`` for people ("Hermes · coder", "OpenClaw"); ``seq`` and ``at``: for one the sweep protected by itself, its place in that list (rising by one each time) and when (0 otherwise). */
+export interface AttachedAgent {
+    kind: string;
+    target?: string;
+    label?: string;
+    seq?: number;
+    at?: number;
+}
+/** The coverage bar (the owner's): whether new agents are protected automatically (``auto_attach``; None while the settings are not read yet, never "off"), each agent Blackbox does not protect that the person did not switch off, and the recent automatic protections, newest last. */
+export interface AgentAttachCoverage {
+    auto_attach?: boolean | null;
+    unprotected?: readonly AttachedAgent[];
+    recent?: readonly AttachedAgent[];
+}
+/** What "protect every agent, now and later" did: how many agents it protected, and every error (empty: all done). */
+export interface AgentProtectAll {
+    protected?: number;
+    errors?: readonly string[];
+}
+/** One card of the agents screen's Connected agents strip (the owner's): the agent's ``kind``, its ``folder`` and a ``label`` ("" for a local agent with no protected folder), whether it is ``active`` now, how many ``findings`` it has, whether it is ``local``, and whether it is the Hermes home Blackbox runs in (``blackbox_host``) or the one the dashboard manages. Never the node's wallet address or community counts. */
+export interface ConnectedAgent {
+    kind: string;
+    folder?: string;
+    label?: string;
+    active?: boolean;
+    findings?: number;
+    local?: boolean;
+    blackbox_host?: boolean;
+    dashboard_managed?: boolean;
+}
+/** One agent process running now with no Blackbox session (the owner's): its ``pid``, ``agent`` and product ``name``, how it was started (``launch``), its config home (``profile``), when it ``started``, its working ``folder``, and why it counts as unprotected (``reason``, plain words). */
+export interface AgentUnprotectedRun {
+    pid: number;
+    agent: string;
+    name?: string;
+    launch?: string;
+    profile?: string;
+    started?: number;
+    folder?: string;
+    reason?: string;
 }
 /** One turn of the conversation around a finding. */
 export interface ConversationTurn {

@@ -44,6 +44,16 @@ One thing an instance did, as its timeline shows it: when, the hook event's ``ki
 | `verdict` | `` \| `allow` \| `flag` \| `block` \| `too-late` | no |
 | `what` | text | no |
 
+## AgentAttachCoverage
+
+The coverage bar (the owner's): whether new agents are protected automatically (``auto_attach``; None while the settings are not read yet, never "off"), each agent Blackbox does not protect that the person did not switch off, and the recent automatic protections, newest last.
+
+| Field | Type | Always there |
+|---|---|---|
+| `auto_attach` | true or false or null | no |
+| `recent` | list of [AttachedAgent](records.md#attachedagent) | no |
+| `unprotected` | list of [AttachedAgent](records.md#attachedagent) | no |
+
 ## AgentCoverage
 
 One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``).
@@ -58,14 +68,34 @@ One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in
 | `state` | text | no |
 | `unprotected_runs` | whole number | no |
 
+## AgentFacet
+
+One agent a history view can be narrowed to: its id and its display name.
+
+| Field | Type | Always there |
+|---|---|---|
+| `id` | text | yes |
+| `name` | text | no |
+
+## AgentHistoryFacets
+
+What a history view offers to narrow by (``agents.history_facets``): the agents and the project folder names among every ended instance of one kind.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agents` | list of [AgentFacet](records.md#agentfacet) | no |
+| `projects` | list of text | no |
+
 ## AgentInstance
 
-One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root.
+One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the config home it ran with, "" = the default) are the owner's only: "" for any other caller.
 
 | Field | Type | Always there |
 |---|---|---|
 | `agent` | text | yes |
+| `agent_name` | text | no |
 | `checked` | whole number | no |
+| `cwd` | text | no |
 | `end_reason` | text | no |
 | `ended` | number or null | no |
 | `flagged` | whole number | no |
@@ -73,10 +103,13 @@ One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", i
 | `kind` | `session` \| `sub-agent` | yes |
 | `last` | number | no |
 | `last_action` | text | no |
+| `latest_action` | [AgentAction](records.md#agentaction) or null | no |
 | `launch` | text | no |
 | `model` | text | no |
 | `parent` | text | no |
+| `profile` | text | no |
 | `project` | text | no |
+| `prompts` | whole number | no |
 | `protection` | `sandboxed` \| `shells` \| `hooks` | no |
 | `protection_label` | text | no |
 | `refused` | whole number | no |
@@ -86,7 +119,31 @@ One agent session (``kind`` "session") or a sub-agent it started ("sub-agent", i
 | `sub_agents` | list of text | no |
 | `task` | text | no |
 | `too_late` | whole number | no |
+| `type` | text | no |
 | `waiting_for` | text | no |
+
+## AgentInstructionFile
+
+One instruction file in effect for a profile (CLAUDE.md, AGENTS.md, a rules file): where (``scope``: user, project, above the project, rules), how big, when changed, and its ``text`` through Blackbox's redactor ("" when larger than the reader's bound or unreadable; ``truncated`` then says so).
+
+| Field | Type | Always there |
+|---|---|---|
+| `modified` | number | no |
+| `path` | text | yes |
+| `scope` | text | no |
+| `size` | whole number | no |
+| `text` | text | no |
+| `truncated` | true or false | no |
+
+## AgentMcpServer
+
+One MCP server a profile configures: its name, the file that configures it and how it starts (its command line or URL, redacted).
+
+| Field | Type | Always there |
+|---|---|---|
+| `launch` | text | no |
+| `name` | text | yes |
+| `source` | text | no |
 
 ## AgentProblem
 
@@ -134,6 +191,43 @@ One config home of one agent (the owner's: it names folders): its hook config, w
 | `hooked` | true or false | no |
 | `problems` | list of [AgentProblem](records.md#agentproblem) | no |
 
+## AgentProfileDetail
+
+What one agent profile (an ``agent`` and its config ``home``, optionally for a ``project`` one of its sessions ran in) actually runs under, read from the real files (the owner's): the ``program``, its ``version`` and code signer (``signature`` in a sentence; ``signer_kind``, ``signer``, ``team``, ``verified`` — None: could not check — and ``notarised``; ``signature_pending``: being checked, ask again), where its sessions are kept (the path only), the flags of its running processes that skip prompts, its instruction files, settings, MCP servers, sub-agent and skill definitions, and the risks those facts make, in sentences.
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | yes |
+| `definitions` | list of text | no |
+| `home` | text | no |
+| `instructions` | list of [AgentInstructionFile](records.md#agentinstructionfile) | no |
+| `mcp_servers` | list of [AgentMcpServer](records.md#agentmcpserver) | no |
+| `name` | text | no |
+| `notarised` | true or false | no |
+| `program` | text | no |
+| `project` | text | no |
+| `risks` | list of text | no |
+| `running_flags` | list of text | no |
+| `sessions_exist` | true or false | no |
+| `sessions_path` | text | no |
+| `settings` | list of [AgentScopeSettings](records.md#agentscopesettings) | no |
+| `signature` | text | no |
+| `signature_pending` | true or false | no |
+| `signer` | text | no |
+| `signer_kind` | text | no |
+| `team` | text | no |
+| `verified` | true or false or null | no |
+| `version` | text | no |
+
+## AgentProtectAll
+
+What "protect every agent, now and later" did: how many agents it protected, and every error (empty: all done).
+
+| Field | Type | Always there |
+|---|---|---|
+| `errors` | list of text | no |
+| `protected` | whole number | no |
+
 ## AgentProtection
 
 Turn protection for one agent on or off (off waits for the person).
@@ -142,6 +236,25 @@ Turn protection for one agent on or off (off waits for the person).
 |---|---|---|
 | `on` | true or false | yes |
 
+## AgentScopeSettings
+
+One settings file of a profile (``scope`` user or project): its permission mode, allowed and denied tools, the NAMES of its environment overrides, its model, the hooks in it (Blackbox's and others; ``hooks_off``: all hooks switched off), the settings that skip the person's permission prompts and why Blackbox's hooks would not run as written (``unloadable``).
+
+| Field | Type | Always there |
+|---|---|---|
+| `allowed` | list of text | no |
+| `blackbox_hooks` | whole number | no |
+| `denied` | list of text | no |
+| `env_names` | list of text | no |
+| `hooks_off` | true or false | no |
+| `model` | text | no |
+| `other_hooks` | whole number | no |
+| `path` | text | yes |
+| `permission_mode` | text | no |
+| `scope` | text | no |
+| `skips_prompts` | list of text | no |
+| `unloadable` | list of text | no |
+
 ## AgentStop
 
 A running agent instance to stop so it restarts with its new permissions (the person confirms it).
@@ -149,6 +262,21 @@ A running agent instance to stop so it restarts with its new permissions (the pe
 | Field | Type | Always there |
 |---|---|---|
 | `instance` | text | yes |
+
+## AgentUnprotectedRun
+
+One agent process running now with no Blackbox session (the owner's): its ``pid``, ``agent`` and product ``name``, how it was started (``launch``), its config home (``profile``), when it ``started``, its working ``folder``, and why it counts as unprotected (``reason``, plain words).
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | yes |
+| `folder` | text | no |
+| `launch` | text | no |
+| `name` | text | no |
+| `pid` | whole number | yes |
+| `profile` | text | no |
+| `reason` | text | no |
+| `started` | number | no |
 
 ## AppConnection
 
@@ -260,6 +388,18 @@ What an agent asks for: one capability, what it is for, and why.
 | `reason` | text | no |
 | `what` | text | no |
 
+## AttachedAgent
+
+One Hermes or OpenClaw agent as the coverage bar names it: its ``kind``, its folder (``target``) and a ``label`` for people ("Hermes · coder", "OpenClaw"); ``seq`` and ``at``: for one the sweep protected by itself, its place in that list (rising by one each time) and when (0 otherwise).
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | no |
+| `kind` | text | yes |
+| `label` | text | no |
+| `seq` | whole number | no |
+| `target` | text | no |
+
 ## AutoBlock
 
 Whether the automatic block is in force now, and ``because`` of what (``ssh-access``: SSH access's level puts it in force, so it can not be switched off here).
@@ -321,6 +461,21 @@ An action to judge: the tool and its arguments as the agent would run it. ``args
 | `cwd` | text | no |
 | `session` | text or null | no |
 | `tool` | text | yes |
+
+## ConnectedAgent
+
+One card of the agents screen's Connected agents strip (the owner's): the agent's ``kind``, its ``folder`` and a ``label`` ("" for a local agent with no protected folder), whether it is ``active`` now, how many ``findings`` it has, whether it is ``local``, and whether it is the Hermes home Blackbox runs in (``blackbox_host``) or the one the dashboard manages. Never the node's wallet address or community counts.
+
+| Field | Type | Always there |
+|---|---|---|
+| `active` | true or false | no |
+| `blackbox_host` | true or false | no |
+| `dashboard_managed` | true or false | no |
+| `findings` | whole number | no |
+| `folder` | text | no |
+| `kind` | text | yes |
+| `label` | text | no |
+| `local` | true or false | no |
 
 ## ConversationTurn
 
@@ -878,11 +1033,14 @@ The protection settings a client may read and set (sharing consent is not one: o
 
 | Field | Type | Always there |
 |---|---|---|
+| `auto_attach` | true or false or null | no |
 | `block_severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no |
 | `conversation_text` | `off` \| `this-dashboard` \| `on` | no |
 | `conversation_text_until` | number or null | no |
+| `history_days` | whole number | no |
 | `mode` | `audit` \| `block` | yes |
 | `notifications` | [NotificationPolicy](records.md#notificationpolicy) | no |
+| `record_prompt_text` | true or false | no |
 
 ## SettingsChange
 
@@ -890,10 +1048,13 @@ The settings to change; a field left out stays as it is. Lowering protection wai
 
 | Field | Type | Always there |
 |---|---|---|
+| `auto_attach` | true or false or null | no |
 | `block_severity` | text or null | no |
 | `conversation_text` | text or null | no |
+| `history_days` | whole number or null | no |
 | `mode` | text or null | no |
 | `notifications` | [NotificationPolicy](records.md#notificationpolicy) or null | no |
+| `record_prompt_text` | true or false or null | no |
 
 ## ShieldEvent
 

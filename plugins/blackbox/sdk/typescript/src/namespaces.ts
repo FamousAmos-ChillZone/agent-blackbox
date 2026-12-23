@@ -224,10 +224,19 @@ export class Agents extends Namespace {
   list(): Promise<Page<m.Agent>> { return this.fetchPage("/api/v1/agents"); }
   /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
   instances(options: { state?: "live" | "ended"; limit?: number; cursor?: string | null; wait?: number; agent?: string;
-    project?: string; since?: number; until?: number; outcome?: "refused" | "too-late" | "stopped" } = {}): Promise<Page<m.AgentInstance>> {
+    project?: string; since?: number; until?: number; outcome?: "refused" | "too-late" | "stopped";
+    kind?: "session" | "sub-agent" } = {}): Promise<Page<m.AgentInstance>> {
     return this.fetchPage("/api/v1/agents/instances", { state: options.state ?? "live", limit: options.limit ?? 20,
       cursor: options.cursor, wait: options.wait, agent: options.agent, project: options.project, since: options.since,
-      until: options.until, outcome: options.outcome });
+      until: options.until, outcome: options.outcome, kind: options.kind });
+  }
+  /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
+  profile(agent: string, home: string, project?: string): Promise<m.AgentProfileDetail> {
+    return this.fetchOne("/api/v1/agents/profiles/detail", { agent, home, project });
+  }
+  /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
+  historyFacets(kind: "session" | "sub-agent" = "session"): Promise<m.AgentHistoryFacets> {
+    return this.fetchOne("/api/v1/agents/history/facets", { kind });
   }
   /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
   actions(id: string, options: { limit?: number; cursor?: string | null } = {}): Promise<Page<m.AgentAction>> {
@@ -240,9 +249,18 @@ export class Agents extends Namespace {
   instance(id: string): Promise<m.AgentInstance> { return this.fetchOne(`/api/v1/agents/instances/${one(id)}`); }
   /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
   coverage(): Promise<Page<m.AgentCoverage>> { return this.fetchPage("/api/v1/agents/coverage"); }
+  /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
+  unprotected(): Promise<Page<m.AgentUnprotectedRun>> { return this.fetchPage("/api/v1/agents/unprotected"); }
   protect(id: string, on = true): Promise<Change<m.Agent>> { return this.change(`/api/v1/agents/${one(id)}/protection`, { on }); }
   /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
   forget(id: string): Promise<Change<m.Agent>> { return this.change(`/api/v1/agents/${one(id)}/forget`, {}); }
+  /** The Connected agents strip: one card per protected agent, whether it is active and its findings. */
+  connected(): Promise<Page<m.ConnectedAgent>> { return this.fetchPage("/api/v1/agents/connected"); }
+  /** Whether new agents are protected automatically, the agents not protected, and the recent automatic ones. */
+  attachCoverage(): Promise<m.AgentAttachCoverage> { return this.fetchOne("/api/v1/agents/attach-coverage"); }
+  /** Protect every agent, now and later (never one the person switched off): how many, and every error. A half that
+   * failed is still an answer, not a thrown error: read `errors`. */
+  protectAll(): Promise<m.AgentProtectAll> { return this.post("/api/v1/agents/protect-all", {}); }
   rescan(): Promise<m.Job> { return this.post("/api/v1/agents/rescan", {}); }
   /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
    * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */

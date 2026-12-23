@@ -106,6 +106,34 @@
         ],
         "type": "object"
       },
+      "AgentAttachCoverage": {
+        "description": "The coverage bar (the owner's): whether new agents are protected automatically (``auto_attach``; None while the settings are not read yet, never \"off\"), each agent Blackbox does not protect that the person did not switch off, and the recent automatic protections, newest last.",
+        "properties": {
+          "auto_attach": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/AttachedAgent"
+            },
+            "type": "array"
+          },
+          "unprotected": {
+            "items": {
+              "$ref": "#/components/schemas/AttachedAgent"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "AgentCoverage": {
         "description": "One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``).",
         "properties": {
@@ -143,14 +171,53 @@
         ],
         "type": "object"
       },
+      "AgentFacet": {
+        "description": "One agent a history view can be narrowed to: its id and its display name.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "AgentHistoryFacets": {
+        "description": "What a history view offers to narrow by (``agents.history_facets``): the agents and the project folder names among every ended instance of one kind.",
+        "properties": {
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentFacet"
+            },
+            "type": "array"
+          },
+          "projects": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "AgentInstance": {
-        "description": "One agent session (``kind`` \"session\") or a sub-agent it started (\"sub-agent\", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root.",
+        "description": "One agent session (``kind`` \"session\") or a sub-agent it started (\"sub-agent\", its session in ``parent``). ``status`` is live, waiting (for its person: ``waiting_for`` says for what) or ended (``ended``, ``end_reason``). ``protection`` is how it runs: in the OS sandbox, only its shells sandboxed, or with Blackbox's hooks only, said in words in ``protection_label``. The counts are its tool calls Blackbox judged, stopped, flagged, and decided to stop too late (they ran). ``root_note`` says when a program it started runs as root. ``type`` is a sub-agent's type (Explore, …) or an agent's --agent name; ``prompts`` how many prompts it was given; ``latest_action`` its newest timeline entry (``last_action`` the same as one summary line). ``cwd`` (its working folder) and ``profile`` (the config home it ran with, \"\" = the default) are the owner's only: \"\" for any other caller.",
         "properties": {
           "agent": {
             "type": "string"
           },
+          "agent_name": {
+            "type": "string"
+          },
           "checked": {
             "type": "integer"
+          },
+          "cwd": {
+            "type": "string"
           },
           "end_reason": {
             "type": "string"
@@ -184,6 +251,16 @@
           "last_action": {
             "type": "string"
           },
+          "latest_action": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentAction"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "launch": {
             "type": "string"
           },
@@ -193,8 +270,14 @@
           "parent": {
             "type": "string"
           },
+          "profile": {
+            "type": "string"
+          },
           "project": {
             "type": "string"
+          },
+          "prompts": {
+            "type": "integer"
           },
           "protection": {
             "enum": [
@@ -236,6 +319,9 @@
           "too_late": {
             "type": "integer"
           },
+          "type": {
+            "type": "string"
+          },
           "waiting_for": {
             "type": "string"
           }
@@ -245,6 +331,51 @@
           "agent",
           "kind",
           "status"
+        ],
+        "type": "object"
+      },
+      "AgentInstructionFile": {
+        "description": "One instruction file in effect for a profile (CLAUDE.md, AGENTS.md, a rules file): where (``scope``: user, project, above the project, rules), how big, when changed, and its ``text`` through Blackbox's redactor (\"\" when larger than the reader's bound or unreadable; ``truncated`` then says so).",
+        "properties": {
+          "modified": {
+            "type": "number"
+          },
+          "path": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "AgentMcpServer": {
+        "description": "One MCP server a profile configures: its name, the file that configures it and how it starts (its command line or URL, redacted).",
+        "properties": {
+          "launch": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
         ],
         "type": "object"
       },
@@ -375,6 +506,118 @@
         ],
         "type": "object"
       },
+      "AgentProfileDetail": {
+        "description": "What one agent profile (an ``agent`` and its config ``home``, optionally for a ``project`` one of its sessions ran in) actually runs under, read from the real files (the owner's): the ``program``, its ``version`` and code signer (``signature`` in a sentence; ``signer_kind``, ``signer``, ``team``, ``verified`` — None: could not check — and ``notarised``; ``signature_pending``: being checked, ask again), where its sessions are kept (the path only), the flags of its running processes that skip prompts, its instruction files, settings, MCP servers, sub-agent and skill definitions, and the risks those facts make, in sentences.",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "definitions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "home": {
+            "type": "string"
+          },
+          "instructions": {
+            "items": {
+              "$ref": "#/components/schemas/AgentInstructionFile"
+            },
+            "type": "array"
+          },
+          "mcp_servers": {
+            "items": {
+              "$ref": "#/components/schemas/AgentMcpServer"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notarised": {
+            "type": "boolean"
+          },
+          "program": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "risks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "running_flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sessions_exist": {
+            "type": "boolean"
+          },
+          "sessions_path": {
+            "type": "string"
+          },
+          "settings": {
+            "items": {
+              "$ref": "#/components/schemas/AgentScopeSettings"
+            },
+            "type": "array"
+          },
+          "signature": {
+            "type": "string"
+          },
+          "signature_pending": {
+            "type": "boolean"
+          },
+          "signer": {
+            "type": "string"
+          },
+          "signer_kind": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "verified": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "agent"
+        ],
+        "type": "object"
+      },
+      "AgentProtectAll": {
+        "description": "What \"protect every agent, now and later\" did: how many agents it protected, and every error (empty: all done).",
+        "properties": {
+          "errors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "protected": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "AgentProtection": {
         "description": "Turn protection for one agent on or off (off waits for the person).",
         "properties": {
@@ -387,6 +630,66 @@
         ],
         "type": "object"
       },
+      "AgentScopeSettings": {
+        "description": "One settings file of a profile (``scope`` user or project): its permission mode, allowed and denied tools, the NAMES of its environment overrides, its model, the hooks in it (Blackbox's and others; ``hooks_off``: all hooks switched off), the settings that skip the person's permission prompts and why Blackbox's hooks would not run as written (``unloadable``).",
+        "properties": {
+          "allowed": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "blackbox_hooks": {
+            "type": "integer"
+          },
+          "denied": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "env_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hooks_off": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string"
+          },
+          "other_hooks": {
+            "type": "integer"
+          },
+          "path": {
+            "type": "string"
+          },
+          "permission_mode": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "skips_prompts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "unloadable": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
       "AgentStop": {
         "description": "A running agent instance to stop so it restarts with its new permissions (the person confirms it).",
         "properties": {
@@ -396,6 +699,40 @@
         },
         "required": [
           "instance"
+        ],
+        "type": "object"
+      },
+      "AgentUnprotectedRun": {
+        "description": "One agent process running now with no Blackbox session (the owner's): its ``pid``, ``agent`` and product ``name``, how it was started (``launch``), its config home (``profile``), when it ``started``, its working ``folder``, and why it counts as unprotected (``reason``, plain words).",
+        "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "launch": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "profile": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "started": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pid",
+          "agent"
         ],
         "type": "object"
       },
@@ -648,6 +985,30 @@
         ],
         "type": "object"
       },
+      "AttachedAgent": {
+        "description": "One Hermes or OpenClaw agent as the coverage bar names it: its ``kind``, its folder (``target``) and a ``label`` for people (\"Hermes · coder\", \"OpenClaw\"); ``seq`` and ``at``: for one the sweep protected by itself, its place in that list (rising by one each time) and when (0 otherwise).",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
       "AutoBlock": {
         "description": "Whether the automatic block is in force now, and ``because`` of what (``ssh-access``: SSH access's level puts it in force, so it can not be switched off here).",
         "properties": {
@@ -797,6 +1158,39 @@
         },
         "required": [
           "tool"
+        ],
+        "type": "object"
+      },
+      "ConnectedAgent": {
+        "description": "One card of the agents screen's Connected agents strip (the owner's): the agent's ``kind``, its ``folder`` and a ``label`` (\"\" for a local agent with no protected folder), whether it is ``active`` now, how many ``findings`` it has, whether it is ``local``, and whether it is the Hermes home Blackbox runs in (``blackbox_host``) or the one the dashboard manages. Never the node's wallet address or community counts.",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "blackbox_host": {
+            "type": "boolean"
+          },
+          "dashboard_managed": {
+            "type": "boolean"
+          },
+          "findings": {
+            "type": "integer"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "local": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind"
         ],
         "type": "object"
       },
@@ -2133,6 +2527,16 @@
       "Settings": {
         "description": "The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client).",
         "properties": {
+          "auto_attach": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "block_severity": {
             "enum": [
               "info",
@@ -2161,6 +2565,9 @@
               }
             ]
           },
+          "history_days": {
+            "type": "integer"
+          },
           "mode": {
             "enum": [
               "audit",
@@ -2170,6 +2577,9 @@
           },
           "notifications": {
             "$ref": "#/components/schemas/NotificationPolicy"
+          },
+          "record_prompt_text": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -2180,6 +2590,16 @@
       "SettingsChange": {
         "description": "The settings to change; a field left out stays as it is. Lowering protection waits for the person.",
         "properties": {
+          "auto_attach": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "block_severity": {
             "anyOf": [
               {
@@ -2200,6 +2620,16 @@
               }
             ]
           },
+          "history_days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "mode": {
             "anyOf": [
               {
@@ -2214,6 +2644,16 @@
             "anyOf": [
               {
                 "$ref": "#/components/schemas/NotificationPolicy"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "record_prompt_text": {
+            "anyOf": [
+              {
+                "type": "boolean"
               },
               {
                 "type": "null"
@@ -3249,6 +3689,95 @@
         ]
       }
     },
+    "/api/v1/agents/attach-coverage": {
+      "get": {
+        "operationId": "agents.attach_coverage",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentAttachCoverage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Whether new agents are protected automatically, each agent Blackbox does not protect (never one the person switched off) and the recent automatic protections.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/agents/connected": {
+      "get": {
+        "operationId": "agents.connected",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/ConnectedAgent"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The Connected agents strip: one card per protected agent — whether it is active, its findings, whether it is the Hermes home Blackbox runs in.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/agents/coverage": {
       "get": {
         "operationId": "agents.coverage",
@@ -3298,6 +3827,49 @@
           }
         ],
         "summary": "Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no Blackbox session now.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/agents/history/facets": {
+      "get": {
+        "operationId": "agents.history_facets",
+        "parameters": [
+          {
+            "description": "session (the default) or sub-agent.",
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentHistoryFacets"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The agents and project folders a history view of one kind offers to narrow by.",
         "tags": [
           "agents"
         ],
@@ -3386,6 +3958,15 @@
             "description": "ended only: refused (Blackbox stopped an action), too-late, or stopped (either).",
             "in": "query",
             "name": "outcome",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "ended only: session (the default) or sub-agent.",
+            "in": "query",
+            "name": "kind",
             "required": false,
             "schema": {
               "type": "string"
@@ -3729,6 +4310,99 @@
         ]
       }
     },
+    "/api/v1/agents/profiles/detail": {
+      "get": {
+        "operationId": "agents.profile",
+        "parameters": [
+          {
+            "description": "The agent (claude-code, codex, ...).",
+            "in": "query",
+            "name": "agent",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The config home, as agents.profiles lists it.",
+            "in": "query",
+            "name": "home",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "A project folder one of its sessions ran in (its project-level files too).",
+            "in": "query",
+            "name": "project",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProfileDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "What one agent profile runs under, read from the real files: its program and signer, instruction files (redacted), settings, MCP servers, definitions and the risks they make. Only a config home Blackbox knows.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/agents/protect-all": {
+      "post": {
+        "operationId": "agents.protect_all",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentProtectAll"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Protect every agent, now and later: protect new agents automatically from now on, and every agent found now except one the person switched off. Answers how many it protected and every error.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/agents/rescan": {
       "post": {
         "operationId": "agents.rescan",
@@ -3753,6 +4427,63 @@
           }
         ],
         "summary": "Look for agents again.",
+        "tags": [
+          "agents"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/agents/unprotected": {
+      "get": {
+        "operationId": "agents.unprotected",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "items": {
+                      "items": {
+                        "$ref": "#/components/schemas/AgentUnprotectedRun"
+                      },
+                      "type": "array"
+                    },
+                    "next_cursor": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "total": {
+                      "description": "How many there are in all, when the engine can tell it exactly.",
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "items"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why.",
         "tags": [
           "agents"
         ],

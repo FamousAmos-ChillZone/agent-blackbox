@@ -139,6 +139,18 @@ def _protect_agent(call: Call) -> Any:
     return outcome(call, result) if result else answers.error(call.request, 404, "not_found", "no such agent")
 
 
+def _protect_all(call: Call) -> Any:
+    """Protect every agent: it takes no fields, and one it does not take is refused by name (like every v1 body)."""
+    try:
+        body = json.loads(call.body or b"{}")
+    except ValueError:
+        body = None
+    if not isinstance(body, dict) or body:
+        extra = next(iter(body), "") if isinstance(body, dict) else ""
+        return answers.error(call.request, 400, "invalid_request", "protect-all takes no fields", param=str(extra))
+    return answers.ok(call.front.configuration.protect_all())
+
+
 def _forget_agent(call: Call) -> Any:
     result = call.front.configuration.forget_custom(call.ident)
     return outcome(call, result) if result else answers.error(call.request, 404, "not_found",
@@ -152,6 +164,8 @@ CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for nam
     "shields.settings": _shield_settings,
     "shields.update_settings": _update_shield_settings,
     "agents.protect": _protect_agent,
+    "agents.attach_coverage": lambda call: answers.ok(call.front.configuration.attach_coverage()),
+    "agents.protect_all": _protect_all,
     "agents.forget": _forget_agent,
     "protection.get": lambda call: answers.ok(call.front.configuration.protection_state()),
     "protection.set": lambda call: outcome(call, call.front.configuration.set_protection(

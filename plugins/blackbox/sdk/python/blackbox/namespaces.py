@@ -206,14 +206,18 @@ class Agents(_Namespace):
 
     def instances(self, state: str = "live", limit: int = 20, cursor: Optional[str] = None, *, wait: float = 0,
                   agent: str = "", project: str = "", since: float = 0, until: float = 0,
-                  outcome: str = "") -> Page[models.AgentInstance]:
+                  outcome: str = "", kind: str = "") -> Page[models.AgentInstance]:
         """The agent sessions running now (``state="live"``; pass the page's ``next_cursor`` back with ``wait`` seconds,
         at most 25, to wait for the next change) or ended (``"ended"``, newest first, a page at a time, narrowed by
-        ``agent``, ``project``, ``since`` / ``until`` and ``outcome``: refused, too-late or stopped). An agent's own
-        client sees only its own instance."""
+        ``agent``, ``project``, ``since`` / ``until``, ``outcome`` (refused, too-late or stopped) and ``kind``: session,
+        the default, or sub-agent). An agent's own client sees only its own instance."""
         return self._list("/api/v1/agents/instances", models.AgentInstance, state=state, limit=limit, cursor=cursor,
                           wait=wait or None, agent=agent or None, project=project or None, since=since or None,
-                          until=until or None, outcome=outcome or None)
+                          until=until or None, outcome=outcome or None, kind=kind or None)
+
+    def history_facets(self, kind: str = "session") -> models.AgentHistoryFacets:
+        """The agents and project folders a history view of *kind* (session or sub-agent) offers to narrow by."""
+        return self._get("/api/v1/agents/history/facets", models.AgentHistoryFacets, kind=kind)
 
     def instance(self, instance_id: str) -> models.AgentInstance:
         return self._get(f"/api/v1/agents/instances/{_one(instance_id)}", models.AgentInstance)
@@ -227,6 +231,11 @@ class Agents(_Namespace):
         """Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running."""
         return self._list("/api/v1/agents/profiles", models.AgentProfile)
 
+    def profile(self, agent: str, home: str, project: str = "") -> models.AgentProfileDetail:
+        """What one profile (an agent and its config home, as ``profiles()`` lists it) runs under, from the real files."""
+        return self._get("/api/v1/agents/profiles/detail", models.AgentProfileDetail, agent=agent, home=home,
+                         project=project or None)
+
     def process(self, pid: int) -> models.AgentProcess:
         """One process: whose agent session it is, its program, its code signer and its sandbox."""
         return self._get(f"/api/v1/agents/processes/{int(pid)}", models.AgentProcess)
@@ -235,8 +244,25 @@ class Agents(_Namespace):
         """Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session."""
         return self._list("/api/v1/agents/coverage", models.AgentCoverage)
 
+    def unprotected(self) -> Page[models.AgentUnprotectedRun]:
+        """Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why."""
+        return self._list("/api/v1/agents/unprotected", models.AgentUnprotectedRun)
+
     def protect(self, agent_id: str, on: bool = True) -> Change[models.Agent]:
         return self._change(f"/api/v1/agents/{_one(agent_id)}/protection", {"on": on}, models.Agent)
+
+    def connected(self) -> Page[models.ConnectedAgent]:
+        """The Connected agents strip: one card per protected agent, whether it is active and its findings."""
+        return self._list("/api/v1/agents/connected", models.ConnectedAgent)
+
+    def attach_coverage(self) -> models.AgentAttachCoverage:
+        """Whether new agents are protected automatically, the agents not protected, and the recent automatic ones."""
+        return self._get("/api/v1/agents/attach-coverage", models.AgentAttachCoverage)
+
+    def protect_all(self) -> models.AgentProtectAll:
+        """Protect every agent, now and later (never one the person switched off): how many, and every error. A half
+        that failed is still an answer, not an exception: read ``errors``."""
+        return models.AgentProtectAll.from_json(self._c.request("POST", "/api/v1/agents/protect-all", body={}).body)
 
     def rescan(self) -> models.Job:
         return models.Job.from_json(self._c.request("POST", "/api/v1/agents/rescan", body={}).body)
