@@ -37,6 +37,11 @@ TRUE = os.path.realpath("/usr/bin/true")
 @pytest.fixture
 def machine(tmp_path, monkeypatch):
     """The system's own folders as they are, a fake pkexec, an agent folder, and a recorded run."""
+    return stand_in_machine(tmp_path, monkeypatch)
+
+
+def stand_in_machine(tmp_path, monkeypatch) -> dict:
+    """:func:`machine`'s set-up as a plain function, for another runner's tests to share (the fixed root step's)."""
     agent = Path(os.path.realpath(tmp_path)) / "project"
     agent.mkdir()
     monkeypatch.setattr(admin, "SYSTEM_PATH", "/usr/bin:/bin")

@@ -13,6 +13,8 @@ Usage::
         reason = admin_prompt.admin_refusal(argv, prompt, folder)        # "" when it would run
         code, output = admin_prompt.run_as_admin(argv, prompt, folder)   # (exit code, output)
         admin_prompt.admin_dialog_cancelled(code, output)                # the person said no
+    if admin_prompt.run_fixed is not None:                               # Blackbox's own root step (setup only)
+        code, output = admin_prompt.run_fixed(["/bin/sh", "-c", script, ...], prompt)
     admin_prompt.ADMIN_LOG_NOTE   # what the system logs of the command ("" when it says nothing)
 """
 
@@ -24,6 +26,9 @@ from .platform import HERE
 
 #: ``(argv, prompt, folder) -> (exit code, output)``, or None on an OS with no administrator runner.
 run_as_admin: Optional[Callable[..., tuple[int, str]]] = getattr(HERE, "run_as_admin", None)
+#: ``(argv, prompt) -> (exit code, output)``: Blackbox's OWN fixed root step (the dashboard's Set up, ``setup.elevate``
+#: only), without the agent-word checks; None on an OS whose module has none yet (the caller says it can not run here).
+run_fixed: Optional[Callable[[list[str], str], tuple[int, str]]] = getattr(HERE, "run_fixed", None)
 
 
 def _no_refusal(argv: list[str], prompt: str, folder: str = "/") -> str:
@@ -41,4 +46,4 @@ admin_dialog_cancelled: Callable[[int, str], bool] = getattr(HERE, "admin_dialog
 #: What the system's log keeps of the command (Linux: pkexec logs it), "" where nothing is said.
 ADMIN_LOG_NOTE: str = getattr(HERE, "ADMIN_LOG_NOTE", "")
 
-__all__ = ["ADMIN_LOG_NOTE", "admin_dialog_cancelled", "admin_refusal", "run_as_admin"]
+__all__ = ["ADMIN_LOG_NOTE", "admin_dialog_cancelled", "admin_refusal", "run_as_admin", "run_fixed"]

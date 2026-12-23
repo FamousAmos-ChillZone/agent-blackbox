@@ -308,4 +308,31 @@ def _through_pkexec(pkexec: str, program: str, args: list[str]) -> tuple[int, st
     return code, output
 
 
-__all__ = ["ADMIN_LOG_NOTE", "CANCELLED_WORDS", "DIALOG_SECONDS", "KEEP_CWD_SINCE", "MAX_OUTPUT", "NO_DIALOG", "PKEXEC_PLACES", "REFUSED", "RUN_SECONDS", "SYSTEM_ENV", "SYSTEM_PATH", "TIMED_OUT", "admin_dialog_cancelled", "admin_refusal", "pkexec_version", "program_of", "refusal", "run_as_admin", "system_pkexec"]
+
+#: The one program :func:`run_fixed` runs: Blackbox's own fixed root step is a ``/bin/sh -c`` script it built itself.
+FIXED_SHELL = "/bin/sh"
+
+
+def run_fixed(argv: list[str], prompt: str) -> tuple[int, str]:
+    """Run Blackbox's OWN fixed root step through the system's pkexec, once: ``(exit code, output)``. Only the
+    dashboard's Set up calls it (``setup.elevate``, DEC-355), with a ``/bin/sh -c`` script it built itself.
+
+    WHY no agent-word checks (:func:`refusal`): this command is Blackbox's, never an agent's, and those checks would
+    refuse ``/bin/sh`` (it runs other programs). In their place the program must be exactly :data:`FIXED_SHELL`, the
+    system's, resolved once and held by root (:func:`program_of`): a shell anything else installed is never run. The
+    rest is the agent runner's own (:func:`_through_pkexec`): the system's pkexec, ``/``, no input, the dialog closed
+    after :data:`DIALOG_SECONDS`, a session with no polkit agent answering :data:`NO_DIALOG`. *prompt* is the caller's;
+    polkit shows its own text with the command line."""
+    del prompt
+    if not argv or argv[0] != FIXED_SHELL:
+        return REFUSED, f"Blackbox runs only its own {FIXED_SHELL} step this way: nothing was run."
+    shell = program_of(FIXED_SHELL)
+    if not shell:
+        return REFUSED, f"{FIXED_SHELL} is not the system's (root's, in {SYSTEM_PATH}): nothing was run."
+    pkexec = system_pkexec()
+    if not pkexec:
+        return REFUSED, f"This machine has no system pkexec (root's, set-user-id, at {', '.join(PKEXEC_PLACES)}): nothing was run."
+    return _through_pkexec(pkexec, shell, argv[1:])
+
+
+__all__ = ["ADMIN_LOG_NOTE", "CANCELLED_WORDS", "DIALOG_SECONDS", "FIXED_SHELL", "KEEP_CWD_SINCE", "MAX_OUTPUT", "NO_DIALOG", "PKEXEC_PLACES", "REFUSED", "RUN_SECONDS", "SYSTEM_ENV", "SYSTEM_PATH", "TIMED_OUT", "admin_dialog_cancelled", "admin_refusal", "pkexec_version", "program_of", "refusal", "run_as_admin", "run_fixed", "system_pkexec"]
