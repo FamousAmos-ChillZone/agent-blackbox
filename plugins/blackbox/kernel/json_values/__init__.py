@@ -6,6 +6,8 @@ Usage::
     json_list(value)                 # value when it is a JSON list, else []
     json_map(value)                  # value when it is a JSON object, else {}
     whole(row.get("port"))           # a row's whole number; ValueError when it is not one
+    moment(row.get("ts"))            # a row's time or real number; ValueError when it is not one
+    moment_or(view.get("at"), None)  # a single record's time; the default when it is not one
     count(view.get("processes"))     # a single record's whole number; 0 when it is not one
     json_rows(lambda row: Record(port=whole(row.get("port"))), view.get("rows"))   # bad rows dropped and logged
 
@@ -15,7 +17,8 @@ Standard library only, like the rest of the kernel.
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Mapping
+import math
+from typing import Any, Callable, Mapping, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +45,30 @@ def whole(value: Any) -> int:
         raise ValueError(str(bad)) from None
 
 
+def moment(value: Any) -> float:
+    """A time (unix seconds) or any real number a row carries (0.0 when left out or empty); ValueError when it is not
+    one (a list, an object, a true/false, a text, NaN or infinity): :func:`json_rows` then drops the row."""
+    if value is None or value == "":
+        return 0.0
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f"not a number: {type(value).__name__}")
+    try:
+        found = float(value)   # a text that is not a number raises ValueError itself
+    except OverflowError as bad:
+        raise ValueError(str(bad)) from None
+    if not math.isfinite(found):
+        raise ValueError("not a finite number")
+    return found
+
+
+def moment_or(value: Any, default: Optional[float] = 0.0) -> Optional[float]:
+    """A single record's time or number; *default* when it is not one (a single record has no row to drop)."""
+    try:
+        return moment(value)
+    except ValueError:
+        return default
+
+
 def count(value: Any) -> int:
     """A whole number one record carries; 0 when it is not one (a single record has no row to drop)."""
     try:
@@ -62,4 +89,4 @@ def json_rows(build: Callable[[Mapping[str, Any]], Any], value: Any) -> tuple:
     return tuple(built)
 
 
-__all__ = ["count", "json_list", "json_map", "json_rows", "whole"]
+__all__ = ["count", "json_list", "json_map", "json_rows", "moment", "moment_or", "whole"]

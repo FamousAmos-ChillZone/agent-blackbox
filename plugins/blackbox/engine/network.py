@@ -22,7 +22,7 @@ from __future__ import annotations
 from typing import Any, Callable, Mapping, Optional
 
 from . import models, readings
-from ..kernel.json_values import count, json_list, json_map, json_rows, whole
+from ..kernel.json_values import count, json_list, json_map, json_rows, moment, moment_or, whole
 from .changes import Outcome, through_approvals
 
 #: The dashboard route each write is judged as (the approval gate's key for Network Shield's judges).
@@ -55,12 +55,12 @@ def traffic() -> models.NetworkTraffic:
 def freeze_record(view: Mapping[str, Any]) -> models.FreezeStatus:
     """A freeze as the shield's ``FreezeState`` gives it (only a frozen machine has a since, a reason, a level)."""
     frozen = bool(view.get("frozen"))
-    return models.FreezeStatus(frozen=frozen, since=float(view.get("since") or 0) or None if frozen else None,
+    return models.FreezeStatus(frozen=frozen, since=moment_or(view.get("since")) or None if frozen else None,
                                reason=str(view.get("reason") or "") if frozen else "",
                                level=str(view.get("level") or "") if frozen else "",
                                organisation=str(view.get("organisation") or "") if frozen else "",
                                in_effect=bool(view.get("in_effect")) if frozen else False,
-                               auto_release_at=float(view.get("auto_release_at") or 0) or None if frozen else None)
+                               auto_release_at=moment_or(view.get("auto_release_at")) or None if frozen else None)
 
 
 def _approved(value: Any) -> Optional[bool]:
@@ -81,7 +81,7 @@ def ssh_record(view: Mapping[str, Any]) -> models.SshAccessStatus:
                                    program=str(row.get("program") or ""), method=str(row.get("method") or ""),
                                    approved=_approved(row.get("approved")), remote_port=whole(row.get("remote_port")),
                                    local_port=whole(row.get("local_port")), pid=whole(row.get("pid")),
-                                   started=float(row.get("started") or 0), fingerprint=str(row.get("fingerprint") or "")), view.get("sessions"))
+                                   started=moment(row.get("started")), fingerprint=str(row.get("fingerprint") or "")), view.get("sessions"))
     approved = json_rows(lambda row: models.SshApproval(fingerprint=str(row.get("fingerprint") or ""),
                                         kind="authority" if row.get("kind") == "authority" else "key",
                                         users=tuple(str(user) for user in json_list(row.get("users"))),
@@ -99,12 +99,12 @@ def ssh_record(view: Mapping[str, Any]) -> models.SshAccessStatus:
         control=models.SshControl(supported=bool(control.get("supported")), error=str(control.get("error") or ""),
                                   in_effect=_approved(control.get("in_effect")), fresh=bool(control.get("fresh"))),
         keys_complete=bool(inventory.get("complete", True)), keys_reason=str(inventory.get("reason") or ""),
-        keys_read_at=float(inventory.get("read_at") or 0) or None, keys=keys, approved=approved,
+        keys_read_at=moment_or(inventory.get("read_at")) or None, keys=keys, approved=approved,
         own_approvals=tuple(str(entry.get("fingerprint") or "") for entry in map(json_map, json_list(view.get("local")))),
         unreadable=json_rows(lambda row: models.SshUnreadable(shown=str(row.get("shown") or ""), why=str(row.get("why") or ""),
                                               text=str(row.get("text") or "")), view.get("unreadable")),
         logins=logins,
-        recent=json_rows(lambda row: models.SshNote(at=float(row.get("ts") or 0), text=str(row.get("text") or ""),
+        recent=json_rows(lambda row: models.SshNote(at=moment(row.get("ts")), text=str(row.get("text") or ""),
                                     kind=str(row.get("kind") or "")), view.get("events")),
         freeze=freeze_record(json_map(view.get("freeze"))) if isinstance(view.get("freeze"), Mapping) else None)
 
@@ -139,7 +139,7 @@ def _brute_force(value: Any) -> models.BruteForce:
 
 def _blocked(value: Any) -> tuple[models.BlockedAddress, ...]:
     return json_rows(lambda row: models.BlockedAddress(ip=str(row.get("ip") or ""), reason=str(row.get("reason") or ""),
-                                       until=float(row.get("until") or 0)), value)
+                                       until=moment(row.get("until"))), value)
 
 
 def _session(row: Mapping[str, Any]) -> models.RemoteSession:
@@ -149,7 +149,7 @@ def _session(row: Mapping[str, Any]) -> models.RemoteSession:
         id=str(row.get("id") or ""), how=str(row.get("how") or ""), how_label=str(row.get("how_label") or ""),
         method=str(row.get("method") or ""), fingerprint=str(row.get("fingerprint") or ""), user=str(row.get("user") or ""),
         remote_ip=str(row.get("remote_ip") or ""), remote_port=whole(row.get("remote_port")),
-        local_port=whole(row.get("local_port")), pid=whole(row.get("pid")), started=float(row.get("started") or 0),
+        local_port=whole(row.get("local_port")), pid=whole(row.get("pid")), started=moment(row.get("started")),
         duration=whole(row.get("duration")),
         who=models.RemoteWho(ip=str(who.get("ip") or ""), tailscale_name=str(who.get("tailscale_name") or ""),
                              host=str(who.get("host") or "")) if who else None,
@@ -173,7 +173,7 @@ def _remote_live(view: Mapping[str, Any]) -> dict[str, Any]:
     labels, services = json_map(view.get("service_labels")), json_map(view.get("services"))
     return {
         "sessions": json_rows(lambda row: _session(row), view.get("sessions")),
-        "recent": json_rows(lambda row: models.RemoteAlert(kind=str(row.get("kind") or ""), at=float(row.get("ts") or 0),
+        "recent": json_rows(lambda row: models.RemoteAlert(kind=str(row.get("kind") or ""), at=moment(row.get("ts")),
                                            severity=row.get("severity") if row.get("severity") in _SEVERITIES else "info",
                                            text=str(row.get("text") or ""), remote_ip=str(row.get("remote_ip") or "")), view.get("recent")),
         "failed_timeline": tuple(int(count) for count in json_list(view.get("failed_timeline")) if isinstance(count, int)),
@@ -192,7 +192,7 @@ def remote() -> models.RemoteAccess:
         blocked=_blocked(view.get("blocked")),
         failed_logins=json_rows(lambda row: models.FailedLogin(ip=str(row.get("ip") or ""), count=whole(row.get("count")),
                                                users=tuple(str(user) for user in json_list(row.get("users"))),
-                                               last=float(row.get("last") or 0)), view.get("failed_logins")),
+                                               last=moment(row.get("last"))), view.get("failed_logins")),
         **_remote_live(view))
 
 
@@ -208,8 +208,7 @@ def _enforcer(found: Mapping[str, Any]) -> models.EnforcerStatus:
         **{flag: bool(found.get(flag)) for flag in flags},
         errors={str(name): str(words) for name, words in json_map(found.get("errors")).items()},
         pf_enabled=_optional_bool(found.get("pf_enabled")), resolver_ok=_optional_bool(found.get("resolver_ok")),
-        cut_total=count(found.get("cut_total")), reported_at=float(found["reported_at"]) if isinstance(
-            found.get("reported_at"), (int, float)) and not isinstance(found.get("reported_at"), bool) else None,
+        cut_total=count(found.get("cut_total")), reported_at=moment_or(found.get("reported_at"), None) or None,
         queries=count(found.get("queries")), firewall_dropped=count(found.get("firewall_dropped")),
         blocked_total=count(found.get("blocked_total")))
 
@@ -217,7 +216,7 @@ def _enforcer(found: Mapping[str, Any]) -> models.EnforcerStatus:
 def _blocked_names(rows: Any, when: str) -> tuple[models.BlockedName, ...]:
     """Refused names; *when* is the row's time field (the busiest: ``last``, the recent: ``ts``)."""
     return json_rows(lambda row: models.BlockedName(domain=str(row.get("domain") or ""), list=str(row.get("list") or ""),
-                                    count=whole(row.get("count")), at=float(row.get(when) or 0)), rows)
+                                    count=whole(row.get("count")), at=moment(row.get(when))), rows)
 
 
 def overview() -> models.NetworkOverview:
@@ -231,7 +230,7 @@ def overview() -> models.NetworkOverview:
                                 reachable=_optional_bool(graph.get("reachable")), domains=count(graph.get("domains")),
                                 ips=count(graph.get("ips"))),
         top_blocked=_blocked_names(view.get("top_blocked"), "last"),
-        alerts=json_rows(lambda row: models.NetworkAlert(kind=str(row.get("kind") or ""), at=float(row.get("ts") or 0),
+        alerts=json_rows(lambda row: models.NetworkAlert(kind=str(row.get("kind") or ""), at=moment(row.get("ts")),
                                          severity=row.get("severity") if row.get("severity") in _SEVERITIES else "info",
                                          text=str(row.get("text") or ""), title=str(row.get("title") or "")), view.get("alerts")))
 

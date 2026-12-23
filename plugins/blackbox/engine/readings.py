@@ -12,10 +12,11 @@ Usage::
 from __future__ import annotations
 
 import hashlib
+import math
 import re
 from typing import Any, Mapping, Optional
 
-from ..kernel.json_values import count, json_list, json_map, json_rows, whole
+from ..kernel.json_values import count, json_list, json_map, json_rows, moment, moment_or, whole
 from . import models
 
 
@@ -232,7 +233,7 @@ def _memory(found: Mapping[str, Any]) -> models.MemoryUse:
     return models.MemoryUse(**{name: count(found.get(name)) for name in
                                ("total", "available", "used", "wired", "active", "inactive", "free")},
                             swap_total=count(swap.get("total")), swap_used=count(swap.get("used")),
-                            swap_percent=float(swap.get("percent") or 0))
+                            swap_percent=moment_or(swap.get("percent")))
 
 
 _INTERFACE_COUNTS = ("speed_mbps", "bytes_in", "bytes_out", "packets_in", "packets_out", "errors", "drops", "rate_in",
@@ -243,20 +244,20 @@ def _battery(value: Any) -> Optional[models.Battery]:
     if not isinstance(value, Mapping):
         return None   # a machine with no battery
     left = value.get("seconds_left")
-    return models.Battery(percent=float(value.get("percent") or 0), plugged=bool(value.get("plugged")),
-                          seconds_left=int(left) if isinstance(left, (int, float)) and not isinstance(left, bool) else None)
+    return models.Battery(percent=moment_or(value.get("percent")), plugged=bool(value.get("plugged")),
+                          seconds_left=int(left) if _finite(left) else None)
 
 
 def system_record(view: Mapping[str, Any]) -> models.SystemStatus:
     """Network Shield's system reading as the public record (the page's and the companion app's System screen)."""
     cpu, disk_io = json_map(view.get("cpu")), json_map(view.get("disk_io"))
     return models.SystemStatus(
-        taken_at=float(view.get("taken_at") or 0), cpu_percent=float(cpu.get("percent") or 0),
-        memory_percent=float(json_map(view.get("memory")).get("percent") or 0),
-        disks=json_rows(lambda disk: models.DiskUse(mount=str(disk.get("mount") or ""), percent=float(disk.get("percent") or 0),
+        taken_at=moment_or(view.get("taken_at")), cpu_percent=moment_or(cpu.get("percent")),
+        memory_percent=moment_or(json_map(view.get("memory")).get("percent")),
+        disks=json_rows(lambda disk: models.DiskUse(mount=str(disk.get("mount") or ""), percent=moment(disk.get("percent")),
                                    total=whole(disk.get("total")), used=whole(disk.get("used")),
                                    free=whole(disk.get("free"))), view.get("disks")),
-        uptime_seconds=float(view.get("uptime_seconds") or 0), cpu_cores=_numbers(cpu.get("cores")),
+        uptime_seconds=moment_or(view.get("uptime_seconds")), cpu_cores=_numbers(cpu.get("cores")),
         cpu_load=_numbers(cpu.get("load")), cpu_logical=count(cpu.get("logical")),
         cpu_physical=count(cpu.get("physical")), memory=_memory(json_map(view.get("memory"))),
         disk_read_rate=count(disk_io.get("read")), disk_write_rate=count(disk_io.get("write")),
@@ -281,20 +282,24 @@ _RATES = ("bytes_in", "bytes_out", "rate_in", "rate_out")
 def traffic_record(view: Mapping[str, Any]) -> models.NetworkTraffic:
     """Network Shield's connections reading as the public record: each program and its connections."""
     if not view.get("available", True):
-        return models.NetworkTraffic(taken_at=float(view.get("taken_at") or 0), available=False,
+        return models.NetworkTraffic(taken_at=moment_or(view.get("taken_at")), available=False,
                                      reason=str(view.get("reason") or ""))
     apps = json_rows(lambda row: models.AppTraffic(name=str(row.get("name") or ""), agent=str(row.get("agent") or ""),
                                    connections=tuple(_connection(json_map(one)) for one in json_list(row.get("connections"))),
                                    pid=whole(row.get("pid")), blackbox=bool(row.get("blackbox")),
                                    **{name: whole(row.get(name)) for name in (*_RATES, "local_rate_in", "local_rate_out")}), view.get("processes"))
-    return models.NetworkTraffic(taken_at=float(view.get("taken_at") or 0), rate_in=count(view.get("rate_in")),
+    return models.NetworkTraffic(taken_at=moment_or(view.get("taken_at")), rate_in=count(view.get("rate_in")),
                                  rate_out=count(view.get("rate_out")), local_rate_in=count(view.get("local_rate_in")),
                                  local_rate_out=count(view.get("local_rate_out")), apps=apps,
                                  threats=count(view.get("threats")))
 
 
+def _finite(value: Any) -> bool:   # a JSON number that is not NaN or infinity (json reads both)
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
 def _when(value: Any) -> Optional[float]:
-    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value else None
+    return float(value) if _finite(value) and value else None
 
 
 def _signature(found: Any) -> Optional[models.ProgramSignature]:
@@ -343,7 +348,7 @@ def posture_record(view: Mapping[str, Any]) -> models.PostureView:
     score = view.get("score")
     return models.PostureView(
         watching=bool(view.get("watching")), checked=bool(view.get("checked")), updated_at=_when(view.get("updated_at")),
-        score=int(score) if isinstance(score, (int, float)) and not isinstance(score, bool) else None,
+        score=int(score) if _finite(score) else None,
         checks=json_rows(lambda row: models.PostureCheck(
             id=str(row.get("id") or ""), status=row.get("status") if row.get("status") in _CHECK_STATUSES else "unknown",
             weight=whole(row.get("weight")),
