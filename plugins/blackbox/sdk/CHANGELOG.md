@@ -18,6 +18,8 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- `Finding.tool_call_id`: the one tool call a finding was met in ("" when its row names none), the same id
+  an `ActivityEntry` names, so a finding can be tied to the entry of the call that set it off.
 - The activity trail (owner only): `GET /api/v1/activity` (`activity.recent`; `bb.activity.recent(limit=, cursor=)` /
   `bb.activity.recent({ limit, cursor })`) answers a page of `ActivityEntry`, newest first, with its `total`: `at`,
   `event`, `agent`, `tool`, `tool_call_id`, `decision`, `finding_count` and `findings` (each an `ActivityFinding`

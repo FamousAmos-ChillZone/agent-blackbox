@@ -37,6 +37,7 @@ export interface Finding {
     occurrence?: string;
     source?: "public" | "community" | "heuristic" | "custom" | "llm" | "secret" | "engine" | "helper" | "";
     host_agent?: string;
+    tool_call_id?: string;
 }
 /** Blackbox's judgement of one action. ``checked`` is False when the engine could not judge it (the client then applies its fail-open policy); ``ask_id`` names the question put to the person. */
 export interface Verdict {

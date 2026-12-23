@@ -16,14 +16,16 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Optional
 
 from .. import models
+from ..verdicts import MAX_TOOL_CALL_ID
 
 if TYPE_CHECKING:   # imported lazily inside the functions: the contract's readers must not load the audit package
     from ... import audit
 
 #: The most entries one page holds.
 MAX_PAGE = 200
-#: The longest event word, agent, tool name, call id, decision and finding title kept, and the most titles an entry holds.
-MAX_EVENT, MAX_AGENT, MAX_TOOL, MAX_CALL_ID, MAX_DECISION, MAX_TITLE = 64, 120, 200, 200, 32, 300
+#: The longest event word, agent, tool name, decision and finding title kept (a call id: a Finding's own cap,
+#: ``verdicts.MAX_TOOL_CALL_ID``, so an entry and its findings name a call alike), and the most titles an entry holds.
+MAX_EVENT, MAX_AGENT, MAX_TOOL, MAX_DECISION, MAX_TITLE = 64, 120, 200, 32, 300
 MAX_FINDINGS = 50
 
 
@@ -33,7 +35,7 @@ def entry(row: audit.ActivityRow) -> models.ActivityEntry:
     clean = audit.sanitize_text
     return models.ActivityEntry(
         at=row.at, event=clean(row.event, MAX_EVENT), agent=clean(row.framework, MAX_AGENT),
-        tool=clean(row.tool_name, MAX_TOOL), tool_call_id=clean(row.tool_call_id, MAX_CALL_ID),
+        tool=clean(row.tool_name, MAX_TOOL), tool_call_id=clean(row.tool_call_id, MAX_TOOL_CALL_ID)[:MAX_TOOL_CALL_ID],
         decision=clean(row.decision, MAX_DECISION), finding_count=row.finding_count,
         findings=tuple(models.ActivityFinding(title=clean(title, MAX_TITLE)) for title in row.finding_titles[:MAX_FINDINGS]))
 

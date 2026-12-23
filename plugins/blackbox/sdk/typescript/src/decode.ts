@@ -78,6 +78,7 @@ const FINDING_FIELDS: readonly Field[] = [
   ["occurrence", () => ""],
   ["source", () => "heuristic"],
   ["host_agent", () => ""],
+  ["tool_call_id", () => ""],
 ];
 
 export function decodeFinding(body: unknown): m.Finding {

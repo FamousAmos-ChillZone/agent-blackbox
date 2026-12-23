@@ -1596,6 +1596,9 @@
           },
           "tool": {
             "type": "string"
+          },
+          "tool_call_id": {
+            "type": "string"
           }
         },
         "required": [

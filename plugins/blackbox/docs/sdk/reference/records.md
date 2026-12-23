@@ -623,6 +623,7 @@ One thing Blackbox found in an action: what kind, how severe, which rule tier, a
 | `tier` | `verified` \| `community` \| `heuristic` \| `custom` \| `local` | no |
 | `title` | text | no |
 | `tool` | text | no |
+| `tool_call_id` | text | no |
 
 ## FindingConversation
 

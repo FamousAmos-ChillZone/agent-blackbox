@@ -36,6 +36,9 @@ _TIER_OF_SOURCE = {"public": "verified", "secret": "local", "engine": "local", "
 MAX_MATCHED, MAX_EVIDENCE, MAX_FIELDS, MAX_FIELD = 512, 2000, 32, 300
 #: The longest name of the agent inside its host kept (``Finding.host_agent``).
 MAX_HOST_AGENT = 120
+#: The longest tool call id kept (``Finding.tool_call_id``; the activity trail's entries keep the same): redacted, then cut
+#: there with no truncation mark, so an id is never longer than this.
+MAX_TOOL_CALL_ID = 200
 
 
 def _extras(value: object) -> dict[str, str]:
@@ -89,7 +92,8 @@ def to_finding(row: audit.FindingRow, *, blocking: bool = False) -> models.Findi
         blocking=blocking, rank=row.display_rank, event=row.event[:64], decision=row.decision[:32],
         found_in=_found_in(row), session=row.session_id[:200], folder=row.folder[:4096], after_install=row.after_install,
         occurrence=row.occurrence[:64], source=source,
-        host_agent=audit.sanitize_text(row.agent, MAX_HOST_AGENT) if row.framework else "")
+        host_agent=audit.sanitize_text(row.agent, MAX_HOST_AGENT) if row.framework else "",
+        tool_call_id=audit.sanitize_text(row.tool_call_id, MAX_TOOL_CALL_ID)[:MAX_TOOL_CALL_ID])
 
 
 def to_verdict(verdict: Mapping[str, object]) -> models.Verdict:
@@ -104,4 +108,4 @@ def to_verdict(verdict: Mapping[str, object]) -> models.Verdict:
                           message=str(verdict.get("message") or ""), findings=findings, overridden=overridden)
 
 
-__all__ = ["MAX_EVIDENCE", "MAX_FIELD", "MAX_FIELDS", "MAX_MATCHED", "PERSONS_PROMPT", "agent_view", "to_finding", "to_verdict"]
+__all__ = ["MAX_EVIDENCE", "MAX_FIELD", "MAX_FIELDS", "MAX_MATCHED", "MAX_TOOL_CALL_ID", "PERSONS_PROMPT", "agent_view", "to_finding", "to_verdict"]

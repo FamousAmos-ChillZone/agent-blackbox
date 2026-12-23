@@ -104,6 +104,8 @@ class Finding:
     source: str = one_of(*SOURCES, "", default="heuristic")
     #: The agent inside its host that met it (an OpenClaw agent's name; ``agent`` is the host), "" when none is named.
     host_agent: str = ""
+    #: The one tool call it was met in (the activity trail's ``ActivityEntry.tool_call_id``), "" when the row names none.
+    tool_call_id: str = ""
 
 
 @dataclass(frozen=True)

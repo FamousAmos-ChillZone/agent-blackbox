@@ -68,6 +68,7 @@ const FINDING_FIELDS = [
     ["occurrence", () => ""],
     ["source", () => "heuristic"],
     ["host_agent", () => ""],
+    ["tool_call_id", () => ""],
 ];
 export function decodeFinding(body) {
     return decodeWith(body, "Finding", FINDING_FIELDS);

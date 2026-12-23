@@ -48,6 +48,8 @@ class FindingRow:
     decision: str = ""
     found_in: str = ""
     session_id: str = ""
+    #: The one tool call (or sandbox refusal) the row is about; "" when the row names none.
+    tool_call_id: str = ""
     folder: str = ""
     after_install: bool = False
 
@@ -65,7 +67,7 @@ class FindingRow:
             matched=_text(row.get("matched")), evidence=_text(row.get("evidence")), fields=dict(fields),
             display_key=_text(row.get("display_key")), display_rank=_rank(row.get("display_rank")), event=_text(row.get("event")),
             decision=_text(row.get("decision")), found_in=_text(row.get("found_in") or fields.get("context")),
-            session_id=_text(row.get("session_id")), folder=_text(row.get("folder")), after_install=row.get("after_install") is True)
+            session_id=_text(row.get("session_id")), tool_call_id=_text(row.get("tool_call_id")), folder=_text(row.get("folder")), after_install=row.get("after_install") is True)
 
 
 def _text(value: object) -> str:

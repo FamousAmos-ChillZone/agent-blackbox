@@ -95,6 +95,7 @@ class Finding(_Record):
     occurrence: str = ''
     source: str = 'heuristic'
     host_agent: str = ''
+    tool_call_id: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
