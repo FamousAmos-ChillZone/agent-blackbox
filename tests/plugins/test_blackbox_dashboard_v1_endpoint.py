@@ -85,3 +85,64 @@ def test_a_change_that_raised_answers_the_envelope_and_its_key_applies_again(v1,
     second = v1.client.post("/api/v1/agents/rescan", content=b"{}", headers=headers)
     assert second.status_code == 200 and "Idempotent-Replayed" not in second.headers
     assert len(calls) == 2
+
+
+# -- the lookup's own bound (the security review, a Low on finding C): a flood of slow lookups must not fill the
+# -- worker pool every handler shares, and a lookup that does not answer is could-not-tell, never a scope (LES-159)
+
+def _slow_lookups(v1, monkeypatch, *, seconds: float, at_once: int):
+    as_plain_program(v1)
+    plain = v1.caller["asker"]
+    released, inside, most = threading.Event(), [0], [0]
+    lock = threading.Lock()
+
+    def asker_of(request):
+        with lock:
+            inside[0] += 1
+            most[0] = max(most[0], inside[0])
+        try:
+            released.wait(HOLD_SECONDS)
+        finally:
+            with lock:
+                inside[0] -= 1
+        return plain
+
+    monkeypatch.setattr(v1.routes.scope, "asker_of", asker_of)
+    monkeypatch.setattr(v1.routes, "LOOKUP_SECONDS", seconds, raising=False)
+    monkeypatch.setattr(v1.routes, "LOOKUPS_AT_ONCE", at_once, raising=False)
+    return released, most
+
+
+def test_a_lookup_that_does_not_answer_in_time_is_an_unidentified_caller(v1, monkeypatch):
+    released, _ = _slow_lookups(v1, monkeypatch, seconds=0.3, at_once=4)
+
+    async def run() -> int:
+        transport = httpx.ASGITransport(app=v1.app)
+        async with httpx.AsyncClient(transport=transport, base_url=f"http://127.0.0.1:{BOUND_PORT}") as client:
+            answer = await asyncio.wait_for(client.get("/api/v1/findings", headers={"X-Blackbox-Token": v1.bearer}),
+                                            HOLD_SECONDS / 2)
+            released.set()
+            return answer.status_code
+
+    try:
+        assert asyncio.run(run()) == 401   # the owner's key, but nobody could tell who holds it
+    finally:
+        released.set()
+
+
+def test_a_flood_of_slow_lookups_holds_no_more_than_its_own_share_of_threads(v1, monkeypatch):
+    released, most = _slow_lookups(v1, monkeypatch, seconds=0.3, at_once=3)
+
+    async def run() -> list[int]:
+        transport = httpx.ASGITransport(app=v1.app)
+        async with httpx.AsyncClient(transport=transport, base_url=f"http://127.0.0.1:{BOUND_PORT}") as client:
+            answers = await asyncio.wait_for(asyncio.gather(*(client.get("/api/v1/health") for _ in range(12))),
+                                             HOLD_SECONDS / 2)
+            released.set()
+            return [answer.status_code for answer in answers]
+
+    try:
+        assert all(code == 200 for code in asyncio.run(run()))   # health answers every caller, unidentified too
+        assert most[0] <= 3, most[0]
+    finally:
+        released.set()
