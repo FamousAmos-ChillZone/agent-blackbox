@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,040 Python files, 156,073 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,041 Python files, 156,091 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -938,7 +938,7 @@ plugins/blackbox/
 | `community/` | 72 | 10,808 | `███████` |
 | `dashboard/` | 71 | 9,431 | `██████` |
 | `ruleset/` | 46 | 8,413 | `█████` |
-| `engine/` | 47 | 7,759 | `█████` |
+| `engine/` | 48 | 7,777 | `█████` |
 | `sdk/` | 45 | 6,294 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
@@ -2014,7 +2014,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 47 files · 7,759 lines</summary>
+<summary><b><code>engine/</code></b> · 48 files · 7,777 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2027,6 +2027,7 @@ Click a module to open its file list.
 | `contract/client_source.py` | The Python client's models (``blackbox/models.py`` and its parts), generated from the public records |
 | `contract/examples.py` | One example answer per v1 operation, built from the answer's own schema, for the spec and its reference pages |
 | `contract/openapi.py` | The OpenAPI document of ``/api/v1``, built from the route table and the public records |
+| `contract/route_shape.py` | The shape of one v1 route: the scopes that may call it, a query:class:`Param`, a:class:`Route` row, and the parts |
 | `contract/routes.py` | The v1 routes: every operation an application may call, who may call it, and what it takes and gives |
 | `contract/typescript_source.py` | The TypeScript client's records and route scopes (``sdk/typescript/src/generated/models.ts``), generated from the |
 | `conversation/__init__.py` | Conversation text through v1: the person's switch for who may READ the conversation text |
