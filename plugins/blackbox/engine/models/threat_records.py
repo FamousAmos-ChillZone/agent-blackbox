@@ -43,6 +43,11 @@ class GraphSyncProgress:
     community: Optional[TierProgress] = None
 
 
+#: Where a verified check's answer can come from (``LookupSource.state``): the ONE list (the record and the mapping
+#: from the meter's reading read it).
+LOOKUP_STATES = ("live", "loading", "partial", "fallback", "paused", "not-live", "unknown")
+
+
 @dataclass(frozen=True)
 class LookupSource:
     """Where a verified check's answer comes from right now (the dashboard's verified-sync meter): ``state`` —
@@ -51,7 +56,7 @@ class LookupSource:
     and the opt-in local index answers), ``paused`` (the store is down and nothing answers), ``not-live`` (no store yet)
     or ``unknown`` (the node is not answering); ``label`` the few words beside the mark, ``text`` the sentence."""
 
-    state: str = one_of("live", "loading", "partial", "fallback", "paused", "not-live", "unknown", default="unknown")
+    state: str = one_of(*LOOKUP_STATES, default="unknown")
     label: str = ""
     text: str = ""
 
@@ -212,4 +217,4 @@ class ThreatRule:
     community: Optional[CommunityStanding] = None
 
 
-__all__ = ["CommunityStanding", "CommunityStats", "GraphCount", "GraphPage", "GraphRow", "GraphSyncProgress", "LookupSource", "ThreatMatch", "ThreatRule", "ThreatStatus", "TierProgress"]
+__all__ = ["LOOKUP_STATES", "CommunityStanding", "CommunityStats", "GraphCount", "GraphPage", "GraphRow", "GraphSyncProgress", "LookupSource", "ThreatMatch", "ThreatRule", "ThreatStatus", "TierProgress"]

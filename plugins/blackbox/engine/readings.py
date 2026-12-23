@@ -239,11 +239,10 @@ def meter_status(wiring: Any) -> dict[str, Any]:
 def meter_fields(reading: Any) -> dict[str, Any]:
     """The owner's verified-sync meter fields of ``ThreatStatus`` from one ``sync.meter`` reading (a ``SyncMeter``)."""
     lookups = getattr(reading, "lookups", None) or {}
-    states = {"live", "loading", "partial", "fallback", "paused", "not-live", "unknown"}
     return {"downloaded_assets": reading.downloaded_assets, "compiled_assets": reading.compiled_assets,
             "graph_assets": reading.graph_assets, "downloaded_triples": reading.downloaded_triples,
             "percent_downloaded": reading.percent_downloaded, "phase_text": reading.phase_text or "",
-            "lookups": models.LookupSource(state=lookups.get("state") if lookups.get("state") in states else "unknown",
+            "lookups": models.LookupSource(state=lookups.get("state") if lookups.get("state") in models.LOOKUP_STATES else "unknown",
                                            label=str(lookups.get("label") or ""), text=str(lookups.get("text") or ""))}
 
 

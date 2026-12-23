@@ -142,7 +142,7 @@ from .shield_settings_records import (
     ShieldSettingUnread,
     ShieldSettingValues,
 )
-from .threat_records import CommunityStanding, CommunityStats, GraphCount, GraphPage, GraphRow, GraphSyncProgress, LookupSource, ThreatMatch, ThreatRule, ThreatStatus, TierProgress
+from .threat_records import LOOKUP_STATES, CommunityStanding, CommunityStats, GraphCount, GraphPage, GraphRow, GraphSyncProgress, LookupSource, ThreatMatch, ThreatRule, ThreatStatus, TierProgress
 
 MODELS.update({model.__name__: model for model in (Agent, AgentProtection, AgentAction, AgentInstance, AgentCoverage, AgentProblem, AgentProfile,
                                                     AgentProcess, AgentFacet, AgentHistoryFacets, AgentInstructionFile,
@@ -170,6 +170,7 @@ MODELS.update({model.__name__: model for model in (   # a shield's settings form
     ShieldSettingsChange)})
 
 __all__ = [
+    "LOOKUP_STATES",
     "MODELS",
     "AddressUnblock",
     "Agent",
