@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from ..kernel.query_values import page_offset
 from . import instances, models, readings
 from .changes import Outcome, through_approvals
 
@@ -39,12 +40,12 @@ class FilePage:
 
     def file_changes(self, cursor: str = "") -> Page[models.FileChange]:
         """The helper's real-time changes after *cursor* (a change's ``cursor``; "" from the start). The page's
-        ``next_cursor`` is always where to read on, also when nothing changed. Raises ValueError for a bad cursor."""
+        ``next_cursor`` is always where to read on, also when nothing changed. Raises
+        ``kernel.query_values.BadQueryValue`` for a cursor that is not ASCII digits."""
         from .. import shields
-        if cursor and not cursor.isdigit():
-            raise ValueError("cursor is a change's cursor")
+        since = page_offset(cursor)
         from .facade import Page   # defined beside the front, which builds on this class
-        seq, found = shields.file_changes(since=int(cursor or 0))
+        seq, found = shields.file_changes(since=since)
         return Page(items=tuple(readings.change_record(change) for change in found), next_cursor=str(seq))
 
     def sandbox(self) -> models.SandboxStatus:

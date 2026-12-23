@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Generic, Optional, TypeVar
 
 from ..kernel import agent_hosts
+from ..kernel.query_values import page_offset
 from . import activity, asks, configuration, instances, models, network, notifications, readings, threat_rules
 from .file_page import FilePage
 from .jobs import JobBook
@@ -74,10 +75,6 @@ def _own(row: audit.FindingRow, agent: str, instance: str) -> bool:
     type); an instance that could not be told owns nothing."""
     return bool(instance) and row.framework == agent and \
         agent_hosts.instance_key(row.framework, row.session_id or "") == instance
-
-
-def _offset(cursor: Optional[str]) -> int:
-    return int(cursor) if cursor and cursor.isdigit() else 0
 
 
 class Engine(FilePage):
@@ -124,7 +121,7 @@ class Engine(FilePage):
         """Findings newest first; for an *agent*, only the rows it made (looked for in the newest
         :data:`MAX_SCAN`), with no rule id."""
         from .. import audit
-        limit, offset = max(1, min(int(limit), MAX_PAGE)), _offset(cursor)
+        limit, offset = max(1, min(int(limit), MAX_PAGE)), page_offset(cursor)
         if agent is None:
             rows = [audit.FindingRow.of(row) for row in audit.read_findings(limit=limit + 1, offset=offset)]
         else:

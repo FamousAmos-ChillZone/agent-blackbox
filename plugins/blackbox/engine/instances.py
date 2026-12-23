@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping, Optional
 
 from ..kernel.agent_hosts import product_name
+from ..kernel.query_values import page_offset
 from . import models
 
 #: The most instances one history page holds (the tracker's own bound), and actions one timeline page.
@@ -120,8 +121,9 @@ def live(agent: Optional[str] = None, instance: str = "", cursor: str = "",
     to that many seconds (at most :data:`MAX_WAIT_SECONDS`) for the next change (the dashboard's live long-poll)."""
     from .. import agent_hooks
     seconds = min(max(float(wait), 0.0), MAX_WAIT_SECONDS)
-    if cursor.isdigit() and seconds:
-        agent_hooks.tracking.wait(int(cursor), seconds)
+    view = page_offset(cursor)
+    if cursor and seconds:
+        agent_hooks.tracking.wait(view, seconds)
     tree = agent_hooks.tracking.live()
     sessions = [row for product in tree.get("products") or () for profile in product.get("profiles") or ()
                 for row in profile.get("instances") or ()]
@@ -179,7 +181,7 @@ def actions(instance_id: str, agent: Optional[str] = None, instance: str = "", l
     """An instance's timeline, oldest first, a page at a time (*cursor*: the offset a previous page answered); None when
     there is no such instance or it is not the asking agent's. Never a prompt's text: the tracker is asked without it."""
     from .. import agent_hooks
-    offset = int(cursor) if cursor and cursor.isdigit() else 0
+    offset = page_offset(cursor)
     size = max(1, min(int(limit), MAX_ACTIONS_PAGE))
     found = agent_hooks.tracking.detail(instance_id, offset=offset, limit=size + 1)
     if not found or not _visible(found.get("instance") or {}, agent, instance):
