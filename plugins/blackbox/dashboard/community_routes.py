@@ -29,7 +29,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Optional
 
-from . import trust_routes
+from . import operator_health, trust_routes
 from .lifecycle import on_shutdown, on_startup
 from .pulse_driver import PulseDriver
 from .safe_payloads import safe_identifier, safe_text, sanitized_ledger
@@ -252,40 +252,6 @@ class MembershipStatusCache:
 MEMBERSHIP_STATUS = MembershipStatusCache()
 
 
-def _admission_value(cfg: Any) -> str:
-    """The admission state for the health banner, "" when no graph is configured."""
-    if not getattr(cfg, "context_graph_id", ""):
-        return ""
-    status = MEMBERSHIP_STATUS.read(cfg)
-    return status.admission.value if status is not None else ""
-
-
-def health_payload(community_read: CommunityReadSource, node_reachable: Callable[[Any], bool],
-                   settings: Optional[Settings] = None) -> dict[str, Any]:
-    """R10: the operator's health items from the same inputs `blackbox status` uses."""
-    from .. import audit, community, engine, ruleset, sync
-    from ..kernel import health
-    from . import sync_meter
-
-    cfg = engine.Wiring.settings_now(settings)
-    ruleset.pulse(cfg)   # R16: the dashboard is a long-lived process — its health poll keeps the pulse going
-    rs = ruleset.peek(cfg)
-    read = community_read(cfg) if getattr(cfg, "context_graph_id", "") else None
-    retries = community.share_retry_stats()
-    reachable, lookups = node_reachable(cfg), ruleset.live.HEALTH.read()
-    inputs = health.gather(cfg, rs, reachable, read, audit.blocked_counts_by_identifier(), time.time(),
-                           node_starting=not reachable and sync.node_starting(cfg),
-                           store_damage="" if reachable else sync.store_damage(cfg), store_open=sync.store_open(cfg),
-                           pending_shares=retries.pending, shares_given_up=retries.given_up,
-                           sharing_consent_problem=community.consent.why_not(),
-                           verified_lookup_problem=lookups.problem(), verified_lookup_store_answers=lookups.store_answers,
-                           first_sync=sync_meter.first_sync_state(),
-                           admission=_admission_value(cfg), sharing_since=community.consent.in_force_since(), graph_sync_problem=sync.unfinished_reason(cfg))
-    items = health.operator_health(inputs)
-    return {"items": [{**item.as_dict(), "red": health.red(item)} for item in items],
-            "ruleset_age": health.ruleset_age_text(inputs.ruleset_age_s), "community_paused": inputs.community_paused}
-
-
 def _envelope_proof(signed_text: str) -> dict[str, Any]:
     """What a signed statement proves, read from the statement itself: the signer's
     key, the record fingerprint (sha256 of exactly the signed bytes — anyone can
@@ -377,7 +343,7 @@ def register_community_routes(app: Any, *, community_read: CommunityReadSource,
 
     @app.get("/api/health")
     def health_items() -> Any:
-        return health_payload(community_read, reachable, settings)
+        return operator_health.health_payload(community_read, reachable, settings)
 
     @app.get("/api/community-stats")
     def community_stats() -> Any:
