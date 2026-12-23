@@ -543,6 +543,31 @@ export interface KeptPrompt {
     at?: number;
     text?: string;
 }
+/** One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is "". */
+export interface ThreatRule {
+    identifier: string;
+    tier?: "verified";
+    category?: string;
+    kind?: string;
+    description?: string;
+    references?: readonly string[];
+    ecosystem?: string;
+    package?: string;
+    version?: string;
+    fixed_version?: string;
+    owasp?: string;
+    tool?: string;
+    arg_shape?: string;
+    file_category?: string;
+    ioc_type?: string;
+    source_id?: string;
+    skill?: string;
+    skill_version?: string;
+    danger_shape?: string;
+    sources?: readonly string[];
+    contributor?: string;
+    modified?: string;
+}
 /** One labelled fact of a shield event; ``mono``: shown in a fixed-width font. */
 export interface ShieldEventFact {
     label: string;

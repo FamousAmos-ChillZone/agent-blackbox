@@ -1327,6 +1327,35 @@ What the threat graph says about one value (a domain, an address, a package).
 | `title` | text or null | no |
 | `value` | text | yes |
 
+## ThreatRule
+
+One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is "".
+
+| Field | Type | Always there |
+|---|---|---|
+| `arg_shape` | text | no |
+| `category` | text | no |
+| `contributor` | text | no |
+| `danger_shape` | text | no |
+| `description` | text | no |
+| `ecosystem` | text | no |
+| `file_category` | text | no |
+| `fixed_version` | text | no |
+| `identifier` | text | yes |
+| `ioc_type` | text | no |
+| `kind` | text | no |
+| `modified` | text | no |
+| `owasp` | text | no |
+| `package` | text | no |
+| `references` | list of text | no |
+| `skill` | text | no |
+| `skill_version` | text | no |
+| `source_id` | text | no |
+| `sources` | list of text | no |
+| `tier` | `verified` | no |
+| `tool` | text | no |
+| `version` | text | no |
+
 ## ThreatStatus
 
 The local copy of the threat graph: how current it is and how many rules it holds.

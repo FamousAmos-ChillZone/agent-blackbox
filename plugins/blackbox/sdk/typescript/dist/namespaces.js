@@ -173,6 +173,8 @@ export class OwnerThreats extends Threats {
     sync() { return this.post("/api/v1/threats/sync", {}); }
     /** Accept that verified records the node listed before are gone; it waits for the person. */
     acceptListing() { return this.change("/api/v1/threats/accept-listing", {}); }
+    /** What the verified graph says about one rule, by its identifier (a finding's rule id); NotFound when unlisted. */
+    rule(identifier) { return this.fetchOne(`/api/v1/threats/rules/${one(identifier)}`); }
 }
 export class Settings extends Namespace {
     get() { return this.fetchOne("/api/v1/settings"); }

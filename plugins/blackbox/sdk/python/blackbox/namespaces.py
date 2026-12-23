@@ -159,6 +159,11 @@ class OwnerThreats(Threats):
         """Accept that verified records the node listed before are gone; it waits for the person."""
         return self._change("/api/v1/threats/accept-listing", {}, models.ListingAccepted)
 
+    def rule(self, identifier: str) -> models.ThreatRule:
+        """What the verified graph says about one rule, by its identifier (a finding's rule id): ``NotFound`` when
+        the graph does not list it."""
+        return self._get(f"/api/v1/threats/rules/{_one(identifier)}", models.ThreatRule)
+
 
 class Settings(_Namespace):
     """The protection settings (sharing consent is not one of them)."""

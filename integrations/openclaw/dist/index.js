@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:500e7bd3daaf09144987912240ecea0bd00f664c91e1b25acb54d293b5019a6b */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:2d3b9d71bd8a14c6771bf0cce725711699ece16a3b4229ed3a934999fd0d21ab */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4086,6 +4086,10 @@ var OwnerThreats = class extends Threats {
   /** Accept that verified records the node listed before are gone; it waits for the person. */
   acceptListing() {
     return this.change("/api/v1/threats/accept-listing", {});
+  }
+  /** What the verified graph says about one rule, by its identifier (a finding's rule id); NotFound when unlisted. */
+  rule(identifier) {
+    return this.fetchOne(`/api/v1/threats/rules/${one(identifier)}`);
   }
 };
 var Settings = class extends Namespace {

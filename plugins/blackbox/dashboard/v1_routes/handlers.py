@@ -120,6 +120,17 @@ def _threat_lookup(call: Call) -> Any:
         return answers.error(call.request, 503, "graph_unavailable", "the threat graph could not be asked about this value")
 
 
+def _threat_rule(call: Call) -> Any:
+    if len(call.ident) > engine.threat_rules.MAX_RULE_ID_CHARS:
+        return answers.error(call.request, 400, "invalid_request",
+                             f"a rule's identifier is at most {engine.threat_rules.MAX_RULE_ID_CHARS} characters", param="id")
+    try:
+        found = call.front.threat_rule(call.ident)
+    except LookupError:   # could not tell is said so, never answered as "no such rule" (LES-PENDING-6de9d4)
+        return answers.error(call.request, 503, "graph_unavailable", "the threat graph could not be asked about this rule")
+    return _found(call, found, "threat rule")
+
+
 #: The two views of agents.instances.
 INSTANCE_STATES = ("live", "ended")
 
@@ -210,6 +221,7 @@ HANDLERS: dict[str, Callable[[Call], Any]] = {
     "events.read": _events,
     "threats.status": lambda call: answers.ok(call.front.threat_status()),
     "threats.lookup": _threat_lookup,
+    "threats.rule": _threat_rule,
     "threats.sync": lambda call: answers.ok(call.front.start_sync()),
     "jobs.get": lambda call: _found(call, call.front.job(call.ident), "job"),
     "agents.list": lambda call: answers.page(call.front.agents(), None),

@@ -3328,6 +3328,90 @@
         ],
         "type": "object"
       },
+      "ThreatRule": {
+        "description": "One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is \"\".",
+        "properties": {
+          "arg_shape": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "contributor": {
+            "type": "string"
+          },
+          "danger_shape": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "ecosystem": {
+            "type": "string"
+          },
+          "file_category": {
+            "type": "string"
+          },
+          "fixed_version": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "ioc_type": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "modified": {
+            "type": "string"
+          },
+          "owasp": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "references": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skill": {
+            "type": "string"
+          },
+          "skill_version": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tier": {
+            "enum": [
+              "verified"
+            ],
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "identifier"
+        ],
+        "type": "object"
+      },
       "ThreatStatus": {
         "description": "The local copy of the threat graph: how current it is and how many rules it holds.",
         "properties": {
@@ -7515,6 +7599,48 @@
         "x-blackbox-scopes": [
           "owner",
           "agent"
+        ]
+      }
+    },
+    "/api/v1/threats/rules/{id}": {
+      "get": {
+        "operationId": "threats.rule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ThreatRule"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "What the verified threat graph says about one rule, by its identifier (a finding's rule id). The owner's only: a rule id would let an agent map the rules to probe them.",
+        "tags": [
+          "threats"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
         ]
       }
     },

@@ -136,6 +136,8 @@ export declare class OwnerThreats extends Threats {
     sync(): Promise<m.Job>;
     /** Accept that verified records the node listed before are gone; it waits for the person. */
     acceptListing(): Promise<Change<m.ListingAccepted>>;
+    /** What the verified graph says about one rule, by its identifier (a finding's rule id); NotFound when unlisted. */
+    rule(identifier: string): Promise<m.ThreatRule>;
 }
 export declare class Settings extends Namespace {
     get(): Promise<m.Settings>;

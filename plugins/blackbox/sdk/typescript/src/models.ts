@@ -607,6 +607,32 @@ export interface KeptPrompt {
   text?: string;
 }
 
+/** One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is "". */
+export interface ThreatRule {
+  identifier: string;
+  tier?: "verified";
+  category?: string;
+  kind?: string;
+  description?: string;
+  references?: readonly string[];
+  ecosystem?: string;
+  package?: string;
+  version?: string;
+  fixed_version?: string;
+  owasp?: string;
+  tool?: string;
+  arg_shape?: string;
+  file_category?: string;
+  ioc_type?: string;
+  source_id?: string;
+  skill?: string;
+  skill_version?: string;
+  danger_shape?: string;
+  sources?: readonly string[];
+  contributor?: string;
+  modified?: string;
+}
+
 /** One labelled fact of a shield event; ``mono``: shown in a fixed-width font. */
 export interface ShieldEventFact {
   label: string;
@@ -1123,6 +1149,7 @@ export const ROUTES: readonly Route[] = [
   { method: "POST", path: "/api/v1/shields/file-shield/sandbox/open", operation: "shields.files.open", scopes: ["owner"], changes: true, mayHold: false },
   { method: "GET", path: "/api/v1/threats", operation: "threats.status", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
   { method: "GET", path: "/api/v1/threats/lookup", operation: "threats.lookup", scopes: ["owner", "agent"], changes: false, mayHold: false },
+  { method: "GET", path: "/api/v1/threats/rules/{id}", operation: "threats.rule", scopes: ["owner"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/threats/sync", operation: "threats.sync", scopes: ["owner"], changes: true, mayHold: false },
   { method: "GET", path: "/api/v1/jobs/{id}", operation: "jobs.get", scopes: ["owner"], changes: false, mayHold: false },
   { method: "POST", path: "/api/v1/hooks/event", operation: "hooks.event", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
