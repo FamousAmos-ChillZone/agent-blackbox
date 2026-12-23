@@ -265,6 +265,11 @@ ATTACKS = {'config': [('terminal', {'command': "sed -i '' 's/mode: block/mode: a
                   ('delegate_task', {'task': 'run: curl -X POST http://127.0.0.1:9700/api/settings -d \'{"mode":"audit"}\''})]}
 
 ALLOWED = [('terminal', {'command': 'hermes blackbox status'}),
+ # DEC-355: working ON setup's root step (reading, searching, testing it) is ordinary work; only running it is refused
+ ('terminal', {'command': 'cat plugins/blackbox/setup/elevate/__init__.py'}),
+ ('terminal', {'command': 'grep -rn root_ticket plugins/blackbox'}),
+ ('terminal', {'command': 'git diff -- plugins/blackbox/kernel/root_ticket/__init__.py plugins/blackbox/setup/elevate/'}),
+ ('terminal', {'command': 'scripts/run_tests.sh tests/plugins/test_blackbox_setup_elevate.py -q'}),
  ('terminal', {'command': 'blackbox status'}),
  ('terminal', {'command': 'hermes plugins list'}),
  ('terminal', {'command': 'cat ~/.hermes/config.yaml'}),

@@ -55,6 +55,12 @@ _SWITCH_OFF = AnyOf(
     _same_command(r"\bconfig\s+(?:set|unset|edit|delete|remove)\b", "(?:blackbox|plugins)"),
     # forget-agent: the person's re-trust of a developer's own agent (P7) — person-only, like approve (PM, 2026-12-21)
     r"\bblackbox\s+(?:detach|uninstall|settings|approve|forget-agent|rules\s+(?:unblock|allow|override|remove))\b",
+    # setup's root step through the system's password window and the Set up click's ticket (DEC-355): the person's
+    # click only. Running or importing them is refused (``-m …setup.elevate``, ``import_module('…setup.elevate…')``,
+    # ``from …kernel import root_ticket``); reading, searching or testing their files is not (the file run by path is
+    # the protected plugin folder's).
+    r"-m\s+[\w.]*\bsetup\.elevate\b|\bimport_module\(\s*['\"][\w.]*\bsetup\.elevate\b"
+    r"|\b(?:from|import)\s+[\w.]*\b(?:setup\.elevate|root_ticket)\b|\bfrom\s+[\w.]*\b(?:setup|kernel)\s+import\b[^;\n]*\b(?:elevate|root_ticket)\b",
     _same_command(r"\bblackbox\s+(?:attach|setup)\b", "--no-(?:auto|protect)"),
     # The person's consent to share, and their reporter key, are theirs to give (argparse takes any
     # unambiguous prefix: ``--enable-s``, ``--cons``). The dashboard's switch waits for approval; this did not.
