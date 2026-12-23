@@ -40,5 +40,9 @@ admin_refusal: Callable[..., str] = getattr(HERE, "admin_refusal", _no_refusal)
 admin_dialog_cancelled: Callable[[int, str], bool] = getattr(HERE, "admin_dialog_cancelled", _never_cancelled)
 #: What the system's log keeps of the command (Linux: pkexec logs it), "" where nothing is said.
 ADMIN_LOG_NOTE: str = getattr(HERE, "ADMIN_LOG_NOTE", "")
+#: macOS's ``osascript`` (the dialog's program, and the sandbox's AppleScript runner's), "" on another OS.
+OSASCRIPT: str = getattr(HERE, "OSASCRIPT", "")
+#: The most output a run through the dialog keeps (macOS's; None, no cut, on an OS that does not cut it).
+MAX_OUTPUT_CHARS: Optional[int] = getattr(HERE, "MAX_OUTPUT_CHARS", None)
 
-__all__ = ["ADMIN_LOG_NOTE", "admin_dialog_cancelled", "admin_refusal", "run_as_admin"]
+__all__ = ["ADMIN_LOG_NOTE", "MAX_OUTPUT_CHARS", "OSASCRIPT", "admin_dialog_cancelled", "admin_refusal", "run_as_admin"]
