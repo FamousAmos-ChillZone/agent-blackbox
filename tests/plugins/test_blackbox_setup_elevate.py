@@ -74,7 +74,14 @@ def _run(action="install", dialog=None, parents=PERSON, env=None, say=None):
     """elevate.run with the system's dialog (the kernel's run_fixed, which elevate calls directly: CR1) stood in."""
     _PATCH["mp"].setattr(elevate.admin_prompt, "run_fixed", dialog or Dialog())
     _PATCH["mp"].setattr(elevate.admin_prompt, "FIXED_DIALOG", True)
-    return elevate.run(action, parents=lambda: parents, env=env or {}, **({"say": say} if say else {}))
+    return elevate.run(action, parents=lambda: parents, env=env or {}, secret=_PATCH.get("secret", ""),
+                       **({"say": say} if say else {}))
+
+
+def _issue(action="install"):
+    """The click's ticket, its secret kept for the run (as the pipe would hand it to elevate)."""
+    ticket, _PATCH["secret"] = _issue(action)
+    return ticket
 
 
 _PATCH: dict = {}
@@ -91,7 +98,7 @@ def test_with_a_ticket_the_dialog_runs_the_installers_own_root_script_built_from
     _, release, folder = home
     helper = _helper(folder, release, monkeypatch)
     rows = _audit(monkeypatch)
-    root_ticket.issue("install")
+    _issue("install")
     dialog = Dialog()
     code, _said = _run(dialog=dialog)
     assert code == 0 and len(dialog.calls) == 1
@@ -108,7 +115,7 @@ def test_with_a_ticket_the_dialog_runs_the_installers_own_root_script_built_from
 def test_uninstall_runs_without_the_key_and_owner(home, monkeypatch):
     _, release, folder = home
     helper = _helper(folder, release, monkeypatch)
-    root_ticket.issue("uninstall")
+    _issue("uninstall")
     dialog = Dialog()
     assert _run("uninstall", dialog=dialog)[0] == 0
     assert dialog.calls[0][0][3:] == ["blackbox-netd", str(helper), root_ticket.release().sha256, "uninstall"]
@@ -127,7 +134,7 @@ def test_without_a_ticket_nothing_is_asked(home, monkeypatch):
 def test_a_ticket_is_used_up_by_the_first_run_whatever_its_answer(home, monkeypatch):
     _, release, folder = home
     _helper(folder, release, monkeypatch)
-    root_ticket.issue("install")
+    _issue("install")
     cancelled = Dialog(answer=(1, "User canceled. (-128)"))
     assert _run(dialog=cancelled)[0] != 0
     again = Dialog()
@@ -147,7 +154,7 @@ BENDS = {
 def test_a_ticket_that_does_not_match_is_refused(home, monkeypatch, bend):
     _, release, folder = home
     _helper(folder, release, monkeypatch)
-    root_ticket.issue("install")
+    _issue("install")
     path = root_ticket.ticket_file()
     change = BENDS[bend]
     path.write_text(json.dumps(change(json.loads(path.read_text(encoding="utf-8")))) if change else "{", encoding="utf-8")
@@ -158,7 +165,7 @@ def test_a_ticket_that_does_not_match_is_refused(home, monkeypatch, bend):
 def test_a_ticket_past_its_time_is_refused(home, monkeypatch):
     _, release, folder = home
     _helper(folder, release, monkeypatch)
-    ticket = root_ticket.issue("install")
+    ticket = _issue("install")
     monkeypatch.setattr(root_ticket.time, "time", lambda: ticket.expires + 1)
     dialog = Dialog()
     assert _run(dialog=dialog)[0] != 0 and not dialog.calls
@@ -168,7 +175,7 @@ def test_a_ticket_past_its_time_is_refused(home, monkeypatch):
 def test_a_helper_named_by_the_environment_is_refused(home, monkeypatch, name):
     _, release, folder = home
     _helper(folder, release, monkeypatch)
-    root_ticket.issue("install")
+    _issue("install")
     dialog = Dialog()
     code, said = _run(dialog=dialog, env={name: "/tmp/other"})
     assert code != 0 and not dialog.calls and name in said
@@ -183,7 +190,7 @@ def test_a_helper_named_by_the_environment_is_refused(home, monkeypatch, name):
 def test_an_agent_among_the_parents_or_parents_unread_is_refused(home, monkeypatch, parents):
     _, release, folder = home
     _helper(folder, release, monkeypatch)
-    root_ticket.issue("install")
+    _issue("install")
     dialog = Dialog()
     assert _run(dialog=dialog, parents=parents)[0] != 0 and not dialog.calls
 
@@ -192,7 +199,7 @@ def test_a_download_that_is_not_the_manifests_is_refused_before_the_dialog(home,
     _, release, folder = home
     _helper(folder, release, monkeypatch)
     (folder / root_ticket.HELPER_NAME).write_bytes(b"something else")
-    root_ticket.issue("install")
+    _issue("install")
     dialog = Dialog()
     assert _run(dialog=dialog)[0] != 0 and not dialog.calls
 
@@ -200,11 +207,11 @@ def test_a_download_that_is_not_the_manifests_is_refused_before_the_dialog(home,
 def test_one_dialog_at_a_time(home, monkeypatch):
     _, release, folder = home
     _helper(folder, release, monkeypatch)
-    root_ticket.issue("install")
+    _issue("install")
     seen = []
 
     def nested(argv, prompt):
-        root_ticket.issue("install")
+        _issue("install")
         inner = Dialog()
         seen.append(_run(dialog=inner))
         _PATCH["mp"].setattr(elevate.admin_prompt, "run_fixed", nested)
@@ -224,9 +231,9 @@ def test_the_root_script_is_word_for_word_the_installers():
 def test_a_system_with_no_dialog_asks_nothing(home, monkeypatch):
     _, release, folder = home
     _helper(folder, release, monkeypatch)
-    root_ticket.issue("install")
+    _issue("install")
     monkeypatch.setattr(elevate.admin_prompt, "FIXED_DIALOG", False)
-    code, said = elevate.run("install", parents=lambda: PERSON, env={})
+    code, said = elevate.run("install", parents=lambda: PERSON, env={}, secret=_PATCH["secret"])
     assert code == elevate.REFUSED and "no password dialog" in said
 
 
@@ -236,7 +243,7 @@ def test_a_window_nobody_answered_is_judged_by_the_helpers_real_state(home, monk
     """CR2: on exit 124 the root step may have run (a yes just before the window was closed): the receipt decides."""
     _, release, folder = home
     _helper(folder, release, monkeypatch)
-    root_ticket.issue("install")
+    _issue("install")
     place = tmp_path / "netd-installed"
     if receipt:
         place.write_text(f"sha256 {root_ticket.release().sha256 if receipt == 'matches' else '0' * 64}\nversion x\n",
@@ -260,7 +267,7 @@ def test_the_program_asks_nothing_without_one_action(capsys):
 def test_just_before_the_dialog_it_says_which_helper_the_window_is_for(home, monkeypatch):
     _, release, folder = home
     _helper(folder, release, monkeypatch)
-    root_ticket.issue("install")
+    _issue("install")
     order = []
     dialog = Dialog()
     _run(dialog=lambda argv, prompt: order.append("dialog") or dialog(argv, prompt), say=order.append)
@@ -283,3 +290,67 @@ def test_the_root_script_hides_pkexecs_caller_from_the_helper(tmp_path):
                           capture_output=True, text=True, timeout=30, check=False,
                           env={"PATH": "/usr/bin:/bin", "PKEXEC_UID": "1000"})
     assert done.returncode == 0 and "ran status" in done.stdout, done.stdout + done.stderr
+
+
+# -- the security review's forged-ticket case: every checked field is public, so the click's secret decides ---------
+
+def test_a_ticket_written_from_its_public_fields_is_refused(home, monkeypatch):
+    """A ticket an agent writes itself (right action, version, checksum, time) without the click's secret."""
+    import json
+    import time
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    helper = root_ticket.release()
+    path = root_ticket.ticket_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"action": "install", "version": helper.version, "sha256": helper.sha256,
+                                "expires": time.time() + 60, "nonce": "0" * 32, "proof": "0" * 64}), encoding="utf-8")
+    path.chmod(0o600)
+    for secret in ("", "guessed"):
+        _PATCH["secret"] = secret
+        dialog = Dialog()
+        assert _run(dialog=dialog)[0] != 0 and not dialog.calls, secret
+
+
+def test_the_click_s_secret_is_needed_and_only_its_hash_is_written(home, monkeypatch):
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    _issue("install")
+    assert _PATCH["secret"] not in root_ticket.ticket_file().read_text(encoding="utf-8")
+    right = _PATCH["secret"]
+    _PATCH["secret"] = right[:-1] + ("0" if right[-1] != "0" else "1")
+    assert _run(dialog=Dialog())[0] != 0
+
+
+def test_a_ticket_others_may_read_is_refused(home, monkeypatch):
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    _issue("install")
+    root_ticket.ticket_file().chmod(0o644)
+    dialog = Dialog()
+    assert _run(dialog=dialog)[0] != 0 and not dialog.calls
+
+
+def test_an_agent_behind_the_run_does_not_use_the_ticket_up(home, monkeypatch):
+    """The parents are judged BEFORE the ticket is taken: an agent that starts elevate can not spend the person's click."""
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    _issue("install")
+    agent = Asker(pid=4242, program="/usr/bin/node", signer="", agent="claude-code")
+    assert _run(dialog=Dialog(), parents=agent)[0] != 0
+    assert root_ticket.ticket_file().exists()
+    assert _run(dialog=Dialog())[0] == 0   # the person's own run still has its ticket
+
+
+def test_the_secret_travels_by_an_inherited_pipe(home):
+    import os
+    _, secret = root_ticket.issue("install")
+    fd = root_ticket.hand_over(secret)
+    try:
+        assert root_ticket.read_secret({root_ticket.SECRET_FD_VARIABLE: str(fd)}) == secret
+    finally:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+    assert root_ticket.read_secret({}) == "" and root_ticket.read_secret({root_ticket.SECRET_FD_VARIABLE: "x"}) == ""

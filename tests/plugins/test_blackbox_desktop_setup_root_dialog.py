@@ -14,6 +14,9 @@ ticket is only ever written for a click the person's app made.
 
 from __future__ import annotations
 
+import hashlib
+import json
+import os
 import threading
 
 import pytest
@@ -42,8 +45,9 @@ def run(tmp_path, monkeypatch):
     monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
     started = []
 
-    def spawn(command, log, cwd, env=None):
-        started.append({"command": command, "env": env})
+    def spawn(command, log, cwd, env=None, fds=()):
+        started.append({"command": command, "env": env, "fds": tuple(fds),
+                        "secret": [os.read(fd, 4096).decode() for fd in fds]})   # read as the child would, at once
         return _Process()
 
     setup_run = SetupRun(folder=lambda: tmp_path / "desktop_setup", spawn=spawn)
@@ -81,3 +85,27 @@ def test_setup_starts_with_only_the_variables_an_install_needs(run, monkeypatch)
                  "BLACKBOX_HELPER_SHA256"):
         assert name not in env, name
     assert env["BLACKBOX_ROOT_RUNNER"] == str(root_ticket.runner_file())
+
+
+def test_the_run_inherits_the_click_s_secret_by_a_pipe_and_the_ticket_holds_only_its_hash(run):
+    """The security review's forged ticket: the secret goes to setup's process by an inherited pipe, never a file."""
+    readiness.start_setup(run)
+    started = run.started[0]
+    fd = int(started["env"][root_ticket.SECRET_FD_VARIABLE])
+    assert started["fds"] == (fd,) and len(started["secret"]) == 1
+    secret = started["secret"][0]
+    ticket = json.loads(root_ticket.ticket_file().read_text(encoding="utf-8"))
+    assert secret and secret not in json.dumps(ticket)
+    assert ticket["proof"] == hashlib.sha256(secret.encode()).hexdigest()
+
+
+def test_the_setup_command_passes_the_pipe_on_to_the_installer(monkeypatch):
+    setup = __import__("plugins.blackbox.setup", fromlist=["inherited_fds"])
+    read, write = os.pipe()
+    try:
+        assert setup.inherited_fds({root_ticket.SECRET_FD_VARIABLE: str(read)}) == (read,)
+        assert setup.inherited_fds({}) == () and setup.inherited_fds({root_ticket.SECRET_FD_VARIABLE: "x"}) == ()
+        assert setup.inherited_fds({root_ticket.SECRET_FD_VARIABLE: "987654"}) == ()   # not an open fd
+    finally:
+        os.close(read)
+        os.close(write)
