@@ -16,11 +16,11 @@ from .._record import _Record
 class ShieldRow(_Record):
     """One row of a shield's card: an icon and a state (``ok``, ``warn``, ``off`` …), its words, a second line, a logo (a path on this engine, "" when none)."""
 
-    icon: str = ''
-    state: str = ''
-    text: str = ''
-    sub: str = ''
-    logo: str = ''
+    icon: str = ''  #: The row's icon: a short symbol or icon name such as "file" or "folder".
+    state: str = ''  #: How the row stands, as a short word such as "ok", "on", "watch", "warn", "none" or "off".
+    text: str = ''  #: The row's main words.
+    sub: str = ''  #: A smaller second line under the row's words; empty when there is none.
+    logo: str = ''  #: A logo's path on this engine (for example a wallet's logo); empty when the row has none.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -29,17 +29,17 @@ class ShieldSection(_Record):
 
     _NESTED: ClassVar[dict[str, type]] = {"rows": ShieldRow}
 
-    title: str = ''
-    help: str = ''
-    rows: tuple[ShieldRow, ...] = ()
+    title: str = ''  #: The section's heading, such as "Found on this machine".
+    help: str = ''  #: A sentence explaining what the section shows.
+    rows: tuple[ShieldRow, ...] = ()  #: The section's rows, in the order the card shows them.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class ShieldOption(_Record):
     """One of a shield's chosen options and its values (a personal option — the person's own wallet addresses — never)."""
 
-    name: str = ""
-    values: tuple[str, ...] = ()
+    name: str = ""  #: The option's name in the shield's settings.
+    values: tuple[str, ...] = ()  #: The values chosen for the option; personal options (such as wallet addresses) are never listed.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -48,108 +48,108 @@ class ShieldStatus(_Record):
 
     _NESTED: ClassVar[dict[str, type]] = {"options": ShieldOption, "sections": ShieldSection}
 
-    id: str = ""
-    name: str = ''
-    enabled: bool = False
-    blocking: bool = False
-    tagline: str = ''
-    beta: bool = False
-    claims: tuple[str, ...] = ()
-    options: tuple[ShieldOption, ...] = ()
-    problems: tuple[str, ...] = ()
-    sections: tuple[ShieldSection, ...] = ()
-    page: str = ''
+    id: str = ""  #: The shield's id, such as "trader", "file-shield" or "network-shield".
+    name: str = ''  #: The shield's name as a person reads it.
+    enabled: bool = False  #: True when the shield is switched on.
+    blocking: bool = False  #: True when Blackbox is in block mode and stops what it finds; false when it only records and flags.
+    tagline: str = ''  #: One line saying what the shield protects.
+    beta: bool = False  #: True when the shield is still in beta.
+    claims: tuple[str, ...] = ()  #: The finding identifier patterns this shield claims as its own (for example "*:crypto-wallet").
+    options: tuple[ShieldOption, ...] = ()  #: The shield's chosen options and their values, sorted by name.
+    problems: tuple[str, ...] = ()  #: What is wrong with the shield's stored settings, one sentence each; empty when nothing is.
+    sections: tuple[ShieldSection, ...] = ()  #: The groups of rows the shield's card shows.
+    page: str = ''  #: The shield's own page on the dashboard, such as "/shields/file-shield"; empty when none.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class SshKey(_Record):
     """One key that can log in to this machine: whose authorized-keys file it is in (``file``: that file's path, for the owner's screens), its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key). Never the key's public text."""
 
-    user: str = ""
-    fingerprint: str = ""
-    key_type: str = ''
-    comment: str = ''
-    approved: bool = False
-    cert_authority: bool = False
-    file: str = ''
+    user: str = ""  #: The account whose authorized-keys file holds this key.
+    fingerprint: str = ""  #: The key's SHA256 fingerprint, as "SHA256:<base64>"; the key's public text is never given.
+    key_type: str = ''  #: The key's type, such as "ssh-ed25519".
+    comment: str = ''  #: The comment written after the key in its file, shortened when long.
+    approved: bool = False  #: True when an approval in force lets this key in for this account.
+    cert_authority: bool = False  #: True when the line marks a certificate authority rather than a single key.
+    file: str = ''  #: The path of the authorized-keys file the key is in.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class SshLogin(_Record):
     """One SSH session now: ``in`` to this machine or ``out`` from it, the remote address and port, this machine's port, the user, the program and its process (``pid``), when it started (unix seconds), how it logged in, the key it used (its SHA256 fingerprint, "" when none or not known), and whether that key is approved (None when it can not be told)."""
 
-    direction: str = 'in'
-    remote_ip: str = ''
-    user: str = ''
-    program: str = ''
-    method: str = ''
-    approved: Optional[bool] = None
-    remote_port: int = 0
-    local_port: int = 0
-    pid: int = 0
-    started: float = 0.0
-    fingerprint: str = ''
+    direction: str = 'in'  #: "in" for a session into this machine, "out" for one this machine opened to another.
+    remote_ip: str = ''  #: The other machine's IP address.
+    user: str = ''  #: The account logged in to on this machine; empty for an outgoing session.
+    program: str = ''  #: The program running the session: "ssh" for one coming in, the SSH client's name for one going out.
+    method: str = ''  #: How the session logged in, such as "publickey" or "password"; empty for an outgoing session.
+    approved: Optional[bool] = None  #: True or false: whether the key used is approved; null when it cannot be told (no key, or outgoing).
+    remote_port: int = 0  #: The other machine's port number.
+    local_port: int = 0  #: This machine's port number.
+    pid: int = 0  #: The process id of the session on this machine.
+    started: float = 0.0  #: When the session started, in seconds since 1970 (for an outgoing session, when it was first seen).
+    fingerprint: str = ''  #: The SHA256 fingerprint of the key or certificate authority used; empty when none or not known.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class SshUnreadable(_Record):
     """One stored approval that is not in force (it can not be read): how it is shown, why, and its stored ``text`` — what a removal names."""
 
-    shown: str = ""
-    why: str = ''
-    text: str = ''
+    shown: str = ""  #: The stored approval as a person should see it, with hidden characters made visible and long text shortened.
+    why: str = ''  #: Why the approval is not in force (it could not be read, or the list is over its limit).
+    text: str = ''  #: The stored approval exactly as saved; send this text back to remove it.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class SshNote(_Record):
     """One recent SSH access event: when, what (one line), and its kind."""
 
-    at: float = 0.0
-    text: str = ''
-    kind: str = ''
+    at: float = 0.0  #: When the event happened, in seconds since 1970.
+    text: str = ''  #: One sentence saying what happened.
+    kind: str = ''  #: The kind of event, such as "ssh_unapproved_session", "ssh_unapproved_key" or "freeze_started".
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class SshControl(_Record):
     """Whether the system protection helper enforces SSH access here: ``supported`` on this system, its ``error`` ("" none), whether the setting is ``in_effect`` (None until the helper says), and ``fresh``: the helper reported lately."""
 
-    supported: bool = False
-    error: str = ''
-    in_effect: Optional[bool] = None
-    fresh: bool = False
+    supported: bool = False  #: True when the system protection helper can control SSH access on this system.
+    error: str = ''  #: Why SSH control is not in force or was refused; empty when there is no error.
+    in_effect: Optional[bool] = None  #: True or false as the helper last measured whether its SSH setting is in force; null when not known.
+    fresh: bool = False  #: True when the system protection helper has reported in the last few minutes.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class SshOrganisation(_Record):
     """The organisation that manages this machine's SSH access, the level it sets (None: it sets none), and whether it lets the person add approvals of their own (``local_entries_allowed``)."""
 
-    name: str = ""
-    level: Optional[str] = None
-    local_entries_allowed: bool = False
+    name: str = ""  #: The name of the organisation that manages this machine's SSH access.
+    level: Optional[str] = None  #: The lowest SSH access level the organisation allows ("flag", "strict" or "maximum"); null when it sets none.
+    local_entries_allowed: bool = False  #: True when the organisation lets the person add their own approvals here.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class SshApproval(_Record):
     """One approval in force: the SHA256 fingerprint it lets in, whether it is a ``key`` or a certificate ``authority``, the users it may log in as (none: any), its label, and who gave it (``origin``: ``local``, the person here, or ``organisation``, which the person can not remove). Never the key's public text."""
 
-    fingerprint: str = ""
-    kind: Literal["key", "authority"] | str = 'key'
-    users: tuple[str, ...] = ()
-    label: str = ''
-    origin: Literal["local", "organisation"] | str = 'local'
+    fingerprint: str = ""  #: The SHA256 fingerprint of the key or certificate authority this approval lets in.
+    kind: Literal["key", "authority"] | str = 'key'  #: "key" for a single approved key, "authority" for an approved certificate authority.
+    users: tuple[str, ...] = ()  #: The accounts it may log in as; empty means any account it is already allowed into.
+    label: str = ''  #: A short name for the approval, such as the key's comment.
+    origin: Literal["local", "organisation"] | str = 'local'  #: Who gave the approval: "local" is the person here, "organisation" is the managing organisation (not removable here).
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class FreezeStatus(_Record):
     """Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), whether it is ``in_effect`` now, and when it lifts by itself (``auto_release_at``, unix seconds; None when it does not). The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``)."""
 
-    frozen: bool = False
-    since: Optional[float] = None
-    reason: str = ''
-    level: str = ''
-    organisation: str = ''
-    in_effect: bool = False
-    auto_release_at: Optional[float] = None
+    frozen: bool = False  #: True when this machine is frozen.
+    since: Optional[float] = None  #: When the freeze started, in seconds since 1970; null when the machine is not frozen.
+    reason: str = ''  #: Why the machine was frozen, in words; empty when it is not frozen.
+    level: str = ''  #: "trusted" (the person can lift it) or "full" (only the organisation can lift it); empty when not frozen.
+    organisation: str = ''  #: The organisation that froze the machine; empty when the person froze it or it is not frozen.
+    in_effect: bool = False  #: True when the system protection helper has measured the freeze as in force now.
+    auto_release_at: Optional[float] = None  #: When the freeze lifts by itself, in seconds since 1970; null when it does not.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -158,61 +158,61 @@ class SshAccessStatus(_Record):
 
     _NESTED: ClassVar[dict[str, type]] = {"organisation": SshOrganisation, "control": SshControl, "keys": SshKey, "approved": SshApproval, "unreadable": SshUnreadable, "logins": SshLogin, "recent": SshNote, "freeze": FreezeStatus}
 
-    enabled: bool = False
-    sessions: int = 0
-    keys_waiting: int = 0
-    level: str = ''
-    effective_level: str = ''
-    levels: tuple[str, ...] = ()
-    organisation: Optional[SshOrganisation] = None
-    refused: str = ''
-    control: SshControl = field(default_factory=SshControl)
-    keys_complete: bool = True
-    keys_reason: str = ''
-    keys_read_at: Optional[float] = None
-    keys: tuple[SshKey, ...] = ()
-    approved: tuple[SshApproval, ...] = ()
-    own_approvals: tuple[str, ...] = ()
-    unreadable: tuple[SshUnreadable, ...] = ()
-    logins: tuple[SshLogin, ...] = ()
-    recent: tuple[SshNote, ...] = ()
-    freeze: Optional[FreezeStatus] = None
+    enabled: bool = False  #: True when the system protection helper has reported on SSH access in the last few minutes.
+    sessions: int = 0  #: How many live SSH sessions come into this machine now.
+    keys_waiting: int = 0  #: How many keys that can log in here are not approved.
+    level: str = ''  #: The SSH access level the person chose: "flag", "strict" or "maximum".
+    effective_level: str = ''  #: The SSH access level in force now; an organisation's level wins over a lower one the person chose.
+    levels: tuple[str, ...] = ()  #: Every SSH access level there is, lowest first.
+    organisation: Optional[SshOrganisation] = None  #: The organisation that manages this machine's SSH access; null when none does.
+    refused: str = ''  #: Why the level would lock everyone out, so it is not applied; empty when it would not.
+    control: SshControl = field(default_factory=SshControl)  #: Whether the system protection helper enforces SSH access here, as it last reported.
+    keys_complete: bool = True  #: False when some authorized-keys files could not be read, so the key list may be incomplete.
+    keys_reason: str = ''  #: Why the key list is incomplete; empty when it is complete.
+    keys_read_at: Optional[float] = None  #: When the keys were last read, in seconds since 1970; null when they have not been read.
+    keys: tuple[SshKey, ...] = ()  #: Every key that can log in to this machine.
+    approved: tuple[SshApproval, ...] = ()  #: The approvals in force, the person's own and the organisation's.
+    own_approvals: tuple[str, ...] = ()  #: The SHA256 fingerprints the person approved on this machine.
+    unreadable: tuple[SshUnreadable, ...] = ()  #: Stored approvals that are not in force because they cannot be read.
+    logins: tuple[SshLogin, ...] = ()  #: The SSH sessions open now, into and out of this machine.
+    recent: tuple[SshNote, ...] = ()  #: The latest SSH access events, newest first.
+    freeze: Optional[FreezeStatus] = None  #: Whether this machine is frozen; null when the freeze state was not given.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class ShieldEventFact(_Record):
     """One labelled fact of a shield event; ``mono``: shown in a fixed-width font."""
 
-    label: str = ""
-    value: str = ''
-    mono: bool = False
+    label: str = ""  #: The fact's name, such as "Path" or "Agent".
+    value: str = ''  #: The fact's value.
+    mono: bool = False  #: True when the value should be shown in a fixed-width font (a path, a command, an address).
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class ShieldEventStep(_Record):
     """One step of the session around a shield event (a model call, a tool call, a file read …): the agent's own action, never the person's words; ``this``: the step the event is about."""
 
-    type: str = ""
-    at: float = 0.0
-    tool: str = ''
-    label: str = ''
-    result: str = ''
-    threats: tuple[str, ...] = ()
-    threat_titles: tuple[str, ...] = ()
-    this: bool = False
+    type: str = ""  #: What kind of step it was: "api" (a model call), "tool", "file", "dependency" or "threat".
+    at: float = 0.0  #: When the step happened, in seconds since 1970.
+    tool: str = ''  #: The tool the agent used in this step; empty when none.
+    label: str = ''  #: A short line saying what the agent did in this step.
+    result: str = ''  #: How the tool call ended: "ok", "error" or "blocked"; empty when not known.
+    threats: tuple[str, ...] = ()  #: What Blackbox did about threats found in this step: "blocked" and/or "flagged".
+    threat_titles: tuple[str, ...] = ()  #: The titles of the threats found in this step, at most four.
+    this: bool = False  #: True for the step the event is about.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class ShieldEventSession(_Record):
     """The agent session a shield event happened in."""
 
-    id: str = ''
-    agent: str = ''
-    model: str = ''
-    start: str = ''
-    end: str = ''
-    status: str = ''
-    steps: int = 0
+    id: str = ''  #: A short id of the agent session; empty when the event has no session.
+    agent: str = ''  #: The agent the session belongs to.
+    model: str = ''  #: The AI model the session used; empty when not known.
+    start: str = ''  #: When the session's first step happened, as text of seconds since 1970; empty when not known.
+    end: str = ''  #: When the session's latest step happened, as text of seconds since 1970; empty when not known.
+    status: str = ''  #: How the session stands: "active", "completed", "interrupted" or "ended"; empty when not known.
+    steps: int = 0  #: How many steps the session holds.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -221,22 +221,22 @@ class ShieldEvent(_Record):
 
     _NESTED: ClassVar[dict[str, type]] = {"session": ShieldEventSession, "facts": ShieldEventFact, "timeline": ShieldEventStep}
 
-    at: float = 0.0
-    identifier: str = ""
-    title: str = ''
-    severity: str = ''
-    outcome: str = ''
-    tool: str = ''
-    command: str = ''
-    asked: str = ''
-    logo: str = ''
-    story: str = ''
-    session: ShieldEventSession = field(default_factory=ShieldEventSession)
-    what_to_do: tuple[str, ...] = ()
-    facts: tuple[ShieldEventFact, ...] = ()
-    timeline: tuple[ShieldEventStep, ...] = ()
-    event_id: str = ''
-    sandbox: bool = False
+    at: float = 0.0  #: When the event happened, in seconds since 1970.
+    identifier: str = ""  #: The identifier of the rule or finding behind the event, such as "files:file-hit".
+    title: str = ''  #: A one-line title of what happened.
+    severity: str = ''  #: How serious the event is: "info", "low", "medium", "high" or "critical".
+    outcome: str = ''  #: What Blackbox did: "blocked" (stopped it), "flagged" (let it run and marked it) or "seen" (only noticed).
+    tool: str = ''  #: The tool or channel the action went through; empty when none.
+    command: str = ''  #: The agent's command or action, with secrets removed; empty when the event has none.
+    asked: str = ''  #: Always empty in a list; the single-event read gives the person's latest request before the action.
+    logo: str = ''  #: A logo's path on this engine (such as a wallet's logo); empty when none.
+    story: str = ''  #: What happened, in sentences of HTML-safe text with a few bold spans; empty in a list when it would hold the request.
+    session: ShieldEventSession = field(default_factory=ShieldEventSession)  #: The agent session the event happened in; its fields are empty when there is none.
+    what_to_do: tuple[str, ...] = ()  #: What the person should do about the event, one sentence each, most important first.
+    facts: tuple[ShieldEventFact, ...] = ()  #: The event's labelled facts, in the order they are shown.
+    timeline: tuple[ShieldEventStep, ...] = ()  #: The steps of the agent session around the event.
+    event_id: str = ''  #: The event's stable id (16 hex digits); pass it to the single-event read.
+    sandbox: bool = False  #: True for a Playground test read from the sandbox's own logs, never a real event.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 

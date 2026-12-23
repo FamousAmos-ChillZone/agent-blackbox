@@ -49,7 +49,8 @@ def _interface(name: str, model: type) -> str:
     doc = " ".join((model.__doc__ or "").split())
     lines = ["", f"/** {doc} */", f"export interface {name} {{"]
     for fact in models.fields_of(model):
-        lines.append(f"  {fact.name}{'' if fact.required else '?'}: {_type(fact)};")
+        doc = f"/** {fact.description} */ " if fact.description else ""   # an editor shows it on hover
+        lines.append(f"  {doc}{fact.name}{'' if fact.required else '?'}: {_type(fact)};")
     lines.append("}")
     return "\n".join(lines)
 

@@ -126,7 +126,10 @@ def _class_source(name: str, model: type) -> str:
         pairs = ", ".join(f'"{key}": {value}' for key, value in nested.items())
         lines += [f"    _NESTED: ClassVar[dict[str, type]] = {{{pairs}}}", ""]
     for fact in facts:
-        lines.append(f"    {fact.name}: {_annotation(fact)} = {_default(fact)}")
+        # The description rides on the field's own line (a #: comment, as Sphinx reads it): a line of its own would
+        # double each part file past the size alarm.
+        note = f"  #: {fact.description}" if fact.description else ""
+        lines.append(f"    {fact.name}: {_annotation(fact)} = {_default(fact)}{note}")
     lines.append("    extra: Mapping[str, object] = field(default_factory=dict)")
     return "\n".join(lines)
 

@@ -16,7 +16,7 @@ from ..._record import _Record
 class ActivityFinding(_Record):
     """One finding of an activity entry: its title (secrets removed)."""
 
-    title: str = ''
+    title: str = ''  #: The finding's title, with secrets removed.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -25,14 +25,14 @@ class ActivityEntry(_Record):
 
     _NESTED: ClassVar[dict[str, type]] = {"findings": ActivityFinding}
 
-    at: float = 0.0
-    event: str = ''
-    agent: str = ''
-    tool: str = ''
-    tool_call_id: str = ''
-    decision: str = ''
-    finding_count: int = 0
-    findings: tuple[ActivityFinding, ...] = ()
+    at: float = 0.0  #: When it happened, in seconds since 1970 (UTC); 0 when the record has no time.
+    event: str = ''  #: The hook event, such as pre_tool_call, session_start, or flagged for a finding's own entry.
+    agent: str = ''  #: The agent that recorded it, such as hermes or claude-code.
+    tool: str = ''  #: The tool the call was to; empty when the entry is about no tool call.
+    tool_call_id: str = ''  #: The id of the tool call it is about; empty when none.
+    decision: str = ''  #: What the hook decided; empty when it recorded no decision.
+    finding_count: int = 0  #: How many findings the entry holds.
+    findings: tuple[ActivityFinding, ...] = ()  #: Each finding's title (at most 50).
     extra: Mapping[str, object] = field(default_factory=dict)
 
 

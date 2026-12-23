@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,093 Python files, 162,227 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,100 Python files, 163,922 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -935,8 +935,8 @@ plugins/blackbox/
 | `detection/` | 89 | 14,899 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,792 | `████████` |
+| `engine/` | 73 | 11,120 | `███████` |
 | `community/` | 73 | 11,005 | `███████` |
-| `engine/` | 66 | 9,426 | `██████` |
 | `ruleset/` | 48 | 8,925 | `██████` |
 | `dashboard/` | 68 | 8,240 | `█████` |
 | `sdk/` | 60 | 7,401 | `█████` |
@@ -953,7 +953,7 @@ plugins/blackbox/
 | `killlist/` | 5 | 574 | `█` |
 | `watch/` | 3 | 422 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
-| `docs/` | 19 | 387 | `█` |
+| `docs/` | 19 | 388 | `█` |
 | `chat/` | 2 | 361 | `█` |
 | `semantic/` | 4 | 278 | `█` |
 | `overrides/` | 3 | 188 | `█` |
@@ -2004,7 +2004,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>docs/</code></b> · 19 files · 387 lines</summary>
+<summary><b><code>docs/</code></b> · 19 files · 388 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2031,7 +2031,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,426 lines</summary>
+<summary><b><code>engine/</code></b> · 73 files · 11,120 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2070,6 +2070,13 @@ Click a module to open its file list.
 | `models/agent_records.py` | The public records of the agents screen's instances and coverage |
 | `models/choices.py` | A public record field that takes only some values (``one_of``), and the metadata key that names them (``CHOICES``) |
 | `models/conversation_records.py` | The public records of conversation text through v1: served only to the owner, only while |
+| `models/descriptions/__init__.py` | What each field of every public record holds, in plain words: the one place the contract's field descriptions live |
+| `models/descriptions/agents.py` | Plain-words descriptions of the agents' records' fields (agent_records, agent_map_records), one line per field |
+| `models/descriptions/core.py` | Plain-words descriptions of the core records' fields (records, conversation_records, addition_records, overview_records, activity_records), one line per field |
+| `models/descriptions/network.py` | Plain-words descriptions of Network Shield's records' fields (network_records, exposure_records), one line per field |
+| `models/descriptions/settings.py` | Plain-words descriptions of the settings, notification and traffic records' fields (traffic_records, notification_records, settings_records, shield_settings_records), one line per field |
+| `models/descriptions/shields.py` | Plain-words descriptions of the shields' and File Shield's records' fields (shield_records, file_records), one line per field |
+| `models/descriptions/threats.py` | Plain-words descriptions of the threat graph's and the permissions' records' fields (threat_records, permission_records, local_graph_records), one line per field |
 | `models/fields/__init__.py` | How the engine reads a public record's fields: the schema the contract generators read (:mod:`.schema`), and the |
 | `models/fields/reading.py` | ``read_record(model, data)``: a request body as a public record, strictly — the fields the record declares, each |
 | `models/fields/schema.py` | Read a public record's fields as plain facts: their type, whether they may be left out, their choices |

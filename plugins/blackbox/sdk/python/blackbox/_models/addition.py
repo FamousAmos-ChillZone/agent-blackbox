@@ -16,30 +16,30 @@ from .._record import _Record
 class ShieldAddition(_Record):
     """What an installed add-on serves on a shield: ``shield`` and ``name`` say which, ``provider`` is the add-on's package, ``data`` its record as JSON (the listing's ``schema`` describes it)."""
 
-    shield: str = ""
-    name: str = ""
-    provider: str = ""
-    data: Mapping[str, object] = field(default_factory=dict)
+    shield: str = ""  #: The shield the addition is served on.
+    name: str = ""  #: The addition's name on that shield.
+    provider: str = ""  #: The package name of the add-on that serves it.
+    data: Mapping[str, object] = field(default_factory=dict)  #: The add-on's own record as JSON; the listing's schema describes it.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class ShieldAdditionInfo(_Record):
     """One addition a shield serves: ``method`` GET (it only reads) or POST (it changes); ``params``, the query names a GET reads; ``schema``, the JSON Schema of its ``data``; ``judged``, a POST that may wait for the person (428)."""
 
-    name: str = ""
-    method: str = ""
-    provider: str = ""
-    params: tuple[str, ...] = ()
-    schema: Mapping[str, object] = field(default_factory=dict)
-    judged: bool = False
+    name: str = ""  #: The addition's name on the shield.
+    method: str = ""  #: GET when it only reads, POST when it changes something.
+    provider: str = ""  #: The package name of the add-on that serves it.
+    params: tuple[str, ...] = ()  #: The query parameter names a GET addition reads; empty when it reads none.
+    schema: Mapping[str, object] = field(default_factory=dict)  #: The JSON Schema of the data the addition answers.
+    judged: bool = False  #: True for a POST that may wait for the person's confirmation (answered with HTTP 428).
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class AdditionChange(_Record):
     """A change sent to addition ``name`` of a shield: ``body`` is the add-on's own (its JSON object, as it takes it)."""
 
-    name: str = ""
-    body: Mapping[str, object] = field(default_factory=dict)
+    name: str = ""  #: The addition on the shield the change is sent to.
+    body: Mapping[str, object] = field(default_factory=dict)  #: The add-on's own JSON object for the change, as the add-on takes it.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 

@@ -19,6 +19,7 @@ import typing
 from dataclasses import dataclass
 from typing import Optional
 
+from .. import descriptions
 from ..choices import CHOICES
 from ..records import MODELS
 
@@ -38,6 +39,8 @@ class FieldFact:
     required: bool
     choices: tuple[str, ...]
     default: object
+    #: What the field holds, in plain words (``descriptions``); "" for a record that has none (an add-on's own).
+    description: str = ""
 
 
 def _classify(hint: object, inline: bool = False) -> tuple[str, Optional[type], bool, bool]:
@@ -71,7 +74,7 @@ def fields_of(model: type, inline: bool = False) -> list[FieldFact]:
         has_default = item.default is not dataclasses.MISSING or item.default_factory is not dataclasses.MISSING
         default = item.default if item.default is not dataclasses.MISSING else None
         facts.append(FieldFact(item.name, kind, inner, many, optional, not has_default,
-                               tuple(item.metadata.get(CHOICES, ())), default))
+                               tuple(item.metadata.get(CHOICES, ())), default, descriptions.of(model.__name__, item.name)))
     return facts
 
 
@@ -100,13 +103,18 @@ def _value_schema(fact: FieldFact, inline: bool = False) -> dict:
     return one
 
 
+def _described(schema: dict, fact: FieldFact) -> dict:
+    """*schema* with the field's description beside it (OpenAPI 3.1 lets it sit next to a ``$ref``)."""
+    return {**schema, "description": fact.description} if fact.description else schema
+
+
 def json_schema(model: type, inline: bool = False) -> dict:
-    """The JSON Schema of *model*: every field, which are required, and the record's description.
+    """The JSON Schema of *model*: every field with its description, which are required, and the record's description.
     ``additionalProperties`` stays open: inside v1 a record only gains fields. *inline*: a record that is no component
     of the spec (an add-on's), its nested records written out in place of a ``$ref``."""
     facts = fields_of(model, inline)
     schema = {"type": "object", "description": " ".join((model.__doc__ or "").split()),
-              "properties": {fact.name: _value_schema(fact, inline) for fact in facts}}
+              "properties": {fact.name: _described(_value_schema(fact, inline), fact) for fact in facts}}
     required = [fact.name for fact in facts if fact.required]
     if required:
         schema["required"] = required

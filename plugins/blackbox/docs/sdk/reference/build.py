@@ -120,9 +120,10 @@ def _record(name: str, schema: Mapping[str, object]) -> list[str]:
     if not properties:
         return lines + [f"Type: {type_of(schema)}.", ""]
     required = set(schema.get("required") or ())
-    lines += ["| Field | Type | Always there |", "|---|---|---|"]
+    lines += ["| Field | Type | Always there | What it holds |", "|---|---|---|---|"]
     for field, field_schema in properties.items():
-        lines.append(f"| `{field}` | {type_of(field_schema)} | {'yes' if field in required else 'no'} |")
+        holds = public(field_schema.get("description")).replace("|", "\\|")
+        lines.append(f"| `{field}` | {type_of(field_schema)} | {'yes' if field in required else 'no'} | {holds} |")
     return lines + [""]
 
 
