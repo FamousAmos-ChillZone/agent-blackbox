@@ -868,7 +868,6 @@
   /* Sandbox tests listed beside real findings: tagged, never counted (2026-10-21). */
   .sb-tag { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: var(--sandbox, #8B5CF6);
     color: #fff; font: 700 10px/1.5 var(--mono, ui-monospace, monospace); letter-spacing: 0.12em; vertical-align: middle; }
-  tr.is-sandbox { box-shadow: inset 3px 0 0 var(--sandbox, #8B5CF6); }
   .pg-ribbon .pg-ribbon-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: #fff;
     color: var(--sandbox, #8B5CF6); font: 800 15px/1 var(--mono, ui-monospace, monospace); }
   .pg-ribbon b { display: block; font: 700 12px/1.2 var(--mono, ui-monospace, monospace); letter-spacing: 0.14em; }
@@ -3448,14 +3447,14 @@
   var lastStatus = null;
   // Findings: keep the latest fetched list so sorting stays local. Expanded
   // pages remain expanded across background polls instead of snapping to 10.
-  var FINDINGS_PAGE = 10, FINDINGS_MAX = 500, findingsLoaded = FINDINGS_PAGE;
+  // The table reads v1 (engine().findings.recent), at most FINDINGS_V1_PAGE a page (the engine's cap), so a table
+  // of up to FINDINGS_MAX rows is read page by page with the cursor.
+  var FINDINGS_PAGE = 10, FINDINGS_MAX = 500, FINDINGS_V1_PAGE = 200, findingsLoaded = FINDINGS_PAGE;
   var findingsRequestGeneration = 0;
   var findingsCache = null;
-  // Sandbox mode: this node's Playground tests (/api/playground/local). They are listed
-  // beside the real findings and in the Local tab with a SANDBOX tag, and never reach a
-  // count, the onboarding check or an alert: those read the real payloads only.
+  // Sandbox mode: this node's Playground tests (/api/playground/local), drawn in the Local tab
+  // and Agent activity with a SANDBOX tag. The findings table shows real findings only (DEC-324, DEC-325).
   var sandboxLocal = null;
-  var sandboxRowsSeen = false;   // the sandbox tests present at first sight never alert
   var SANDBOX_RING = "#8B5CF6";
   var findingsSort = "newest";   // "newest" | "severity"
 
@@ -3767,7 +3766,7 @@
     graphGeneration.community += 1;
     graphRevision.community += 1;
     Object.keys(THREAT_CACHE).forEach(function (key) { if (key.indexOf("community|") === 0) delete THREAT_CACHE[key]; });
-    loadFindings().then(function () { if (activeTier === "local") renderGraphTab(); }, function () {});   // sandbox rows join or leave
+    loadFindings().then(function () { if (activeTier === "local") renderGraphTab(); }, function () {});   // the Local tab's sandbox rows join or leave
     return loadGraphTier("community").then(function () { if (activeTier === "community") renderGraphTab(); }, function () {});
   };
 
@@ -4366,6 +4365,8 @@
   //   engine().agents.protect(id, on)  POST /api/v1/agents/{id}/protection   on applies at once; off is held for the
   //                                    person (428): approvals.js asks them and sends it again once they confirm
   //   engine().agents.rescan()         POST /api/v1/agents/rescan             a Job, asked again (engine().jobs.get) until done
+  // The findings table (loadFindings) reads through the same client:
+  //   engine().findings.recent({limit, cursor})  GET /api/v1/findings     a page of Findings, newest first, with total
   var v1Promise = null;
   function v1() {
     if (!v1Promise) {
@@ -6743,55 +6744,18 @@
     return isNaN(t) ? 0 : t;
   }
 
-  function normalizedFindingText(value) {
-    return String(value || "").trim().replace(/\s+/g, " ").toLowerCase();
-  }
-
-  function findingLastUserText(f) {
-    var turns = f && f.context && Array.isArray(f.context.turns) ? f.context.turns : [];
-    for (var i = turns.length - 1; i >= 0; i--) {
-      if (turns[i] && turns[i].role === "user" && turns[i].text) return turns[i].text;
-    }
-    return "";
-  }
-
   // A single agent turn can be flagged by more than one detector. Those raw
   // findings remain in the audit log, but the live UI presents one row and one
-  // notification for the same visible threat. Agent/occurrence scope is part
-  // of the key, so an identical threat observed by another agent still shows.
+  // notification for the same visible threat. The engine serves the key (v1 Finding.key, audit/finding_display.py,
+  // the one rule: agent and occurrence scope are part of it, so the same threat met by another agent still shows)
+  // and which row stands for it (rank). A row with no key (none is written so) stands alone, by its occurrence.
   function findingDisplayKey(f) {
     f = f || {};
-    // The dashboard serves the key with every row (audit/finding_display.py, the one rule);
-    // this function only keys rows from an older running dashboard.
-    if (typeof f.display_key === "string" && f.display_key) return f.display_key;
-    var agent = [
-      f.framework || "",
-      f.workspace || "",
-      f.agent_id || f.agentId || f.profile || ""
-    ].join("\u001e");
-    var occurrence = f.turn_id || f.turnId || f.task_id || f.taskId || "";
-    if (!occurrence) {
-      // Older adapters do not expose turn/task ids. Bound their fallback to
-      // the session, observed prompt, and timestamp second so later repeats
-      // are not hidden as duplicates.
-      occurrence = [
-        f.session_id || f.sessionId || "",
-        normalizedFindingText(findingLastUserText(f)),
-        Math.floor(findingTime(f) / 1000)
-      ].join("\u001e");
-    }
-    return [
-      agent,
-      occurrence,
-      catKey(f.category || f.type),
-      normalizedFindingText(f.evidence || f.matched || f.title || f.identifier || "")
-    ].join("\u001f");
+    return f.display_key || "occurrence\u001f" + (f.occurrence || "") + "\u001f" + (f.identifier || "");
   }
 
   function findingRepresentativeRank(f) {
-    if (typeof f.display_rank === "number") return f.display_rank;   // served with the row
-    var sourceRank = { public: 6, custom: 5, community: 4, secret: 3, llm: 2, heuristic: 1 };
-    return (sourceRank[srcKey(f)] || 0) * 10 + (SEV_RANK[sevClass(f.severity)] || 0);
+    return typeof f.display_rank === "number" ? f.display_rank : 0;
   }
 
   function dedupeFindings(list) {
@@ -6879,7 +6843,7 @@
     copy.className = "threat-toast-copy";
     var title = document.createElement("div");
     title.className = "threat-toast-title";
-    title.textContent = (fresh.every(function (f) { return f.sandbox; }) ? "SANDBOX TEST · " : "") + (fresh.length === 1
+    title.textContent = (fresh.length === 1
       ? highest.charAt(0).toUpperCase() + highest.slice(1) + " threat detected"
       : fresh.length + " new threats detected");
     var detail = document.createElement("div");
@@ -6999,12 +6963,12 @@
   // data-idx maps the row back to its object in findingsRendered/auditRendered.
   function findingRowHTML(f, i) {
     var sev = sevClass(f.severity);
-    return '<tr class="row-link' + (f.sandbox ? ' is-sandbox' : '') + '" data-idx="' + i + '" tabindex="0" role="button" ' +
+    return '<tr class="row-link" data-idx="' + i + '" tabindex="0" role="button" ' +
       'aria-label="' + esc("View details: " + (f.title || f.evidence || "finding")) + '">' +
       '<td class="col-time">' + fmtTime(f.time || f.ts || f.timestamp) + '</td>' +
       '<td>' + agentTag(f.framework, f.workspace, f.agent) + '</td>' +
       '<td><span class="pill ' + sev + '">' + esc(sev) + '</span></td>' +
-      '<td>' + shieldsUI.findingMark(f) + typeTag(f.category || f.type) + (f.sandbox ? ' <span class="sb-tag">SANDBOX</span>' : '') + '</td>' +
+      '<td>' + shieldsUI.findingMark(f) + typeTag(f.category || f.type) + '</td>' +
       '<td>' + reasonCell(f) + '</td>' +
     '</tr>';
   }
@@ -7425,31 +7389,23 @@
     var findingsPanel = $("findings-panel");
     var findingsSortControl = $("findings-sort-control");
     var findingsFoot = $("findings-foot");
-    var sandboxRows = sandboxFindingRows();
-    var showOnboarding = openCount === 0 && !sandboxRows.length;
+    var showOnboarding = openCount === 0;
     if (onboarding) onboarding.hidden = !showOnboarding;
     if (findingsPanel) findingsPanel.hidden = showOnboarding;
     if (findingsSortControl) findingsSortControl.hidden = showOnboarding;
     if (findingsFoot) findingsFoot.hidden = showOnboarding;
     if (showOnboarding) checkFirstDetectionReadiness();
 
-    if (!list.length && !sandboxRows.length) {
+    if (!list.length) {
       findingsRendered = [];
       if (!showOnboarding) body.innerHTML = emptyRow("No findings available", "Blackbox is watching.", 5);
       return;
     }
 
-    // The real list arrives newest-first; the sandbox tests are woven in by time so "Newest" stays true.
-    var display = sandboxRows.length
-      ? list.concat(sandboxRows).map(function (f, i) { return { f: f, i: i }; })
-          .sort(function (a, b) { return (findingTime(b.f) - findingTime(a.f)) || (a.i - b.i); })
-          .map(function (o) { return o.f; })
-      : list;
-    findingsRendered = sortedFindings(display);
+    findingsRendered = sortedFindings(list);   // the engine's list is newest first
     body.innerHTML = findingsRendered.map(findingRowHTML).join("");
     var shown = $("findings-shown");
-    if (shown) shown.textContent = "Showing " + list.length + " of " + openCount +
-      (sandboxRows.length ? " · plus " + sandboxRows.length + " sandbox test" + (sandboxRows.length === 1 ? "" : "s") : "");
+    if (shown) shown.textContent = "Showing " + list.length + " of " + openCount;
     var more = $("findings-more");
     if (more) more.hidden = !(list.length < openCount && findingsLoaded < FINDINGS_MAX);
   }
@@ -7460,11 +7416,6 @@
       sandboxLocal = data && data.sandbox ? data : null;
       return sandboxLocal;
     }, function () { return null; });   // fail-open: the real rows still render
-  }
-
-  function sandboxFindingRows() {
-    if (window.__bbSandbox !== true || !sandboxLocal) return [];
-    return asList(sandboxLocal.findings).map(function (f) { return Object.assign({}, f, { sandbox: true }); });
   }
 
   // The Local tab's data: the real activity, plus (in sandbox mode) the sandbox sessions with
@@ -7486,22 +7437,48 @@
       threatCount: (real.threatCount || 0) + (tests.threatCount || 0) });
   }
 
+  // A v1 Finding (GET /api/v1/findings) as the row the table, the alerts, the shield marks and the finding's dialog
+  // read, in their names: id is the identifier, at (unix seconds) the time, agent the framework, host_agent the agent
+  // inside it (an OpenClaw agent), project the workspace, key/rank the de-duplication key and rank, session the
+  // session id. occurrence names this one sighting (the dialog reads its conversation by it). A v1 finding carries no
+  // conversation (context): nothing in the table reads one.
+  function findingRow(f) {
+    return {
+      identifier: f.id || "", occurrence: f.occurrence || "", category: f.category || "", severity: f.severity || "",
+      title: f.title || "", source: f.source || "", confirmed: f.confirmed === true, tier: f.tier || "",
+      tool_name: f.tool || "", kind: f.kind || null, rule: f.rule || "", advice: f.advice || "",
+      ts: typeof f.at === "number" ? f.at : null,
+      framework: f.agent || "", agent: f.host_agent || "", workspace: f.project || "",
+      matched: f.matched || "", evidence: f.evidence || "", fields: f.fields || {},
+      display_key: f.key || "", display_rank: typeof f.rank === "number" ? f.rank : 0,
+      event: f.event || "", decision: f.decision || "", found_in: f.found_in || "", session_id: f.session || "",
+      folder: f.folder || "", after_install: f.after_install === true
+    };
+  }
+
+  // The newest *want* findings, read a page at a time (the engine gives at most FINDINGS_V1_PAGE) until there are
+  // *want* or the engine has no next page: {findings: rows (findingRow), total: how many the audit holds}.
+  function readFindings(want) {
+    var rows = [], total = null;
+    function read(api, cursor) {
+      return api.findings.recent({ limit: Math.min(FINDINGS_V1_PAGE, want - rows.length), cursor: cursor }).then(function (page) {
+        rows = rows.concat(asList(page.items).map(findingRow));
+        if (page.total != null) total = page.total;
+        if (page.nextCursor && rows.length < want) return read(api, page.nextCursor);
+        return { findings: rows, total: total };
+      });
+    }
+    return v1().then(function (api) { return read(api, null); });
+  }
+
+  // WHY loadSandboxLocal stays here: the Local tab and Agent activity draw the sandbox tests it reads on this same
+  // poll (localViewData, sandboxAuditEntries); the findings table itself never shows them.
   function loadFindings() {
     var requestGeneration = ++findingsRequestGeneration;
-    return getJSON("/api/findings?limit=" + findingsLoaded + "&offset=0").then(function (data) {
-      return loadSandboxLocal().then(function () { return data; });
-    }).then(function (data) {
+    return Promise.all([readFindings(findingsLoaded), loadSandboxLocal()]).then(function (read) {
+      var data = read[0];
       if (requestGeneration !== findingsRequestGeneration) return null;
-      // Sandbox tests alert the way real findings do (tagged SANDBOX in the toast); the
-      // unread count and the findings counts stay the real ones' business otherwise.
-      var sandboxRows = sandboxFindingRows();
-      // The first time sandbox rows arrive (the mode is learned a moment after the first poll),
-      // the tests already there are known, not new — only tests run from now on alert.
-      if (sandboxRows.length && !sandboxRowsSeen && knownFindingKeys !== null) {
-        sandboxRows.forEach(function (f) { var key = findingNotificationKey(f); knownFindingKeys.add(key); knownFindingOrder.push(key); });
-      }
-      if (sandboxRows.length) sandboxRowsSeen = true;
-      processThreatNotifications(asList(data).concat(sandboxRows));
+      processThreatNotifications(data);
       renderFindings(data);
       return data;
     });
