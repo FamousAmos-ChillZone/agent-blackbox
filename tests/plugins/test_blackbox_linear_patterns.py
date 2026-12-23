@@ -37,6 +37,10 @@ from tests.plugins._blackbox_linear_references import GROUPS, Same
 CHILD_SECONDS = 200
 #: Cost at four times the text over the cost at once the text: 4 follows it, 16 is its square.
 STEEPEST = 8.0
+#: How many more times a pattern that reads steeper than :data:`STEEPEST` is measured; its gentlest reading counts.
+#: WHY: on a loaded machine one reading of a linear pattern came out at 8 to 10 times (4.1 to 4.8 alone), while a
+#: cost that grows as the square reads about 16 times every time, so a reading that does not repeat is the load.
+REMEASURE = 2
 #: Patterns measured through their caller (:data:`CALLERS`) or owned by another change: file -> why.
 NOT_ALONE = {
     "detection/command_line/parameters.py": "put_in cuts the text at its last closing brace and bracket",
@@ -124,8 +128,20 @@ def _measure(task: str) -> None:
         named = [(name, _Caller(run, units), "search") for name, (run, units) in CALLERS.items()]
     for where, engine, apply in named:
         print(json.dumps({"where": where, "reading": engine.pattern[:120]}), flush=True)
-        worst = engine.steepest() if isinstance(engine, _Caller) else growth.steepest(engine, apply)
+        worst = _gentlest(engine, apply)
         print(json.dumps({"where": where, "factor": worst.factor, "seconds": worst.seconds, "text": worst.text[:200]}), flush=True)
+
+
+def _gentlest(engine: Any, apply: str) -> growth.Growth:
+    """*engine*'s steepest growth, measured again (:data:`REMEASURE`) while it reads steeper than :data:`STEEPEST`."""
+    def measure() -> growth.Growth:
+        return engine.steepest() if isinstance(engine, _Caller) else growth.steepest(engine, apply)
+    worst = measure()
+    for _ in range(REMEASURE):
+        if worst.factor <= STEEPEST:
+            break
+        worst = min(worst, measure(), key=lambda reading: reading.factor)
+    return worst
 
 
 class _Caller:
