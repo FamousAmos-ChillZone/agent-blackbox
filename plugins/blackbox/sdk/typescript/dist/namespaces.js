@@ -212,9 +212,8 @@ export class Settings extends Namespace {
     update(change) {
         return this.change(op("settings.update"), Object.fromEntries(Object.entries(change).filter(([, value]) => value !== null && value !== undefined)));
     }
-    /** Whether the text of the person's prompts is kept: how many entries hold it, since when, in one sentence. */
-    promptText() { return this.fetchOne(op("settings.prompt_text")); }
-    /** Delete every kept prompt text now; it can not be undone (the entries, findings and audit trail stay). */
+    /** Delete every kept prompt text now; it can not be undone (the entries, findings and audit trail stay). The
+     * answer says only how many entries lost their text: read the state after with `agents.prompt_text`. */
     deletePromptText() { return this.post(op("settings.delete_prompt_text"), {}); }
     /** The person's agent history to keep, a page at a time (oldest first, with its total); never a prompt's text. */
     exportHistory(options = {}) {

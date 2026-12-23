@@ -1,20 +1,19 @@
-"""The person's own agent history through v1, owner only (engine SDK; the companion app's Settings screen): whether
-the text of their prompts is kept, deleting what was kept, and exporting the history.
+"""The person's own agent history through v1, owner only (engine SDK; the companion app's Settings screen): deleting
+the kept text of their prompts, and exporting the history.
 
-The Settings screen read ``GET /api/agent-instances/prompt-text`` and deleted with
-``POST /api/agent-instances/prompt-text/delete``, and exported with ``POST /api/agent-instances/export``. Contracts of
-``settings.prompt_text``, ``settings.delete_prompt_text`` and ``settings.export_history``, on the real app and the real
-instance store:
-- the state is the dashboard's own: how many timeline entries hold kept text (``stored``), since when the switch
-  stands (``since``; None when it never changed) and the plain sentence the old page shows (``statement``);
+The Settings screen deleted with ``POST /api/agent-instances/prompt-text/delete`` and exported with
+``POST /api/agent-instances/export``. Contracts of ``settings.delete_prompt_text`` and ``settings.export_history``, on
+the real app and the real instance store:
 - deleting removes the text from every entry that holds one, at once (the dashboard's route asks for no confirmation:
-  it is the person's own data, no protection), says how many, and leaves the entries, the findings and the audit
-  trail as they were; a body with a field is refused by name;
+  it is the person's own data, no protection), answers only how many (``deleted``: no state record — the state is
+  read with ``agents.prompt_text``, review: one read of it, never two), and leaves the entries, the findings and the
+  audit trail as they were; a body with a field is refused by name;
 - the export pages through the dashboard's own export (the same instances in its order, the same timeline entries),
   at most 10 instances a page with the total, and never carries a prompt's text (each entry names its ``entry_id`` for
   the gated kept-prompt read, DEC-290): no answer carries a kept text, so no secret in one can leak;
-- an agent, and any program without the owner key, can neither read the state nor delete.
-Red on the commit before this one: no v1 route GET /api/v1/settings/prompt-text (404).
+- an agent, and any program without the owner key, can not delete;
+- there is no second read of the state here: ``GET /api/v1/settings/prompt-text`` is not a v1 route (404).
+Red on the commit before the delete existed: no v1 route for it (404).
 """
 
 from __future__ import annotations
@@ -66,14 +65,9 @@ def _entries():
     return load_blackbox("agent_hooks.instances").store.timeline(KEY)
 
 
-def test_the_state_is_the_dashboards_own(v1):
-    _timeline()
-    answer = v1.client.get("/api/v1/settings/prompt-text", headers=_owner(v1))
-    assert answer.status_code == 200, answer.text
-    dashboard = v1.client.get("/api/agent-instances/prompt-text", headers={"X-Blackbox-Token": v1.token}).json()
-    assert answer.json() == {"stored": 1, "since": dashboard["since"] or None, "statement": dashboard["statement"]}
-    assert answer.json()["statement"].startswith("Prompt text: not recorded. 1 earlier entry still holds text")
-    assert SECRET not in answer.text and "zebra-quartz" not in answer.text
+def test_there_is_no_second_read_of_the_state(v1):
+    assert v1.client.get("/api/v1/settings/prompt-text", headers=_owner(v1)).status_code == 404
+    assert "settings.prompt_text" not in {route.operation for route in load_blackbox("engine.contract").ROUTES}
 
 
 def test_deleting_removes_every_kept_text_and_leaves_the_entries_findings_and_audit_trail(v1):
@@ -85,8 +79,9 @@ def test_deleting_removes_every_kept_text_and_leaves_the_entries_findings_and_au
     findings, trail = audit.count_findings(), audit.count_audit()
     answer = v1.client.post("/api/v1/settings/prompt-text/delete", headers=_owner(v1))
     assert answer.status_code == 200, answer.text
-    assert answer.json()["deleted"] == 1 and answer.json()["prompt_text"]["stored"] == 0
-    assert answer.json()["prompt_text"]["statement"] == "Prompt text: not recorded."
+    assert answer.json() == {"deleted": 1}                                     # only what it did
+    dashboard = v1.client.get("/api/agent-instances/prompt-text", headers={"X-Blackbox-Token": v1.token}).json()
+    assert dashboard["stored"] == 0 and dashboard["statement"] == "Prompt text: not recorded."
     assert [entry.kind for entry in _entries()] == ["prompt", "pre_tool"]      # the entries stay …
     assert not any(entry.text for entry in _entries())                         # … without their text
     assert (audit.count_findings(), audit.count_audit()) == (findings, trail)  # the findings and the audit trail stay
@@ -102,10 +97,9 @@ def test_a_delete_that_names_a_field_is_refused_by_name_and_deletes_nothing(v1):
     assert any(entry.text for entry in _entries())
 
 
-def test_an_agent_and_a_program_without_the_owner_key_can_neither_read_nor_delete(v1):
+def test_an_agent_and_a_program_without_the_owner_key_can_not_delete(v1):
     _timeline()
     as_agent(v1)
-    assert v1.client.get("/api/v1/settings/prompt-text").status_code == 403
     assert v1.client.post("/api/v1/settings/prompt-text/delete").status_code == 403
     v1.caller["asker"] = v1.asker(pid=os.getpid(), program="/usr/bin/claude", signer="", agent="claude-code", read=True)
     assert v1.client.post("/api/v1/settings/prompt-text/delete", headers={"X-Blackbox-Token": v1.bearer}).status_code == 403
@@ -168,9 +162,6 @@ def test_an_agent_and_a_program_without_the_owner_key_can_not_export(v1):
     assert v1.client.get("/api/v1/settings/history/export", headers=_owner(v1), params={"limit": "x"}).status_code == 400
 
 
-_STATE = {"stored": 2, "since": 1766000000.0, "statement": "Prompt text: recorded on this Mac, kept 30 days."}
-
-
 class _Stub:
     def __init__(self, body):
         self.asked, self.body = [], body
@@ -181,32 +172,30 @@ class _Stub:
         return Answer(200, json.loads(json.dumps(self.body)))
 
 
-def test_the_python_client_reads_the_state_and_deletes():
+def test_the_python_client_deletes_and_reads_only_what_it_did():
     from blackbox import models, namespaces
-    state = namespaces.Settings(_Stub(_STATE)).prompt_text()
-    assert isinstance(state, models.PromptTextState) and (state.stored, state.since) == (2, 1766000000.0)
-    stub = _Stub({"deleted": 2, "prompt_text": {**_STATE, "stored": 0}})
-    done = namespaces.Settings(stub).delete_prompt_text()
+    stub = _Stub({"deleted": 2})
+    settings = namespaces.Settings(stub)
+    done = settings.delete_prompt_text()
     assert stub.asked == [("POST", "/api/v1/settings/prompt-text/delete", {})]
-    assert isinstance(done.prompt_text, models.PromptTextState) and (done.deleted, done.prompt_text.stored) == (2, 0)
+    assert isinstance(done, models.PromptTextDeleted) and done.deleted == 2
+    assert not hasattr(settings, "prompt_text") and not hasattr(models, "PromptTextState")
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
-def test_the_typescript_client_reads_the_state_and_deletes():
+def test_the_typescript_client_deletes_and_reads_only_what_it_did():
     script = f"""
       const ns = await import({json.dumps((TS_DIST / 'namespaces.js').as_uri())});
       const asked = [];
       const stub = (body) => ({{ request: async (method, path, options) => {{ asked.push([method, path, options?.body ?? null]);
         return {{ status: 200, body, requestId: "r" }}; }} }});
-      const state = await new ns.Settings(stub({json.dumps(_STATE)})).promptText();
-      const done = await new ns.Settings(stub({{ deleted: 2 }})).deletePromptText();
-      console.log(JSON.stringify({{ asked, state, done }}));"""
+      const settings = new ns.Settings(stub({{ deleted: 2 }}));
+      const done = await settings.deletePromptText();
+      console.log(JSON.stringify({{ asked, done, read: typeof settings.promptText }}));"""
     shown = json.loads(subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True,
                                       text=True, timeout=60, check=True).stdout)
-    assert shown["asked"] == [["GET", "/api/v1/settings/prompt-text", None],
-                              ["POST", "/api/v1/settings/prompt-text/delete", {}]]
-    assert shown["state"] == _STATE
-    assert shown["done"] == {"deleted": 2, "prompt_text": {"stored": 0, "since": None, "statement": ""}}
+    assert shown["asked"] == [["POST", "/api/v1/settings/prompt-text/delete", {}]]
+    assert shown == {**shown, "done": {"deleted": 2}, "read": "undefined"}
 
 
 _EXPORTED = {"items": [{"instance": {"id": "claude-code:1", "agent": "claude-code", "kind": "session", "status": "ended"},

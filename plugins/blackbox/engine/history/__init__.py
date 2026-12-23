@@ -1,16 +1,16 @@
-"""The person's own agent history through v1, the owner's (the companion app's Settings screen): whether the text of
-their prompts is kept, deleting what was kept, and exporting the history.
+"""The person's own agent history through v1, the owner's (the companion app's Settings screen): deleting the kept
+text of their prompts, and exporting the history.
 
 Usage::
 
-    history.prompt_text()                     # -> models.PromptTextState
     history.delete_prompt_text()              # -> models.PromptTextDeleted (it can not be undone)
     items, next_cursor, total = history.export(limit=10, cursor=None)   # ExportedInstance, oldest start first
 
-Both are the dashboard's own (``agent_hooks.tracking.prompt_text``: ``status`` and ``delete_stored``, what
-``GET /api/agent-instances/prompt-text`` and ``POST /api/agent-instances/prompt-text/delete`` serve), never a second
-copy. Deleting removes the text from every timeline entry that holds one (``store.strip_text``) and nothing else: the
-entries, the findings and the audit trail stay.
+The delete is the dashboard's own (``agent_hooks.tracking.prompt_text.delete_stored``, what
+``POST /api/agent-instances/prompt-text/delete`` serves), never a second copy. It removes the text from every timeline
+entry that holds one (``store.strip_text``) and nothing else: the entries, the findings and the audit trail stay. Its
+answer says only what it did (how many entries lost their text): the state of the kept text — before or after — is
+the one v1 read of it, ``agents.prompt_text``, never a second record here.
 
 WHY the delete is not held for the person: it turns no protection down and lowers no privacy — it is the person's
 right to erase their own kept text, and the dashboard's route applies it at once with no confirmation
@@ -28,7 +28,7 @@ Each entry's ``entry_id`` names it for that read.
 
 from __future__ import annotations
 
-from typing import Any, Optional
+from typing import Optional
 
 from .. import models
 
@@ -36,23 +36,10 @@ from .. import models
 MAX_EXPORT_PAGE = 10
 
 
-def _state(status: Any) -> models.PromptTextState:
-    """``agent_hooks.prompt_text.Status`` as the public record (its ``since`` 0 — never changed — is None)."""
-    return models.PromptTextState(stored=int(status.stored), since=float(status.since) or None,
-                                  statement=str(status.statement))
-
-
-def prompt_text() -> models.PromptTextState:
-    """Whether prompt text is kept now: the dashboard's ``prompt_text.status``."""
-    from ... import agent_hooks
-    return _state(agent_hooks.tracking.prompt_text.status())
-
-
 def delete_prompt_text() -> models.PromptTextDeleted:
-    """Delete every kept prompt text now (``prompt_text.delete_stored``); the state after it."""
+    """Delete every kept prompt text now (``prompt_text.delete_stored``): how many entries lost their text."""
     from ... import agent_hooks
-    deleted = agent_hooks.tracking.prompt_text.delete_stored()
-    return models.PromptTextDeleted(deleted=int(deleted), prompt_text=prompt_text())
+    return models.PromptTextDeleted(deleted=int(agent_hooks.tracking.prompt_text.delete_stored()))
 
 
 def export(limit: int = MAX_EXPORT_PAGE, cursor: Optional[str] = None
@@ -68,4 +55,4 @@ def export(limit: int = MAX_EXPORT_PAGE, cursor: Optional[str] = None
     return items, (str(offset + size) if offset + size < total else None), total
 
 
-__all__ = ["MAX_EXPORT_PAGE", "delete_prompt_text", "export", "prompt_text"]
+__all__ = ["MAX_EXPORT_PAGE", "delete_prompt_text", "export"]

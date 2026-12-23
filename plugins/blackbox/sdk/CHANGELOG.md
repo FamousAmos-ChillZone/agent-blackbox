@@ -23,11 +23,11 @@ each release.
   `ExportedInstance` (at most 10, oldest first, with its `total`): each `instance` (an `AgentInstance`) and its
   `actions` (`AgentAction`, at most 500), as the dashboard's export holds them. It never carries a prompt's text: a
   kept prompt is read by its entry's `entry_id` with `agents.kept_prompt`, behind the person's switch.
-- The kept prompt text (owner only): `GET /api/v1/settings/prompt-text` (`settings.prompt_text`;
-  `bb.settings.prompt_text()` / `promptText()`) answers a `PromptTextState` (`stored`, `since`, `statement`), and
-  `POST /api/v1/settings/prompt-text/delete` (`settings.delete_prompt_text`; `delete_prompt_text()` /
-  `deletePromptText()`) deletes every kept prompt text at once, answering a `PromptTextDeleted` (`deleted`,
-  `prompt_text`). It can not be undone; the timeline entries, the findings and the audit trail stay.
+- Deleting the kept prompt text (owner only): `POST /api/v1/settings/prompt-text/delete`
+  (`settings.delete_prompt_text`; `bb.settings.delete_prompt_text()` / `deletePromptText()`) deletes every kept
+  prompt text at once, answering a `PromptTextDeleted` with only `deleted` (how many entries lost their text); the
+  state after is read with `agents.prompt_text`. It can not be undone; the timeline entries, the findings and the
+  audit trail stay.
 - Whether community sharing is on, read only: `Settings.sharing_on` (the switch AND the person's consent in force,
   as the dashboard's Settings toggle reads it; null when the engine could not tell). Sharing is turned on or off only
   by the person: a `settings.update` naming `report`, `sharing`, `sharing_on`, `sharing_consent` or

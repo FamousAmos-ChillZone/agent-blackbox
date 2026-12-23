@@ -108,7 +108,6 @@ ROUTES: tuple[Route, ...] = (
     Route('GET', '/api/v1/shields/{id}/settings', 'shields.settings', ('owner',), 'ShieldSettingsForm', many=False, changes=False, may_hold=False),
     Route('POST', '/api/v1/shields/{id}/settings', 'shields.update_settings', ('owner',), 'ShieldSettingsForm', many=False, changes=True, may_hold=True),
     Route('POST', '/api/v1/settings', 'settings.update', ('owner',), 'Settings', many=False, changes=True, may_hold=True),
-    Route('GET', '/api/v1/settings/prompt-text', 'settings.prompt_text', ('owner',), 'PromptTextState', many=False, changes=False, may_hold=False),
     Route('POST', '/api/v1/settings/prompt-text/delete', 'settings.delete_prompt_text', ('owner',), 'PromptTextDeleted', many=False, changes=True, may_hold=False),
     Route('GET', '/api/v1/settings/history/export', 'settings.export_history', ('owner',), 'ExportedInstance', many=True, changes=False, may_hold=False),
 )

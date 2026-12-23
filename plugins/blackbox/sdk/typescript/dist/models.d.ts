@@ -347,16 +347,9 @@ export interface SettingsChange {
     community_sandbox?: boolean | null;
     report_min_severity?: string | null;
 }
-/** Whether the text of the person's prompts is kept, as the agents' pages say it: how many timeline entries hold kept text now (``stored``), when the recording switch last changed (``since``; None: never) and the state in one plain sentence (``statement``). The switch itself is ``Settings.record_prompt_text``. */
-export interface PromptTextState {
-    stored?: number;
-    since?: number | null;
-    statement?: string;
-}
-/** What deleting the kept prompt text did: how many timeline entries lost their text (``deleted``) and the state after (``prompt_text``). The entries themselves stay, and so do the findings and the audit trail. */
+/** What deleting the kept prompt text did, and only that: how many timeline entries lost their text (``deleted``). The entries themselves stay, and so do the findings and the audit trail. The state after (how many still hold text, the recording switch) is read with ``agents.prompt_text``, never carried here. */
 export interface PromptTextDeleted {
     deleted?: number;
-    prompt_text?: PromptTextState;
 }
 /** An agent on this machine: whether it is installed and whether Blackbox protects it. */
 export interface Agent {

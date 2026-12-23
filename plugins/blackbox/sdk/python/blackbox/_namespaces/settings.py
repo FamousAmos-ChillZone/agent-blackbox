@@ -7,8 +7,7 @@ Usage::
     change = bb.settings.update(mode="audit")        # Change: lowering protection is held for the person
     if not change.applied:
         change = change.wait(timeout=120)
-    bb.settings.prompt_text().statement              # "Prompt text: not recorded."
-    bb.settings.delete_prompt_text().deleted         # how many kept prompt texts were deleted
+    bb.settings.delete_prompt_text().deleted         # how many entries lost their kept prompt text
     for instance in bb.settings.export_history().iter_all():   # ExportedInstance: .instance, .actions
         ...
 """
@@ -55,13 +54,10 @@ class Settings(_Namespace):
                                      "lifecycle": notifications.lifecycle, "digest": notifications.digest}
         return self._change(_op("settings.update"), {k: v for k, v in body.items() if v is not None}, models.Settings)
 
-    def prompt_text(self) -> models.PromptTextState:
-        """Whether the text of the person's prompts is kept: how many entries hold it, since when, in one sentence."""
-        return self._get(_op("settings.prompt_text"), models.PromptTextState)
-
     def delete_prompt_text(self) -> models.PromptTextDeleted:
         """Delete every kept prompt text now. It can not be undone; the timeline entries, the findings and the audit
-        trail stay."""
+        trail stay. The answer says only how many entries lost their text: read the state after with
+        ``agents.prompt_text``."""
         return models.PromptTextDeleted.from_json(self._send(_op("settings.delete_prompt_text"), body={}).body)
 
     def export_history(self, limit: int = 10, cursor: Optional[str] = None) -> Page[models.ExportedInstance]:

@@ -347,12 +347,10 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", "/api/v1/settings", "settings.update", "settings",
           "Change protection settings (lowering protection waits for the person).", _OWNER, "Settings",
           "SettingsChange", changes=True, may_hold=True),
-    Route("GET", "/api/v1/settings/prompt-text", "settings.prompt_text", "settings",
-          "Whether the text of the person's prompts is kept: how many timeline entries hold it, since when the switch "
-          "stands, and the state in one plain sentence.", _OWNER, "PromptTextState"),
     Route("POST", "/api/v1/settings/prompt-text/delete", "settings.delete_prompt_text", "settings",
           "Delete every kept prompt text now (it can not be undone; the timeline entries, the findings and the audit "
-          "trail stay). The person's own data: it applies at once, as on the dashboard.", _OWNER, "PromptTextDeleted",
+          "trail stay). The person's own data: it applies at once, as on the dashboard. The answer says only how many "
+          "entries lost their text; the state after is read with agents.prompt_text.", _OWNER, "PromptTextDeleted",
           changes=True),
     Route("GET", "/api/v1/settings/history/export", "settings.export_history", "settings",
           "The person's agent history to keep, a page at a time (at most 10 instances, oldest first, with total): each "

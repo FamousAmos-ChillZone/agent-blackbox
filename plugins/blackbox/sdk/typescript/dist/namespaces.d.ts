@@ -157,9 +157,8 @@ export declare class Settings extends Namespace {
     get(): Promise<m.Settings>;
     /** Lowering protection resolves to a held change (sharing consent is not a setting). */
     update(change: m.SettingsChange): Promise<Change<m.Settings>>;
-    /** Whether the text of the person's prompts is kept: how many entries hold it, since when, in one sentence. */
-    promptText(): Promise<m.PromptTextState>;
-    /** Delete every kept prompt text now; it can not be undone (the entries, findings and audit trail stay). */
+    /** Delete every kept prompt text now; it can not be undone (the entries, findings and audit trail stay). The
+     * answer says only how many entries lost their text: read the state after with `agents.prompt_text`. */
     deletePromptText(): Promise<m.PromptTextDeleted>;
     /** The person's agent history to keep, a page at a time (oldest first, with its total); never a prompt's text. */
     exportHistory(options?: {

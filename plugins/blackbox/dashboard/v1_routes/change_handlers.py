@@ -222,7 +222,6 @@ CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for nam
     "agents.attach_coverage": lambda call: answers.ok(call.front.configuration.attach_coverage()),
     "agents.protect_all": _protect_all,
     "agents.forget": _forget_agent,
-    "settings.prompt_text": lambda call: answers.ok(engine.history.prompt_text()),
     "settings.delete_prompt_text": _delete_prompt_text,
     "settings.export_history": _export_history,
     "protection.get": lambda call: answers.ok(call.front.configuration.protection_state()),

@@ -5,7 +5,7 @@ person may read and set, and the change a client sends (sharing consent is never
 * ``CategorySetting`` / ``CategoryChange`` — one detection category's policy, and a change of it;
 * ``Settings`` — the protection settings as they are now;
 * ``SettingsChange`` — the settings to change, a field left out staying as it is;
-* ``PromptTextState`` / ``PromptTextDeleted`` — whether the person's prompt text is kept, and what deleting it did.
+* ``PromptTextDeleted`` — what deleting the person's kept prompt text did.
 
 Standard library only, like ``records``; registered in ``models.MODELS`` by the package entry.
 """
@@ -105,24 +105,12 @@ class SettingsChange:
 
 
 @dataclass(frozen=True)
-class PromptTextState:
-    """Whether the text of the person's prompts is kept, as the agents' pages say it: how many timeline entries hold
-    kept text now (``stored``), when the recording switch last changed (``since``; None: never) and the state in one
-    plain sentence (``statement``). The switch itself is ``Settings.record_prompt_text``."""
-
-    stored: int = 0
-    since: Optional[float] = None
-    statement: str = ""
-
-
-@dataclass(frozen=True)
 class PromptTextDeleted:
-    """What deleting the kept prompt text did: how many timeline entries lost their text (``deleted``) and the state
-    after (``prompt_text``). The entries themselves stay, and so do the findings and the audit trail."""
+    """What deleting the kept prompt text did, and only that: how many timeline entries lost their text (``deleted``).
+    The entries themselves stay, and so do the findings and the audit trail. The state after (how many still hold
+    text, the recording switch) is read with ``agents.prompt_text``, never carried here."""
 
     deleted: int = 0
-    prompt_text: PromptTextState = field(default_factory=PromptTextState)
 
 
-__all__ = ["CategoryChange", "CategorySetting", "NotificationPolicy", "PromptTextDeleted", "PromptTextState", "Settings",
-           "SettingsChange"]
+__all__ = ["CategoryChange", "CategorySetting", "NotificationPolicy", "PromptTextDeleted", "Settings", "SettingsChange"]

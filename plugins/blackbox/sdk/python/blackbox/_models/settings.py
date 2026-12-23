@@ -87,23 +87,11 @@ class SettingsChange(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
-class PromptTextState(_Record):
-    """Whether the text of the person's prompts is kept, as the agents' pages say it: how many timeline entries hold kept text now (``stored``), when the recording switch last changed (``since``; None: never) and the state in one plain sentence (``statement``). The switch itself is ``Settings.record_prompt_text``."""
-
-    stored: int = 0
-    since: Optional[float] = None
-    statement: str = ''
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
 class PromptTextDeleted(_Record):
-    """What deleting the kept prompt text did: how many timeline entries lost their text (``deleted``) and the state after (``prompt_text``). The entries themselves stay, and so do the findings and the audit trail."""
-
-    _NESTED: ClassVar[dict[str, type]] = {"prompt_text": PromptTextState}
+    """What deleting the kept prompt text did, and only that: how many timeline entries lost their text (``deleted``). The entries themselves stay, and so do the findings and the audit trail. The state after (how many still hold text, the recording switch) is read with ``agents.prompt_text``, never carried here."""
 
     deleted: int = 0
-    prompt_text: PromptTextState = field(default_factory=PromptTextState)
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["CategoryChange", "CategorySetting", "NotificationPolicy", "PromptTextDeleted", "PromptTextState", "Settings", "SettingsChange"]
+__all__ = ["CategoryChange", "CategorySetting", "NotificationPolicy", "PromptTextDeleted", "Settings", "SettingsChange"]

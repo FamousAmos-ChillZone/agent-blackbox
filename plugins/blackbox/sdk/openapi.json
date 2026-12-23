@@ -2374,34 +2374,9 @@
         "type": "object"
       },
       "PromptTextDeleted": {
-        "description": "What deleting the kept prompt text did: how many timeline entries lost their text (``deleted``) and the state after (``prompt_text``). The entries themselves stay, and so do the findings and the audit trail.",
+        "description": "What deleting the kept prompt text did, and only that: how many timeline entries lost their text (``deleted``). The entries themselves stay, and so do the findings and the audit trail. The state after (how many still hold text, the recording switch) is read with ``agents.prompt_text``, never carried here.",
         "properties": {
           "deleted": {
-            "type": "integer"
-          },
-          "prompt_text": {
-            "$ref": "#/components/schemas/PromptTextState"
-          }
-        },
-        "type": "object"
-      },
-      "PromptTextState": {
-        "description": "Whether the text of the person's prompts is kept, as the agents' pages say it: how many timeline entries hold kept text now (``stored``), when the recording switch last changed (``since``; None: never) and the state in one plain sentence (``statement``). The switch itself is ``Settings.record_prompt_text``.",
-        "properties": {
-          "since": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "statement": {
-            "type": "string"
-          },
-          "stored": {
             "type": "integer"
           }
         },
@@ -7364,38 +7339,6 @@
         ]
       }
     },
-    "/api/v1/settings/prompt-text": {
-      "get": {
-        "operationId": "settings.prompt_text",
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PromptTextState"
-                }
-              }
-            },
-            "description": "OK"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        },
-        "security": [
-          {
-            "ownerKey": []
-          }
-        ],
-        "summary": "Whether the text of the person's prompts is kept: how many timeline entries hold it, since when the switch stands, and the state in one plain sentence.",
-        "tags": [
-          "settings"
-        ],
-        "x-blackbox-scopes": [
-          "owner"
-        ]
-      }
-    },
     "/api/v1/settings/prompt-text/delete": {
       "post": {
         "operationId": "settings.delete_prompt_text",
@@ -7431,7 +7374,7 @@
             "ownerKey": []
           }
         ],
-        "summary": "Delete every kept prompt text now (it can not be undone; the timeline entries, the findings and the audit trail stay). The person's own data: it applies at once, as on the dashboard.",
+        "summary": "Delete every kept prompt text now (it can not be undone; the timeline entries, the findings and the audit trail stay). The person's own data: it applies at once, as on the dashboard. The answer says only how many entries lost their text; the state after is read with agents.prompt_text.",
         "tags": [
           "settings"
         ],

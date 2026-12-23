@@ -38,7 +38,6 @@ export declare function decodeCategorySetting(body: unknown): m.CategorySetting;
 export declare function decodeCategoryChange(body: unknown): m.CategoryChange;
 export declare function decodeSettings(body: unknown): m.Settings;
 export declare function decodeSettingsChange(body: unknown): m.SettingsChange;
-export declare function decodePromptTextState(body: unknown): m.PromptTextState;
 export declare function decodePromptTextDeleted(body: unknown): m.PromptTextDeleted;
 export declare function decodeAgent(body: unknown): m.Agent;
 export declare function decodeAgentProtection(body: unknown): m.AgentProtection;
