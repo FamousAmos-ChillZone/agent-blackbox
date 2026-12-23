@@ -1,0 +1,212 @@
+"""``setup.elevate``: the dashboard's Set up asks for the administrator password through the system's own dialog when
+there is no terminal (DEC-355, superseding DEC-354). The one root step is the installer's (its
+``helper_as_root_script``), and elevate builds every word of it itself. Contracts:
+
+* it runs only with a single-use TICKET the dashboard's Set up wrote after its asker check. The ticket is bound to
+  the action and the helper's version and checksum from the release manifest, lasts ``TICKET_SECONDS``, and is used up
+  by the first run, whatever that run's outcome;
+* it refuses, before any dialog, when ``BLACKBOX_HELPER_PATH``, ``_SHA256`` or ``_ALLOW_DOWNGRADE`` is in its
+  environment, when an AI agent is among its parents or its parents can not be read, or when the helper in its own
+  download folder is not the manifest's;
+* the root command is ``/bin/sh -c <the installer's own root script> blackbox-netd <its download> <manifest sha>
+  <action>`` plus, for install, the person's key folder and own uid: nothing from the environment or the ticket's
+  text but the action;
+* one dialog at a time, never retried, and an audit row for each request: refused, asked and its answer.
+
+The dialog itself is a stand-in (the conftest refuses real ones); a real one is checked on a VM.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+from plugins.blackbox.agent_hooks import Asker
+from plugins.blackbox.kernel import system_helper
+from plugins.blackbox.setup import elevate
+
+PERSON = Asker(pid=4242, program="/usr/bin/python3", signer="", agent="")
+
+
+@pytest.fixture()
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    for name in elevate.REFUSED_VARIABLES:
+        monkeypatch.delenv(name, raising=False)
+    release = elevate.release()
+    folder = elevate.download_folder()
+    folder.mkdir(parents=True)
+    return tmp_path, release, folder
+
+
+def _helper(folder: Path, release: elevate.Release, monkeypatch, body: bytes = b"the helper") -> Path:
+    """A downloaded helper the manifest names (its checksum stood in for the test's own bytes)."""
+    path = folder / elevate.HELPER_NAME
+    path.write_bytes(body)
+    import hashlib
+    monkeypatch.setattr(elevate, "release", lambda: elevate.Release(release.version, hashlib.sha256(body).hexdigest(),
+                                                                       release.asset))
+    return path
+
+
+class Dialog:
+    """The system's dialog, stood in: what it was asked, and what the person answered."""
+
+    def __init__(self, answer=(0, "installed")):
+        self.calls: list[tuple[list[str], str]] = []
+        self.answer = answer
+
+    def __call__(self, argv, prompt):
+        self.calls.append((list(argv), prompt))
+        return self.answer
+
+
+def _audit(monkeypatch) -> list[dict]:
+    rows: list[dict] = []
+    monkeypatch.setattr(elevate, "_audit", lambda event, **detail: rows.append({"event": event, **detail}))
+    return rows
+
+
+def _run(action="install", dialog=None, parents=PERSON, env=None):
+    return elevate.run(action, dialog=dialog or Dialog(), parents=lambda: parents, env=env or {})
+
+
+def test_with_a_ticket_the_dialog_runs_the_installers_own_root_script_built_from_fixed_places(home, monkeypatch):
+    _, release, folder = home
+    helper = _helper(folder, release, monkeypatch)
+    rows = _audit(monkeypatch)
+    elevate.issue("install")
+    dialog = Dialog()
+    code, _said = _run(dialog=dialog)
+    assert code == 0 and len(dialog.calls) == 1
+    argv, prompt = dialog.calls[0]
+    sha = elevate.release().sha256
+    assert argv[:2] == ["/bin/sh", "-c"] and argv[2] == elevate.root_script()
+    assert "mktemp -d /var/tmp/blackbox-helper-root" in argv[2]   # the installer's script, read from the installer
+    assert argv[3:] == ["blackbox-netd", str(helper), sha, "install", "--key-for", str(system_helper.user_key_folder()),
+                        "--owner", str(os.getuid())]
+    assert release.version in prompt and sha[:12] in prompt
+    assert [row["event"] for row in rows] == ["asked", "answered"] and rows[-1]["exit"] == 0
+
+
+def test_uninstall_runs_without_the_key_and_owner(home, monkeypatch):
+    _, release, folder = home
+    helper = _helper(folder, release, monkeypatch)
+    elevate.issue("uninstall")
+    dialog = Dialog()
+    assert _run("uninstall", dialog=dialog)[0] == 0
+    assert dialog.calls[0][0][3:] == ["blackbox-netd", str(helper), elevate.release().sha256, "uninstall"]
+
+
+def test_without_a_ticket_nothing_is_asked(home, monkeypatch):
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    rows = _audit(monkeypatch)
+    dialog = Dialog()
+    code, said = _run(dialog=dialog)
+    assert code != 0 and not dialog.calls and "ticket" in said
+    assert [row["event"] for row in rows] == ["refused"]
+
+
+def test_a_ticket_is_used_up_by_the_first_run_whatever_its_answer(home, monkeypatch):
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    elevate.issue("install")
+    cancelled = Dialog(answer=(1, "User canceled. (-128)"))
+    assert _run(dialog=cancelled)[0] != 0
+    again = Dialog()
+    assert _run(dialog=again)[0] != 0 and not again.calls   # never retried on the same click
+
+
+#: How each mismatched ticket is made from a good one's fields (None: the file is not JSON at all).
+BENDS = {
+    "other-action": lambda data: {**data, "action": "uninstall"},
+    "other-version": lambda data: {**data, "version": "9.9.9"},
+    "other-sha": lambda data: {**data, "sha256": "0" * 64},
+    "not-json": None,
+}
+
+
+@pytest.mark.parametrize("bend", sorted(BENDS))
+def test_a_ticket_that_does_not_match_is_refused(home, monkeypatch, bend):
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    elevate.issue("install")
+    path = elevate.ticket_file()
+    change = BENDS[bend]
+    path.write_text(json.dumps(change(json.loads(path.read_text(encoding="utf-8")))) if change else "{", encoding="utf-8")
+    dialog = Dialog()
+    assert _run(dialog=dialog)[0] != 0 and not dialog.calls
+
+
+def test_a_ticket_past_its_time_is_refused(home, monkeypatch):
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    ticket = elevate.issue("install")
+    monkeypatch.setattr(elevate.time, "time", lambda: ticket.expires + 1)
+    dialog = Dialog()
+    assert _run(dialog=dialog)[0] != 0 and not dialog.calls
+
+
+@pytest.mark.parametrize("name", ["BLACKBOX_HELPER_PATH", "BLACKBOX_HELPER_SHA256", "BLACKBOX_HELPER_ALLOW_DOWNGRADE"])
+def test_a_helper_named_by_the_environment_is_refused(home, monkeypatch, name):
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    elevate.issue("install")
+    dialog = Dialog()
+    code, said = _run(dialog=dialog, env={name: "/tmp/other"})
+    assert code != 0 and not dialog.calls and name in said
+
+
+@pytest.mark.parametrize("parents", [
+    Asker(pid=4242, program="/usr/bin/node", signer="", agent="claude-code"),
+    Asker(pid=4242, program="/usr/bin/python3", signer="", agent="", read=False),
+    Asker(pid=4242, program="/usr/bin/python3", signer="", agent="", scope="claude-code.scope"),
+    Asker(pid=0, program="", signer="", agent=""),
+], ids=["agent", "unreadable", "agent-sandbox", "unknown"])
+def test_an_agent_among_the_parents_or_parents_unread_is_refused(home, monkeypatch, parents):
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    elevate.issue("install")
+    dialog = Dialog()
+    assert _run(dialog=dialog, parents=parents)[0] != 0 and not dialog.calls
+
+
+def test_a_download_that_is_not_the_manifests_is_refused_before_the_dialog(home, monkeypatch):
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    (folder / elevate.HELPER_NAME).write_bytes(b"something else")
+    elevate.issue("install")
+    dialog = Dialog()
+    assert _run(dialog=dialog)[0] != 0 and not dialog.calls
+
+
+def test_one_dialog_at_a_time(home, monkeypatch):
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    elevate.issue("install")
+    seen = []
+
+    def nested(argv, prompt):
+        elevate.issue("install")
+        inner = Dialog()
+        seen.append(_run(dialog=inner))
+        seen.append(inner.calls)
+        return 0, "installed"
+
+    assert _run(dialog=nested)[0] == 0
+    assert seen[0][0] != 0 and seen[1] == [] and "already" in seen[0][1]
+
+
+def test_the_root_script_is_the_installers_one_copy():
+    installer = (Path(elevate.__file__).resolve().parents[1] / "blackbox-install.sh").read_text(encoding="utf-8")
+    assert "helper_as_root_script() {\n    cat <<'ROOT'\n" + elevate.root_script() + "ROOT\n}" in installer
+
+
+def test_the_release_is_the_manifests_for_this_machine():
+    release = elevate.release()
+    manifest = (Path(elevate.__file__).resolve().parents[2] / "helper" / "release-manifest.txt").read_text(encoding="utf-8")
+    assert f"version {release.version}" in manifest and f"{release.sha256}  {release.asset}" in manifest
