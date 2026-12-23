@@ -28,12 +28,12 @@ def test_the_account_key_folder_ignores_a_home_the_caller_set(tmp_path, monkeypa
 def test_an_account_the_password_database_does_not_know_has_no_key_folder(monkeypatch):
     def unknown(uid):
         raise KeyError(uid)
-    monkeypatch.setattr(macos.pwd, "getpwuid", unknown)
+    monkeypatch.setattr(pwd, "getpwuid", unknown)
     assert macos.account_key_folder() is None
 
 
 def test_an_account_home_that_is_not_an_absolute_folder_has_no_key_folder(monkeypatch):
     for home in ("", "relative/home", "/"):
-        monkeypatch.setattr(macos.pwd, "getpwuid", lambda uid, home=home: pwd.struct_passwd(
+        monkeypatch.setattr(pwd, "getpwuid", lambda uid, home=home: pwd.struct_passwd(
             ("someone", "*", uid, 20, "", home, "/bin/zsh")))
         assert macos.account_key_folder() is None, home

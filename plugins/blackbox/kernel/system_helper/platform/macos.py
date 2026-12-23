@@ -4,7 +4,6 @@ domain), its public receipt, and the person's key folder (``~/Library/Applicatio
 from __future__ import annotations
 
 import os
-import pwd
 from pathlib import Path
 from typing import Optional
 
@@ -35,6 +34,7 @@ def account_key_folder() -> Optional[Path]:
     account is unknown or its home is not an absolute folder below ``/``. Root writes the plan key here at Set up
     (``--key-for``). WHY not :func:`user_key_folder`: ``$HOME`` is the caller's to set, and an agent that set it
     would have root hand it the key that signs the helper's plans (the 1.10 security sweep, finding 3)."""
+    import pwd   # WHY here: this module is also read on Windows (no pwd there), where nothing calls this
     try:
         home = pwd.getpwuid(os.getuid()).pw_dir   # windows-footgun: ok -- macOS only
     except KeyError:
