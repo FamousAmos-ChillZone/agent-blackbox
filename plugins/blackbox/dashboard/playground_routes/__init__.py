@@ -134,6 +134,14 @@ def local_payload(settings: Optional[Settings] = None, *, shown: bool = False) -
             "sandbox": True, "local": audit.without(payload["local"], audit.CONVERSATION_KEYS | audit.QUOTING_KEYS)}
 
 
+def _conversation_shown(request: Any) -> bool:
+    """Whether the conversation-text switch lets *request*'s caller see the person's conversation (Blackbox's own page
+    is a paired browser): the one decision, ``engine.conversation.allows``."""
+    from ... import engine
+    from .. import session_gate
+    return engine.conversation.allows(dashboard_page=session_gate.paired_browser(request))
+
+
 def run_payload(body: Any) -> tuple[int, dict[str, Any]]:
     """(status, body) for one POST: 200 with the result, 409 with the reason it cannot run."""
     from ... import playground
@@ -200,10 +208,7 @@ def register(app: Any, swr: Cache) -> None:
 
     @app.get("/api/playground/local")
     def playground_local(request: Request) -> Any:
-        from ... import engine
-        from .. import session_gate
-        page = session_gate.paired_browser(request)
-        return JSONResponse(local_payload(settings, shown=engine.conversation.allows(dashboard_page=page)), headers=NO_CACHE)
+        return JSONResponse(local_payload(settings, shown=_conversation_shown(request)), headers=NO_CACHE)
 
     @app.get("/api/playground/threat")
     def playground_threat(identifier: str = Query(..., min_length=1)) -> Any:
