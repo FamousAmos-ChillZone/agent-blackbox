@@ -30,7 +30,7 @@ from rdflib.namespace import XSD
 
 from plugins.blackbox.kernel.signing import promotion_statement as statement
 from plugins.blackbox.ruleset import graph_queries
-from plugins.blackbox.ruleset.live import asset_facts
+from plugins.blackbox.ruleset.live import asset_facts, browse
 
 CG = "0x" + "a" * 40 + "/blackbox-threats"
 DATA = f"did:dkg:context-graph:{CG}"
@@ -225,3 +225,76 @@ def test_a_sealed_name_is_found_however_many_assets_its_author_sealed(engine):
     rows = _ox_rows(_oxigraph(quads), query) if engine == "oxigraph" else _rdflib_rows(_rdflib(quads), query)
     names = [statement.sealed_name(CG, copy, dict(row)) for row in rows]
     assert "asset-0150" in names, f"the sealed record of asset 150 was not read ({len(rows)} rows)"
+
+
+# ---------------------------------------------- the Graph page's browse reads (BB-138)
+#
+# bb-test-1221 (2.6M rules, 2026-12-23): the Graph page's exact package search (``/api/graph?q=``, v1's
+# ``threats.browse``) took 4.7 s for one name. Oxigraph 0.5.8 planned it from ``?t rdf:type DependencySignal`` (every
+# package in the graph) and filtered by name: 66 ms at 8,000 packages, 215 ms at 32,000. With the bound name first it
+# is an index lookup (9-10 ms at both). An indicator search was keyed already (its VALUES drives the plan).
+
+BROWSE_SMALL, BROWSE_LARGE = 2_000, 32_000
+#: x16 packages may make a searched name cost at most this many times as much (a keyed lookup is about x1, a scan x16).
+KEYED_BOUND = 4.0
+#: Below this the larger search is a lookup however it grew (index lookups take about a millisecond).
+KEYED_SECONDS = 0.02
+DP, BP, TYPE = "urn:defender:p:", "urn:blackbox:p:", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+
+
+def _browse_quads(packages: int):
+    """*packages* dependency signals (one named ``left-pad`` in npm, one in pypi), indicators and source observations
+    (one each for ``example.com``), in the verified graph's assets and one asset outside it."""
+    graphs = [_asset_graph(n) for n in range(ASSETS)] + ["urn:other:graph"]
+    for n in range(packages):
+        g, t = graphs[n % len(graphs)], f"urn:dep:{n:06d}"
+        name = "left-pad" if n in (5, 6, 7) else f"pkg-{n}"
+        yield t, TYPE, ("iri", "urn:defender:DependencySignal"), g
+        yield t, f"{DP}package", ("str", name), g
+        yield t, f"{DP}ecosystem", ("str", "pypi" if n == 6 else "npm"), g
+        if n % 10 == 0:
+            value = "example.com" if n == 10 else f"h{n}.example"
+            yield f"urn:ioc:{n:06d}", TYPE, ("iri", "urn:defender:IocSignal"), g
+            yield f"urn:ioc:{n:06d}", f"{DP}value", ("str", value), g
+            yield f"urn:obs:{n:06d}", TYPE, ("iri", "urn:blackbox:SourceObservation"), g
+            yield f"urn:obs:{n:06d}", f"{BP}lifecycleStatus", ("str", "active"), g
+            yield f"urn:obs:{n:06d}", f"{BP}normalizedValue", ("str", value), g
+
+
+def _browse_queries() -> dict[str, str]:
+    """Every browse read shape: a search and a window, for each kind, with and without the filters."""
+    out = {}
+    for kind, ecosystem, needle in (("dependency", "", ""), ("dependency", "npm", ""), ("dependency", "", "left-pad"),
+                                    ("dependency", "npm", "left-pad"), ("ioc", "", ""), ("ioc", "", "example.com")):
+        pattern = browse.subject_pattern(kind, ecosystem, needle, VM)
+        out[f"search-{kind}-{ecosystem or 'any'}-{needle or 'all'}"] = browse.search_sparql(pattern, 100)
+        out[f"window-{kind}-{ecosystem or 'any'}-{needle or 'all'}"] = browse.window_sparql(pattern, 2, 20)
+    return out
+
+
+@pytest.fixture(scope="module")
+def browse_stores():
+    quads = list(_browse_quads(200))
+    return _oxigraph(quads), _rdflib(quads)
+
+
+@pytest.mark.parametrize("name", sorted(_browse_queries()))
+def test_a_browse_read_gives_the_same_rows_on_oxigraph_and_rdflib(browse_stores, name):
+    query = _browse_queries()[name]
+    oxigraph, dataset = browse_stores
+    if name.startswith("window") or name.endswith("-all"):   # no ORDER BY past the LIMIT: the same count, any rows
+        assert len(_ox_rows(oxigraph, query)) == len(_rdflib_rows(dataset, query)), name
+        return
+    rows = _ox_rows(oxigraph, query)
+    assert rows == _rdflib_rows(dataset, query), f"{name}: Oxigraph and rdflib answer differently"
+    assert rows, f"{name}: the fixture store holds what it reads, yet it read nothing"
+
+
+@pytest.mark.parametrize("ecosystem", ["", "npm"])
+def test_a_searched_package_name_is_a_keyed_lookup_never_a_scan_of_every_package(ecosystem):
+    query = browse.search_sparql(browse.subject_pattern("dependency", ecosystem, "left-pad", VM), browse.MAX_DEPTH)
+    small, large = _oxigraph(_browse_quads(BROWSE_SMALL)), _oxigraph(_browse_quads(BROWSE_LARGE))
+    took_small, took_large = _best_of(small, query), _best_of(large, query)
+    assert took_large <= max(KEYED_SECONDS, KEYED_BOUND * took_small), (
+        f"x16 packages took x{took_large / max(took_small, 1e-6):.1f} ({took_small:.3f} s -> {took_large:.3f} s): "
+        "the search scans every package (BB-138)")
