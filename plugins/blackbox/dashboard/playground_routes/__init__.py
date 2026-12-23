@@ -68,10 +68,10 @@ def state_payload(lane_of: LaneReader = _read_now, settings: Optional[Settings] 
 
 
 # The lane is what OTHER members wrote: every string in it is sanitized like the community tier's
-# (safe_payloads — stripped, clamped, defanged; identifiers verbatim but stripped), never served raw.
+# (``ruleset.browse_page.safe_text`` — stripped, clamped, defanged; identifiers verbatim but stripped), never served raw.
 
 def _safe_lane(lane: dict[str, Any]) -> dict[str, Any]:
-    from ..safe_payloads import safe_identifier, safe_text
+    from ...ruleset.browse_page import safe_identifier, safe_text
     lane["entries"] = [{**entry, "identifier": safe_identifier(entry["identifier"]),
                         "reporter": safe_text(entry["reporter"], 64), "severity": safe_text(entry["severity"], 16),
                         "fields": [(safe_text(key, 64), safe_text(value, 300)) for key, value in entry["fields"]]}
@@ -80,7 +80,7 @@ def _safe_lane(lane: dict[str, Any]) -> dict[str, Any]:
 
 
 def _safe_detail(detail: dict[str, Any]) -> dict[str, Any]:
-    from ..safe_payloads import safe_identifier, safe_text
+    from ...ruleset.browse_page import safe_identifier, safe_text
     out = {safe_text(key, 64): (safe_text(value, 300) if isinstance(value, str) else value) for key, value in detail.items()}
     out["identifier"] = safe_identifier(detail["identifier"])
     if "sandboxReporters" in detail:
@@ -101,7 +101,7 @@ def graph_payload(q: str, category: str, ecosystem: str, offset: int, limit: int
     """The sandbox lane as a Community graph page."""
     from ... import playground
 
-    from ..safe_payloads import safe_identifier, safe_text
+    from ...ruleset.browse_page import safe_identifier, safe_text
 
     page = playground.graph.graph_page(_sandbox_view(lane_of, settings), q=q, category=category, ecosystem=ecosystem,
                                        offset=offset, limit=limit)

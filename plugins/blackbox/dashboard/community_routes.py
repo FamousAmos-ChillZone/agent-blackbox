@@ -4,7 +4,7 @@ Registered by :func:`.server.create_app` through :func:`register_community_route
 Everything comes from ONE verified community read (R0d), which the server
 hands in as *community_read* (the cached :class:`..community.CommunityRead`,
 stale-while-revalidate, never blocking a request). Every community-authored
-string is served through :func:`.safe_payloads.safe_text`.
+string is served through ``ruleset.browse_page.safe_text``.
 
 * ``GET /api/community-stats`` — contributing machines (``contributing_agents``), corroboration, health.
 * ``GET /api/reports`` — the corroboration board + this node's outbound ledger.
@@ -31,7 +31,8 @@ from .. import community as _community   # the community page's counts and their
 from . import operator_health, trust_routes
 from .lifecycle import on_shutdown, on_startup
 from .pulse_driver import PulseDriver
-from .safe_payloads import safe_identifier, safe_text, sanitized_ledger
+from ..ruleset.browse_page import safe_identifier, safe_text
+from .safe_payloads import sanitized_ledger
 
 
 @dataclass(frozen=True)
@@ -97,7 +98,7 @@ def community_stats_payload(verified_reports: VerifiedReportsRead, settings: Opt
     cfg = engine.Wiring.settings_now(settings)
     rs = ruleset.peek(cfg)
     graph = str(getattr(cfg, "context_graph_id", "") or "")   # the community lives in the verified graph's shared memory
-    status = MEMBERSHIP_STATUS.read(cfg) if graph else None
+    status = _community.MEMBERSHIP_STATUS.read(cfg) if graph else None
     counts = _community.page.page_counts(cfg, rs, verified_reports(cfg) if graph else [], status)
     ledger = sanitized_ledger(1)
     stats = {
@@ -211,11 +212,6 @@ def _curator_payload(view: Any) -> dict[str, Any]:
         "away": [{"key": safe_text(r.field("key")[:16], 16), "from": safe_text(r.field("from"), 16),
                   "until": safe_text(r.field("until"), 16)} for r in view.away[:_MAX_ROWS]],
     }
-
-
-#: Moved to ``community.page`` (the dashboard's and v1's): bound here under the names its callers read.
-MembershipStatusCache = _community.page.MembershipStatusCache
-MEMBERSHIP_STATUS = _community.page.MEMBERSHIP_STATUS
 
 
 def _envelope_proof(signed_text: str) -> dict[str, Any]:

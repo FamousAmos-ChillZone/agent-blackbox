@@ -1,23 +1,12 @@
-"""Making community- and graph-derived values safe to serve (the dashboard's one sanitizer).
-
-:func:`safe_text` is THE sanitization for every community-authored string an endpoint serves (LES-001/002) and
-:func:`safe_identifier` the one for threat identifiers (tokens the page hands back), with :func:`graph_tier_item`
-(one graph page threat): all three live in ``ruleset.browse_page`` (the graph page's, shared with v1) and are bound
-here. :func:`sanitized_ledger` serves this node's outbound share ledger through them.
+"""This node's outbound share ledger, made safe to serve: every string goes through the one sanitizer for
+community- and graph-derived values, ``ruleset.browse_page.safe_text`` / ``safe_identifier`` (LES-001/002).
 """
 
 from __future__ import annotations
 
 from typing import Any
 
-from .. import ruleset
-
-#: Moved to ``ruleset.browse_page`` (the graph page's, the dashboard's and v1's): bound here under the names the
-#: dashboard's routes read.
-MAX_IDENTIFIER_CHARS = ruleset.browse_page.MAX_IDENTIFIER_CHARS
-safe_text = ruleset.browse_page.safe_text
-safe_identifier = ruleset.browse_page.safe_identifier
-graph_tier_item = ruleset.browse_page.graph_tier_item
+from ..ruleset.browse_page import safe_identifier, safe_text
 
 
 def sanitized_ledger(limit: int = 50, *, sandbox: bool = False) -> list[dict[str, Any]]:

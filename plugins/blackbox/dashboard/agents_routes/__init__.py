@@ -18,7 +18,7 @@ from typing import Any, Callable
 from ... import attach, audit, community
 from ...kernel import constants
 from .. import community_routes
-from ..safe_payloads import safe_text
+from ...ruleset.browse_page import safe_text
 from .profiles import _profile_activity_state, _workspace_key
 
 logger = logging.getLogger(__name__)

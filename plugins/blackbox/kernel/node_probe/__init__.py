@@ -154,7 +154,7 @@ class NodeLiveness:
             ok = False
         lines = self._record(ok, self._clock() - started)
         for level, message, args in lines:
-            logger.log(level, "blackbox dashboard: " + message, *args)
+            logger.log(level, "blackbox: " + message, *args)
         with self._lock:
             return bool(self._answering)
 
@@ -373,11 +373,11 @@ class NodeReadCache:
             value = producer()
         except Exception as exc:  # fail open; logged (with its traceback) at most once per interval per key
             if self._log_gate.due(key):
-                logger.warning("blackbox dashboard: node read %s failed: %s", key, exc, exc_info=True)
+                logger.warning("blackbox: node read %s failed: %s", key, exc, exc_info=True)
             value = None
         elapsed = time.monotonic() - started
         if elapsed > self._slow_seconds and self._log_gate.due("slow:" + key):
-            logger.warning("blackbox dashboard: node read %s took %.1f s", key, elapsed)
+            logger.warning("blackbox: node read %s took %.1f s", key, elapsed)
         with self._lock:
             newer = self._state.get(key)
             # A value stored after this refresh began (a save's store) is newer: keep it.

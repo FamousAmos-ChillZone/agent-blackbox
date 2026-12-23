@@ -25,17 +25,17 @@ class Background:
     """What the routes read of the background work: the backend's supervisor and the agent sweep."""
 
     runtime: BlackboxRuntime
-    rescan: Any   # agent_coverage_routes.AgentRescan
+    rescan: Any   # attach.AgentRescan
 
 
 def install(app: Any, manage_blackbox: bool) -> Background:
     """Build the background work for *app* and start / stop it with the app's lifecycle."""
-    from ... import engine
-    from .. import agent_coverage_routes, lifecycle
+    from ... import attach, engine
+    from .. import lifecycle
 
     wiring = engine.Wiring.of(app)
     stopping = {"stop": False}   # the background loops' "shutting down" flag
-    rescan = agent_coverage_routes.AgentRescan(stopped=lambda: stopping["stop"])
+    rescan = attach.AgentRescan(stopped=lambda: stopping["stop"])
     runtime = BlackboxRuntime(managed=manage_blackbox)
 
     @lifecycle.on_startup(app)

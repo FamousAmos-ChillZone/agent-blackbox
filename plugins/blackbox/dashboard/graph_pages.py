@@ -1,7 +1,7 @@
 """The dashboard's graph pages: one threat's detail (``/api/threat``).
 
-The browse page itself (``/api/graph``: the entries, the balanced front page, the page dict and its totals) moved to
-``ruleset.browse_page`` so v1's ``threats.browse`` builds the same page; its names stay bound here.
+The browse page itself (``/api/graph``: the entries, the balanced front page, the page dict and its totals) is
+``ruleset.browse_page``'s, the one v1's ``threats.browse`` serves too.
 
 * :func:`verified_profile` — what this node's own verified copy says a community threat is (the rule behind an
   identifier is ``ruleset.rule_for``).
@@ -13,15 +13,7 @@ from __future__ import annotations
 from typing import Any
 
 from .. import ruleset
-from .safe_payloads import safe_identifier, safe_text
-
-
-#: Moved to ``ruleset.browse_page`` (the dashboard's and v1's): bound here under the names its callers read.
-_graph_entries = ruleset.browse_page._graph_entries
-_balanced_graph_entries = ruleset.browse_page._balanced_graph_entries
-tier_response = ruleset.browse_page.tier_response
-public_tier_response = ruleset.browse_page.public_tier_response
-page_response = ruleset.browse_page.page_response
+from ..ruleset.browse_page import safe_identifier, safe_text
 
 
 def verified_profile(rs: Any, identifier: str) -> dict[str, Any]:

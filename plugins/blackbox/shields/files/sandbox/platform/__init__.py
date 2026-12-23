@@ -22,7 +22,6 @@ if sys.platform == "darwin":
             hides_socket, launcher_script, layers, manager_shims, network_rules, open_app, open_folder, open_shim, open_url, open_with, osascript_shim, prepare,
             refresh_tools, render, run_script, shell_shim, spawn_brew, startup_places, stop_group, unavailable, unprepare)
     from .macos import run_security, unserved_standin   # an agent's security, run outside
-    from .....kernel.admin_prompt import admin_dialog_cancelled, run_as_admin   # an agent's sudo, run outside
 elif sys.platform.startswith("linux"):
     from .linux import (APPS, BREW_PATHS, HELPER_REPORTS_REFUSALS, MANAGER_FOLDERS, ONCE_MINUTES, SYSTEM_NAME, ProcessFacts, describe, is_system, terminate, ONCE_SUFFIX, PROFILE_SUFFIX,
             PROJECT_INDEX, RUN_INFIX, SETUID_NOTE, TOOLS_FOLDER, FOLDER_OPENER, brew_shim, broker_shims, command_shim, find_app, find_person_app, is_driver,
@@ -48,14 +47,6 @@ else:
     from . import unsupported as _this_os
 process_is_sandboxed = getattr(_this_os, "process_is_sandboxed", sandbox_check.not_told)
 
-# A command an agent asked to run as an administrator, once (``brokered/admin``: ``run_as_admin(argv, prompt)``).
-# Each OS adds its own here; one that has none leaves it out, and the broker answers 501 (LES-160).
-if sys.platform.startswith("linux"):
-    from .....kernel.admin_prompt import run_as_admin as run_as_admin   # re-exported: brokered/admin reads it by getattr
-    from .....kernel.admin_prompt import ADMIN_LOG_NOTE as ADMIN_LOG_NOTE   # for the broker's ask (C7): pkexec logs the command
-    from .....kernel.admin_prompt import admin_dialog_cancelled as admin_dialog_cancelled   # the broker's cool-down: the person said no
-    from .....kernel.admin_prompt import admin_refusal as admin_refusal   # K4: the broker refuses before anyone is asked
-
 if sys.platform != "darwin":
     # None: this OS runs no agent's security outside yet, and no go-between stand-in; the go-betweens answer 501,
     # saying so (LES-160).
@@ -64,15 +55,6 @@ if sys.platform != "darwin":
     def unserved_standin(program: str) -> str:
         """No stand-in while a go-between has no endpoint: the program runs as it did before (the review, A1)."""
         return ""
-
-if not (sys.platform == "darwin" or sys.platform.startswith("linux")):
-    # WHY not on Linux too: Linux brings its own administrator runner and cool-down (``kernel.admin_prompt``, above); this
-    # fallback must never replace them (merge of the macOS and Linux branches, 1.9.1).
-    run_as_admin = None
-
-    def admin_dialog_cancelled(code: int, output: str) -> bool:
-        """False: with no administrator runner here, no dialog was shown to cancel (``brokered.admin``'s cool-down)."""
-        return False
 
 __all__ = [
     "APPS",
@@ -90,7 +72,6 @@ __all__ = [
     "TOOLS_FOLDER",
     "ProcessFacts",
     "SandboxCheck",
-    "admin_dialog_cancelled",
     "brew_shim",
     "broker_shims",
     "command_shim",
@@ -117,7 +98,6 @@ __all__ = [
     "process_started",
     "refresh_tools",
     "render",
-    "run_as_admin",
     "run_script",
     "run_security",
     "sandbox_check",

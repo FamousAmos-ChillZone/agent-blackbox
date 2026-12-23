@@ -10,7 +10,7 @@
   ``auto_attach: true`` (the same writer as the installers' ``blackbox attach --all --auto``)
   and protects every agent found now, except any the operator switched off.
 
-:class:`AgentRescan` (``rescan.py``) is the dashboard's background sweep and manual refresh that
+``attach.AgentRescan`` is the dashboard's background sweep and manual refresh that
 keep the chosen agents hooked; it holds ``attach.ATTACH_LOCK`` like every other attach path.
 
 The POST is a state change, so the app-wide browser boundary demands the session token
@@ -25,9 +25,6 @@ from typing import Any, Callable
 
 from ... import attach
 
-#: The sweep, owned by ``attach`` (moved there for the engine SDK, I1); kept on this entry for its callers.
-AgentRescan = attach.AgentRescan
-
 #: The panel script, kept with the dashboard's other static files (``dashboard/static/``).
 SCRIPT = Path(__file__).resolve().parents[1] / "static" / "agent_coverage.js"
 NO_CACHE = {"Cache-Control": "no-store"}
@@ -36,14 +33,12 @@ TTL_SECONDS = 5.0
 
 Cache = Callable[..., Any]
 
-__all__ = ["AgentRescan", "register"]
+__all__ = ["register"]
 
 
 def register(app: Any, swr: Cache) -> None:
     """Add the coverage script and routes to *app* (called once by the dashboard)."""
     from fastapi.responses import FileResponse, JSONResponse
-
-    from ... import attach
 
     generation = itertools.count(1)
     current = {"generation": next(generation)}

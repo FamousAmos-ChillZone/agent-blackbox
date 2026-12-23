@@ -9,14 +9,14 @@ serves the SAME read model `blackbox status` prints
 
 Every value that came from someone else's statement — addresses,
 organisations, evidence references, identifiers — passes through
-:mod:`.safe_payloads` before it is served; keys are shortened hex.
+``ruleset.browse_page.safe_text`` before it is served; keys are shortened hex.
 """
 
 from __future__ import annotations
 
 from typing import Any, Callable
 
-from .safe_payloads import safe_identifier, safe_text
+from ..ruleset.browse_page import safe_identifier, safe_text
 
 #: Most rows of each list one response carries (the totals are always exact).
 MAX_ROWS = 200

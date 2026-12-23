@@ -54,7 +54,7 @@ from typing import Any, Callable, Optional
 
 from ... import audit, engine, shields
 from ...kernel.display_safety import EVENT_TEXT_CHARS, local_url as _local_url, strip_controls
-from ..safe_payloads import safe_identifier, safe_text
+from ...ruleset.browse_page import safe_identifier, safe_text
 from .viewer_cards import viewer_cards as viewer_cards   # the read-only view's cards (v1_routes.VIEWER_OLD_READS)
 
 logger = logging.getLogger(__name__)
@@ -132,7 +132,7 @@ def _local_text(value: str) -> str:
 
 def sanitised(value: Any, text: Callable[[str], str] = _card_text) -> Any:
     """*value* (plain JSON) with every string passed through *text* (by default
-    ``safe_payloads.safe_text`` — the dashboard's one sanitiser), except a ``logo`` or a
+    ``ruleset.browse_page.safe_text`` — the dashboard's one sanitiser), except a ``logo`` or a
     ``page``, each a local path kept only when it is one (defanging would break it), and an ``identifier``,
     which goes through ``safe_identifier``; keys are the record's own field names."""
     if isinstance(value, str):
