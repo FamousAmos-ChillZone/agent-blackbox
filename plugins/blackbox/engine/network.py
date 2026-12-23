@@ -122,7 +122,7 @@ def freeze() -> models.FreezeStatus:
 def _lists(found: Any) -> tuple[models.PublicList, ...]:
     return json_rows(lambda row: models.PublicList(id=str(row.get("id") or ""), name=str(row.get("name") or ""),
                                    names=whole(row.get("names")), problem=str(row.get("problem") or ""),
-                                   refused=bool(row.get("refused")), copy_date=str(row.get("copy_date") or "")), found)
+                                   refused=str(row.get("refused") or ""), copy_date=str(row.get("copy_date") or "")), found)
 
 
 def lists() -> tuple[models.PublicList, ...]:

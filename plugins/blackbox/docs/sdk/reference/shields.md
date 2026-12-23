@@ -624,7 +624,7 @@ Example answer:
       "name": "",
       "names": 0,
       "problem": "",
-      "refused": false
+      "refused": ""
     }
   ],
   "next_cursor": "",
@@ -985,7 +985,7 @@ Example answer:
       "name": "",
       "names": 0,
       "problem": "",
-      "refused": false
+      "refused": ""
     }
   ],
   "next_cursor": "",

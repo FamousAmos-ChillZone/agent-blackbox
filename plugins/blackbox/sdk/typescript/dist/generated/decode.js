@@ -1643,7 +1643,7 @@ const PUBLICLIST_FIELDS = [
     ["name", () => ""],
     ["names", () => 0],
     ["problem", () => ""],
-    ["refused", () => false],
+    ["refused", () => ""],
     ["copy_date", () => ""],
 ];
 export function decodePublicList(body) {

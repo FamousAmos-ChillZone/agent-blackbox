@@ -1929,7 +1929,7 @@ const PUBLICLIST_FIELDS: readonly Field[] = [
   ["name", () => ""],
   ["names", () => 0],
   ["problem", () => ""],
-  ["refused", () => false],
+  ["refused", () => ""],
   ["copy_date", () => ""],
 ];
 

@@ -1751,7 +1751,7 @@ Whether the person stopped Blackbox (every agent's hooks then pass everything an
 
 ## PublicList
 
-One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), whether its new size is ``refused`` until the person accepts it, and the date of the copy in use.
+One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), ``refused``: why its newest download was not taken, beside the copy in use ("" none; a new size the person may accept), and the date of the copy in use.
 
 | Field | Type | Always there |
 |---|---|---|
@@ -1760,7 +1760,7 @@ One public blocklist: its id and name, how many names it holds, its ``problem`` 
 | `name` | text | no |
 | `names` | whole number | no |
 | `problem` | text | no |
-| `refused` | true or false | no |
+| `refused` | text | no |
 
 ## RemoteAccess
 

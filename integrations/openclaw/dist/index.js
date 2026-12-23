@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:5fc142f2fa3a6ecf66566bf43061bb36b4f58a7a2b3564970acc1d702a17e69c */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:2d6d31d2b9ec7939f52370e5a5a2890df3642790eec527ce66014f43be821331 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -5723,7 +5723,7 @@ var PUBLICLIST_FIELDS = [
   ["name", () => ""],
   ["names", () => 0],
   ["problem", () => ""],
-  ["refused", () => false],
+  ["refused", () => ""],
   ["copy_date", () => ""]
 ];
 function decodePublicList(body) {

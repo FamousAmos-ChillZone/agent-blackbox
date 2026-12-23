@@ -1330,13 +1330,13 @@ export interface NetworkTraffic {
     apps?: readonly AppTraffic[];
     threats?: number;
 }
-/** One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), whether its new size is ``refused`` until the person accepts it, and the date of the copy in use. */
+/** One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), ``refused``: why its newest download was not taken, beside the copy in use ("" none; a new size the person may accept), and the date of the copy in use. */
 export interface PublicList {
     id: string;
     name?: string;
     names?: number;
     problem?: string;
-    refused?: boolean;
+    refused?: string;
     copy_date?: string;
 }
 /** The automatic block of addresses that fail to log in: on or off, after how many failures within how many minutes, for how many minutes. */
