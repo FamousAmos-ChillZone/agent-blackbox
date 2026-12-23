@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,057 Python files, 158,082 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,060 Python files, 158,344 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -937,10 +937,10 @@ plugins/blackbox/
 | `agent_hooks/` | 58 | 11,754 | `████████` |
 | `community/` | 73 | 10,986 | `███████` |
 | `ruleset/` | 47 | 8,664 | `██████` |
-| `engine/` | 54 | 8,436 | `█████` |
+| `engine/` | 55 | 8,504 | `██████` |
 | `dashboard/` | 67 | 8,000 | `█████` |
+| `sdk/` | 50 | 6,910 | `████` |
 | `sync/` | 41 | 6,838 | `████` |
-| `sdk/` | 48 | 6,716 | `████` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
@@ -2021,7 +2021,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 54 files · 8,436 lines</summary>
+<summary><b><code>engine/</code></b> · 55 files · 8,504 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2034,6 +2034,7 @@ Click a module to open its file list.
 | `contract/__main__.py` | ``python -m plugins.blackbox.engine.contract``: regenerate the committed spec and client models |
 | `contract/client_source.py` | The Python client's models (``blackbox/models.py`` and its parts), generated from the public records |
 | `contract/examples.py` | One example answer per v1 operation, built from the answer's own schema, for the spec and its reference pages |
+| `contract/fake_examples.py` | Each public v1 operation's example answer, for both clients' FakeEngines |
 | `contract/openapi.py` | The OpenAPI document of ``/api/v1``, built from the route table and the public records |
 | `contract/route_shape.py` | The shape of one v1 route: the scopes that may call it, a query:class:`Param`, a:class:`Route` row, and the parts |
 | `contract/routes.py` | The v1 routes: every operation an application may call, who may call it, and what it takes and gives |
@@ -2127,7 +2128,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 48 files · 6,716 lines</summary>
+<summary><b><code>sdk/</code></b> · 50 files · 6,910 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2173,7 +2174,9 @@ Click a module to open its file list.
 | `python/blackbox/routes.py` | The v1 routes as the client knows them: each operation's method, path, scopes and whether it changes |
 | `python/blackbox/testing/__init__.py` | ``FakeEngine``: a test engine for the SDK's own tests and for developers' tests — no Blackbox install |
 | `python/blackbox/testing/agents.py` | The test engine's agents operations: ``agents.list``, the instances (``agents.instances``, ``agents.instance``) |
+| `python/blackbox/testing/defaults.py` | What the FakeEngine answers for an operation it has no behaviour of its own for |
 | `python/blackbox/testing/event_log.py` | The FakeEngine's event log: what ``GET /api/v1/events`` reads — ordered, trimmed, resumable, gaps said out loud |
+| `python/blackbox/testing/examples.py` | Each public v1 operation's example answer (the spec's), what the FakeEngine answers when a test scripted none |
 | `python/blackbox/testing/impostor.py` | A program that takes the engine's port after a client connected: answers like an engine (a proof it can not |
 | `python/blackbox/testing/jobs.py` | The FakeEngine's jobs (``jobs.get``): the states a test scripts for a job id (``fake.script_job``), answered one per |
 | `python/blackbox/testing/serving.py` | How the ``FakeEngine`` answers on the wire (split from the package entry by the size alarm): its request handler |

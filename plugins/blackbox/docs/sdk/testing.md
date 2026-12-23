@@ -130,9 +130,17 @@ read, retried once: audit
 | `keys` | (kept inside) | the Idempotency-Keys the fake has seen: a change sent again with its key answers its first outcome, marked replayed |
 | `script_job(id, states)` | `scriptJob(id, states)` | `jobs.get` of that job answers the states one per read, then the last again |
 | `fail_next(operation)` | `failNext(operation)` | the next call of that operation fails once, so you can test retries (`retry_after=` / a fourth argument adds a `Retry-After`) |
+| `answer(operation, record)` | `answer(operation, record)` | what any other operation answers (a record; a list of them for a list operation). Until you script one it answers the spec's example: every field, empty values |
+| `example(operation)` | `example(operation)` | that example, to change one field and script it back |
+| `changes` | `changes` | every change answered that way, as `(operation, body)` in order, so you can check what your code sent |
 | `stop()` | `await stop()` | stop answering, as if Blackbox went away |
 
 ## What the test engine does not do
 
 It answers checks with the verdict you script; it does not judge actions. Test your own logic
 with it, not Blackbox's rules.
+
+It serves every operation of the API, but one without a behaviour of its own (listed in `OWN`) answers an empty
+example until you script it, never real data. It does not answer an approval itself (`approvals.answer`,
+`approvals.challenge`, `approvals.confirm` answer 501, each with its reason in `NOT_SERVED`): call `approve(id)` or
+`deny(id)` as the person would.
