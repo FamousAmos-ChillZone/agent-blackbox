@@ -7,7 +7,8 @@ parent link; a session's totals include its sub-agents'; an instance ends when t
 when its process leaves or when it goes quiet; ids are hashed and no prompt text is kept; another
 config home is found, remembered and hooked; a switch that turns hooks off is reported; an agent
 process with no hook shows as unprotected; the live view answers a long-poll when something
-changes. Payloads are the examples in each agent's official hook reference (docs/agent-compat/).
+changes; the tracking facade's star import exposes every name a module outside it calls (the review: six were
+dropped from its ``__all__``). Payloads are the examples in each agent's official hook reference (docs/agent-compat/).
 """
 
 from __future__ import annotations
@@ -342,3 +343,13 @@ def test_a_hooked_run_that_just_ended_is_never_called_running_without_blackbox()
     for unhooked in (Running(pid=2955, ppid=1, agent="claude-code", launch="terminal", started=now - 30),   # pid reused later
                      Running(pid=3001, ppid=1, agent="claude-code", launch="terminal", started=now - 60)):
         assert [row["pid"] for row in views.live([unhooked])["unprotected"]] == [unhooked.pid]
+
+
+def test_the_tracking_facade_exposes_every_name_its_outside_callers_use():
+    # Called from outside the facade: protect/events.py (track), owners.py (process_table), engine/instances.py
+    # and the dashboard's agent_hooks_routes/instances.py (wait, profile, profile_rows, prompt_text).
+    exposed: dict = {}
+    exec("from plugins.blackbox.agent_hooks.tracking import *", exposed)
+    called = ("process_table", "profile", "profile_rows", "prompt_text", "track", "wait")
+    assert [name for name in called if name not in exposed] == []
+    assert all(exposed[name] is getattr(tracking, name) for name in called)
