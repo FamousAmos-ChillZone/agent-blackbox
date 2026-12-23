@@ -222,3 +222,22 @@ def test_a_failed_engage_says_so_and_frees_the_button(v1, tmp_path, monkeypatch)
     button = out["banners"].split('data-shield-engage="network-shield"', 1)[1].split("</button>", 1)[0]
     assert "disabled" not in button and f"Engage {name}" in button
     assert _network(v1)["enabled"] is False
+
+
+def test_a_page_link_that_is_not_a_local_path_is_never_drawn(v1, tmp_path, monkeypatch):
+    """Review of ee49544983: the server serves a shield's page only as a plain local path; the page checks it too, as
+    it checks a logo, so a page link that points elsewhere never becomes a link."""
+    _events(monkeypatch)
+    _switch_on(v1, "trader")
+    elsewhere = ["https://elsewhere.example/x", "javascript:alert(1)", "//elsewhere.example/x", "/shields/../../x"]
+
+    def off_site(request, real):
+        answer = real()
+        if request["path"].startswith("/api/v1/shields") and "/events" not in request["path"] and answer["status"] == 200:
+            for n, item in enumerate(answer["body"].get("items", [])):
+                item["page"] = elsewhere[n % len(elsewhere)]
+        return answer
+
+    out = _render(v1, tmp_path, [], alter=off_site)
+    drawn = out["cards"] + out["banners"]
+    assert "Learn more" not in out["text"]["cards"] and not any(link in drawn for link in elsewhere)
