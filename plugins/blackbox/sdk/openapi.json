@@ -1482,6 +1482,9 @@
           "found_in": {
             "type": "string"
           },
+          "host_agent": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -1523,6 +1526,19 @@
               "medium",
               "high",
               "critical"
+            ],
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "public",
+              "community",
+              "heuristic",
+              "custom",
+              "llm",
+              "secret",
+              "engine",
+              "helper"
             ],
             "type": "string"
           },

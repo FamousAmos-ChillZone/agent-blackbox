@@ -87,6 +87,8 @@ class Finding(_Record):
     folder: str = ''
     after_install: bool = False
     occurrence: str = ''
+    source: str = 'heuristic'
+    host_agent: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

@@ -20,7 +20,7 @@ import dataclasses
 from typing import TYPE_CHECKING, Mapping
 
 from . import models
-from .models.records import SEVERITIES, TIERS
+from .models.records import SEVERITIES, SOURCES, TIERS
 
 if TYPE_CHECKING:   # the engine imports the packages lazily, inside its functions
     from .. import audit
@@ -63,6 +63,14 @@ def agent_view(finding: models.Finding) -> models.Finding:
     return dataclasses.replace(finding, rule="", evidence="", matched="", fields={"context": PERSONS_PROMPT})
 
 
+def _source(row: audit.FindingRow) -> str:
+    """The detector's word for where the rule came from; none is public when confirmed, else heuristic (as the audit
+    log writes it); an unknown word is heuristic, never passed on."""
+    if not row.source:
+        return "public" if row.confirmed else "heuristic"
+    return row.source if row.source in SOURCES else "heuristic"
+
+
 def to_finding(row: audit.FindingRow, *, blocking: bool = False) -> models.Finding:
     """The public record of one finding row (*blocking*: in a verdict, this finding blocks the call)."""
     from .. import audit
@@ -75,7 +83,8 @@ def to_finding(row: audit.FindingRow, *, blocking: bool = False) -> models.Findi
         evidence=audit.sanitize_text(row.evidence, MAX_EVIDENCE), fields=_extras(row.fields), key=row.display_key,
         blocking=blocking, rank=row.display_rank, event=row.event[:64], decision=row.decision[:32],
         found_in=_found_in(row), session=row.session_id[:200], folder=row.folder[:4096], after_install=row.after_install,
-        occurrence=row.occurrence[:64])
+        occurrence=row.occurrence[:64], source=_source(row),
+        host_agent=row.agent[:120] if row.framework else "")
 
 
 def to_verdict(verdict: Mapping[str, object]) -> models.Verdict:

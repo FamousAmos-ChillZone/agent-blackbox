@@ -30,6 +30,8 @@ from .shield_records import (
 CHOICES = "choices"
 SEVERITIES = ("info", "low", "medium", "high", "critical")   # kernel.constants.SEVERITY_ORDER
 TIERS = ("verified", "community", "heuristic", "custom", "local")
+#: A finding's rule source, the detector's own word (``Finding.source``).
+SOURCES = ("public", "community", "heuristic", "custom", "llm", "secret", "engine", "helper")
 MODES = ("audit", "block")
 
 
@@ -96,6 +98,11 @@ class Finding:
     #: This time it was met: 128 random bits, hex, one per finding row (DEC-290). ``id`` names the threat, so two
     #: sessions' rows share it; the conversation around ONE of them is read by this. "" in a row written before it.
     occurrence: str = ""
+    #: Where the rule came from in the detector's own word (finer than ``tier``, which folds the built-in ones into
+    #: "local"): public, community, heuristic, custom, llm (the AI reviewer), secret, engine or helper.
+    source: str = one_of(*SOURCES, default="heuristic")
+    #: The agent inside its host that met it (an OpenClaw agent's name; ``agent`` is the host), "" when none is named.
+    host_agent: str = ""
 
 
 @dataclass(frozen=True)

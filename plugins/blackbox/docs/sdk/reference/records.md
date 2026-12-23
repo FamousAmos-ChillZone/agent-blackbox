@@ -584,6 +584,7 @@ One thing Blackbox found in an action: what kind, how severe, which rule tier, a
 | `fields` | map of text to text | no |
 | `folder` | text | no |
 | `found_in` | text | no |
+| `host_agent` | text | no |
 | `id` | text | yes |
 | `key` | text | no |
 | `kind` | text or null | no |
@@ -594,6 +595,7 @@ One thing Blackbox found in an action: what kind, how severe, which rule tier, a
 | `rule` | text | no |
 | `session` | text | no |
 | `severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | yes |
+| `source` | `public` \| `community` \| `heuristic` \| `custom` \| `llm` \| `secret` \| `engine` \| `helper` | no |
 | `tier` | `verified` \| `community` \| `heuristic` \| `custom` \| `local` | no |
 | `title` | text | no |
 | `tool` | text | no |
