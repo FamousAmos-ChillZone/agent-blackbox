@@ -5,7 +5,7 @@
 
 /** The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine). */
 export interface Health {
-  state: "on" | "degraded" | "off";
+  state: "on" | "degraded" | "off" | (string & {});
   api?: string;
   engine_version?: string;
   home?: string;
@@ -17,9 +17,9 @@ export interface Health {
 export interface Finding {
   id: string;
   category: string;
-  severity: "info" | "low" | "medium" | "high" | "critical";
+  severity: "info" | "low" | "medium" | "high" | "critical" | (string & {});
   title?: string;
-  tier?: "verified" | "community" | "heuristic" | "custom" | "local";
+  tier?: "verified" | "community" | "heuristic" | "custom" | "local" | (string & {});
   confirmed?: boolean;
   tool?: string;
   kind?: string | null;
@@ -41,13 +41,13 @@ export interface Finding {
   folder?: string;
   after_install?: boolean;
   occurrence?: string;
-  source?: "public" | "community" | "heuristic" | "custom" | "llm" | "secret" | "engine" | "helper" | "";
+  source?: "public" | "community" | "heuristic" | "custom" | "llm" | "secret" | "engine" | "helper" | "" | (string & {});
   host_agent?: string;
 }
 
 /** Blackbox's judgement of one action. ``checked`` is False when the engine could not judge it (the client then applies its fail-open policy); ``ask_id`` names the question put to the person. */
 export interface Verdict {
-  decision: "allow" | "flag" | "ask" | "block";
+  decision: "allow" | "flag" | "ask" | "block" | (string & {});
   checked?: boolean;
   reason?: string;
   message?: string;
@@ -67,7 +67,7 @@ export interface CheckRequest {
 
 /** One answer a person is offered for an ask, in the words every client shows: ``once``, ``agent`` (this agent type), ``all`` (every agent) or ``deny``. */
 export interface AskChoice {
-  choice: "once" | "agent" | "all" | "deny";
+  choice: "once" | "agent" | "all" | "deny" | (string & {});
   label?: string;
 }
 
@@ -77,7 +77,7 @@ export interface Ask {
   agent: string;
   capability: string;
   what?: string;
-  state?: "waiting" | "allowed" | "denied" | "expired";
+  state?: "waiting" | "allowed" | "denied" | "expired" | (string & {});
   asked_at?: number;
   detail?: string;
   answers?: readonly AskChoice[];
@@ -94,7 +94,7 @@ export interface AskRequest {
 
 /** The person's answer to an ask: allow this ``once``, for this ``agent`` type, for ``all`` agents, ``always`` (this agent in this project: an older client's answer), or ``deny``. ``project``: keep an ``agent`` or ``all`` allow to the ask's project (``Ask.project_choice``). Every allow waits for the person; deny applies at once. */
 export interface AskAnswer {
-  answer: "once" | "agent" | "all" | "always" | "deny";
+  answer: "once" | "agent" | "all" | "always" | "deny" | (string & {});
   project?: boolean;
 }
 
@@ -102,7 +102,7 @@ export interface AskAnswer {
 export interface Approval {
   id: string;
   summary?: string;
-  state?: "waiting" | "approved" | "denied" | "expired";
+  state?: "waiting" | "approved" | "denied" | "expired" | (string & {});
   expires_at?: number;
   reasons?: readonly string[];
   route?: string;
@@ -124,7 +124,7 @@ export interface ApprovalChallenge {
 /** One capability's setting for an agent (or every agent) and a project (or every project). */
 export interface Permission {
   capability: string;
-  mode: "allow" | "ask" | "block";
+  mode: "allow" | "ask" | "block" | (string & {});
   agent?: string | null;
   project?: string | null;
 }
@@ -132,7 +132,7 @@ export interface Permission {
 /** Set one capability for some agents: tightening applies at once, loosening waits for the person. */
 export interface PermissionChange {
   capability: string;
-  mode: "allow" | "ask" | "block";
+  mode: "allow" | "ask" | "block" | (string & {});
   agents?: readonly string[];
   project?: string | null;
 }
@@ -272,7 +272,7 @@ export interface ListingAccepted {
 
 /** The local copy of the threat graph: how current it is and how many rules it holds. */
 export interface ThreatStatus {
-  state: "synced" | "syncing" | "behind" | "unavailable" | "unknown";
+  state: "synced" | "syncing" | "behind" | "unavailable" | "unknown" | (string & {});
   verified_rules?: number;
   community_rules?: number;
   last_sync?: number | null;
@@ -298,10 +298,10 @@ export interface NotificationPolicy {
 
 /** The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client). */
 export interface Settings {
-  mode: "audit" | "block";
-  block_severity?: "info" | "low" | "medium" | "high" | "critical";
+  mode: "audit" | "block" | (string & {});
+  block_severity?: "info" | "low" | "medium" | "high" | "critical" | (string & {});
   notifications?: NotificationPolicy;
-  conversation_text?: "off" | "this-dashboard" | "on";
+  conversation_text?: "off" | "this-dashboard" | "on" | (string & {});
   conversation_text_until?: number | null;
   auto_attach?: boolean | null;
   record_prompt_text?: boolean;
@@ -322,7 +322,7 @@ export interface SettingsChange {
 /** One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip. */
 export interface Event {
   cursor: string;
-  kind: "finding" | "verdict.blocked" | "ask.waiting" | "ask.answered" | "approval.waiting" | "approval.done" | "shield.changed" | "protection.changed" | "health.changed" | "gap";
+  kind: "finding" | "verdict.blocked" | "ask.waiting" | "ask.answered" | "approval.waiting" | "approval.done" | "shield.changed" | "protection.changed" | "health.changed" | "gap" | (string & {});
   at?: number;
   ref?: string;
   summary?: string;
@@ -334,7 +334,7 @@ export interface Event {
 export interface Job {
   id: string;
   kind?: string;
-  state?: "running" | "done" | "failed";
+  state?: "running" | "done" | "failed" | (string & {});
   started_at?: number;
   finished_at?: number | null;
   error_code?: string | null;
@@ -352,7 +352,7 @@ export interface HookAnswer {
 
 /** Why a request failed: a stable ``code``, words for people, a help page and the request's id. ``param``: the request field refused, for ``invalid_request`` ("scope.folder", "rules[2]"; "" when no one field is). */
 export interface ErrorBody {
-  code: string;
+  code: "engine_unavailable" | "engine_identity_unproven" | "engine_too_old" | "not_authorized" | "scope_refused" | "agent_cannot_change" | "read_only_view" | "caller_unverified" | "agent_not_trusted" | "approval_denied" | "approval_expired" | "not_found" | "invalid_request" | "query_limit" | "too_large" | "rate_limited" | "graph_unavailable" | "internal" | "conversation_text_off" | "idempotency_key_reused" | (string & {});
   message?: string;
   doc_url?: string;
   request_id?: string;
@@ -384,7 +384,7 @@ export interface AgentAction {
   kind?: string;
   tool?: string;
   what?: string;
-  verdict?: "" | "allow" | "flag" | "block" | "too-late";
+  verdict?: "" | "allow" | "flag" | "block" | "too-late" | (string & {});
   reason?: string;
   late?: boolean;
   entry_id?: string;
@@ -394,8 +394,8 @@ export interface AgentAction {
 export interface AgentInstance {
   id: string;
   agent: string;
-  kind: "session" | "sub-agent";
-  status: "live" | "waiting" | "ended";
+  kind: "session" | "sub-agent" | (string & {});
+  status: "live" | "waiting" | "ended" | (string & {});
   started?: number;
   last?: number;
   ended?: number | null;
@@ -406,7 +406,7 @@ export interface AgentInstance {
   task?: string;
   model?: string;
   launch?: string;
-  protection?: "sandboxed" | "shells" | "hooks";
+  protection?: "sandboxed" | "shells" | "hooks" | (string & {});
   protection_label?: string;
   waiting_for?: string;
   checked?: number;
@@ -589,7 +589,7 @@ export interface AgentUnprotectedRun {
 
 /** One turn of the conversation around a finding. */
 export interface ConversationTurn {
-  role?: "user" | "assistant" | "system" | "tool";
+  role?: "user" | "assistant" | "system" | "tool" | (string & {});
   text?: string;
 }
 
@@ -622,7 +622,7 @@ export interface WatchSuggestion {
 /** One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is "". */
 export interface ThreatRule {
   identifier: string;
-  tier?: "verified";
+  tier?: "verified" | (string & {});
   category?: string;
   kind?: string;
   description?: string;
@@ -697,7 +697,7 @@ export interface ShieldEvent {
 /** One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode. */
 export interface ProtectedItem {
   item: string;
-  kind: "file" | "folder" | "pattern";
+  kind: "file" | "folder" | "pattern" | (string & {});
   exists?: boolean;
   hits?: number;
   built_in?: boolean;
@@ -723,16 +723,16 @@ export interface FileChange {
   cursor: string;
   at: number;
   path: string;
-  kind: "created" | "modified" | "removed" | "renamed" | "changed" | "denied";
+  kind: "created" | "modified" | "removed" | "renamed" | "changed" | "denied" | (string & {});
   item: string;
-  scope: "protected" | "watched";
+  scope: "protected" | "watched" | (string & {});
   program?: string;
 }
 
 /** One layer of the OS sandbox (Linux has several; macOS's one is not listed apart): enforced "yes" or "no", why. */
 export interface SandboxLayer {
   layer: string;
-  enforced: "yes" | "no";
+  enforced: "yes" | "no" | (string & {});
   note?: string;
 }
 
@@ -750,7 +750,7 @@ export interface SandboxAgent {
   commands?: readonly string[];
   sandboxed?: boolean;
   launcher?: boolean;
-  protection?: "sandboxed" | "shells" | "hooks";
+  protection?: "sandboxed" | "shells" | "hooks" | (string & {});
   protection_note?: string;
 }
 
@@ -806,11 +806,11 @@ export interface CataloguePermission {
   unlocks?: string;
   when_blocked?: string;
   cost?: string;
-  default?: "block" | "ask" | "allow";
+  default?: "block" | "ask" | "allow" | (string & {});
   modes?: readonly string[];
-  mode?: "block" | "ask" | "allow";
+  mode?: "block" | "ask" | "allow" | (string & {});
   set_here?: boolean;
-  applies?: "now" | "after restart";
+  applies?: "now" | "after restart" | (string & {});
   applies_line?: string;
   controllable?: boolean;
   note?: string;
@@ -819,7 +819,7 @@ export interface CataloguePermission {
 /** One rule for an agent and/or a project ("" = every one); ``target`` and ``ports`` narrow some permissions. */
 export interface PermissionRule {
   permission: string;
-  mode: "block" | "ask" | "allow";
+  mode: "block" | "ask" | "allow" | (string & {});
   agent?: string;
   project?: string;
   project_shown?: string;
@@ -830,7 +830,7 @@ export interface PermissionRule {
 /** A folder kept from agents in one scope: ``none`` (no read, no write) or ``read`` (read only). */
 export interface FolderRule {
   path: string;
-  access: "none" | "read";
+  access: "none" | "read" | (string & {});
   agent?: string;
   project?: string;
   path_shown?: string;
@@ -840,7 +840,7 @@ export interface FolderRule {
 /** A stored row that can not be read now, so it is not in force; ``id`` takes it out (``list`` says which). */
 export interface UnreadRule {
   id: string;
-  list: "permissions" | "folders" | "open_places";
+  list: "permissions" | "folders" | "open_places" | (string & {});
   text?: string;
   why?: string;
 }
@@ -942,7 +942,7 @@ export interface SystemStatus {
 export interface AppConnection {
   remote_ip: string;
   remote_port?: number;
-  direction?: "out" | "in";
+  direction?: "out" | "in" | (string & {});
   local?: boolean;
   threat?: string;
 }
@@ -1074,7 +1074,7 @@ export interface Freeze {
 
 /** Lift this machine's freeze: ``local`` (the person's own yes), ``code`` with the organisation's ``release_code``, or ``organisation`` with its signed release (``signature_hex``, an ed25519 signature, and the ``command_id``, ``expires_at`` and ``machine_id`` it is bound to). Lifting a freeze in force waits for the person; the held approval never keeps the release code. */
 export interface Unfreeze {
-  by?: "local" | "code" | "organisation";
+  by?: "local" | "code" | "organisation" | (string & {});
   release_code?: string;
   signature_hex?: string;
   command_id?: string;
@@ -1094,7 +1094,7 @@ export interface ShieldSettingOption {
 /** One field of a shield's form. *kind*: ``toggle`` (the engage switch, ``ShieldSettingsForm.enabled``), ``multi-pick`` (ids from *options*) or ``lines`` (text typed one per line; each must match *pattern* in full when it has one — the shield still decides). *guards_key_places*: each picked option guards that choice's own key places (a wallet's). */
 export interface ShieldSettingField {
   key: string;
-  kind: "toggle" | "multi-pick" | "lines";
+  kind: "toggle" | "multi-pick" | "lines" | (string & {});
   label?: string;
   help?: string;
   options?: readonly ShieldSettingOption[];

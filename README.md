@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,022 Python files, 152,926 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,028 Python files, 153,633 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -938,9 +938,9 @@ plugins/blackbox/
 | `community/` | 72 | 10,808 | `███████` |
 | `dashboard/` | 70 | 9,323 | `██████` |
 | `ruleset/` | 46 | 8,413 | `█████` |
-| `engine/` | 40 | 6,371 | `████` |
+| `engine/` | 41 | 6,449 | `████` |
+| `sdk/` | 40 | 5,328 | `███` |
 | `sync/` | 34 | 5,259 | `███` |
-| `sdk/` | 35 | 4,703 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
@@ -952,7 +952,7 @@ plugins/blackbox/
 | `killlist/` | 5 | 574 | `█` |
 | `watch/` | 3 | 422 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
-| `docs/` | 19 | 383 | `█` |
+| `docs/` | 19 | 387 | `█` |
 | `chat/` | 2 | 361 | `█` |
 | `devtools/` | 1 | 296 | `█` |
 | `semantic/` | 4 | 278 | `█` |
@@ -1986,7 +1986,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>docs/</code></b> · 19 files · 383 lines</summary>
+<summary><b><code>docs/</code></b> · 19 files · 387 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2013,7 +2013,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 40 files · 6,371 lines</summary>
+<summary><b><code>engine/</code></b> · 41 files · 6,449 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2024,6 +2024,7 @@ Click a module to open its file list.
 | `contract/__init__.py` | The v1 contract: the route table, the OpenAPI document and the client models generated from it |
 | `contract/__main__.py` | ``python -m plugins.blackbox.engine.contract``: regenerate the committed spec and client models |
 | `contract/client_source.py` | The Python client's models (``blackbox/models.py`` and its parts), generated from the public records |
+| `contract/examples.py` | One example answer per v1 operation, built from the answer's own schema, for the spec and its reference pages |
 | `contract/openapi.py` | The OpenAPI document of ``/api/v1``, built from the route table and the public records |
 | `contract/routes.py` | The v1 routes: every operation an application may call, who may call it, and what it takes and gives |
 | `contract/typescript_source.py` | The TypeScript client's records and route scopes (``sdk/typescript/src/generated/models.ts``), generated from the |
@@ -2105,7 +2106,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 35 files · 4,703 lines</summary>
+<summary><b><code>sdk/</code></b> · 40 files · 5,328 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2132,9 +2133,13 @@ Click a module to open its file list.
 | `python/blackbox/discovery.py` | Where the engine is: its home folder, its record, and the owner key in it (design §3.1, §3.4) |
 | `python/blackbox/errors.py` | Every error the client raises: one hierarchy, one stable ``code`` each, with ``doc_url`` and ``request_id`` |
 | `python/blackbox/events.py` | ``bb.events``: what happens in the engine, in order, resumable, with every loss said out loud (design §5.4) |
+| `python/blackbox/listener.py` | Whether what listens on the engine's port is the engine: the listener proof, for an agent connection (it holds no |
 | `python/blackbox/models.py` | The engine SDK's records, as the client receives them |
 | `python/blackbox/namespaces.py` | The namespaces of a client: ``bb.findings``, ``bb.settings``, ``bb.permissions`` and the rest |
 | `python/blackbox/pages.py` | What a namespace call answers besides a record: a:class:`Page` of a list, and a:class:`Change` |
+| `python/blackbox/platform/__init__.py` | The listener proof's OS code (``blackbox.listener``): who listens on a port and when it started, one module per OS |
+| `python/blackbox/platform/linux.py` | Who listens on a loopback TCP port, on Linux: the Python twin of the TypeScript client's ``src/platform/linux.ts`` |
+| `python/blackbox/platform/macos.py` | macOS: who listens on a port and when it started, asked of the hook runner's own lookup, as the TypeScript client's |
 | `python/blackbox/proof.py` | The engine's proof that it is the engine the record names, and the credential the client sends after it |
 | `python/blackbox/routes.py` | The v1 routes as the client knows them: each operation's method, path, scopes and whether it changes |
 | `python/blackbox/testing/__init__.py` | ``FakeEngine``: a test engine for the SDK's own tests and for developers' tests — no Blackbox install |
@@ -2144,6 +2149,7 @@ Click a module to open its file list.
 | `python/blackbox/testing/jobs.py` | The FakeEngine's jobs (``jobs.get``): the states a test scripts for a job id (``fake.script_job``), answered one per |
 | `python/blackbox/testing/serving.py` | How the ``FakeEngine`` answers on the wire (split from the package entry by the size alarm): its request handler |
 | `python/blackbox/transport.py` | The one way the client sends a request: HTTP to 127.0.0.1, one connection per request, proven first |
+| `python/build_async_stub.py` | Write the async client's type stub, ``blackbox/aio.pyi``, from the synchronous client it wraps |
 
 </details>
 

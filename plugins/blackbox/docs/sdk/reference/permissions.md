@@ -20,6 +20,28 @@ Answer an agent's ask: once, always or deny (allowing may wait for the person).
 | `id` | path | yes | text |  |
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
+Example answer:
+
+```json
+{
+  "agent": "",
+  "answers": [
+    {
+      "choice": "once",
+      "label": ""
+    }
+  ],
+  "asked_at": 0,
+  "capability": "",
+  "default": "",
+  "detail": "",
+  "id": "",
+  "project_choice": "",
+  "state": "waiting",
+  "what": ""
+}
+```
+
 ## `permissions.catalogue`
 
 `GET /api/v1/permissions/catalogue`
@@ -34,6 +56,125 @@ The permissions card: each permission explained where it is set, the exceptions,
 |---|---|---|---|---|
 | `agent` | query | no | text | Only this agent's view. |
 | `project` | query | no | text | Only this project folder's view. |
+
+Example answer:
+
+```json
+{
+  "always_blocked": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "always_on": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "folders": [
+    {
+      "access": "none",
+      "agent": "",
+      "path": "",
+      "path_shown": "",
+      "project": "",
+      "project_shown": ""
+    }
+  ],
+  "loosening_note": "",
+  "never": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "not_closed": [
+    {
+      "path": "",
+      "path_shown": "",
+      "refused": false
+    }
+  ],
+  "not_controllable": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "open_places": [
+    {
+      "path": "",
+      "path_shown": "",
+      "refused": false
+    }
+  ],
+  "permissions": [
+    {
+      "applies": "now",
+      "applies_line": "",
+      "controllable": false,
+      "cost": "",
+      "default": "block",
+      "id": "",
+      "mode": "block",
+      "modes": [
+        ""
+      ],
+      "name": "",
+      "note": "",
+      "set_here": false,
+      "unlocks": "",
+      "when_blocked": ""
+    }
+  ],
+  "restart_needed": [
+    {
+      "agent": "",
+      "instance": "",
+      "name": "",
+      "note": ""
+    }
+  ],
+  "rules": [
+    {
+      "agent": "",
+      "mode": "block",
+      "permission": "",
+      "ports": [
+        0
+      ],
+      "project": "",
+      "project_shown": "",
+      "target": ""
+    }
+  ],
+  "sandbox_unavailable": "",
+  "scope_agent": "",
+  "scope_agents": [
+    {
+      "id": "",
+      "name": "",
+      "sandboxed": false
+    }
+  ],
+  "scope_project": "",
+  "scope_words": "",
+  "unread": [
+    {
+      "id": "",
+      "list": "permissions",
+      "text": "",
+      "why": ""
+    }
+  ]
+}
+```
 
 ## `permissions.clear`
 
@@ -50,6 +191,125 @@ Remove one rule (removing a block or an ask waits for the person); answers the c
 |---|---|---|---|---|
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
+Example answer:
+
+```json
+{
+  "always_blocked": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "always_on": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "folders": [
+    {
+      "access": "none",
+      "agent": "",
+      "path": "",
+      "path_shown": "",
+      "project": "",
+      "project_shown": ""
+    }
+  ],
+  "loosening_note": "",
+  "never": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "not_closed": [
+    {
+      "path": "",
+      "path_shown": "",
+      "refused": false
+    }
+  ],
+  "not_controllable": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "open_places": [
+    {
+      "path": "",
+      "path_shown": "",
+      "refused": false
+    }
+  ],
+  "permissions": [
+    {
+      "applies": "now",
+      "applies_line": "",
+      "controllable": false,
+      "cost": "",
+      "default": "block",
+      "id": "",
+      "mode": "block",
+      "modes": [
+        ""
+      ],
+      "name": "",
+      "note": "",
+      "set_here": false,
+      "unlocks": "",
+      "when_blocked": ""
+    }
+  ],
+  "restart_needed": [
+    {
+      "agent": "",
+      "instance": "",
+      "name": "",
+      "note": ""
+    }
+  ],
+  "rules": [
+    {
+      "agent": "",
+      "mode": "block",
+      "permission": "",
+      "ports": [
+        0
+      ],
+      "project": "",
+      "project_shown": "",
+      "target": ""
+    }
+  ],
+  "sandbox_unavailable": "",
+  "scope_agent": "",
+  "scope_agents": [
+    {
+      "id": "",
+      "name": "",
+      "sandboxed": false
+    }
+  ],
+  "scope_project": "",
+  "scope_words": "",
+  "unread": [
+    {
+      "id": "",
+      "list": "permissions",
+      "text": "",
+      "why": ""
+    }
+  ]
+}
+```
+
 ## `permissions.folders_clear`
 
 `POST /api/v1/permissions/folders/clear`
@@ -65,6 +325,125 @@ Remove one folder rule (that waits for the person); answers the card.
 |---|---|---|---|---|
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
+Example answer:
+
+```json
+{
+  "always_blocked": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "always_on": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "folders": [
+    {
+      "access": "none",
+      "agent": "",
+      "path": "",
+      "path_shown": "",
+      "project": "",
+      "project_shown": ""
+    }
+  ],
+  "loosening_note": "",
+  "never": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "not_closed": [
+    {
+      "path": "",
+      "path_shown": "",
+      "refused": false
+    }
+  ],
+  "not_controllable": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "open_places": [
+    {
+      "path": "",
+      "path_shown": "",
+      "refused": false
+    }
+  ],
+  "permissions": [
+    {
+      "applies": "now",
+      "applies_line": "",
+      "controllable": false,
+      "cost": "",
+      "default": "block",
+      "id": "",
+      "mode": "block",
+      "modes": [
+        ""
+      ],
+      "name": "",
+      "note": "",
+      "set_here": false,
+      "unlocks": "",
+      "when_blocked": ""
+    }
+  ],
+  "restart_needed": [
+    {
+      "agent": "",
+      "instance": "",
+      "name": "",
+      "note": ""
+    }
+  ],
+  "rules": [
+    {
+      "agent": "",
+      "mode": "block",
+      "permission": "",
+      "ports": [
+        0
+      ],
+      "project": "",
+      "project_shown": "",
+      "target": ""
+    }
+  ],
+  "sandbox_unavailable": "",
+  "scope_agent": "",
+  "scope_agents": [
+    {
+      "id": "",
+      "name": "",
+      "sandboxed": false
+    }
+  ],
+  "scope_project": "",
+  "scope_words": "",
+  "unread": [
+    {
+      "id": "",
+      "list": "permissions",
+      "text": "",
+      "why": ""
+    }
+  ]
+}
+```
+
 ## `permissions.held_back`
 
 `GET /api/v1/asks/held-back`
@@ -74,6 +453,25 @@ The permissions Blackbox stopped asking an agent about after several denials (it
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
+
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "agent": "",
+      "asked": 0,
+      "capability": "",
+      "instance": "",
+      "text": "",
+      "until": 0
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
 
 ## `permissions.list`
 
@@ -88,6 +486,23 @@ Each capability's setting for an agent (an agent may read its own).
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `agent` | query | no | text | Only this agent's settings. |
+
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "agent": "",
+      "capability": "",
+      "mode": "allow",
+      "project": ""
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
 
 ## `permissions.open_place_accept`
 
@@ -104,6 +519,125 @@ Accept a place this machine could not close to agents as open; that waits for th
 |---|---|---|---|---|
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
+Example answer:
+
+```json
+{
+  "always_blocked": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "always_on": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "folders": [
+    {
+      "access": "none",
+      "agent": "",
+      "path": "",
+      "path_shown": "",
+      "project": "",
+      "project_shown": ""
+    }
+  ],
+  "loosening_note": "",
+  "never": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "not_closed": [
+    {
+      "path": "",
+      "path_shown": "",
+      "refused": false
+    }
+  ],
+  "not_controllable": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "open_places": [
+    {
+      "path": "",
+      "path_shown": "",
+      "refused": false
+    }
+  ],
+  "permissions": [
+    {
+      "applies": "now",
+      "applies_line": "",
+      "controllable": false,
+      "cost": "",
+      "default": "block",
+      "id": "",
+      "mode": "block",
+      "modes": [
+        ""
+      ],
+      "name": "",
+      "note": "",
+      "set_here": false,
+      "unlocks": "",
+      "when_blocked": ""
+    }
+  ],
+  "restart_needed": [
+    {
+      "agent": "",
+      "instance": "",
+      "name": "",
+      "note": ""
+    }
+  ],
+  "rules": [
+    {
+      "agent": "",
+      "mode": "block",
+      "permission": "",
+      "ports": [
+        0
+      ],
+      "project": "",
+      "project_shown": "",
+      "target": ""
+    }
+  ],
+  "sandbox_unavailable": "",
+  "scope_agent": "",
+  "scope_agents": [
+    {
+      "id": "",
+      "name": "",
+      "sandboxed": false
+    }
+  ],
+  "scope_project": "",
+  "scope_words": "",
+  "unread": [
+    {
+      "id": "",
+      "list": "permissions",
+      "text": "",
+      "why": ""
+    }
+  ]
+}
+```
+
 ## `permissions.open_place_clear`
 
 `POST /api/v1/permissions/open-places/clear`
@@ -118,6 +652,125 @@ Stop accepting a place as open; answers the card.
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
+Example answer:
+
+```json
+{
+  "always_blocked": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "always_on": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "folders": [
+    {
+      "access": "none",
+      "agent": "",
+      "path": "",
+      "path_shown": "",
+      "project": "",
+      "project_shown": ""
+    }
+  ],
+  "loosening_note": "",
+  "never": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "not_closed": [
+    {
+      "path": "",
+      "path_shown": "",
+      "refused": false
+    }
+  ],
+  "not_controllable": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "open_places": [
+    {
+      "path": "",
+      "path_shown": "",
+      "refused": false
+    }
+  ],
+  "permissions": [
+    {
+      "applies": "now",
+      "applies_line": "",
+      "controllable": false,
+      "cost": "",
+      "default": "block",
+      "id": "",
+      "mode": "block",
+      "modes": [
+        ""
+      ],
+      "name": "",
+      "note": "",
+      "set_here": false,
+      "unlocks": "",
+      "when_blocked": ""
+    }
+  ],
+  "restart_needed": [
+    {
+      "agent": "",
+      "instance": "",
+      "name": "",
+      "note": ""
+    }
+  ],
+  "rules": [
+    {
+      "agent": "",
+      "mode": "block",
+      "permission": "",
+      "ports": [
+        0
+      ],
+      "project": "",
+      "project_shown": "",
+      "target": ""
+    }
+  ],
+  "sandbox_unavailable": "",
+  "scope_agent": "",
+  "scope_agents": [
+    {
+      "id": "",
+      "name": "",
+      "sandboxed": false
+    }
+  ],
+  "scope_project": "",
+  "scope_words": "",
+  "unread": [
+    {
+      "id": "",
+      "list": "permissions",
+      "text": "",
+      "why": ""
+    }
+  ]
+}
+```
 
 ## `permissions.request`
 
@@ -134,6 +787,28 @@ An agent asks for a permission it does not have; the person answers.
 |---|---|---|---|---|
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
+Example answer:
+
+```json
+{
+  "agent": "",
+  "answers": [
+    {
+      "choice": "once",
+      "label": ""
+    }
+  ],
+  "asked_at": 0,
+  "capability": "",
+  "default": "",
+  "detail": "",
+  "id": "",
+  "project_choice": "",
+  "state": "waiting",
+  "what": ""
+}
+```
+
 ## `permissions.requests`
 
 `GET /api/v1/asks`
@@ -143,6 +818,34 @@ Permissions agents asked for (an agent sees only its own).
 - **Who may call it:** the person's own programs (owner), code an agent runs (agent)
 - **Changes Blackbox:** no, it only reads
 - **Answers:** object
+
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "agent": "",
+      "answers": [
+        {
+          "choice": "once",
+          "label": ""
+        }
+      ],
+      "asked_at": 0,
+      "capability": "",
+      "default": "",
+      "detail": "",
+      "id": "",
+      "project_choice": "",
+      "state": "waiting",
+      "what": ""
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
 
 ## `permissions.set`
 
@@ -159,6 +862,23 @@ Set a capability for some agents: tightening applies, loosening waits for the pe
 |---|---|---|---|---|
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "agent": "",
+      "capability": "",
+      "mode": "allow",
+      "project": ""
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
+
 ## `permissions.stop_for_restart`
 
 `POST /api/v1/permissions/restart-needed/stop`
@@ -173,3 +893,122 @@ Stop a running agent that still has its old permissions, so it restarts with the
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
+Example answer:
+
+```json
+{
+  "always_blocked": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "always_on": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "folders": [
+    {
+      "access": "none",
+      "agent": "",
+      "path": "",
+      "path_shown": "",
+      "project": "",
+      "project_shown": ""
+    }
+  ],
+  "loosening_note": "",
+  "never": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "not_closed": [
+    {
+      "path": "",
+      "path_shown": "",
+      "refused": false
+    }
+  ],
+  "not_controllable": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "open_places": [
+    {
+      "path": "",
+      "path_shown": "",
+      "refused": false
+    }
+  ],
+  "permissions": [
+    {
+      "applies": "now",
+      "applies_line": "",
+      "controllable": false,
+      "cost": "",
+      "default": "block",
+      "id": "",
+      "mode": "block",
+      "modes": [
+        ""
+      ],
+      "name": "",
+      "note": "",
+      "set_here": false,
+      "unlocks": "",
+      "when_blocked": ""
+    }
+  ],
+  "restart_needed": [
+    {
+      "agent": "",
+      "instance": "",
+      "name": "",
+      "note": ""
+    }
+  ],
+  "rules": [
+    {
+      "agent": "",
+      "mode": "block",
+      "permission": "",
+      "ports": [
+        0
+      ],
+      "project": "",
+      "project_shown": "",
+      "target": ""
+    }
+  ],
+  "sandbox_unavailable": "",
+  "scope_agent": "",
+  "scope_agents": [
+    {
+      "id": "",
+      "name": "",
+      "sandboxed": false
+    }
+  ],
+  "scope_project": "",
+  "scope_words": "",
+  "unread": [
+    {
+      "id": "",
+      "list": "permissions",
+      "text": "",
+      "why": ""
+    }
+  ]
+}
+```

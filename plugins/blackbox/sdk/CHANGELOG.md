@@ -40,6 +40,15 @@ each release.
   `retry_after` / `retryAfter`. Without a named wait, each pause is a random wait up to the doubled backoff, capped
   at 4 s (full jitter). A `Retry-After` is read strictly: ASCII seconds up to a day, or an HTTP date; anything
   else is ignored, never an error. Both test engines' `fail_next` / `failNext` can send a `Retry-After`.
+- The async client is typed: `blackbox/aio.pyi`, generated from the synchronous client
+  (`build_async_stub.py`, checked by a test), types every awaitable with its real answer, each namespace as its own
+  class (`AsyncFindings`, `AsyncShields` …), and `connect_async`'s overloads as `connect`'s:
+  `as_agent=True` gives an `AsyncAgentClient` (also importable at runtime), the rest an `AsyncClient`.
+- The listener proof in Python too: `blackbox.prove_listener(port, home=None)` answers as the TypeScript
+  `proveListener` ("proven", "not-ours", "could-not-tell", "unchecked"), from `/proc` on Linux and the hook runner's
+  lookup on macOS. Both clients now answer "could-not-tell" on a Mac whose home has no lookup installed, never
+  "unchecked" (which callers took as no reason to refuse); "unchecked" is only an OS with no lookup at all. Both
+  test engines record their own pid and start time, as a real engine does.
 
 - The agents screen's instances and coverage (A3): `bb.agents.instances()` — the sessions running now, each followed
   by its sub-agents, or `state="ended"` for the history, newest first —, `bb.agents.instance(id)` and

@@ -1227,6 +1227,28 @@
         "description": "Why a request failed: a stable ``code``, words for people, a help page and the request's id. ``param``: the request field refused, for ``invalid_request`` (\"scope.folder\", \"rules[2]\"; \"\" when no one field is).",
         "properties": {
           "code": {
+            "enum": [
+              "engine_unavailable",
+              "engine_identity_unproven",
+              "engine_too_old",
+              "not_authorized",
+              "scope_refused",
+              "agent_cannot_change",
+              "read_only_view",
+              "caller_unverified",
+              "agent_not_trusted",
+              "approval_denied",
+              "approval_expired",
+              "not_found",
+              "invalid_request",
+              "query_limit",
+              "too_large",
+              "rate_limited",
+              "graph_unavailable",
+              "internal",
+              "conversation_text_off",
+              "idempotency_key_reused"
+            ],
             "type": "string"
           },
           "details": {
@@ -3776,6 +3798,22 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "custom": false,
+                      "folder": "",
+                      "id": "",
+                      "installed": false,
+                      "kind": "",
+                      "name": "",
+                      "protected": false,
+                      "reason": ""
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -3834,6 +3872,27 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "auto_attach": false,
+                  "recent": [
+                    {
+                      "at": 0,
+                      "kind": "",
+                      "label": "",
+                      "seq": 0,
+                      "target": ""
+                    }
+                  ],
+                  "unprotected": [
+                    {
+                      "at": 0,
+                      "kind": "",
+                      "label": "",
+                      "seq": 0,
+                      "target": ""
+                    }
+                  ]
+                },
                 "schema": {
                   "$ref": "#/components/schemas/AgentAttachCoverage"
                 }
@@ -3867,6 +3926,22 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "active": false,
+                      "blackbox_host": false,
+                      "dashboard_managed": false,
+                      "findings": 0,
+                      "folder": "",
+                      "kind": "",
+                      "label": "",
+                      "local": false
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -3925,6 +4000,21 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "agent": "",
+                      "detail": "",
+                      "events": 0,
+                      "last_event": 0,
+                      "name": "",
+                      "state": "",
+                      "unprotected_runs": 0
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -3986,6 +4076,10 @@
             "name": "kind",
             "required": false,
             "schema": {
+              "enum": [
+                "session",
+                "sub-agent"
+              ],
               "type": "string"
             }
           }
@@ -3994,6 +4088,17 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "agents": [
+                    {
+                      "id": "",
+                      "name": ""
+                    }
+                  ],
+                  "projects": [
+                    ""
+                  ]
+                },
                 "schema": {
                   "$ref": "#/components/schemas/AgentHistoryFacets"
                 }
@@ -4029,6 +4134,10 @@
             "name": "state",
             "required": false,
             "schema": {
+              "enum": [
+                "live",
+                "ended"
+              ],
               "type": "string"
             }
           },
@@ -4038,7 +4147,7 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           },
           {
@@ -4056,7 +4165,7 @@
             "name": "wait",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "number"
             }
           },
           {
@@ -4083,7 +4192,7 @@
             "name": "since",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "number"
             }
           },
           {
@@ -4092,7 +4201,7 @@
             "name": "until",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "number"
             }
           },
           {
@@ -4101,6 +4210,11 @@
             "name": "outcome",
             "required": false,
             "schema": {
+              "enum": [
+                "refused",
+                "too-late",
+                "stopped"
+              ],
               "type": "string"
             }
           },
@@ -4110,6 +4224,10 @@
             "name": "kind",
             "required": false,
             "schema": {
+              "enum": [
+                "session",
+                "sub-agent"
+              ],
               "type": "string"
             }
           }
@@ -4118,6 +4236,54 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "agent": "",
+                      "agent_name": "",
+                      "checked": 0,
+                      "cwd": "",
+                      "end_reason": "",
+                      "ended": 0,
+                      "flagged": 0,
+                      "id": "",
+                      "kind": "session",
+                      "last": 0,
+                      "last_action": "",
+                      "latest_action": {
+                        "at": 0,
+                        "entry_id": "",
+                        "kind": "",
+                        "late": false,
+                        "reason": "",
+                        "tool": "",
+                        "verdict": "",
+                        "what": ""
+                      },
+                      "launch": "",
+                      "model": "",
+                      "parent": "",
+                      "profile": "",
+                      "project": "",
+                      "prompts": 0,
+                      "protection": "sandboxed",
+                      "protection_label": "",
+                      "refused": 0,
+                      "root_note": "",
+                      "started": 0,
+                      "status": "live",
+                      "sub_agents": [
+                        ""
+                      ],
+                      "task": "",
+                      "too_late": 0,
+                      "type": "",
+                      "waiting_for": ""
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -4188,6 +4354,48 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "agent": "",
+                  "agent_name": "",
+                  "checked": 0,
+                  "cwd": "",
+                  "end_reason": "",
+                  "ended": 0,
+                  "flagged": 0,
+                  "id": "",
+                  "kind": "session",
+                  "last": 0,
+                  "last_action": "",
+                  "latest_action": {
+                    "at": 0,
+                    "entry_id": "",
+                    "kind": "",
+                    "late": false,
+                    "reason": "",
+                    "tool": "",
+                    "verdict": "",
+                    "what": ""
+                  },
+                  "launch": "",
+                  "model": "",
+                  "parent": "",
+                  "profile": "",
+                  "project": "",
+                  "prompts": 0,
+                  "protection": "sandboxed",
+                  "protection_label": "",
+                  "refused": 0,
+                  "root_note": "",
+                  "started": 0,
+                  "status": "live",
+                  "sub_agents": [
+                    ""
+                  ],
+                  "task": "",
+                  "too_late": 0,
+                  "type": "",
+                  "waiting_for": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/AgentInstance"
                 }
@@ -4233,7 +4441,7 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           },
           {
@@ -4250,6 +4458,22 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "at": 0,
+                      "entry_id": "",
+                      "kind": "",
+                      "late": false,
+                      "reason": "",
+                      "tool": "",
+                      "verdict": "",
+                      "what": ""
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -4328,6 +4552,12 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "at": 0,
+                  "entry": "",
+                  "instance": "",
+                  "text": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/KeptPrompt"
                 }
@@ -4370,6 +4600,23 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "agent": "",
+                  "agent_pid": 0,
+                  "app_sandbox": false,
+                  "folder": "",
+                  "found": false,
+                  "instance": "",
+                  "notarised": false,
+                  "path": "",
+                  "pid": 0,
+                  "sandboxed": false,
+                  "signer": "",
+                  "signer_kind": "",
+                  "sub_agent": "",
+                  "team": "",
+                  "verified": false
+                },
                 "schema": {
                   "$ref": "#/components/schemas/AgentProcess"
                 }
@@ -4402,6 +4649,27 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "agent": "",
+                      "config": "",
+                      "default": false,
+                      "home": "",
+                      "hooked": false,
+                      "problems": [
+                        {
+                          "detail": "",
+                          "file": "",
+                          "fixable": false,
+                          "kind": ""
+                        }
+                      ]
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -4488,6 +4756,75 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "agent": "",
+                  "definitions": [
+                    ""
+                  ],
+                  "home": "",
+                  "instructions": [
+                    {
+                      "modified": 0,
+                      "path": "",
+                      "scope": "",
+                      "size": 0,
+                      "text": "",
+                      "truncated": false
+                    }
+                  ],
+                  "mcp_servers": [
+                    {
+                      "launch": "",
+                      "name": "",
+                      "source": ""
+                    }
+                  ],
+                  "name": "",
+                  "notarised": false,
+                  "program": "",
+                  "project": "",
+                  "risks": [
+                    ""
+                  ],
+                  "running_flags": [
+                    ""
+                  ],
+                  "sessions_exist": false,
+                  "sessions_path": "",
+                  "settings": [
+                    {
+                      "allowed": [
+                        ""
+                      ],
+                      "blackbox_hooks": 0,
+                      "denied": [
+                        ""
+                      ],
+                      "env_names": [
+                        ""
+                      ],
+                      "hooks_off": false,
+                      "model": "",
+                      "other_hooks": 0,
+                      "path": "",
+                      "permission_mode": "",
+                      "scope": "",
+                      "skips_prompts": [
+                        ""
+                      ],
+                      "unloadable": [
+                        ""
+                      ]
+                    }
+                  ],
+                  "signature": "",
+                  "signature_pending": false,
+                  "signer": "",
+                  "signer_kind": "",
+                  "team": "",
+                  "verified": false,
+                  "version": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/AgentProfileDetail"
                 }
@@ -4532,6 +4869,12 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "errors": [
+                    ""
+                  ],
+                  "protected": 0
+                },
                 "schema": {
                   "$ref": "#/components/schemas/AgentProtectAll"
                 }
@@ -4576,6 +4919,16 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "error_code": "",
+                  "finished_at": 0,
+                  "id": "",
+                  "kind": "",
+                  "message": "",
+                  "progress": 0,
+                  "started_at": 0,
+                  "state": "running"
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Job"
                 }
@@ -4608,6 +4961,22 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "agent": "",
+                      "folder": "",
+                      "launch": "",
+                      "name": "",
+                      "pid": 0,
+                      "profile": "",
+                      "reason": "",
+                      "started": 0
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -4686,6 +5055,16 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "custom": false,
+                  "folder": "",
+                  "id": "",
+                  "installed": false,
+                  "kind": "",
+                  "name": "",
+                  "protected": false,
+                  "reason": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Agent"
                 }
@@ -4766,6 +5145,16 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "custom": false,
+                  "folder": "",
+                  "id": "",
+                  "installed": false,
+                  "kind": "",
+                  "name": "",
+                  "protected": false,
+                  "reason": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Agent"
                 }
@@ -4816,6 +5205,23 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "body_sha256": "",
+                      "expires_at": 0,
+                      "id": "",
+                      "reasons": [
+                        ""
+                      ],
+                      "route": "",
+                      "state": "waiting",
+                      "summary": ""
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -4883,6 +5289,17 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "body_sha256": "",
+                  "expires_at": 0,
+                  "id": "",
+                  "reasons": [
+                    ""
+                  ],
+                  "route": "",
+                  "state": "waiting",
+                  "summary": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Approval"
                 }
@@ -4945,6 +5362,17 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "body_sha256": "",
+                  "expires_at": 0,
+                  "id": "",
+                  "reasons": [
+                    ""
+                  ],
+                  "route": "",
+                  "state": "waiting",
+                  "summary": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Approval"
                 }
@@ -4997,6 +5425,10 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "folder": "",
+                  "nonce": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/ApprovalChallenge"
                 }
@@ -5049,6 +5481,17 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "body_sha256": "",
+                  "expires_at": 0,
+                  "id": "",
+                  "reasons": [
+                    ""
+                  ],
+                  "route": "",
+                  "state": "waiting",
+                  "summary": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Approval"
                 }
@@ -5081,6 +5524,29 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "agent": "",
+                      "answers": [
+                        {
+                          "choice": "once",
+                          "label": ""
+                        }
+                      ],
+                      "asked_at": 0,
+                      "capability": "",
+                      "default": "",
+                      "detail": "",
+                      "id": "",
+                      "project_choice": "",
+                      "state": "waiting",
+                      "what": ""
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -5160,6 +5626,23 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "agent": "",
+                  "answers": [
+                    {
+                      "choice": "once",
+                      "label": ""
+                    }
+                  ],
+                  "asked_at": 0,
+                  "capability": "",
+                  "default": "",
+                  "detail": "",
+                  "id": "",
+                  "project_choice": "",
+                  "state": "waiting",
+                  "what": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Ask"
                 }
@@ -5193,6 +5676,20 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "agent": "",
+                      "asked": 0,
+                      "capability": "",
+                      "instance": "",
+                      "text": "",
+                      "until": 0
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -5280,6 +5777,23 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "agent": "",
+                  "answers": [
+                    {
+                      "choice": "once",
+                      "label": ""
+                    }
+                  ],
+                  "asked_at": 0,
+                  "capability": "",
+                  "default": "",
+                  "detail": "",
+                  "id": "",
+                  "project_choice": "",
+                  "state": "waiting",
+                  "what": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Ask"
                 }
@@ -5340,6 +5854,47 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "ask_id": "",
+                  "checked": false,
+                  "decision": "allow",
+                  "doc_url": "",
+                  "findings": [
+                    {
+                      "advice": "",
+                      "after_install": false,
+                      "agent": "",
+                      "at": 0,
+                      "blocking": false,
+                      "category": "",
+                      "confirmed": false,
+                      "decision": "",
+                      "event": "",
+                      "evidence": "",
+                      "fields": {},
+                      "folder": "",
+                      "found_in": "",
+                      "host_agent": "",
+                      "id": "",
+                      "key": "",
+                      "kind": "",
+                      "matched": "",
+                      "occurrence": "",
+                      "project": "",
+                      "rank": 0,
+                      "rule": "",
+                      "session": "",
+                      "severity": "info",
+                      "source": "public",
+                      "tier": "verified",
+                      "title": "",
+                      "tool": ""
+                    }
+                  ],
+                  "message": "",
+                  "overridden": false,
+                  "reason": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Verdict"
                 }
@@ -5390,7 +5945,7 @@
             "name": "wait",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "number"
             }
           }
         ],
@@ -5398,6 +5953,21 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "at": 0,
+                      "cursor": "",
+                      "gap_from": "",
+                      "gap_to": "",
+                      "kind": "finding",
+                      "ref": "",
+                      "summary": ""
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -5460,7 +6030,7 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           },
           {
@@ -5477,6 +6047,42 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "advice": "",
+                      "after_install": false,
+                      "agent": "",
+                      "at": 0,
+                      "blocking": false,
+                      "category": "",
+                      "confirmed": false,
+                      "decision": "",
+                      "event": "",
+                      "evidence": "",
+                      "fields": {},
+                      "folder": "",
+                      "found_in": "",
+                      "host_agent": "",
+                      "id": "",
+                      "key": "",
+                      "kind": "",
+                      "matched": "",
+                      "occurrence": "",
+                      "project": "",
+                      "rank": 0,
+                      "rule": "",
+                      "session": "",
+                      "severity": "info",
+                      "source": "public",
+                      "tier": "verified",
+                      "title": "",
+                      "tool": ""
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -5548,6 +6154,9 @@
             "name": "include",
             "required": false,
             "schema": {
+              "enum": [
+                "conversation"
+              ],
               "type": "string"
             }
           }
@@ -5556,6 +6165,48 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "conversation": [
+                    {
+                      "role": "user",
+                      "text": ""
+                    }
+                  ],
+                  "finding": {
+                    "advice": "",
+                    "after_install": false,
+                    "agent": "",
+                    "at": 0,
+                    "blocking": false,
+                    "category": "",
+                    "confirmed": false,
+                    "decision": "",
+                    "event": "",
+                    "evidence": "",
+                    "fields": {},
+                    "folder": "",
+                    "found_in": "",
+                    "host_agent": "",
+                    "id": "",
+                    "key": "",
+                    "kind": "",
+                    "matched": "",
+                    "occurrence": "",
+                    "project": "",
+                    "rank": 0,
+                    "rule": "",
+                    "session": "",
+                    "severity": "info",
+                    "source": "public",
+                    "tier": "verified",
+                    "title": "",
+                    "tool": ""
+                  },
+                  "included": false,
+                  "tool_input": "",
+                  "tool_result": "",
+                  "truncated": false
+                },
                 "schema": {
                   "$ref": "#/components/schemas/FindingConversation"
                 }
@@ -5598,6 +6249,12 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "kind": "",
+                  "note": "",
+                  "suggested": false,
+                  "value": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/WatchSuggestion"
                 }
@@ -5640,6 +6297,36 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "advice": "",
+                  "after_install": false,
+                  "agent": "",
+                  "at": 0,
+                  "blocking": false,
+                  "category": "",
+                  "confirmed": false,
+                  "decision": "",
+                  "event": "",
+                  "evidence": "",
+                  "fields": {},
+                  "folder": "",
+                  "found_in": "",
+                  "host_agent": "",
+                  "id": "",
+                  "key": "",
+                  "kind": "",
+                  "matched": "",
+                  "occurrence": "",
+                  "project": "",
+                  "rank": 0,
+                  "rule": "",
+                  "session": "",
+                  "severity": "info",
+                  "source": "public",
+                  "tier": "verified",
+                  "title": "",
+                  "tool": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Finding"
                 }
@@ -5686,6 +6373,14 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "api": "",
+                  "engine_version": "",
+                  "home": "",
+                  "instance_id": "",
+                  "proof": "",
+                  "state": "on"
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Health"
                 }
@@ -6010,6 +6705,12 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "decision": "",
+                  "message": "",
+                  "note": "",
+                  "recorded": false
+                },
                 "schema": {
                   "$ref": "#/components/schemas/HookAnswer"
                 }
@@ -6049,6 +6750,16 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "error_code": "",
+                  "finished_at": 0,
+                  "id": "",
+                  "kind": "",
+                  "message": "",
+                  "progress": 0,
+                  "started_at": 0,
+                  "state": "running"
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Job"
                 }
@@ -6092,6 +6803,18 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "agent": "",
+                      "capability": "",
+                      "mode": "allow",
+                      "project": ""
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -6171,6 +6894,18 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "agent": "",
+                      "capability": "",
+                      "mode": "allow",
+                      "project": ""
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -6266,6 +7001,120 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "always_blocked": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "always_on": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "folders": [
+                    {
+                      "access": "none",
+                      "agent": "",
+                      "path": "",
+                      "path_shown": "",
+                      "project": "",
+                      "project_shown": ""
+                    }
+                  ],
+                  "loosening_note": "",
+                  "never": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "not_closed": [
+                    {
+                      "path": "",
+                      "path_shown": "",
+                      "refused": false
+                    }
+                  ],
+                  "not_controllable": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "open_places": [
+                    {
+                      "path": "",
+                      "path_shown": "",
+                      "refused": false
+                    }
+                  ],
+                  "permissions": [
+                    {
+                      "applies": "now",
+                      "applies_line": "",
+                      "controllable": false,
+                      "cost": "",
+                      "default": "block",
+                      "id": "",
+                      "mode": "block",
+                      "modes": [
+                        ""
+                      ],
+                      "name": "",
+                      "note": "",
+                      "set_here": false,
+                      "unlocks": "",
+                      "when_blocked": ""
+                    }
+                  ],
+                  "restart_needed": [
+                    {
+                      "agent": "",
+                      "instance": "",
+                      "name": "",
+                      "note": ""
+                    }
+                  ],
+                  "rules": [
+                    {
+                      "agent": "",
+                      "mode": "block",
+                      "permission": "",
+                      "ports": [
+                        0
+                      ],
+                      "project": "",
+                      "project_shown": "",
+                      "target": ""
+                    }
+                  ],
+                  "sandbox_unavailable": "",
+                  "scope_agent": "",
+                  "scope_agents": [
+                    {
+                      "id": "",
+                      "name": "",
+                      "sandboxed": false
+                    }
+                  ],
+                  "scope_project": "",
+                  "scope_words": "",
+                  "unread": [
+                    {
+                      "id": "",
+                      "list": "permissions",
+                      "text": "",
+                      "why": ""
+                    }
+                  ]
+                },
                 "schema": {
                   "$ref": "#/components/schemas/PermissionCatalogue"
                 }
@@ -6320,6 +7169,120 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "always_blocked": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "always_on": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "folders": [
+                    {
+                      "access": "none",
+                      "agent": "",
+                      "path": "",
+                      "path_shown": "",
+                      "project": "",
+                      "project_shown": ""
+                    }
+                  ],
+                  "loosening_note": "",
+                  "never": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "not_closed": [
+                    {
+                      "path": "",
+                      "path_shown": "",
+                      "refused": false
+                    }
+                  ],
+                  "not_controllable": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "open_places": [
+                    {
+                      "path": "",
+                      "path_shown": "",
+                      "refused": false
+                    }
+                  ],
+                  "permissions": [
+                    {
+                      "applies": "now",
+                      "applies_line": "",
+                      "controllable": false,
+                      "cost": "",
+                      "default": "block",
+                      "id": "",
+                      "mode": "block",
+                      "modes": [
+                        ""
+                      ],
+                      "name": "",
+                      "note": "",
+                      "set_here": false,
+                      "unlocks": "",
+                      "when_blocked": ""
+                    }
+                  ],
+                  "restart_needed": [
+                    {
+                      "agent": "",
+                      "instance": "",
+                      "name": "",
+                      "note": ""
+                    }
+                  ],
+                  "rules": [
+                    {
+                      "agent": "",
+                      "mode": "block",
+                      "permission": "",
+                      "ports": [
+                        0
+                      ],
+                      "project": "",
+                      "project_shown": "",
+                      "target": ""
+                    }
+                  ],
+                  "sandbox_unavailable": "",
+                  "scope_agent": "",
+                  "scope_agents": [
+                    {
+                      "id": "",
+                      "name": "",
+                      "sandboxed": false
+                    }
+                  ],
+                  "scope_project": "",
+                  "scope_words": "",
+                  "unread": [
+                    {
+                      "id": "",
+                      "list": "permissions",
+                      "text": "",
+                      "why": ""
+                    }
+                  ]
+                },
                 "schema": {
                   "$ref": "#/components/schemas/PermissionCatalogue"
                 }
@@ -6392,6 +7355,120 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "always_blocked": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "always_on": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "folders": [
+                    {
+                      "access": "none",
+                      "agent": "",
+                      "path": "",
+                      "path_shown": "",
+                      "project": "",
+                      "project_shown": ""
+                    }
+                  ],
+                  "loosening_note": "",
+                  "never": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "not_closed": [
+                    {
+                      "path": "",
+                      "path_shown": "",
+                      "refused": false
+                    }
+                  ],
+                  "not_controllable": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "open_places": [
+                    {
+                      "path": "",
+                      "path_shown": "",
+                      "refused": false
+                    }
+                  ],
+                  "permissions": [
+                    {
+                      "applies": "now",
+                      "applies_line": "",
+                      "controllable": false,
+                      "cost": "",
+                      "default": "block",
+                      "id": "",
+                      "mode": "block",
+                      "modes": [
+                        ""
+                      ],
+                      "name": "",
+                      "note": "",
+                      "set_here": false,
+                      "unlocks": "",
+                      "when_blocked": ""
+                    }
+                  ],
+                  "restart_needed": [
+                    {
+                      "agent": "",
+                      "instance": "",
+                      "name": "",
+                      "note": ""
+                    }
+                  ],
+                  "rules": [
+                    {
+                      "agent": "",
+                      "mode": "block",
+                      "permission": "",
+                      "ports": [
+                        0
+                      ],
+                      "project": "",
+                      "project_shown": "",
+                      "target": ""
+                    }
+                  ],
+                  "sandbox_unavailable": "",
+                  "scope_agent": "",
+                  "scope_agents": [
+                    {
+                      "id": "",
+                      "name": "",
+                      "sandboxed": false
+                    }
+                  ],
+                  "scope_project": "",
+                  "scope_words": "",
+                  "unread": [
+                    {
+                      "id": "",
+                      "list": "permissions",
+                      "text": "",
+                      "why": ""
+                    }
+                  ]
+                },
                 "schema": {
                   "$ref": "#/components/schemas/PermissionCatalogue"
                 }
@@ -6464,6 +7541,120 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "always_blocked": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "always_on": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "folders": [
+                    {
+                      "access": "none",
+                      "agent": "",
+                      "path": "",
+                      "path_shown": "",
+                      "project": "",
+                      "project_shown": ""
+                    }
+                  ],
+                  "loosening_note": "",
+                  "never": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "not_closed": [
+                    {
+                      "path": "",
+                      "path_shown": "",
+                      "refused": false
+                    }
+                  ],
+                  "not_controllable": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "open_places": [
+                    {
+                      "path": "",
+                      "path_shown": "",
+                      "refused": false
+                    }
+                  ],
+                  "permissions": [
+                    {
+                      "applies": "now",
+                      "applies_line": "",
+                      "controllable": false,
+                      "cost": "",
+                      "default": "block",
+                      "id": "",
+                      "mode": "block",
+                      "modes": [
+                        ""
+                      ],
+                      "name": "",
+                      "note": "",
+                      "set_here": false,
+                      "unlocks": "",
+                      "when_blocked": ""
+                    }
+                  ],
+                  "restart_needed": [
+                    {
+                      "agent": "",
+                      "instance": "",
+                      "name": "",
+                      "note": ""
+                    }
+                  ],
+                  "rules": [
+                    {
+                      "agent": "",
+                      "mode": "block",
+                      "permission": "",
+                      "ports": [
+                        0
+                      ],
+                      "project": "",
+                      "project_shown": "",
+                      "target": ""
+                    }
+                  ],
+                  "sandbox_unavailable": "",
+                  "scope_agent": "",
+                  "scope_agents": [
+                    {
+                      "id": "",
+                      "name": "",
+                      "sandboxed": false
+                    }
+                  ],
+                  "scope_project": "",
+                  "scope_words": "",
+                  "unread": [
+                    {
+                      "id": "",
+                      "list": "permissions",
+                      "text": "",
+                      "why": ""
+                    }
+                  ]
+                },
                 "schema": {
                   "$ref": "#/components/schemas/PermissionCatalogue"
                 }
@@ -6536,6 +7727,120 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "always_blocked": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "always_on": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "folders": [
+                    {
+                      "access": "none",
+                      "agent": "",
+                      "path": "",
+                      "path_shown": "",
+                      "project": "",
+                      "project_shown": ""
+                    }
+                  ],
+                  "loosening_note": "",
+                  "never": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "not_closed": [
+                    {
+                      "path": "",
+                      "path_shown": "",
+                      "refused": false
+                    }
+                  ],
+                  "not_controllable": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "open_places": [
+                    {
+                      "path": "",
+                      "path_shown": "",
+                      "refused": false
+                    }
+                  ],
+                  "permissions": [
+                    {
+                      "applies": "now",
+                      "applies_line": "",
+                      "controllable": false,
+                      "cost": "",
+                      "default": "block",
+                      "id": "",
+                      "mode": "block",
+                      "modes": [
+                        ""
+                      ],
+                      "name": "",
+                      "note": "",
+                      "set_here": false,
+                      "unlocks": "",
+                      "when_blocked": ""
+                    }
+                  ],
+                  "restart_needed": [
+                    {
+                      "agent": "",
+                      "instance": "",
+                      "name": "",
+                      "note": ""
+                    }
+                  ],
+                  "rules": [
+                    {
+                      "agent": "",
+                      "mode": "block",
+                      "permission": "",
+                      "ports": [
+                        0
+                      ],
+                      "project": "",
+                      "project_shown": "",
+                      "target": ""
+                    }
+                  ],
+                  "sandbox_unavailable": "",
+                  "scope_agent": "",
+                  "scope_agents": [
+                    {
+                      "id": "",
+                      "name": "",
+                      "sandboxed": false
+                    }
+                  ],
+                  "scope_project": "",
+                  "scope_words": "",
+                  "unread": [
+                    {
+                      "id": "",
+                      "list": "permissions",
+                      "text": "",
+                      "why": ""
+                    }
+                  ]
+                },
                 "schema": {
                   "$ref": "#/components/schemas/PermissionCatalogue"
                 }
@@ -6608,6 +7913,120 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "always_blocked": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "always_on": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "folders": [
+                    {
+                      "access": "none",
+                      "agent": "",
+                      "path": "",
+                      "path_shown": "",
+                      "project": "",
+                      "project_shown": ""
+                    }
+                  ],
+                  "loosening_note": "",
+                  "never": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "not_closed": [
+                    {
+                      "path": "",
+                      "path_shown": "",
+                      "refused": false
+                    }
+                  ],
+                  "not_controllable": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "open_places": [
+                    {
+                      "path": "",
+                      "path_shown": "",
+                      "refused": false
+                    }
+                  ],
+                  "permissions": [
+                    {
+                      "applies": "now",
+                      "applies_line": "",
+                      "controllable": false,
+                      "cost": "",
+                      "default": "block",
+                      "id": "",
+                      "mode": "block",
+                      "modes": [
+                        ""
+                      ],
+                      "name": "",
+                      "note": "",
+                      "set_here": false,
+                      "unlocks": "",
+                      "when_blocked": ""
+                    }
+                  ],
+                  "restart_needed": [
+                    {
+                      "agent": "",
+                      "instance": "",
+                      "name": "",
+                      "note": ""
+                    }
+                  ],
+                  "rules": [
+                    {
+                      "agent": "",
+                      "mode": "block",
+                      "permission": "",
+                      "ports": [
+                        0
+                      ],
+                      "project": "",
+                      "project_shown": "",
+                      "target": ""
+                    }
+                  ],
+                  "sandbox_unavailable": "",
+                  "scope_agent": "",
+                  "scope_agents": [
+                    {
+                      "id": "",
+                      "name": "",
+                      "sandboxed": false
+                    }
+                  ],
+                  "scope_project": "",
+                  "scope_words": "",
+                  "unread": [
+                    {
+                      "id": "",
+                      "list": "permissions",
+                      "text": "",
+                      "why": ""
+                    }
+                  ]
+                },
                 "schema": {
                   "$ref": "#/components/schemas/PermissionCatalogue"
                 }
@@ -6658,6 +8077,10 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "since": 0,
+                  "stopped": false
+                },
                 "schema": {
                   "$ref": "#/components/schemas/ProtectionState"
                 }
@@ -6711,6 +8134,10 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "since": 0,
+                  "stopped": false
+                },
                 "schema": {
                   "$ref": "#/components/schemas/ProtectionState"
                 }
@@ -6761,6 +8188,21 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "auto_attach": false,
+                  "block_severity": "info",
+                  "conversation_text": "off",
+                  "conversation_text_until": 0,
+                  "history_days": 0,
+                  "mode": "audit",
+                  "notifications": {
+                    "digest": false,
+                    "enabled": false,
+                    "lifecycle": false,
+                    "security": false
+                  },
+                  "record_prompt_text": false
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Settings"
                 }
@@ -6813,6 +8255,21 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "auto_attach": false,
+                  "block_severity": "info",
+                  "conversation_text": "off",
+                  "conversation_text_until": 0,
+                  "history_days": 0,
+                  "mode": "audit",
+                  "notifications": {
+                    "digest": false,
+                    "enabled": false,
+                    "lifecycle": false,
+                    "security": false
+                  },
+                  "record_prompt_text": false
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Settings"
                 }
@@ -6863,6 +8320,50 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "beta": false,
+                      "blocking": false,
+                      "claims": [
+                        ""
+                      ],
+                      "enabled": false,
+                      "id": "",
+                      "name": "",
+                      "options": [
+                        {
+                          "name": "",
+                          "values": [
+                            ""
+                          ]
+                        }
+                      ],
+                      "page": "",
+                      "problems": [
+                        ""
+                      ],
+                      "sections": [
+                        {
+                          "help": "",
+                          "rows": [
+                            {
+                              "icon": "",
+                              "logo": "",
+                              "state": "",
+                              "sub": "",
+                              "text": ""
+                            }
+                          ],
+                          "title": ""
+                        }
+                      ],
+                      "tagline": ""
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -6932,6 +8433,21 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "at": 0,
+                      "cursor": "",
+                      "item": "",
+                      "kind": "created",
+                      "path": "",
+                      "program": "",
+                      "scope": "protected"
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -6989,6 +8505,20 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "built_in": false,
+                      "enforced": false,
+                      "exists": false,
+                      "hits": 0,
+                      "item": "",
+                      "kind": "file"
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -7066,6 +8596,20 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "built_in": false,
+                      "enforced": false,
+                      "exists": false,
+                      "hits": 0,
+                      "item": "",
+                      "kind": "file"
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -7145,6 +8689,20 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "built_in": false,
+                      "enforced": false,
+                      "exists": false,
+                      "hits": 0,
+                      "item": "",
+                      "kind": "file"
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -7223,7 +8781,7 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
+              "type": "integer"
             }
           }
         ],
@@ -7231,6 +8789,24 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "agent": "",
+                      "at": 0,
+                      "decision": "",
+                      "instance": "",
+                      "item": "",
+                      "kind": "",
+                      "path": "",
+                      "route": "",
+                      "sub_agent": "",
+                      "tool": ""
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -7288,6 +8864,47 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "agents": [
+                    {
+                      "commands": [
+                        ""
+                      ],
+                      "id": "",
+                      "launcher": false,
+                      "name": "",
+                      "protection": "sandboxed",
+                      "protection_note": "",
+                      "sandboxed": false
+                    }
+                  ],
+                  "apps": [
+                    {
+                      "id": "",
+                      "installed": false,
+                      "name": "",
+                      "note": ""
+                    }
+                  ],
+                  "coverage": [
+                    {
+                      "covered": false,
+                      "how": "",
+                      "launch": ""
+                    }
+                  ],
+                  "layers": [
+                    {
+                      "enforced": "yes",
+                      "layer": "",
+                      "note": ""
+                    }
+                  ],
+                  "on_path": false,
+                  "profile": "",
+                  "restart_note": "",
+                  "unavailable": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/SandboxStatus"
                 }
@@ -7342,6 +8959,9 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "message": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/SandboxOpened"
                 }
@@ -7374,6 +8994,14 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "frozen": false,
+                  "in_effect": false,
+                  "level": "",
+                  "organisation": "",
+                  "reason": "",
+                  "since": 0
+                },
                 "schema": {
                   "$ref": "#/components/schemas/FreezeStatus"
                 }
@@ -7427,6 +9055,14 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "frozen": false,
+                  "in_effect": false,
+                  "level": "",
+                  "organisation": "",
+                  "reason": "",
+                  "since": 0
+                },
                 "schema": {
                   "$ref": "#/components/schemas/FreezeStatus"
                 }
@@ -7481,6 +9117,14 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "frozen": false,
+                  "in_effect": false,
+                  "level": "",
+                  "organisation": "",
+                  "reason": "",
+                  "since": 0
+                },
                 "schema": {
                   "$ref": "#/components/schemas/FreezeStatus"
                 }
@@ -7531,6 +9175,20 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "copy_date": "",
+                      "id": "",
+                      "name": "",
+                      "names": 0,
+                      "problem": "",
+                      "refused": false
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -7611,6 +9269,20 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "copy_date": "",
+                      "id": "",
+                      "name": "",
+                      "names": 0,
+                      "problem": "",
+                      "refused": false
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -7686,6 +9358,37 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "auto_block": {
+                    "because": "",
+                    "in_force": false
+                  },
+                  "blocked": [
+                    {
+                      "ip": "",
+                      "reason": "",
+                      "until": 0
+                    }
+                  ],
+                  "brute_force": {
+                    "block_minutes": 0,
+                    "enabled": false,
+                    "failures": 0,
+                    "window_minutes": 0
+                  },
+                  "failed_logins": [
+                    {
+                      "count": 0,
+                      "ip": "",
+                      "last": 0,
+                      "users": [
+                        ""
+                      ]
+                    }
+                  ],
+                  "lock": false,
+                  "watching": false
+                },
                 "schema": {
                   "$ref": "#/components/schemas/RemoteAccess"
                 }
@@ -7740,6 +9443,22 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "blocked": [
+                    {
+                      "ip": "",
+                      "reason": "",
+                      "until": 0
+                    }
+                  ],
+                  "brute_force": {
+                    "block_minutes": 0,
+                    "enabled": false,
+                    "failures": 0,
+                    "window_minutes": 0
+                  },
+                  "lock": false
+                },
                 "schema": {
                   "$ref": "#/components/schemas/RemoteLock"
                 }
@@ -7812,6 +9531,22 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "blocked": [
+                    {
+                      "ip": "",
+                      "reason": "",
+                      "until": 0
+                    }
+                  ],
+                  "brute_force": {
+                    "block_minutes": 0,
+                    "enabled": false,
+                    "failures": 0,
+                    "window_minutes": 0
+                  },
+                  "lock": false
+                },
                 "schema": {
                   "$ref": "#/components/schemas/RemoteLock"
                 }
@@ -7862,6 +9597,74 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "control": {
+                    "error": "",
+                    "fresh": false,
+                    "in_effect": false,
+                    "supported": false
+                  },
+                  "effective_level": "",
+                  "enabled": false,
+                  "freeze": {
+                    "frozen": false,
+                    "in_effect": false,
+                    "level": "",
+                    "organisation": "",
+                    "reason": "",
+                    "since": 0
+                  },
+                  "keys": [
+                    {
+                      "approved": false,
+                      "cert_authority": false,
+                      "comment": "",
+                      "fingerprint": "",
+                      "key_type": "",
+                      "user": ""
+                    }
+                  ],
+                  "keys_complete": false,
+                  "keys_reason": "",
+                  "keys_waiting": 0,
+                  "level": "",
+                  "levels": [
+                    ""
+                  ],
+                  "logins": [
+                    {
+                      "approved": false,
+                      "direction": "",
+                      "method": "",
+                      "program": "",
+                      "remote_ip": "",
+                      "user": ""
+                    }
+                  ],
+                  "organisation": {
+                    "level": "",
+                    "name": ""
+                  },
+                  "own_approvals": [
+                    ""
+                  ],
+                  "recent": [
+                    {
+                      "at": 0,
+                      "kind": "",
+                      "text": ""
+                    }
+                  ],
+                  "refused": "",
+                  "sessions": 0,
+                  "unreadable": [
+                    {
+                      "shown": "",
+                      "text": "",
+                      "why": ""
+                    }
+                  ]
+                },
                 "schema": {
                   "$ref": "#/components/schemas/SshAccessStatus"
                 }
@@ -7916,6 +9719,74 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "control": {
+                    "error": "",
+                    "fresh": false,
+                    "in_effect": false,
+                    "supported": false
+                  },
+                  "effective_level": "",
+                  "enabled": false,
+                  "freeze": {
+                    "frozen": false,
+                    "in_effect": false,
+                    "level": "",
+                    "organisation": "",
+                    "reason": "",
+                    "since": 0
+                  },
+                  "keys": [
+                    {
+                      "approved": false,
+                      "cert_authority": false,
+                      "comment": "",
+                      "fingerprint": "",
+                      "key_type": "",
+                      "user": ""
+                    }
+                  ],
+                  "keys_complete": false,
+                  "keys_reason": "",
+                  "keys_waiting": 0,
+                  "level": "",
+                  "levels": [
+                    ""
+                  ],
+                  "logins": [
+                    {
+                      "approved": false,
+                      "direction": "",
+                      "method": "",
+                      "program": "",
+                      "remote_ip": "",
+                      "user": ""
+                    }
+                  ],
+                  "organisation": {
+                    "level": "",
+                    "name": ""
+                  },
+                  "own_approvals": [
+                    ""
+                  ],
+                  "recent": [
+                    {
+                      "at": 0,
+                      "kind": "",
+                      "text": ""
+                    }
+                  ],
+                  "refused": "",
+                  "sessions": 0,
+                  "unreadable": [
+                    {
+                      "shown": "",
+                      "text": "",
+                      "why": ""
+                    }
+                  ]
+                },
                 "schema": {
                   "$ref": "#/components/schemas/SshAccessStatus"
                 }
@@ -7988,6 +9859,9 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "requested": false
+                },
                 "schema": {
                   "$ref": "#/components/schemas/SshKeyRemovalRequested"
                 }
@@ -8042,6 +9916,74 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "control": {
+                    "error": "",
+                    "fresh": false,
+                    "in_effect": false,
+                    "supported": false
+                  },
+                  "effective_level": "",
+                  "enabled": false,
+                  "freeze": {
+                    "frozen": false,
+                    "in_effect": false,
+                    "level": "",
+                    "organisation": "",
+                    "reason": "",
+                    "since": 0
+                  },
+                  "keys": [
+                    {
+                      "approved": false,
+                      "cert_authority": false,
+                      "comment": "",
+                      "fingerprint": "",
+                      "key_type": "",
+                      "user": ""
+                    }
+                  ],
+                  "keys_complete": false,
+                  "keys_reason": "",
+                  "keys_waiting": 0,
+                  "level": "",
+                  "levels": [
+                    ""
+                  ],
+                  "logins": [
+                    {
+                      "approved": false,
+                      "direction": "",
+                      "method": "",
+                      "program": "",
+                      "remote_ip": "",
+                      "user": ""
+                    }
+                  ],
+                  "organisation": {
+                    "level": "",
+                    "name": ""
+                  },
+                  "own_approvals": [
+                    ""
+                  ],
+                  "recent": [
+                    {
+                      "at": 0,
+                      "kind": "",
+                      "text": ""
+                    }
+                  ],
+                  "refused": "",
+                  "sessions": 0,
+                  "unreadable": [
+                    {
+                      "shown": "",
+                      "text": "",
+                      "why": ""
+                    }
+                  ]
+                },
                 "schema": {
                   "$ref": "#/components/schemas/SshAccessStatus"
                 }
@@ -8096,6 +10038,74 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "control": {
+                    "error": "",
+                    "fresh": false,
+                    "in_effect": false,
+                    "supported": false
+                  },
+                  "effective_level": "",
+                  "enabled": false,
+                  "freeze": {
+                    "frozen": false,
+                    "in_effect": false,
+                    "level": "",
+                    "organisation": "",
+                    "reason": "",
+                    "since": 0
+                  },
+                  "keys": [
+                    {
+                      "approved": false,
+                      "cert_authority": false,
+                      "comment": "",
+                      "fingerprint": "",
+                      "key_type": "",
+                      "user": ""
+                    }
+                  ],
+                  "keys_complete": false,
+                  "keys_reason": "",
+                  "keys_waiting": 0,
+                  "level": "",
+                  "levels": [
+                    ""
+                  ],
+                  "logins": [
+                    {
+                      "approved": false,
+                      "direction": "",
+                      "method": "",
+                      "program": "",
+                      "remote_ip": "",
+                      "user": ""
+                    }
+                  ],
+                  "organisation": {
+                    "level": "",
+                    "name": ""
+                  },
+                  "own_approvals": [
+                    ""
+                  ],
+                  "recent": [
+                    {
+                      "at": 0,
+                      "kind": "",
+                      "text": ""
+                    }
+                  ],
+                  "refused": "",
+                  "sessions": 0,
+                  "unreadable": [
+                    {
+                      "shown": "",
+                      "text": "",
+                      "why": ""
+                    }
+                  ]
+                },
                 "schema": {
                   "$ref": "#/components/schemas/SshAccessStatus"
                 }
@@ -8146,6 +10156,18 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "cpu_percent": 0,
+                  "disks": [
+                    {
+                      "mount": "",
+                      "percent": 0
+                    }
+                  ],
+                  "memory_percent": 0,
+                  "taken_at": 0,
+                  "uptime_seconds": 0
+                },
                 "schema": {
                   "$ref": "#/components/schemas/SystemStatus"
                 }
@@ -8178,6 +10200,30 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "apps": [
+                    {
+                      "agent": "",
+                      "connections": [
+                        {
+                          "direction": "out",
+                          "local": false,
+                          "remote_ip": "",
+                          "remote_port": 0,
+                          "threat": ""
+                        }
+                      ],
+                      "name": ""
+                    }
+                  ],
+                  "available": false,
+                  "local_rate_in": 0,
+                  "local_rate_out": 0,
+                  "rate_in": 0,
+                  "rate_out": 0,
+                  "reason": "",
+                  "taken_at": 0
+                },
                 "schema": {
                   "$ref": "#/components/schemas/NetworkTraffic"
                 }
@@ -8220,6 +10266,44 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "beta": false,
+                  "blocking": false,
+                  "claims": [
+                    ""
+                  ],
+                  "enabled": false,
+                  "id": "",
+                  "name": "",
+                  "options": [
+                    {
+                      "name": "",
+                      "values": [
+                        ""
+                      ]
+                    }
+                  ],
+                  "page": "",
+                  "problems": [
+                    ""
+                  ],
+                  "sections": [
+                    {
+                      "help": "",
+                      "rows": [
+                        {
+                          "icon": "",
+                          "logo": "",
+                          "state": "",
+                          "sub": "",
+                          "text": ""
+                        }
+                      ],
+                      "title": ""
+                    }
+                  ],
+                  "tagline": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/ShieldStatus"
                 }
@@ -8272,6 +10356,54 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "asked": "",
+                  "at": 0,
+                  "command": "",
+                  "event_id": "",
+                  "facts": [
+                    {
+                      "label": "",
+                      "mono": false,
+                      "value": ""
+                    }
+                  ],
+                  "identifier": "",
+                  "logo": "",
+                  "outcome": "",
+                  "session": {
+                    "agent": "",
+                    "end": "",
+                    "id": "",
+                    "model": "",
+                    "start": "",
+                    "status": "",
+                    "steps": 0
+                  },
+                  "severity": "",
+                  "story": "",
+                  "timeline": [
+                    {
+                      "at": 0,
+                      "label": "",
+                      "result": "",
+                      "this": false,
+                      "threat_titles": [
+                        ""
+                      ],
+                      "threats": [
+                        ""
+                      ],
+                      "tool": "",
+                      "type": ""
+                    }
+                  ],
+                  "title": "",
+                  "tool": "",
+                  "what_to_do": [
+                    ""
+                  ]
+                },
                 "schema": {
                   "$ref": "#/components/schemas/ShieldEvent"
                 }
@@ -8314,6 +10446,60 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "items": [
+                    {
+                      "asked": "",
+                      "at": 0,
+                      "command": "",
+                      "event_id": "",
+                      "facts": [
+                        {
+                          "label": "",
+                          "mono": false,
+                          "value": ""
+                        }
+                      ],
+                      "identifier": "",
+                      "logo": "",
+                      "outcome": "",
+                      "session": {
+                        "agent": "",
+                        "end": "",
+                        "id": "",
+                        "model": "",
+                        "start": "",
+                        "status": "",
+                        "steps": 0
+                      },
+                      "severity": "",
+                      "story": "",
+                      "timeline": [
+                        {
+                          "at": 0,
+                          "label": "",
+                          "result": "",
+                          "this": false,
+                          "threat_titles": [
+                            ""
+                          ],
+                          "threats": [
+                            ""
+                          ],
+                          "tool": "",
+                          "type": ""
+                        }
+                      ],
+                      "title": "",
+                      "tool": "",
+                      "what_to_do": [
+                        ""
+                      ]
+                    }
+                  ],
+                  "next_cursor": "",
+                  "total": 0
+                },
                 "schema": {
                   "properties": {
                     "items": {
@@ -8382,6 +10568,48 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "enabled": false,
+                  "fields": [
+                    {
+                      "guards_key_places": false,
+                      "help": "",
+                      "key": "",
+                      "kind": "toggle",
+                      "label": "",
+                      "options": [
+                        {
+                          "id": "",
+                          "logo": "",
+                          "name": "",
+                          "note": "",
+                          "status": ""
+                        }
+                      ],
+                      "pattern": ""
+                    }
+                  ],
+                  "id": "",
+                  "problems": [
+                    ""
+                  ],
+                  "unreadable": [
+                    {
+                      "option": "",
+                      "shown": "",
+                      "text": "",
+                      "why": ""
+                    }
+                  ],
+                  "values": [
+                    {
+                      "key": "",
+                      "values": [
+                        ""
+                      ]
+                    }
+                  ]
+                },
                 "schema": {
                   "$ref": "#/components/schemas/ShieldSettingsForm"
                 }
@@ -8442,6 +10670,48 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "enabled": false,
+                  "fields": [
+                    {
+                      "guards_key_places": false,
+                      "help": "",
+                      "key": "",
+                      "kind": "toggle",
+                      "label": "",
+                      "options": [
+                        {
+                          "id": "",
+                          "logo": "",
+                          "name": "",
+                          "note": "",
+                          "status": ""
+                        }
+                      ],
+                      "pattern": ""
+                    }
+                  ],
+                  "id": "",
+                  "problems": [
+                    ""
+                  ],
+                  "unreadable": [
+                    {
+                      "option": "",
+                      "shown": "",
+                      "text": "",
+                      "why": ""
+                    }
+                  ],
+                  "values": [
+                    {
+                      "key": "",
+                      "values": [
+                        ""
+                      ]
+                    }
+                  ]
+                },
                 "schema": {
                   "$ref": "#/components/schemas/ShieldSettingsForm"
                 }
@@ -8492,6 +10762,12 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "community_rules": 0,
+                  "last_sync": 0,
+                  "state": "synced",
+                  "verified_rules": 0
+                },
                 "schema": {
                   "$ref": "#/components/schemas/ThreatStatus"
                 }
@@ -8534,6 +10810,10 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "accepted": 0,
+                  "still_listed": 0
+                },
                 "schema": {
                   "$ref": "#/components/schemas/ListingAccepted"
                 }
@@ -8595,6 +10875,14 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "category": "",
+                  "found": false,
+                  "severity": "",
+                  "tier": "",
+                  "title": "",
+                  "value": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/ThreatMatch"
                 }
@@ -8639,6 +10927,34 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "arg_shape": "",
+                  "category": "",
+                  "contributor": "",
+                  "danger_shape": "",
+                  "description": "",
+                  "ecosystem": "",
+                  "file_category": "",
+                  "fixed_version": "",
+                  "identifier": "",
+                  "ioc_type": "",
+                  "kind": "",
+                  "modified": "",
+                  "owasp": "",
+                  "package": "",
+                  "references": [
+                    ""
+                  ],
+                  "skill": "",
+                  "skill_version": "",
+                  "source_id": "",
+                  "sources": [
+                    ""
+                  ],
+                  "tier": "verified",
+                  "tool": "",
+                  "version": ""
+                },
                 "schema": {
                   "$ref": "#/components/schemas/ThreatRule"
                 }
@@ -8683,6 +10999,16 @@
           "200": {
             "content": {
               "application/json": {
+                "example": {
+                  "error_code": "",
+                  "finished_at": 0,
+                  "id": "",
+                  "kind": "",
+                  "message": "",
+                  "progress": 0,
+                  "started_at": 0,
+                  "state": "running"
+                },
                 "schema": {
                   "$ref": "#/components/schemas/Job"
                 }

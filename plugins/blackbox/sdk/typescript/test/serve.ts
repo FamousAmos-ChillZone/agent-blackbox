@@ -61,6 +61,7 @@ const SETUP: Record<string, Setup> = {
   events_gap_after_reset: emit("e1"),
   events_now_and_on: emit("old"),
   impostor_after_connect: nothing,
+  listener_proof: nothing,
   port_discovery_bound_to_home: nothing,
   owner_lists: nothing,
   id_encoded(fake) { fake.addFinding({ id: "a/b?c=d", category: "dependency", severity: "high" }); },

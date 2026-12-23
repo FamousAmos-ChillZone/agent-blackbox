@@ -14,6 +14,15 @@ Whether the person stopped Blackbox, and since when.
 - **Changes Blackbox:** no, it only reads
 - **Answers:** [ProtectionState](records.md#protectionstate)
 
+Example answer:
+
+```json
+{
+  "since": 0,
+  "stopped": false
+}
+```
+
 ## `protection.set`
 
 `POST /api/v1/protection`
@@ -28,3 +37,12 @@ Stop Blackbox (that waits for the person) or turn protection back on (at once).
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
+Example answer:
+
+```json
+{
+  "since": 0,
+  "stopped": false
+}
+```

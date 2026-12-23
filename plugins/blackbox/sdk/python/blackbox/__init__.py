@@ -18,8 +18,9 @@ from __future__ import annotations
 
 from . import errors, models
 from .agent import Agent
-from .aio import AsyncAgent, AsyncClient, connect_async
+from .aio import AsyncAgent, AsyncAgentClient, AsyncClient, connect_async
 from .events import EventStream, Subscription
+from .listener import ListenerProof, prove_listener
 from .client import API, MIN_ENGINE_VERSION, AgentClient, Client, ClientOptions, connect
 from .namespaces import Change, Page
 from .pages import PageNotFollowable
@@ -27,6 +28,6 @@ from .models import Health
 from .transport import VERSION as __version__
 
 __all__ = [
-    "API", "MIN_ENGINE_VERSION", "Agent", "AgentClient", "AsyncAgent", "AsyncClient", "Change", "Client", "ClientOptions", "EventStream", "Health", "Page", "PageNotFollowable", "Subscription", "__version__",
-    "connect", "connect_async", "errors", "models",
+    "API", "MIN_ENGINE_VERSION", "Agent", "AgentClient", "AsyncAgent", "AsyncAgentClient", "AsyncClient", "Change", "Client", "ClientOptions", "EventStream", "Health", "ListenerProof", "Page", "PageNotFollowable", "Subscription", "__version__",
+    "connect", "connect_async", "errors", "models", "prove_listener",
 ]

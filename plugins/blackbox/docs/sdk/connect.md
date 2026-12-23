@@ -69,6 +69,30 @@ scope: agent
 decision: allow
 ```
 
+### Is the listener Blackbox?
+
+An agent connection holds no key, so it can not ask the engine to sign a nonce as an owner connection does. Before
+your agent code takes an answer as Blackbox's, it can prove that the process listening on the port is the engine
+Blackbox recorded in its home:
+
+```python
+proof = blackbox.prove_listener(9700)       # Python
+```
+
+```ts
+const proof = blackbox.proveListener(9700); // TypeScript
+```
+
+| Answer | Means | Take the answer? |
+|---|---|---|
+| `proven` | the one process on the port is the recorded engine, started no later than its record | yes |
+| `not-ours` | another process holds the port | no |
+| `could-not-tell` | no record, no listener, two holders, or on macOS no lookup installed in that home | no |
+| `unchecked` | this OS has no way to tell (Windows) | your choice; say so |
+
+On Linux the proof reads `/proc`. On macOS it asks the lookup Blackbox installs beside its hook runner, run with the
+interpreter Blackbox recorded; with no lookup there it can not tell, and never answers `unchecked`.
+
 An agent client sends no secret at all. In Blackbox 1.10, Blackbox will work out which agent is
 asking from the connection itself. Agent scope may check actions, read its own findings and ask
 for a permission. It can never change anything, so an agent cannot loosen its own rules.
@@ -141,6 +165,9 @@ the client's own backoff applies.
 
 Use `bb = await blackbox.connect_async()`. Every call then returns something to `await`, with
 the same names. The TypeScript client is always async.
+
+The async client is typed: your editor and type checker see each call's real answer (`await bb.findings.recent()` is a
+`Page` of `Finding`), and `connect_async(as_agent=True)` gives an `AsyncAgentClient`, which has no owner namespaces.
 
 ## Safety
 

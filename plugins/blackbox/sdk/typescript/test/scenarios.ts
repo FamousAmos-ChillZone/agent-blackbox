@@ -10,10 +10,11 @@
  */
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import readline from "node:readline";
-import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, EngineError, IdempotencyKeyReused, NotAuthorized, NotFound, PageNotFollowable, RateLimited, ScopeRefused, connect } from "../src/index.ts";
+import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, EngineError, IdempotencyKeyReused, NotAuthorized, NotFound, PageNotFollowable, RateLimited, ScopeRefused, connect, proveListener } from "../src/index.ts";
 
 async function pause(): Promise<void> {
   console.log("ready");
@@ -255,6 +256,29 @@ const scenarios: Record<string, () => Promise<void>> = {
     await bb.findings.recent();
     await pause();
     await assert.rejects(bb.findings.recent(), EngineIdentityUnproven);
+  },
+  async listener_proof() {
+    // The agent's listener proof (benchmark gap 15, U4), as the Python client's: homes built from the engine's own
+    // record — the lookup installed (as an install does), the record naming another pid, and no lookup at all.
+    const record = JSON.parse(readFileSync(join(process.env.BLACKBOX_HOME ?? "", "engine.json"), "utf8")) as { port: number; pid: number };
+    const made = mkdtempSync(join(tmpdir(), "blackbox-listener-"));
+    const home = (name: string, pid: number, lookup: boolean): string => {
+      const folder = join(made, name);
+      mkdirSync(join(folder, "agent-hooks"), { recursive: true });
+      writeFileSync(join(folder, "engine.json"), JSON.stringify({ ...record, pid }));
+      if (lookup) {
+        copyFileSync(process.env.BLACKBOX_TEST_LOOKUP ?? "", join(folder, "agent-hooks", "dashboard_lookup.py"));
+        writeFileSync(join(folder, "agent-hooks", "judge-here.json"), JSON.stringify({ interpreters: [process.env.BLACKBOX_TEST_PYTHON] }));
+      }
+      return folder;
+    };
+    const got = {
+      recorded: proveListener(record.port, home("recorded", record.pid, true)),
+      another_pid: proveListener(record.port, home("another", record.pid + 1, true)),
+      no_lookup: proveListener(record.port, home("bare", record.pid, false)),
+    };
+    assert.deepEqual(got, { recorded: "proven", another_pid: "not-ours",
+                            no_lookup: process.platform === "darwin" ? "could-not-tell" : "proven" });
   },
   async port_discovery_bound_to_home() {
     const record = JSON.parse(readFileSync(join(process.env.BLACKBOX_HOME ?? "", "engine.json"), "utf8")) as { port: number };

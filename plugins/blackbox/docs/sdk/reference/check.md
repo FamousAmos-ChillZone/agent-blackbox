@@ -14,3 +14,49 @@ Judge one action before it runs: allow, flag, ask or block.
 - **Changes Blackbox:** yes
 - **Takes:** [CheckRequest](records.md#checkrequest)
 - **Answers:** [Verdict](records.md#verdict)
+
+Example answer:
+
+```json
+{
+  "ask_id": "",
+  "checked": false,
+  "decision": "allow",
+  "doc_url": "",
+  "findings": [
+    {
+      "advice": "",
+      "after_install": false,
+      "agent": "",
+      "at": 0,
+      "blocking": false,
+      "category": "",
+      "confirmed": false,
+      "decision": "",
+      "event": "",
+      "evidence": "",
+      "fields": {},
+      "folder": "",
+      "found_in": "",
+      "host_agent": "",
+      "id": "",
+      "key": "",
+      "kind": "",
+      "matched": "",
+      "occurrence": "",
+      "project": "",
+      "rank": 0,
+      "rule": "",
+      "session": "",
+      "severity": "info",
+      "source": "public",
+      "tier": "verified",
+      "title": "",
+      "tool": ""
+    }
+  ],
+  "message": "",
+  "overridden": false,
+  "reason": ""
+}
+```

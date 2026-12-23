@@ -12,7 +12,7 @@ Usage::
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import ClassVar, Mapping, Optional
+from typing import ClassVar, Literal, Mapping, Optional
 
 from ._models.agent import (
     Agent, AgentAction, AgentAttachCoverage, AgentCoverage, AgentFacet,
@@ -54,7 +54,7 @@ from ._record import _Record
 class Health(_Record):
     """The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine)."""
 
-    state: str = ""
+    state: Literal["on", "degraded", "off"] | str = ""
     api: str = ''
     engine_version: str = ''
     home: str = ''
@@ -68,9 +68,9 @@ class Finding(_Record):
 
     id: str = ""
     category: str = ""
-    severity: str = ""
+    severity: Literal["info", "low", "medium", "high", "critical"] | str = ""
     title: str = ''
-    tier: str = 'custom'
+    tier: Literal["verified", "community", "heuristic", "custom", "local"] | str = 'custom'
     confirmed: bool = False
     tool: str = ''
     kind: Optional[str] = None
@@ -92,7 +92,7 @@ class Finding(_Record):
     folder: str = ''
     after_install: bool = False
     occurrence: str = ''
-    source: str = 'heuristic'
+    source: Literal["public", "community", "heuristic", "custom", "llm", "secret", "engine", "helper", ""] | str = 'heuristic'
     host_agent: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
@@ -102,7 +102,7 @@ class Verdict(_Record):
 
     _NESTED: ClassVar[dict[str, type]] = {"findings": Finding}
 
-    decision: str = ""
+    decision: Literal["allow", "flag", "ask", "block"] | str = ""
     checked: bool = True
     reason: str = ''
     message: str = ''
@@ -126,7 +126,7 @@ class CheckRequest(_Record):
 class AskChoice(_Record):
     """One answer a person is offered for an ask, in the words every client shows: ``once``, ``agent`` (this agent type), ``all`` (every agent) or ``deny``."""
 
-    choice: str = ""
+    choice: Literal["once", "agent", "all", "deny"] | str = ""
     label: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
@@ -140,7 +140,7 @@ class Ask(_Record):
     agent: str = ""
     capability: str = ""
     what: str = ''
-    state: str = 'waiting'
+    state: Literal["waiting", "allowed", "denied", "expired"] | str = 'waiting'
     asked_at: float = 0.0
     detail: str = ''
     answers: tuple[AskChoice, ...] = ()
@@ -161,7 +161,7 @@ class AskRequest(_Record):
 class AskAnswer(_Record):
     """The person's answer to an ask: allow this ``once``, for this ``agent`` type, for ``all`` agents, ``always`` (this agent in this project: an older client's answer), or ``deny``. ``project``: keep an ``agent`` or ``all`` allow to the ask's project (``Ask.project_choice``). Every allow waits for the person; deny applies at once."""
 
-    answer: str = ""
+    answer: Literal["once", "agent", "all", "always", "deny"] | str = ""
     project: bool = False
     extra: Mapping[str, object] = field(default_factory=dict)
 
@@ -171,7 +171,7 @@ class Approval(_Record):
 
     id: str = ""
     summary: str = ''
-    state: str = 'waiting'
+    state: Literal["waiting", "approved", "denied", "expired"] | str = 'waiting'
     expires_at: float = 0.0
     reasons: tuple[str, ...] = ()
     route: str = ''
@@ -199,7 +199,7 @@ class Permission(_Record):
     """One capability's setting for an agent (or every agent) and a project (or every project)."""
 
     capability: str = ""
-    mode: str = ""
+    mode: Literal["allow", "ask", "block"] | str = ""
     agent: Optional[str] = None
     project: Optional[str] = None
     extra: Mapping[str, object] = field(default_factory=dict)
@@ -209,7 +209,7 @@ class PermissionChange(_Record):
     """Set one capability for some agents: tightening applies at once, loosening waits for the person."""
 
     capability: str = ""
-    mode: str = ""
+    mode: Literal["allow", "ask", "block"] | str = ""
     agents: tuple[str, ...] = ()
     project: Optional[str] = None
     extra: Mapping[str, object] = field(default_factory=dict)
@@ -241,7 +241,7 @@ class ListingAccepted(_Record):
 class ThreatStatus(_Record):
     """The local copy of the threat graph: how current it is and how many rules it holds."""
 
-    state: str = ""
+    state: Literal["synced", "syncing", "behind", "unavailable", "unknown"] | str = ""
     verified_rules: int = 0
     community_rules: int = 0
     last_sync: Optional[float] = None
@@ -275,10 +275,10 @@ class Settings(_Record):
 
     _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicy}
 
-    mode: str = ""
-    block_severity: str = 'critical'
+    mode: Literal["audit", "block"] | str = ""
+    block_severity: Literal["info", "low", "medium", "high", "critical"] | str = 'critical'
     notifications: NotificationPolicy = field(default_factory=NotificationPolicy)
-    conversation_text: str = 'off'
+    conversation_text: Literal["off", "this-dashboard", "on"] | str = 'off'
     conversation_text_until: Optional[float] = None
     auto_attach: Optional[bool] = None
     record_prompt_text: bool = False
@@ -305,7 +305,7 @@ class Event(_Record):
     """One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip."""
 
     cursor: str = ""
-    kind: str = ""
+    kind: Literal["finding", "verdict.blocked", "ask.waiting", "ask.answered", "approval.waiting", "approval.done", "shield.changed", "protection.changed", "health.changed", "gap"] | str = ""
     at: float = 0.0
     ref: str = ''
     summary: str = ''
@@ -319,7 +319,7 @@ class Job(_Record):
 
     id: str = ""
     kind: str = ''
-    state: str = 'running'
+    state: Literal["running", "done", "failed"] | str = 'running'
     started_at: float = 0.0
     finished_at: Optional[float] = None
     error_code: Optional[str] = None
@@ -341,7 +341,7 @@ class HookAnswer(_Record):
 class ErrorBody(_Record):
     """Why a request failed: a stable ``code``, words for people, a help page and the request's id. ``param``: the request field refused, for ``invalid_request`` ("scope.folder", "rules[2]"; "" when no one field is)."""
 
-    code: str = ""
+    code: Literal["engine_unavailable", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused", "agent_cannot_change", "read_only_view", "caller_unverified", "agent_not_trusted", "approval_denied", "approval_expired", "not_found", "invalid_request", "query_limit", "too_large", "rate_limited", "graph_unavailable", "internal", "conversation_text_off", "idempotency_key_reused"] | str = ""
     message: str = ''
     doc_url: str = ''
     request_id: str = ''

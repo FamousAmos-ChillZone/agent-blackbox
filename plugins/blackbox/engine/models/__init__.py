@@ -90,6 +90,7 @@ from .permission_records import (
 )
 from .reading import BadRecord, read_record
 from .records import (
+    ERROR_CODES,
     MODELS,
     Approval,
     ApprovalAnswer,
@@ -168,6 +169,7 @@ MODELS.update({model.__name__: model for model in (   # a shield's settings form
     ShieldSettingsChange)})
 
 __all__ = [
+    "ERROR_CODES",
     "MODELS",
     "AddressUnblock",
     "Agent",

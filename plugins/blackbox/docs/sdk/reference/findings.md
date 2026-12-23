@@ -18,6 +18,41 @@ One finding.
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
 
+Example answer:
+
+```json
+{
+  "advice": "",
+  "after_install": false,
+  "agent": "",
+  "at": 0,
+  "blocking": false,
+  "category": "",
+  "confirmed": false,
+  "decision": "",
+  "event": "",
+  "evidence": "",
+  "fields": {},
+  "folder": "",
+  "found_in": "",
+  "host_agent": "",
+  "id": "",
+  "key": "",
+  "kind": "",
+  "matched": "",
+  "occurrence": "",
+  "project": "",
+  "rank": 0,
+  "rule": "",
+  "session": "",
+  "severity": "info",
+  "source": "public",
+  "tier": "verified",
+  "title": "",
+  "tool": ""
+}
+```
+
 ## `findings.occurrence`
 
 `GET /api/v1/findings/occurrences/{id}`
@@ -31,7 +66,54 @@ One finding occurrence; with include=conversation, the conversation around it, w
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
-| `include` | query | no | text | conversation: the conversation text too. |
+| `include` | query | no | `conversation` | conversation: the conversation text too. |
+
+Example answer:
+
+```json
+{
+  "conversation": [
+    {
+      "role": "user",
+      "text": ""
+    }
+  ],
+  "finding": {
+    "advice": "",
+    "after_install": false,
+    "agent": "",
+    "at": 0,
+    "blocking": false,
+    "category": "",
+    "confirmed": false,
+    "decision": "",
+    "event": "",
+    "evidence": "",
+    "fields": {},
+    "folder": "",
+    "found_in": "",
+    "host_agent": "",
+    "id": "",
+    "key": "",
+    "kind": "",
+    "matched": "",
+    "occurrence": "",
+    "project": "",
+    "rank": 0,
+    "rule": "",
+    "session": "",
+    "severity": "info",
+    "source": "public",
+    "tier": "verified",
+    "title": "",
+    "tool": ""
+  },
+  "included": false,
+  "tool_input": "",
+  "tool_result": "",
+  "truncated": false
+}
+```
 
 ## `findings.recent`
 
@@ -45,8 +127,49 @@ What Blackbox found, newest first (an agent sees only its own).
 
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
-| `limit` | query | no | text | The most items to return (the engine caps it). |
+| `limit` | query | no | whole number | The most items to return (the engine caps it). |
 | `cursor` | query | no | text | Where the previous page ended. |
+
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "advice": "",
+      "after_install": false,
+      "agent": "",
+      "at": 0,
+      "blocking": false,
+      "category": "",
+      "confirmed": false,
+      "decision": "",
+      "event": "",
+      "evidence": "",
+      "fields": {},
+      "folder": "",
+      "found_in": "",
+      "host_agent": "",
+      "id": "",
+      "key": "",
+      "kind": "",
+      "matched": "",
+      "occurrence": "",
+      "project": "",
+      "rank": 0,
+      "rule": "",
+      "session": "",
+      "severity": "info",
+      "source": "public",
+      "tier": "verified",
+      "title": "",
+      "tool": ""
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```
 
 ## `findings.watch`
 
@@ -61,3 +184,14 @@ A watch rule pre-filled from one stored finding (the host or package it names), 
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
+
+Example answer:
+
+```json
+{
+  "kind": "",
+  "note": "",
+  "suggested": false,
+  "value": ""
+}
+```

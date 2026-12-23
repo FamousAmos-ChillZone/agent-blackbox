@@ -15,13 +15,11 @@ from __future__ import annotations
 
 from typing import Mapping, Optional
 
-from .models import ErrorBody
+from .models import ERROR_CODES, ErrorBody
 
 DOC_PATH = "/docs/errors/"
-#: Every code a v1 answer may carry (design §5.3). Adding one: add it here, in both clients' tables, and a page.
-CODES = ("engine_unavailable", "engine_identity_unproven", "engine_too_old", "not_authorized", "scope_refused",
-         "agent_cannot_change", "read_only_view", "caller_unverified", "agent_not_trusted", "approval_denied", "approval_expired", "not_found", "invalid_request", "query_limit",
-         "too_large", "rate_limited", "graph_unavailable", "internal", "conversation_text_off", "idempotency_key_reused")
+#: Every code a v1 answer may carry (design §5.3): one definition, the records' (``ErrorBody.code``'s known values).
+CODES = ERROR_CODES
 #: The codes a CLIENT raises itself, never in an engine's answer (no engine answered, or the client refused the call on
 #: the engine's verdict). They are no answer's code, but every client error links a help page, so these have pages too.
 CLIENT_CODES = ("engine_not_running", "engine_timeout", "engine_connection_lost", "blocked")

@@ -37,7 +37,7 @@ Usage::
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import ClassVar, Mapping, Optional
+from typing import ClassVar, Literal, Mapping, Optional
 
 '''
 _RECORD_IMPORT = "from ._record import _Record\n"
@@ -92,7 +92,11 @@ _EMPTY = {"str": '""', "int": "0", "float": "0.0", "bool": "False"}
 
 
 def _annotation(fact: models.FieldFact) -> str:
+    """A field's type as the client writes it. A field with known values is an OPEN enum, those values or any text:
+    a newer engine's value is read as it is, and editors complete the known ones."""
     one = fact.inner.__name__ if fact.kind == "record" else _PY_TYPES[fact.kind]
+    if fact.choices and fact.kind == "str":
+        one = "Literal[" + ", ".join(f'"{value}"' for value in fact.choices) + "] | str"
     if fact.many:
         one = f"tuple[{one}, ...]"
     return f"Optional[{one}]" if fact.optional else one
@@ -156,7 +160,7 @@ def _imports_for(body: str) -> str:
         return [name for name in names if f"{name}(" in body or f"{name}[" in body]
 
     return (f"from dataclasses import {', '.join(['dataclass', *used('field')])}\n"
-            f"from typing import {', '.join(used('ClassVar', 'Mapping', 'Optional'))}\n")
+            f"from typing import {', '.join(used('ClassVar', 'Literal', 'Mapping', 'Optional'))}\n")
 
 
 def _source_of(model: type) -> str:

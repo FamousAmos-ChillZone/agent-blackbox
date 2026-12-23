@@ -21,3 +21,13 @@ export async function anAgentClientHasNoOwnerNamespaces(): Promise<AgentClient> 
 export async function aPlainBooleanTypeChecksAsEither(flag: boolean): Promise<Client | AgentClient> {
   return connect({ asAgent: flag });
 }
+
+import type * as m from "../src/generated/models.ts";
+
+/** Open enums (benchmark gap 13): a value a newer engine sends still type-checks; the known ones are listed. */
+export function aValueANewerEngineSendsTypeChecks(): m.Health["state"][] {
+  const known: m.Health["state"] = "degraded";
+  const newer: m.Health["state"] = "a-state-a-newer-engine-sends";
+  const code: m.ErrorBody["code"] = "not_found";
+  return [known, newer, code];
+}

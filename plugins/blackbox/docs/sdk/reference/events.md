@@ -18,4 +18,24 @@ Events after a cursor, in order; a gap event when some can no longer be read.
 |---|---|---|---|---|
 | `cursor` | query | no | text | Where the previous page ended. |
 | `kinds` | query | no | text | Comma-separated kinds to keep. |
-| `wait` | query | no | text | Seconds to wait for the next event (at most 25). |
+| `wait` | query | no | number | Seconds to wait for the next event (at most 25). |
+
+Example answer:
+
+```json
+{
+  "items": [
+    {
+      "at": 0,
+      "cursor": "",
+      "gap_from": "",
+      "gap_to": "",
+      "kind": "finding",
+      "ref": "",
+      "summary": ""
+    }
+  ],
+  "next_cursor": "",
+  "total": 0
+}
+```

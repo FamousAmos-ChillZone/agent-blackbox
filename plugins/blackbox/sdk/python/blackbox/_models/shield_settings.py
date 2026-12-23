@@ -7,7 +7,7 @@ Do not edit: change the records and regenerate. Import them from ``blackbox.mode
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import ClassVar, Mapping, Optional
+from typing import ClassVar, Literal, Mapping, Optional
 
 from .._record import _Record
 
@@ -30,7 +30,7 @@ class ShieldSettingField(_Record):
     _NESTED: ClassVar[dict[str, type]] = {"options": ShieldSettingOption}
 
     key: str = ""
-    kind: str = ""
+    kind: Literal["toggle", "multi-pick", "lines"] | str = ""
     label: str = ''
     help: str = ''
     options: tuple[ShieldSettingOption, ...] = ()

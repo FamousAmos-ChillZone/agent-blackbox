@@ -38,11 +38,15 @@ _OWNER_VIEWER, _OWNER_AGENT_VIEWER, _ANYONE_VIEWER = (OWNER, VIEWER), (OWNER, AG
 
 @dataclass(frozen=True)
 class Param:
-    """One query parameter (always a string on the wire)."""
+    """One query parameter. On the wire it is text; ``kind`` is how the engine reads it (``string``, ``integer``: a
+    whole number, ``number``: seconds and the like) and ``choices`` the words it takes when it takes only some, both
+    as the spec states them (``openapi``)."""
 
     name: str
     description: str
     required: bool = False
+    kind: str = "string"
+    choices: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -79,7 +83,7 @@ def _helper(method: str, kind: str, what: str, summary: str) -> Route:
                  params=(_PLAN_NONCE,) if kind == "plan" else (), internal=True)
 
 
-_LIMIT = Param("limit", "The most items to return (the engine caps it).")
+_LIMIT = Param("limit", "The most items to return (the engine caps it).", kind="integer")
 _CURSOR = Param("cursor", "Where the previous page ended.")
 
 _NETWORK = "/api/v1/shields/network-shield/"
@@ -140,14 +144,14 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/findings/occurrences/{id}", "findings.occurrence", "findings",
           "One finding occurrence; with include=conversation, the conversation around it, while the person's "
           "conversation-text switch allows this caller (owner only, every read audited first, never cached).",
-          _OWNER, "FindingConversation", params=(Param("include", "conversation: the conversation text too."),)),
+          _OWNER, "FindingConversation", params=(Param("include", "conversation: the conversation text too.", choices=("conversation",)),)),
     Route("GET", "/api/v1/findings/occurrences/{id}/watch", "findings.watch", "findings",
           "A watch rule pre-filled from one stored finding (the host or package it names), computed by the engine "
           "from what it stored: the page never sends the finding back.", _OWNER, "WatchSuggestion"),
     Route("GET", "/api/v1/events", "events.read", "events",
           "Events after a cursor, in order; a gap event when some can no longer be read.", _OWNER_AGENT, "Event",
           many=True, params=(_CURSOR, Param("kinds", "Comma-separated kinds to keep."),
-                             Param("wait", "Seconds to wait for the next event (at most 25)."))),
+                             Param("wait", "Seconds to wait for the next event (at most 25).", kind="number"))),
     Route("GET", "/api/v1/approvals", "approvals.waiting", "approvals",
           "Changes waiting for the person's confirmation.", _OWNER, "Approval", many=True),
     Route("GET", "/api/v1/approvals/{id}", "approvals.get", "approvals", "One held change.", _OWNER, "Approval"),
@@ -204,18 +208,20 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/agents/instances", "agents.instances", "agents",
           "The agent sessions running now (state=live, the default) or ended (state=ended, newest first, a page at a "
           "time); an agent sees only its own instance.", _OWNER_AGENT_VIEWER, "AgentInstance", many=True,
-          params=(Param("state", "live (running now, or ended in the last minute) or ended (the history)."), _LIMIT,
+          params=(Param("state", "live (running now, or ended in the last minute) or ended (the history).",
+                        choices=("live", "ended")), _LIMIT,
                   _CURSOR,
                   Param("wait", "live only: up to this many seconds (at most 25) for the next change after cursor, the "
-                                "cursor a live page answered with."),
+                                "cursor a live page answered with.", kind="number"),
                   Param("agent", "ended only: one agent's sessions."), Param("project", "ended only: one project's."),
-                  Param("since", "ended only: ended at or after this time (unix seconds)."),
-                  Param("until", "ended only: ended before this time (unix seconds)."),
-                  Param("outcome", "ended only: refused (Blackbox stopped an action), too-late, or stopped (either)."),
-                  Param("kind", "ended only: session (the default) or sub-agent."))),
+                  Param("since", "ended only: ended at or after this time (unix seconds).", kind="number"),
+                  Param("until", "ended only: ended before this time (unix seconds).", kind="number"),
+                  Param("outcome", "ended only: refused (Blackbox stopped an action), too-late, or stopped (either).",
+                        choices=("refused", "too-late", "stopped")),
+                  Param("kind", "ended only: session (the default) or sub-agent.", choices=("session", "sub-agent")))),
     Route("GET", "/api/v1/agents/history/facets", "agents.history_facets", "agents",
           "The agents and project folders a history view of one kind offers to narrow by.", _OWNER,
-          "AgentHistoryFacets", params=(Param("kind", "session (the default) or sub-agent."),)),
+          "AgentHistoryFacets", params=(Param("kind", "session (the default) or sub-agent.", choices=("session", "sub-agent")),)),
     Route("GET", "/api/v1/agents/instances/{id}", "agents.instance", "agents",
           "One agent session or sub-agent (an agent: only its own instance).", _OWNER_AGENT, "AgentInstance"),
     Route("GET", "/api/v1/agents/instances/{id}/prompts", "agents.kept_prompt", "agents",
@@ -294,7 +300,7 @@ ROUTES: tuple[Route, ...] = (
           "ProtectedItem", "ProtectRequest", many=True, changes=True, may_hold=True),
     Route("GET", "/api/v1/shields/file-shield/refusals", "shields.files.refusals", "shields",
           "The newest times an agent was refused a protected item, newest first.", _OWNER, "FileRefusal", many=True,
-          params=(Param("limit", "How many (at most 200; 50 when not given)."),)),
+          params=(Param("limit", "How many (at most 200; 50 when not given).", kind="integer"),)),
     Route("GET", "/api/v1/shields/file-shield/changes", "shields.files.changes", "shields",
           "Real-time changes inside protected items and watched folders after a cursor, in order; next_cursor is "
           "where to read on.", _OWNER, "FileChange", many=True, params=(_CURSOR,)),

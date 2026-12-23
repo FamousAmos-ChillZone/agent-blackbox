@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import os
 import re
 import secrets
 import shutil
@@ -154,8 +155,9 @@ class FakeEngine:
         self._close(approval_id, "denied")
 
     def __enter__(self) -> FakeEngine:
-        record = {"api": client.API, "engine_version": self.engine_version, "port": self.port, "pid": 0,
-                  "started_at": 0, "instance_id": self.instance_id}
+        # WHY this process's pid and the time now, as an engine records itself: a listener proof holds the fake to them.
+        record = {"api": client.API, "engine_version": self.engine_version, "port": self.port, "pid": os.getpid(),
+                  "started_at": int(time.time()), "instance_id": self.instance_id}
         (self.home / discovery.RECORD_FILE).write_text(json.dumps(record), encoding="utf-8")
         key_file = self.home / discovery.KEY_FILE
         key_file.write_text(self.key + "\n", encoding="utf-8")

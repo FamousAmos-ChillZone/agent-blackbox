@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:35c8db5d517ff1d578bc82d584fb42d08341be163c5eda23c48c5c01f7bb2f7f */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9b59bdb0383cfbd0e769f523343a8094d497b692f9eb5f99c4175f1d310f704d */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -6816,8 +6816,6 @@ function proveOnLinux(port, record, root) {
 }
 function proveListener(port, home = null, platform = process.platform, env = process.env, root, now = Date.now) {
   if (platform !== "linux" && platform !== "darwin")
-    return "unchecked";
-  if (platform === "darwin" && !homesFor(home, env).some(lookupInstalled))
     return "unchecked";
   const record = recordFor(port, home, env);
   if (record === null)

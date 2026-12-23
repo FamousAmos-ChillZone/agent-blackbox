@@ -138,8 +138,10 @@ export class FakeEngine {
         await new Promise((done) => server.listen(0, "127.0.0.1", done));
         const port = server.address().port;
         fake = new FakeEngine(home, server, port, options.engineVersion ?? MIN_ENGINE_VERSION);
+        // WHY this process's own pid and the time now, as a real engine records itself: an agent's listener proof
+        // (`proveListener`) holds the listener to them, and the fake listens in this process.
         fs.writeFileSync(path.join(home, RECORD_FILE), JSON.stringify({ api: API, engine_version: fake.engineVersion, port,
-            pid: 0, started_at: 0, instance_id: fake.instanceId }), { encoding: "utf8" });
+            pid: process.pid, started_at: Math.floor(Date.now() / 1000), instance_id: fake.instanceId }), { encoding: "utf8" });
         fs.writeFileSync(path.join(home, KEY_FILE), fake.key + "\n", { encoding: "utf8", mode: 0o600 });
         return fake;
     }

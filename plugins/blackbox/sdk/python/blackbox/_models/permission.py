@@ -7,7 +7,7 @@ Do not edit: change the records and regenerate. Import them from ``blackbox.mode
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import ClassVar, Mapping
+from typing import ClassVar, Literal, Mapping
 
 from .._record import _Record
 
@@ -33,11 +33,11 @@ class CataloguePermission(_Record):
     unlocks: str = ''
     when_blocked: str = ''
     cost: str = ''
-    default: str = 'block'
+    default: Literal["block", "ask", "allow"] | str = 'block'
     modes: tuple[str, ...] = ()
-    mode: str = 'block'
+    mode: Literal["block", "ask", "allow"] | str = 'block'
     set_here: bool = False
-    applies: str = 'now'
+    applies: Literal["now", "after restart"] | str = 'now'
     applies_line: str = ''
     controllable: bool = True
     note: str = ''
@@ -48,7 +48,7 @@ class PermissionRule(_Record):
     """One rule for an agent and/or a project ("" = every one); ``target`` and ``ports`` narrow some permissions."""
 
     permission: str = ""
-    mode: str = ""
+    mode: Literal["block", "ask", "allow"] | str = ""
     agent: str = ''
     project: str = ''
     project_shown: str = ''
@@ -61,7 +61,7 @@ class FolderRule(_Record):
     """A folder kept from agents in one scope: ``none`` (no read, no write) or ``read`` (read only)."""
 
     path: str = ""
-    access: str = ""
+    access: Literal["none", "read"] | str = ""
     agent: str = ''
     project: str = ''
     path_shown: str = ''
@@ -73,7 +73,7 @@ class UnreadRule(_Record):
     """A stored row that can not be read now, so it is not in force; ``id`` takes it out (``list`` says which)."""
 
     id: str = ""
-    list: str = ""
+    list: Literal["permissions", "folders", "open_places"] | str = ""
     text: str = ''
     why: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
