@@ -58,6 +58,15 @@ const REDACTION_ONLY_RULES: ReadonlyArray<readonly [string, RegExp]> = [
   ["google-api-key", /AIza[0-9A-Za-z_-]{35}/g],
   ["stripe-key", /(?:sk|rk)_live_[0-9a-zA-Z]{20,}/g],
   ["huggingface-token", /hf_[A-Za-z0-9]{34,}/g],
+  // Shapes with no detection rule of their own, as in Python: a signed web token with no boundary before it, OpenAI's
+  // service-account and admin keys, npm, PyPI, Slack's app and refresh tokens, Stripe's webhook secrets, DigitalOcean.
+  ["jwt", /eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g],
+  ["openai-api-key", /sk-(?:svcacct|admin)-[A-Za-z0-9_-]{20,}/g],
+  ["npm-token", /npm_[A-Za-z0-9]{36,}/g],
+  ["pypi-token", /pypi-[A-Za-z0-9_-]{50,}/g],
+  ["slack-token", /xapp-[0-9]+-[A-Za-z0-9-]{10,}|xoxe(?:\.xox[bp])?-[0-9]+-[A-Za-z0-9-]{10,}/g],
+  ["stripe-key", /whsec_[A-Za-z0-9]{32,}/g],
+  ["digitalocean-token", /do[opr]_v1_[a-f0-9]{64}/g],
 ];
 
 const BEARER_RE = /Bearer\s+[A-Za-z0-9._~+/=-]+/gi;

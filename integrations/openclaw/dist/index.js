@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:d16558f33c791ad49bf5f9eef01182cc517610f8aad858b4addf92e9f726391a */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:2dcad09cd15fa9bd35a57c707ca795832eeee4835d95bfa402664739674e07e4 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3358,7 +3358,16 @@ var REDACTION_ONLY_RULES = [
   ["slack-token", /xox[baprs]-[A-Za-z0-9-]{10,}/g],
   ["google-api-key", /AIza[0-9A-Za-z_-]{35}/g],
   ["stripe-key", /(?:sk|rk)_live_[0-9a-zA-Z]{20,}/g],
-  ["huggingface-token", /hf_[A-Za-z0-9]{34,}/g]
+  ["huggingface-token", /hf_[A-Za-z0-9]{34,}/g],
+  // Shapes with no detection rule of their own, as in Python: a signed web token with no boundary before it, OpenAI's
+  // service-account and admin keys, npm, PyPI, Slack's app and refresh tokens, Stripe's webhook secrets, DigitalOcean.
+  ["jwt", /eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g],
+  ["openai-api-key", /sk-(?:svcacct|admin)-[A-Za-z0-9_-]{20,}/g],
+  ["npm-token", /npm_[A-Za-z0-9]{36,}/g],
+  ["pypi-token", /pypi-[A-Za-z0-9_-]{50,}/g],
+  ["slack-token", /xapp-[0-9]+-[A-Za-z0-9-]{10,}|xoxe(?:\.xox[bp])?-[0-9]+-[A-Za-z0-9-]{10,}/g],
+  ["stripe-key", /whsec_[A-Za-z0-9]{32,}/g],
+  ["digitalocean-token", /do[opr]_v1_[a-f0-9]{64}/g]
 ];
 var BEARER_RE = /Bearer\s+[A-Za-z0-9._~+/=-]+/gi;
 var SECRET_NAMES = "api[_-]?key|token|secret|password|passwd|credential|authorization|private[_-]?key|access[_-]?key";

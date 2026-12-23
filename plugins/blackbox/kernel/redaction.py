@@ -104,6 +104,16 @@ _REDACTION_ONLY_RULES = (
     ("google-api-key", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
     ("stripe-key", re.compile(r"(?:sk|rk)_live_[0-9a-zA-Z]{20,}")),
     ("huggingface-token", re.compile(r"hf_[A-Za-z0-9]{34,}")),
+    # Shapes with no detection rule of their own (security review AM1, AM2, and the providers that had none): a signed
+    # web token with no boundary before it (a query's ``token%3DeyJ…`` once decoded, a name run into it), OpenAI's
+    # service-account and admin keys, npm, PyPI, Slack's app and refresh tokens, Stripe's webhook secrets, DigitalOcean.
+    ("jwt", re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}")),
+    ("openai-api-key", re.compile(r"sk-(?:svcacct|admin)-[A-Za-z0-9_-]{20,}")),
+    ("npm-token", re.compile(r"npm_[A-Za-z0-9]{36,}")),
+    ("pypi-token", re.compile(r"pypi-[A-Za-z0-9_-]{50,}")),
+    ("slack-token", re.compile(r"xapp-[0-9]+-[A-Za-z0-9-]{10,}|xoxe(?:\.xox[bp])?-[0-9]+-[A-Za-z0-9-]{10,}")),
+    ("stripe-key", re.compile(r"whsec_[A-Za-z0-9]{32,}")),
+    ("digitalocean-token", re.compile(r"do[opr]_v1_[a-f0-9]{64}")),
 )
 _BEARER_RE = re.compile(r"Bearer\s+[A-Za-z0-9._~+/=-]+", re.IGNORECASE)
 #: THE words that mark a name as holding a secret, as regex fragments matched without regard
