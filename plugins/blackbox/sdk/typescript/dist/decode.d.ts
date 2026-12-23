@@ -29,13 +29,13 @@ export declare function decodeProtectionChange(body: unknown): m.ProtectionChang
 export declare function decodeListingAccepted(body: unknown): m.ListingAccepted;
 export declare function decodeThreatStatus(body: unknown): m.ThreatStatus;
 export declare function decodeThreatMatch(body: unknown): m.ThreatMatch;
-export declare function decodeNotificationPolicy(body: unknown): m.NotificationPolicy;
-export declare function decodeSettings(body: unknown): m.Settings;
-export declare function decodeSettingsChange(body: unknown): m.SettingsChange;
 export declare function decodeEvent(body: unknown): m.Event;
 export declare function decodeJob(body: unknown): m.Job;
 export declare function decodeHookAnswer(body: unknown): m.HookAnswer;
 export declare function decodeErrorBody(body: unknown): m.ErrorBody;
+export declare function decodeNotificationPolicy(body: unknown): m.NotificationPolicy;
+export declare function decodeSettings(body: unknown): m.Settings;
+export declare function decodeSettingsChange(body: unknown): m.SettingsChange;
 export declare function decodeAgent(body: unknown): m.Agent;
 export declare function decodeAgentProtection(body: unknown): m.AgentProtection;
 export declare function decodeAgentAction(body: unknown): m.AgentAction;

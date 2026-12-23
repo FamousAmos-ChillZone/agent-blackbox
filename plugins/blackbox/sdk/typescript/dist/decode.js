@@ -344,40 +344,6 @@ const THREATMATCH_FIELDS = [
 export function decodeThreatMatch(body) {
     return decodeWith(body, "ThreatMatch", THREATMATCH_FIELDS);
 }
-const NOTIFICATIONPOLICY_FIELDS = [
-    ["enabled", () => true],
-    ["security", () => true],
-    ["lifecycle", () => false],
-    ["digest", () => false],
-];
-export function decodeNotificationPolicy(body) {
-    return decodeWith(body, "NotificationPolicy", NOTIFICATIONPOLICY_FIELDS);
-}
-const SETTINGS_FIELDS = [
-    ["mode", null],
-    ["block_severity", () => "critical"],
-    ["notifications", () => decodeNotificationPolicy({}), decodeNotificationPolicy],
-    ["conversation_text", () => "off"],
-    ["conversation_text_until", () => null],
-    ["auto_attach", () => null],
-    ["record_prompt_text", () => false],
-    ["history_days", () => 30],
-];
-export function decodeSettings(body) {
-    return decodeWith(body, "Settings", SETTINGS_FIELDS);
-}
-const SETTINGSCHANGE_FIELDS = [
-    ["mode", () => null],
-    ["block_severity", () => null],
-    ["notifications", () => null, decodeNotificationPolicy],
-    ["conversation_text", () => null],
-    ["auto_attach", () => null],
-    ["record_prompt_text", () => null],
-    ["history_days", () => null],
-];
-export function decodeSettingsChange(body) {
-    return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS);
-}
 const EVENT_FIELDS = [
     ["cursor", null],
     ["kind", null],
@@ -423,6 +389,40 @@ const ERRORBODY_FIELDS = [
 ];
 export function decodeErrorBody(body) {
     return decodeWith(body, "ErrorBody", ERRORBODY_FIELDS);
+}
+const NOTIFICATIONPOLICY_FIELDS = [
+    ["enabled", () => true],
+    ["security", () => true],
+    ["lifecycle", () => false],
+    ["digest", () => false],
+];
+export function decodeNotificationPolicy(body) {
+    return decodeWith(body, "NotificationPolicy", NOTIFICATIONPOLICY_FIELDS);
+}
+const SETTINGS_FIELDS = [
+    ["mode", null],
+    ["block_severity", () => "critical"],
+    ["notifications", () => decodeNotificationPolicy({}), decodeNotificationPolicy],
+    ["conversation_text", () => "off"],
+    ["conversation_text_until", () => null],
+    ["auto_attach", () => null],
+    ["record_prompt_text", () => false],
+    ["history_days", () => 30],
+];
+export function decodeSettings(body) {
+    return decodeWith(body, "Settings", SETTINGS_FIELDS);
+}
+const SETTINGSCHANGE_FIELDS = [
+    ["mode", () => null],
+    ["block_severity", () => null],
+    ["notifications", () => null, decodeNotificationPolicy],
+    ["conversation_text", () => null],
+    ["auto_attach", () => null],
+    ["record_prompt_text", () => null],
+    ["history_days", () => null],
+];
+export function decodeSettingsChange(body) {
+    return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS);
 }
 const AGENT_FIELDS = [
     ["id", null],
@@ -1354,13 +1354,13 @@ export const DECODERS = {
     ListingAccepted: decodeListingAccepted,
     ThreatStatus: decodeThreatStatus,
     ThreatMatch: decodeThreatMatch,
-    NotificationPolicy: decodeNotificationPolicy,
-    Settings: decodeSettings,
-    SettingsChange: decodeSettingsChange,
     Event: decodeEvent,
     Job: decodeJob,
     HookAnswer: decodeHookAnswer,
     ErrorBody: decodeErrorBody,
+    NotificationPolicy: decodeNotificationPolicy,
+    Settings: decodeSettings,
+    SettingsChange: decodeSettingsChange,
     Agent: decodeAgent,
     AgentProtection: decodeAgentProtection,
     AgentAction: decodeAgentAction,

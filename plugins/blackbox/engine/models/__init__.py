@@ -109,13 +109,10 @@ from .records import (
     HookAnswer,
     Job,
     ListingAccepted,
-    NotificationPolicy,
     Permission,
     PermissionChange,
     ProtectionChange,
     ProtectionState,
-    Settings,
-    SettingsChange,
     ShieldOption,
     ShieldRow,
     ShieldSection,
@@ -126,6 +123,7 @@ from .records import (
     Verdict,
 )
 from .schema import FieldFact, choices, fields_of, json_schema
+from .settings_records import NotificationPolicy, Settings, SettingsChange
 from .shield_records import (
     ShieldEvent,
     ShieldEventFact,
@@ -148,6 +146,7 @@ from .shield_settings_records import (
 )
 from .threat_records import ThreatRule
 
+MODELS.update({model.__name__: model for model in (NotificationPolicy, Settings, SettingsChange)})   # the protection settings
 MODELS.update({model.__name__: model for model in (Agent, AgentProtection, AgentAction, AgentInstance, AgentCoverage, AgentProblem, AgentProfile,
                                                     AgentProcess, AgentFacet, AgentHistoryFacets, AgentInstructionFile,
                                                     AgentScopeSettings, AgentMcpServer, AgentProfileDetail, AttachedAgent,

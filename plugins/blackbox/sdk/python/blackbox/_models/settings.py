@@ -1,0 +1,57 @@
+"""The engine SDK's settings screen's records, as the client receives them: a part of ``models.py``, which re-exports them.
+
+GENERATED from ``plugins/blackbox/engine/models/settings_records.py`` by ``python -m plugins.blackbox.engine.contract``.
+Do not edit: change the records and regenerate. Import them from ``blackbox.models``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import ClassVar, Mapping, Optional
+
+from .._record import _Record
+
+
+@dataclass(frozen=True)
+class NotificationPolicy(_Record):
+    """What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page."""
+
+    enabled: bool = True
+    security: bool = True
+    lifecycle: bool = False
+    digest: bool = False
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class Settings(_Record):
+    """The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client)."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicy}
+
+    mode: str = ""
+    block_severity: str = 'critical'
+    notifications: NotificationPolicy = field(default_factory=NotificationPolicy)
+    conversation_text: str = 'off'
+    conversation_text_until: Optional[float] = None
+    auto_attach: Optional[bool] = None
+    record_prompt_text: bool = False
+    history_days: int = 30
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class SettingsChange(_Record):
+    """The settings to change; a field left out stays as it is. Lowering protection waits for the person."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicy}
+
+    mode: Optional[str] = None
+    block_severity: Optional[str] = None
+    notifications: Optional[NotificationPolicy] = None
+    conversation_text: Optional[str] = None
+    auto_attach: Optional[bool] = None
+    record_prompt_text: Optional[bool] = None
+    history_days: Optional[int] = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+
+__all__ = ["NotificationPolicy", "Settings", "SettingsChange"]

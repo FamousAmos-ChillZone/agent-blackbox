@@ -289,37 +289,6 @@ export interface ThreatMatch {
   title?: string | null;
 }
 
-/** What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page. */
-export interface NotificationPolicy {
-  enabled?: boolean;
-  security?: boolean;
-  lifecycle?: boolean;
-  digest?: boolean;
-}
-
-/** The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client). */
-export interface Settings {
-  mode: "audit" | "block";
-  block_severity?: "info" | "low" | "medium" | "high" | "critical";
-  notifications?: NotificationPolicy;
-  conversation_text?: "off" | "this-dashboard" | "on";
-  conversation_text_until?: number | null;
-  auto_attach?: boolean | null;
-  record_prompt_text?: boolean;
-  history_days?: number;
-}
-
-/** The settings to change; a field left out stays as it is. Lowering protection waits for the person. */
-export interface SettingsChange {
-  mode?: string | null;
-  block_severity?: string | null;
-  notifications?: NotificationPolicy | null;
-  conversation_text?: string | null;
-  auto_attach?: boolean | null;
-  record_prompt_text?: boolean | null;
-  history_days?: number | null;
-}
-
 /** One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip. */
 export interface Event {
   cursor: string;
@@ -360,6 +329,37 @@ export interface ErrorBody {
   retryable?: boolean;
   details?: Record<string, string>;
   param?: string;
+}
+
+/** What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page. */
+export interface NotificationPolicy {
+  enabled?: boolean;
+  security?: boolean;
+  lifecycle?: boolean;
+  digest?: boolean;
+}
+
+/** The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client). */
+export interface Settings {
+  mode: "audit" | "block";
+  block_severity?: "info" | "low" | "medium" | "high" | "critical";
+  notifications?: NotificationPolicy;
+  conversation_text?: "off" | "this-dashboard" | "on";
+  conversation_text_until?: number | null;
+  auto_attach?: boolean | null;
+  record_prompt_text?: boolean;
+  history_days?: number;
+}
+
+/** The settings to change; a field left out stays as it is. Lowering protection waits for the person. */
+export interface SettingsChange {
+  mode?: string | null;
+  block_severity?: string | null;
+  notifications?: NotificationPolicy | null;
+  conversation_text?: string | null;
+  auto_attach?: boolean | null;
+  record_prompt_text?: boolean | null;
+  history_days?: number | null;
 }
 
 /** An agent on this machine: whether it is installed and whether Blackbox protects it. */

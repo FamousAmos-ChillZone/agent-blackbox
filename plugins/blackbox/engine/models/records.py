@@ -13,7 +13,8 @@ What each is built from in today's engine (the services in ``engine`` do the map
 * ``Verdict``  — ``guard.ToolCallVerdict``, with "ask" as a decision of its own;
 * ``Ask``      — a sandbox ``PermissionRequest`` (an agent wanted a permission it does not have);
 * ``Approval`` — a change held by the approvals gate for the person;
-* ``Permission``, ``ShieldStatus``, ``ThreatStatus``, ``Settings`` — the dashboard's reads (``Agent`` is in ``agent_records``).
+* ``Permission``, ``ShieldStatus``, ``ThreatStatus`` — the dashboard's reads (``Agent`` is in ``agent_records``,
+  ``Settings`` in ``settings_records``).
 """
 
 from __future__ import annotations
@@ -285,50 +286,6 @@ class ThreatMatch:
 
 
 @dataclass(frozen=True)
-class NotificationPolicy:
-    """What reaches the person as notifications — the engine's notification policy's own switches: all of them
-    (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and
-    ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the
-    dashboard's notification page."""
-
-    enabled: bool = True
-    security: bool = True
-    lifecycle: bool = False
-    digest: bool = False
-
-
-@dataclass(frozen=True)
-class Settings:
-    """The protection settings a client may read and set (sharing consent is not one: only the
-    person gives it, never a client)."""
-
-    mode: str = one_of(*MODES)
-    block_severity: str = one_of(*SEVERITIES, default="critical")
-    notifications: NotificationPolicy = field(default_factory=NotificationPolicy)
-    #: Who may read the conversation text Blackbox keeps (DEC-290): as it is served NOW (an expired "on" reads what it
-    #: falls back to), and when "on" ends while it is in force.
-    conversation_text: str = one_of("off", "this-dashboard", "on", default="off")
-    conversation_text_until: Optional[float] = None
-    auto_attach: Optional[bool] = None   # new agents protected automatically (None: settings not read yet, never "off")
-    record_prompt_text: bool = False   # the text of the person's prompts is kept (on this machine, secrets removed)
-    history_days: int = 30   # how long the agent history, and any kept text, is kept (1-365 days)
-
-
-@dataclass(frozen=True)
-class SettingsChange:
-    """The settings to change; a field left out stays as it is. Lowering protection waits for the person."""
-
-    mode: Optional[str] = None
-    block_severity: Optional[str] = None
-    notifications: Optional[NotificationPolicy] = None
-    #: "off", "this-dashboard" or "on" (24 hours); each step up waits for the person (DEC-290).
-    conversation_text: Optional[str] = None
-    auto_attach: Optional[bool] = None   # protect new agents automatically; off waits for the person (protecting switch)
-    record_prompt_text: Optional[bool] = None   # keep prompts' text: on waits for the person (a privacy change), off at once
-    history_days: Optional[int] = None   # the history's retention, 1-365 days
-
-
-@dataclass(frozen=True)
 class Event:
     """One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about
     (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to
@@ -391,5 +348,5 @@ MODELS: dict[str, type] = {model.__name__: model for model in (
     Health, Finding, Verdict, CheckRequest, AskChoice, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, ApprovalChallenge, Permission,
     PermissionChange, ShieldRow, ShieldSection, ShieldOption, ShieldStatus,
     SshKey, SshLogin, SshUnreadable, SshNote, SshControl, SshOrganisation, FreezeStatus, SshAccessStatus, ProtectionState, ProtectionChange, ListingAccepted, ThreatStatus,
-    ThreatMatch, NotificationPolicy, Settings, SettingsChange, Event, Job, HookAnswer, ErrorBody,
+    ThreatMatch, Event, Job, HookAnswer, ErrorBody,
 )}

@@ -190,24 +190,6 @@ class OwnerThreats(Threats):
         return self._get(_op("threats.rule", identifier), models.ThreatRule)
 
 
-class Settings(_Namespace):
-    """The protection settings (sharing consent is not one of them)."""
-
-    def get(self) -> models.Settings:
-        return self._get(_op("settings.get"), models.Settings)
-
-    def update(self, *, mode: Optional[str] = None, block_severity: Optional[str] = None,
-               notifications: Optional[models.NotificationPolicy] = None,
-               conversation_text: Optional[str] = None) -> Change[models.Settings]:
-        """*conversation_text*: who may read the conversation text Blackbox keeps — "off", "this-dashboard" or "on"
-        (24 hours). Each step up waits for the person."""
-        body: dict[str, object] = {"mode": mode, "block_severity": block_severity, "conversation_text": conversation_text}
-        if notifications is not None:
-            body["notifications"] = {"enabled": notifications.enabled, "security": notifications.security,
-                                     "lifecycle": notifications.lifecycle, "digest": notifications.digest}
-        return self._change(_op("settings.update"), {k: v for k, v in body.items() if v is not None}, models.Settings)
-
-
 class Agents(_Namespace):
     """The agents on this machine."""
 
@@ -379,6 +361,7 @@ class Protection(_Namespace):
 from ._namespaces.activity import Activity
 from ._namespaces.jobs import MAX_JOB_POLL, Jobs
 from ._namespaces.overview import Overview
+from ._namespaces.settings import Settings
 
 
 __all__ = [
