@@ -92,3 +92,27 @@ def test_every_refusal_of_one_field_names_it(v1):
                                   json={"tool": "bash", "args": {}, "agent": "custom:Not A Name"})) == "agent"
     as_agent(v1)
     assert refused(v1.client.post("/api/v1/asks", json={"capability": "no-such-thing"})) == "capability"
+
+
+#: The released 1.9.1 / 1.9.2 gate's answer to every /api/v1 path (BB-118: captured from their own apps): a bare 403,
+#: no v1 envelope. A current engine's refusal always carries the envelope.
+OLD_GATE = {"error": "missing or invalid session token"}
+REFUSAL = {"error": {"code": "agent_not_trusted", "message": "bound to another program"}}
+
+
+def test_both_clients_say_whether_an_error_answer_carried_the_v1_envelope():
+    """Review of BB-118's fix: a caller that falls back for an engine older than v1 must tell its bare 403 from a
+    current engine's deliberate refusal (both are classed scope-refused), so the error says which it was."""
+    assert errors.from_answer(403, OLD_GATE, base_url="http://h").enveloped is False
+    assert errors.from_answer(403, REFUSAL, base_url="http://h").enveloped is True
+    assert errors.EngineNotRunning("down").enveloped is False   # no engine answered at all
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("node not installed")
+    built = (SDK / "typescript" / "dist" / "errors.js").as_uri()
+    script = (f"import {{ fromAnswer, EngineNotRunning }} from {json.dumps(built)};"
+              f"console.log(JSON.stringify([fromAnswer(403, {json.dumps(OLD_GATE)}, 'http://h').enveloped,"
+              f" fromAnswer(403, {json.dumps(REFUSAL)}, 'http://h').enveloped, new EngineNotRunning('down').enveloped]));")
+    told = json.loads(subprocess.run([node, "--input-type=module", "-e", script], capture_output=True, text=True,
+                                     timeout=60, check=True).stdout)
+    assert told == [False, True, False]

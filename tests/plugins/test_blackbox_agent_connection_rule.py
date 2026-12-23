@@ -98,7 +98,15 @@ const scenarios = {
   not_a_verdict: [ok({ nope: true }), ok(allow)],
   older_engine: [new NotFound("no v1", { status: 404, code: "not_found" })],
   too_old_engine: [new EngineTooOld("needs 1.10.0", { code: "engine_too_old" })],
+  // BB-118: a released 1.9 engine (no engine.json; its gate's bare 403 on /api/v1) is asked on its old route; nothing
+  // listening at all stays the plugin's own checks; a current engine's deliberate refusal is never sent there.
+  nothing_listening: [new EngineNotRunning("down")],
+  old_gate_403: [new BlackboxError("the engine answered 403", { status: 403, code: "scope_refused", enveloped: false })],
+  refused_403: [new BlackboxError("not trusted", { status: 403, code: "agent_not_trusted", enveloped: true }),
+                new BlackboxError("not trusted", { status: 403, code: "agent_not_trusted", enveloped: true })],
 };
+/** The scenarios where nothing listens on the old route either (its fetch is refused). */
+const UNREACHABLE = new Set(["nothing_listening"]);
 const out = {};
 for (const [name, answers] of Object.entries(scenarios)) {
   const calls = [];
@@ -110,6 +118,7 @@ for (const [name, answers] of Object.entries(scenarios)) {
   } };
   const fetched = [];
   const fetchImpl = async (url) => { fetched.push(url);
+    if (UNREACHABLE.has(name)) throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
     return new Response(JSON.stringify({ findings: [], blocked: [], decision: "", message: "" }), { status: 200 }); };
   // The listener's proof is test_blackbox_sdk_listener's subject; here it is fixed, so the policy reads the same on
   // Linux (where the real proof would read this machine's /proc) and elsewhere (LES-295).
@@ -123,9 +132,10 @@ process.stdout.write(JSON.stringify(out));
 
 @pytest.mark.skipif(TSX is None, reason="tsx runs the plugin's TypeScript (npm install in the main checkout)")
 def test_openclaw_asks_v1_through_the_sdk_and_keeps_its_failure_policy(tmp_path):
-    """OpenClaw's verdict client on the engine SDK (DEC-283), its policy unchanged (DEC-297): not running → its own
-    checks (null); late, too large or this call's own failure → refused; broken for EVERY call → its own checks; an
-    engine older than v1 → asked on its old route. It asks /api/v1/check, never /api/session, with no token (the
+    """OpenClaw's verdict client on the engine SDK (DEC-283), its policy unchanged (DEC-297): late, too large or this
+    call's own failure → refused; broken for EVERY call → its own checks; an engine older than v1, or older than this
+    SDK needs, or a released 1.9 (no engine.json, its gate's bare 403; BB-118) → asked on its old route; nothing
+    listening at all → its own checks (null); a current engine's deliberate refusal (enveloped) → never the old route. It asks /api/v1/check, never /api/session, with no token (the
     SDK's agent connection reads no key)."""
     script = tmp_path / "harness.mts"
     script.write_text(HARNESS % ((REPO / "integrations/openclaw/src/verdictClient.ts").as_uri(), SDK_DIST), encoding="utf-8")
@@ -139,10 +149,15 @@ def test_openclaw_asks_v1_through_the_sdk_and_keeps_its_failure_policy(tmp_path)
                                       "tool_name": "exec", "matched": "left-pad", "evidence": "e", "confirmed": True,
                                       "source": "public", "kind": "malware", "fields": {"pattern": "p"}}
     assert verdict["findings"][1]["source"] == "community"
-    assert {name: out[name]["got"] for name in ("not_running", "late", "too_large", "this_call_broke",
-                                                "broken_for_every_call", "not_a_verdict")} == {
-        "not_running": None, "late": "LATE", "too_large": "UNREAD", "this_call_broke": "UNREAD",
-        "broken_for_every_call": None, "not_a_verdict": "UNREAD"}
+    assert {name: out[name]["got"] for name in ("nothing_listening", "late", "too_large", "this_call_broke",
+                                                "broken_for_every_call", "not_a_verdict", "refused_403")} == {
+        "nothing_listening": None, "late": "LATE", "too_large": "UNREAD", "this_call_broke": "UNREAD",
+        "broken_for_every_call": None, "not_a_verdict": "UNREAD", "refused_403": None}
+    old_route = ["http://127.0.0.1:9700/api/guard/verdict"]
+    for name in ("not_running", "old_gate_403"):   # BB-118: the installed 1.9 engine still judges the call
+        assert (out[name]["fetched"], out[name]["got"]) == (old_route, out["allowed"]["got"]), name
+    assert out["nothing_listening"]["fetched"] == old_route   # asked, nothing there: its own checks
+    assert out["refused_403"]["fetched"] == []                # a deliberate refusal is never sent to the old route
     assert out["older_engine"]["fetched"] == ["http://127.0.0.1:9700/api/guard/verdict"]
     # The Linux live proof (HIGH): an engine older than this SDK needs is asked on its old route, never refused outright
     assert out["too_old_engine"]["fetched"] == ["http://127.0.0.1:9700/api/guard/verdict"]
