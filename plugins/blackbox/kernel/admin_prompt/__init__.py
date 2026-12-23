@@ -1,0 +1,44 @@
+"""Running one command as an administrator through the system's own password dialog — macOS's authorization
+prompt (``osascript … with administrator privileges``), Linux's polkit (``pkexec``) — so Blackbox never sees the
+password. Each OS's module (:mod:`.platform`) checks the command before anything is asked (a system program held by
+root, run in ``/``, every value it names out of the asker's reach) and runs exactly what the dialog shows, once.
+
+Pattern: **Facade** over one **Strategy** per OS. On an OS with neither, :func:`run_as_admin` is None (the caller
+says it can not run here, LES-160) and :func:`admin_dialog_cancelled` is always False.
+
+Usage::
+
+    from plugins.blackbox.kernel import admin_prompt
+    if admin_prompt.run_as_admin is not None:
+        reason = admin_prompt.admin_refusal(argv, prompt, folder)        # "" when it would run
+        code, output = admin_prompt.run_as_admin(argv, prompt, folder)   # (exit code, output)
+        admin_prompt.admin_dialog_cancelled(code, output)                # the person said no
+    admin_prompt.ADMIN_LOG_NOTE   # what the system logs of the command ("" when it says nothing)
+"""
+
+from __future__ import annotations
+
+from typing import Callable, Optional
+
+from .platform import HERE
+
+#: ``(argv, prompt, folder) -> (exit code, output)``, or None on an OS with no administrator runner.
+run_as_admin: Optional[Callable[..., tuple[int, str]]] = getattr(HERE, "run_as_admin", None)
+
+
+def _no_refusal(argv: list[str], prompt: str, folder: str = "/") -> str:
+    return ""
+
+
+def _never_cancelled(code: int, output: str) -> bool:
+    return False
+
+
+#: ``(argv, prompt, folder) -> why it would be refused`` ("" when it would run).
+admin_refusal: Callable[..., str] = getattr(HERE, "admin_refusal", _no_refusal)
+#: ``(code, output) -> True`` when the person cancelled the system's dialog (nothing ran).
+admin_dialog_cancelled: Callable[[int, str], bool] = getattr(HERE, "admin_dialog_cancelled", _never_cancelled)
+#: What the system's log keeps of the command (Linux: pkexec logs it), "" where nothing is said.
+ADMIN_LOG_NOTE: str = getattr(HERE, "ADMIN_LOG_NOTE", "")
+
+__all__ = ["ADMIN_LOG_NOTE", "admin_dialog_cancelled", "admin_refusal", "run_as_admin"]

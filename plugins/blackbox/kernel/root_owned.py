@@ -1,4 +1,5 @@
-"""Whether a path is out of a sandboxed agent's reach because ROOT holds it (shared by the POSIX ports).
+"""Whether a path is out of a sandboxed agent's reach because ROOT holds it (shared by the sandbox's POSIX ports and
+``kernel.admin_prompt``).
 
 The sandbox profile refuses writes by a deny list, so anything the person may write the agent may
 write too: ``~/Applications``, ``~/.local/share/applications``, an app bundle the person dragged

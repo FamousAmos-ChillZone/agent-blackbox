@@ -92,7 +92,7 @@ def test_security_output_and_time_are_bounded(keychain_tool, monkeypatch):
 
 @pytest.fixture
 def ran(monkeypatch):
-    from plugins.blackbox.shields.files.sandbox.platform.macos import applescript
+    from plugins.blackbox.kernel.admin_prompt.platform import macos as applescript
     calls: list[list[str]] = []
 
     def fake_run(command, **kwargs):
@@ -149,7 +149,7 @@ def test_the_stand_ins_hand_the_words_unchanged_to_blackbox(synced, program, act
 @LIVE
 def test_live_applescript_reads_a_quoted_command_as_one_argument(home):
     """The same script text, without administrator rights: the command comes back as given, nothing in it ran."""
-    from plugins.blackbox.shields.files.sandbox.platform.macos import applescript
+    from plugins.blackbox.kernel.admin_prompt.platform import macos as applescript
     marker = home / "owned"
     line = shlex.join(["/bin/echo", f'x" & (do shell script "touch {marker}") & "'])
     done = subprocess.run([*applescript.admin_command_lines(admin=False), line, "a prompt"], capture_output=True, text=True,
@@ -288,7 +288,7 @@ def test_a_file_named_inside_an_option_follows_the_same_rule(ran, project, argv)
 
 def test_a_root_owned_file_an_acl_lets_others_write_is_not_held_by_root(monkeypatch):
     """C4 re-review (Low): ownership and mode bits are not the whole answer; an ACL can allow writes."""
-    from plugins.blackbox.shields.files.sandbox.platform.macos import applescript
+    from plugins.blackbox.kernel.admin_prompt.platform import macos as applescript
     assert applescript._held_by_root("/usr/bin/true")
     monkeypatch.setattr(applescript, "_acl_allows", lambda path: path == "/usr/bin/true")
     assert not applescript._held_by_root("/usr/bin/true")
@@ -298,12 +298,12 @@ def test_a_root_owned_file_an_acl_lets_others_write_is_not_held_by_root(monkeypa
 
 def test_a_deny_only_acl_like_a_home_folders_is_not_an_allow(tmp_path):
     """A home folder carries `everyone deny delete`; that grants nothing."""
-    from plugins.blackbox.shields.files.sandbox.platform.macos import applescript
+    from plugins.blackbox.kernel.admin_prompt.platform import macos as applescript
     assert not applescript._acl_allows(str(tmp_path)) and not applescript._acl_allows(os.path.expanduser("~"))
 
 
 def test_a_real_allow_write_acl_is_seen(tmp_path):
-    from plugins.blackbox.shields.files.sandbox.platform.macos import applescript
+    from plugins.blackbox.kernel.admin_prompt.platform import macos as applescript
     target = tmp_path / "shared"
     target.write_text("x", encoding="utf-8")
     assert not applescript._acl_allows(str(target))

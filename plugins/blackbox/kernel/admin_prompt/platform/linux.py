@@ -1,4 +1,4 @@
-"""One command a sandboxed agent asked to run as an administrator, run on Linux through the system's own ``pkexec``
+"""Linux's half of :mod:`kernel.admin_prompt`. One command a sandboxed agent asked to run as an administrator, run on Linux through the system's own ``pkexec``
 (polkit's password dialog), once — the platform half of the ``admin`` broker (``brokered/admin.py``; DEC-257).
 
 The broker has parsed the command and asked the person (Blackbox's own ask, naming the agent; the system's password is
@@ -6,7 +6,7 @@ the second factor). This module decides only what runs, and runs exactly that (s
 sandbox, 2026-12-21, C1/C2/C4/C5):
 
 * **The system's pkexec only** (:func:`system_pkexec`): the first of :data:`PKEXEC_PLACES` that is set-user-id and
-  held by root with every folder above it (``root_owned.held_by_root``). Never one found by name on a PATH.
+  held by root with every folder above it (``kernel.root_owned.held_by_root``). Never one found by name on a PATH.
 * **The program is the system's, resolved once** (:func:`program_of`): a bare name is looked up on :data:`SYSTEM_PATH`
   only, never the agent's PATH; a full path is taken as given. Either is resolved (links followed) ONCE, must sit
   directly in a system folder and be held by root, and that resolved path is what pkexec runs — a link the agent
@@ -50,8 +50,8 @@ import threading
 import time
 from collections import deque
 
-from .......kernel.admin_programs import refused_program
-from .......kernel.display_safety import show_hidden
+from ...admin_programs import refused_program
+from ...display_safety import show_hidden
 from ...root_owned import held_by_root
 
 #: Where the system's pkexec is installed (Debian/Ubuntu, Fedora, Arch: /usr/bin; older: /bin).

@@ -1,5 +1,5 @@
 """Linux's ``run_as_admin``: one command a sandboxed agent asked to run as an administrator, run through the system's
-own ``pkexec`` (polkit's password dialog), once (``shields/files/sandbox/platform/linux/admin``; DEC-257, 1.9.1 parity).
+own ``pkexec`` (polkit's password dialog), once (``kernel/admin_prompt/platform/linux``; DEC-257, 1.9.1 parity).
 
 The broker (``brokered/admin.py``) has parsed the command and asked the person; this is the platform half: what runs,
 and only that. Security review of the 1.9.1 everyday sandbox (2026-12-21), each red first:
@@ -29,7 +29,7 @@ from pathlib import Path
 
 import pytest
 
-from plugins.blackbox.shields.files.sandbox.platform.linux import admin
+from plugins.blackbox.kernel.admin_prompt.platform import linux as admin
 
 TRUE = os.path.realpath("/usr/bin/true")
 
