@@ -1,6 +1,7 @@
 """Status preserves setup guidance and backend-specific verified progress."""
 
 import argparse
+import socket
 import time
 from datetime import UTC, datetime
 from types import SimpleNamespace
@@ -46,6 +47,10 @@ def test_empty_graph_status_distinguishes_setup_and_compilation(
     assert ("live local graph queries" in out) is (backend == "dkg")
 
 
+def _refuse():
+    raise ConnectionRefusedError("a test opens no port")
+
+
 @pytest.mark.parametrize("lookups_live", [True, False])
 def test_status_names_an_older_full_reads_date_only_while_lookups_answer_live(monkeypatch, capsys, lookups_live):
     """Owner's report (2026-12-22): the compile record said 281 of 281 from days ago while the live lookups
@@ -66,10 +71,13 @@ def test_status_names_an_older_full_reads_date_only_while_lookups_answer_live(mo
     monkeypatch.setattr(cli.ruleset, "get", lambda cfg: rs)
     for quiet in ("_print_health", "_print_attached_targets", "_print_this_machine", "_print_coding_agents"):
         monkeypatch.setattr(cli, quiet, lambda *args: None)
-    monkeypatch.setattr(cli, "_print_engine", lambda: None)   # never a real port in a test (LES-120)
     monkeypatch.setattr(cli, "print_community_status", lambda cfg: None)
+    connects = []   # never a real port in a test (LES-120): every connect is recorded and refused
+    monkeypatch.setattr(socket.socket, "connect", lambda self, address: connects.append(address) or _refuse())
+    monkeypatch.setattr(socket.socket, "connect_ex", lambda self, address: connects.append(address) or 1)
 
     assert cli._cmd_status(argparse.Namespace()) == 0
+    assert connects == []
 
     (line,) = [text for text in capsys.readouterr().out.splitlines() if "verified graph:" in text]
     day = datetime.fromtimestamp(read_at, UTC)
