@@ -296,6 +296,22 @@ def test_the_private_reach_guard_sees_aliases_and_defaults():
     assert not _foreign_private_reaches(path, "from .. import ruleset\nx = ruleset.browse_page.page_response\n")
 
 
+def test_the_private_reach_guard_sees_absolute_imports_of_the_plugin():
+    """Self-test (the review, Low): an absolute import of the plugin (``plugins.blackbox.<pkg>``, or the name the
+    plugin loader gives it, ``hermes_plugins.blackbox.<pkg>``) is mapped to its package as a relative one is: a
+    ``from`` import, an ``import … as`` and a bare ``import`` read through its full dotted name are each caught; the
+    file's own package and a public name are not."""
+    path = PLUGIN / "dashboard" / "example.py"
+    assert _foreign_private_reaches(path, "from plugins.blackbox.ruleset import browse_page\n_x = browse_page._entries\n")
+    assert _foreign_private_reaches(path, "from plugins.blackbox import ruleset\n_x = ruleset.browse_page._entries\n")
+    assert _foreign_private_reaches(path, "import plugins.blackbox.kernel.code_signing as s\ndef f(run=s._run): pass\n")
+    assert _foreign_private_reaches(path, "import plugins.blackbox.ruleset\n_x = plugins.blackbox.ruleset._entries\n")
+    assert _foreign_private_reaches(path, "from hermes_plugins.blackbox.ruleset import browse_page\n_x = browse_page._e\n")
+    assert not _foreign_private_reaches(path, "from plugins.blackbox.dashboard import graph_pages\n_x = graph_pages._own\n")
+    assert not _foreign_private_reaches(path, "import plugins.blackbox.dashboard\n_x = plugins.blackbox.dashboard._own\n")
+    assert not _foreign_private_reaches(path, "from plugins.blackbox import ruleset\nx = ruleset.browse_page.page_response\n")
+
+
 # ------------------------------------------------------------------------- SIZE
 
 
