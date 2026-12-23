@@ -6,6 +6,15 @@ Every record the API sends or takes. A client keeps any field it does not know y
 
 Back to [the reference](README.md).
 
+## AddressBlock
+
+Refuse an address inbound for *minutes* (5 to 10080; 60 when not given): applies at once (it only protects more). Never this machine's own address.
+
+| Field | Type | Always there |
+|---|---|---|
+| `ip` | text | yes |
+| `minutes` | whole number | no |
+
 ## AddressUnblock
 
 Unblock one address (that waits for the person).
@@ -916,17 +925,35 @@ One public blocklist: its id and name, how many names it holds, its ``problem`` 
 
 ## RemoteAccess
 
-Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked (``lock``, the saved setting) and whether that lock is in force now (``lock_active``, as the helper measured it), the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins.
+Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked (``lock``, the saved setting) and whether that lock is in force now (``lock_active``, as the helper measured it), the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins; the live sessions, the recent alerts, the failed logins per minute over the last half hour (oldest first), the remote services, and the remote-control apps and tunnels running.
 
 | Field | Type | Always there |
 |---|---|---|
+| `apps` | list of [RemoteTool](records.md#remotetool) | no |
 | `auto_block` | [AutoBlock](records.md#autoblock) | no |
 | `blocked` | list of [BlockedAddress](records.md#blockedaddress) | no |
 | `brute_force` | [BruteForce](records.md#bruteforce) | no |
 | `failed_logins` | list of [FailedLogin](records.md#failedlogin) | no |
+| `failed_timeline` | list of whole number | no |
 | `lock` | true or false | no |
 | `lock_active` | true or false | no |
+| `recent` | list of [RemoteAlert](records.md#remotealert) | no |
+| `services` | list of [RemoteService](records.md#remoteservice) | no |
+| `sessions` | list of [RemoteSession](records.md#remotesession) | no |
+| `tunnels` | list of [RemoteTool](records.md#remotetool) | no |
 | `watching` | true or false | no |
+
+## RemoteAlert
+
+One recent remote-access event: its kind, when, how serious, one sentence, and the address it names ("" none).
+
+| Field | Type | Always there |
+|---|---|---|
+| `at` | number | no |
+| `kind` | text | yes |
+| `remote_ip` | text | no |
+| `severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no |
+| `text` | text | no |
 
 ## RemoteLock
 
@@ -937,6 +964,47 @@ What a remote write answers: the lock, the automatic block's settings and the bl
 | `blocked` | list of [BlockedAddress](records.md#blockedaddress) | no |
 | `brute_force` | [BruteForce](records.md#bruteforce) | no |
 | `lock` | true or false | no |
+
+## RemoteProcess
+
+A process running in a remote session: its process id, its name and its executable's path (never its arguments).
+
+| Field | Type | Always there |
+|---|---|---|
+| `name` | text | no |
+| `path` | text | no |
+| `pid` | whole number | yes |
+
+## RemoteService
+
+One way into this machine the system can switch on (Remote Login, Screen Sharing …): its id, its name, on or off.
+
+| Field | Type | Always there |
+|---|---|---|
+| `id` | text | yes |
+| `label` | text | no |
+| `on` | true or false | no |
+
+## RemoteSession
+
+One remote session into this machine now: its id (what ``end_session`` names), how it came in (``how``: ssh, tailscale-ssh, screen-sharing, remote-desktop, smb, remote-apple-events) and that in words, how it logged in, the key it used, the user, the remote address and port, this machine's port, the session's process, when it started (unix seconds), how long it has run (seconds), who it is, and the processes in it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `duration` | whole number | no |
+| `fingerprint` | text | no |
+| `how` | text | no |
+| `how_label` | text | no |
+| `id` | text | yes |
+| `local_port` | whole number | no |
+| `method` | text | no |
+| `pid` | whole number | no |
+| `processes` | list of [RemoteProcess](records.md#remoteprocess) | no |
+| `remote_ip` | text | no |
+| `remote_port` | whole number | no |
+| `started` | number | no |
+| `user` | text | no |
+| `who` | [RemoteWho](records.md#remotewho) or null | no |
 
 ## RemoteSettingsChange
 
@@ -949,6 +1017,29 @@ Lock or unlock remote access, switch the automatic block on or off, and/or set i
 | `brute_force_failures` | whole number or null | no |
 | `brute_force_window_minutes` | whole number or null | no |
 | `lock` | true or false or null | no |
+
+## RemoteTool
+
+A remote-control app (TeamViewer, AnyDesk …) or a tunnel (ngrok, an SSH port forward …) found running: its id and name, which it is, its processes, whether it holds a connection or listens now, and the local ports it listens on (a forward's).
+
+| Field | Type | Always there |
+|---|---|---|
+| `active` | true or false | no |
+| `id` | text | yes |
+| `kind` | `app` \| `tunnel` | no |
+| `name` | text | no |
+| `pids` | list of whole number | no |
+| `ports` | list of whole number | no |
+
+## RemoteWho
+
+Who a remote session comes from: its address, and the names this machine knows for it (its Tailscale name, its host name; "" when none).
+
+| Field | Type | Always there |
+|---|---|---|
+| `host` | text | no |
+| `ip` | text | yes |
+| `tailscale_name` | text | no |
 
 ## RestartNeeded
 
@@ -1038,6 +1129,23 @@ An agent a rule may name, and whether it runs in the sandbox.
 | `id` | text | yes |
 | `name` | text | no |
 | `sandboxed` | true or false | no |
+
+## SessionEnd
+
+End a live remote session (its ``RemoteSession.id``); the system protection helper ends it.
+
+| Field | Type | Always there |
+|---|---|---|
+| `session_id` | text | yes |
+
+## SessionEndRequested
+
+The helper was asked to end this session.
+
+| Field | Type | Always there |
+|---|---|---|
+| `requested` | true or false | no |
+| `session_id` | text | no |
 
 ## Settings
 

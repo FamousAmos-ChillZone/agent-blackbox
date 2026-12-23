@@ -101,6 +101,14 @@ class NetworkShield(_Namespace):
                                                 ("brute_force_block_minutes", block_minutes)) if value is not None}
         return self._change(_op("shields.network.remote_settings"), body, models.RemoteLock)
 
+    def end_session(self, session_id: str) -> Change[models.SessionEndRequested]:
+        """End a live remote session (its ``RemoteSession.id``): at once, the system protection helper ends it."""
+        return self._change(_op("shields.network.end_session"), {"session_id": session_id}, models.SessionEndRequested)
+
+    def block_address(self, ip: str, minutes: int = 60) -> Change[models.RemoteLock]:
+        """Refuse *ip* inbound for *minutes* (5 to 10080): at once, it only protects more."""
+        return self._change(_op("shields.network.block_address"), {"ip": ip, "minutes": minutes}, models.RemoteLock)
+
     def unblock(self, ip: str) -> Change[models.RemoteLock]:
         """Unblock an address the automatic block blocked (that waits for the person)."""
         return self._change(_op("shields.network.unblock"), {"ip": ip}, models.RemoteLock)

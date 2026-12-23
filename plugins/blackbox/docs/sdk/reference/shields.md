@@ -180,6 +180,36 @@ Let a key that can log in here log in over SSH (that waits for the person).
 |---|---|---|---|---|
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
+## `shields.network.block_address`
+
+`POST /api/v1/shields/network-shield/remote/block`
+
+Refuse an address inbound for some minutes (at once: it only protects more); answers the remote lock.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes
+- **Takes:** [AddressBlock](records.md#addressblock)
+- **Answers:** [RemoteLock](records.md#remotelock)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
+## `shields.network.end_session`
+
+`POST /api/v1/shields/network-shield/remote/sessions/end`
+
+End a live remote session (the system protection helper ends it; at once: it only protects more).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes
+- **Takes:** [SessionEnd](records.md#sessionend)
+- **Answers:** [SessionEndRequested](records.md#sessionendrequested)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `shields.network.freeze`
 
 `GET /api/v1/shields/network-shield/freeze`

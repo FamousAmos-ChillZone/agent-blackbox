@@ -21,6 +21,21 @@
       }
     },
     "schemas": {
+      "AddressBlock": {
+        "description": "Refuse an address inbound for *minutes* (5 to 10080; 60 when not given): applies at once (it only protects more). Never this machine's own address.",
+        "properties": {
+          "ip": {
+            "type": "string"
+          },
+          "minutes": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ip"
+        ],
+        "type": "object"
+      },
       "AddressUnblock": {
         "description": "Unblock one address (that waits for the person).",
         "properties": {
@@ -2301,8 +2316,14 @@
         "type": "object"
       },
       "RemoteAccess": {
-        "description": "Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked (``lock``, the saved setting) and whether that lock is in force now (``lock_active``, as the helper measured it), the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins.",
+        "description": "Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked (``lock``, the saved setting) and whether that lock is in force now (``lock_active``, as the helper measured it), the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins; the live sessions, the recent alerts, the failed logins per minute over the last half hour (oldest first), the remote services, and the remote-control apps and tunnels running.",
         "properties": {
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/RemoteTool"
+            },
+            "type": "array"
+          },
           "auto_block": {
             "$ref": "#/components/schemas/AutoBlock"
           },
@@ -2321,16 +2342,77 @@
             },
             "type": "array"
           },
+          "failed_timeline": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
           "lock": {
             "type": "boolean"
           },
           "lock_active": {
             "type": "boolean"
           },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/RemoteAlert"
+            },
+            "type": "array"
+          },
+          "services": {
+            "items": {
+              "$ref": "#/components/schemas/RemoteService"
+            },
+            "type": "array"
+          },
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/RemoteSession"
+            },
+            "type": "array"
+          },
+          "tunnels": {
+            "items": {
+              "$ref": "#/components/schemas/RemoteTool"
+            },
+            "type": "array"
+          },
           "watching": {
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "RemoteAlert": {
+        "description": "One recent remote-access event: its kind, when, how serious, one sentence, and the address it names (\"\" none).",
+        "properties": {
+          "at": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "remote_ip": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "info",
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind"
+        ],
         "type": "object"
       },
       "RemoteLock": {
@@ -2349,6 +2431,103 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "RemoteProcess": {
+        "description": "A process running in a remote session: its process id, its name and its executable's path (never its arguments).",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pid"
+        ],
+        "type": "object"
+      },
+      "RemoteService": {
+        "description": "One way into this machine the system can switch on (Remote Login, Screen Sharing …): its id, its name, on or off.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "RemoteSession": {
+        "description": "One remote session into this machine now: its id (what ``end_session`` names), how it came in (``how``: ssh, tailscale-ssh, screen-sharing, remote-desktop, smb, remote-apple-events) and that in words, how it logged in, the key it used, the user, the remote address and port, this machine's port, the session's process, when it started (unix seconds), how long it has run (seconds), who it is, and the processes in it.",
+        "properties": {
+          "duration": {
+            "type": "integer"
+          },
+          "fingerprint": {
+            "type": "string"
+          },
+          "how": {
+            "type": "string"
+          },
+          "how_label": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "local_port": {
+            "type": "integer"
+          },
+          "method": {
+            "type": "string"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "processes": {
+            "items": {
+              "$ref": "#/components/schemas/RemoteProcess"
+            },
+            "type": "array"
+          },
+          "remote_ip": {
+            "type": "string"
+          },
+          "remote_port": {
+            "type": "integer"
+          },
+          "started": {
+            "type": "number"
+          },
+          "user": {
+            "type": "string"
+          },
+          "who": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RemoteWho"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id"
+        ],
         "type": "object"
       },
       "RemoteSettingsChange": {
@@ -2405,6 +2584,61 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "RemoteTool": {
+        "description": "A remote-control app (TeamViewer, AnyDesk …) or a tunnel (ngrok, an SSH port forward …) found running: its id and name, which it is, its processes, whether it holds a connection or listens now, and the local ports it listens on (a forward's).",
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "app",
+              "tunnel"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "ports": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "RemoteWho": {
+        "description": "Who a remote session comes from: its address, and the names this machine knows for it (its Tailscale name, its host name; \"\" when none).",
+        "properties": {
+          "host": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "tailscale_name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ip"
+        ],
         "type": "object"
       },
       "RestartNeeded": {
@@ -2597,6 +2831,30 @@
         "required": [
           "id"
         ],
+        "type": "object"
+      },
+      "SessionEnd": {
+        "description": "End a live remote session (its ``RemoteSession.id``); the system protection helper ends it.",
+        "properties": {
+          "session_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "session_id"
+        ],
+        "type": "object"
+      },
+      "SessionEndRequested": {
+        "description": "The helper was asked to end this session.",
+        "properties": {
+          "requested": {
+            "type": "boolean"
+          },
+          "session_id": {
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "Settings": {
@@ -7808,6 +8066,114 @@
           }
         ],
         "summary": "Remote access to this machine: its lock, the automatic block, blocked addresses and failed logins.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/remote/block": {
+      "post": {
+        "operationId": "shields.network.block_address",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddressBlock"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoteLock"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Refuse an address inbound for some minutes (at once: it only protects more); answers the remote lock.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/remote/sessions/end": {
+      "post": {
+        "operationId": "shields.network.end_session",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionEnd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionEndRequested"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "End a live remote session (the system protection helper ends it; at once: it only protects more).",
         "tags": [
           "shields"
         ],

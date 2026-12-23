@@ -50,6 +50,8 @@ NETWORK_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for na
     "shields.network.accept_list_size": _change("accept_list_size", "ListSizeAcceptance", many=True),
     "shields.network.remote_settings": _change("remote_settings", "RemoteSettingsChange"),
     "shields.network.unblock": _change("unblock", "AddressUnblock"),
+    "shields.network.end_session": _change("end_session", "SessionEnd"),
+    "shields.network.block_address": _change("block_address", "AddressBlock"),
 }.items()}
 
 __all__ = ["NETWORK_HANDLERS"]

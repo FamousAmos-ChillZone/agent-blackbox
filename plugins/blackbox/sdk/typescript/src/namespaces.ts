@@ -362,6 +362,14 @@ export class NetworkShield extends Namespace {
     return this.change(op("shields.network.remote_settings"),
                        Object.fromEntries(fields.filter(([, value]) => value !== undefined)));
   }
+  /** End a live remote session (its `RemoteSession.id`): at once, the system protection helper ends it. */
+  endSession(sessionId: string): Promise<Change<m.SessionEndRequested>> {
+    return this.change(op("shields.network.end_session"), { session_id: sessionId });
+  }
+  /** Refuse `ip` inbound for `minutes` (5 to 10080): at once, it only protects more. */
+  blockAddress(ip: string, minutes = 60): Promise<Change<m.RemoteLock>> {
+    return this.change(op("shields.network.block_address"), { ip, minutes });
+  }
   /** Unblock an address the automatic block blocked (that waits for the person). */
   unblock(ip: string): Promise<Change<m.RemoteLock>> { return this.change(op("shields.network.unblock"), { ip }); }
 }

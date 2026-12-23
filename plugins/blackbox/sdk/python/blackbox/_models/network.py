@@ -121,10 +121,82 @@ class FailedLogin(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
-class RemoteAccess(_Record):
-    """Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked (``lock``, the saved setting) and whether that lock is in force now (``lock_active``, as the helper measured it), the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins."""
+class RemoteWho(_Record):
+    """Who a remote session comes from: its address, and the names this machine knows for it (its Tailscale name, its host name; "" when none)."""
 
-    _NESTED: ClassVar[dict[str, type]] = {"brute_force": BruteForce, "auto_block": AutoBlock, "blocked": BlockedAddress, "failed_logins": FailedLogin}
+    ip: str = ""
+    tailscale_name: str = ''
+    host: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class RemoteProcess(_Record):
+    """A process running in a remote session: its process id, its name and its executable's path (never its arguments)."""
+
+    pid: int = 0
+    name: str = ''
+    path: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class RemoteSession(_Record):
+    """One remote session into this machine now: its id (what ``end_session`` names), how it came in (``how``: ssh, tailscale-ssh, screen-sharing, remote-desktop, smb, remote-apple-events) and that in words, how it logged in, the key it used, the user, the remote address and port, this machine's port, the session's process, when it started (unix seconds), how long it has run (seconds), who it is, and the processes in it."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"who": RemoteWho, "processes": RemoteProcess}
+
+    id: str = ""
+    how: str = ''
+    how_label: str = ''
+    method: str = ''
+    fingerprint: str = ''
+    user: str = ''
+    remote_ip: str = ''
+    remote_port: int = 0
+    local_port: int = 0
+    pid: int = 0
+    started: float = 0.0
+    duration: int = 0
+    who: Optional[RemoteWho] = None
+    processes: tuple[RemoteProcess, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class RemoteAlert(_Record):
+    """One recent remote-access event: its kind, when, how serious, one sentence, and the address it names ("" none)."""
+
+    kind: str = ""
+    at: float = 0.0
+    severity: str = 'info'
+    text: str = ''
+    remote_ip: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class RemoteService(_Record):
+    """One way into this machine the system can switch on (Remote Login, Screen Sharing …): its id, its name, on or off."""
+
+    id: str = ""
+    label: str = ''
+    on: bool = False
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class RemoteTool(_Record):
+    """A remote-control app (TeamViewer, AnyDesk …) or a tunnel (ngrok, an SSH port forward …) found running: its id and name, which it is, its processes, whether it holds a connection or listens now, and the local ports it listens on (a forward's)."""
+
+    id: str = ""
+    name: str = ''
+    kind: str = 'app'
+    pids: tuple[int, ...] = ()
+    active: bool = False
+    ports: tuple[int, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class RemoteAccess(_Record):
+    """Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked (``lock``, the saved setting) and whether that lock is in force now (``lock_active``, as the helper measured it), the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins; the live sessions, the recent alerts, the failed logins per minute over the last half hour (oldest first), the remote services, and the remote-control apps and tunnels running."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"brute_force": BruteForce, "auto_block": AutoBlock, "blocked": BlockedAddress, "failed_logins": FailedLogin, "sessions": RemoteSession, "recent": RemoteAlert, "services": RemoteService, "apps": RemoteTool, "tunnels": RemoteTool}
 
     watching: bool = False
     lock: bool = False
@@ -133,6 +205,12 @@ class RemoteAccess(_Record):
     auto_block: AutoBlock = field(default_factory=AutoBlock)
     blocked: tuple[BlockedAddress, ...] = ()
     failed_logins: tuple[FailedLogin, ...] = ()
+    sessions: tuple[RemoteSession, ...] = ()
+    recent: tuple[RemoteAlert, ...] = ()
+    failed_timeline: tuple[int, ...] = ()
+    services: tuple[RemoteService, ...] = ()
+    apps: tuple[RemoteTool, ...] = ()
+    tunnels: tuple[RemoteTool, ...] = ()
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -144,6 +222,29 @@ class RemoteLock(_Record):
     lock: bool = False
     brute_force: BruteForce = field(default_factory=BruteForce)
     blocked: tuple[BlockedAddress, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class SessionEnd(_Record):
+    """End a live remote session (its ``RemoteSession.id``); the system protection helper ends it."""
+
+    session_id: str = ""
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class SessionEndRequested(_Record):
+    """The helper was asked to end this session."""
+
+    requested: bool = True
+    session_id: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class AddressBlock(_Record):
+    """Refuse an address inbound for *minutes* (5 to 10080; 60 when not given): applies at once (it only protects more). Never this machine's own address."""
+
+    ip: str = ""
+    minutes: int = 60
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -231,4 +332,4 @@ class Unfreeze(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["AddressUnblock", "AppConnection", "AppTraffic", "AutoBlock", "BlockedAddress", "BruteForce", "DiskUse", "FailedLogin", "Freeze", "ListSizeAcceptance", "NetworkTraffic", "PublicList", "RemoteAccess", "RemoteLock", "RemoteSettingsChange", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshSettingsChange", "SystemStatus", "Unfreeze"]
+__all__ = ["AddressBlock", "AddressUnblock", "AppConnection", "AppTraffic", "AutoBlock", "BlockedAddress", "BruteForce", "DiskUse", "FailedLogin", "Freeze", "ListSizeAcceptance", "NetworkTraffic", "PublicList", "RemoteAccess", "RemoteAlert", "RemoteLock", "RemoteProcess", "RemoteService", "RemoteSession", "RemoteSettingsChange", "RemoteTool", "RemoteWho", "SessionEnd", "SessionEndRequested", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshSettingsChange", "SystemStatus", "Unfreeze"]

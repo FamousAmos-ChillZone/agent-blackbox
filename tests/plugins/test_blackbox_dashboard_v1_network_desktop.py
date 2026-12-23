@@ -17,6 +17,15 @@ Batch 2, SSH access:
   companion app's SSH cards show them today from the shield's own route, owner only (DEC-298: never a screen that
   shows less);
 * approving a key takes the label the person gives it, sent to the shield as its own body.
+
+Batch 3, remote access:
+
+* the view carries the live sessions (who, how, the key, the ports, since when, and the processes in them: names and
+  executable paths, never arguments), the recent remote-access alerts, the failed logins per minute, the remote
+  services with their labels, and the remote-control apps and tunnels found running;
+* the owner ends a session and blocks an address: each reaches the shield with exactly its own body and applies at
+  once (both only protect more: Network Shield's judge holds neither); an unknown session is the shield's own 404;
+  an agent is refused both and nothing reaches the shield.
 """
 
 from __future__ import annotations
@@ -121,3 +130,83 @@ def test_approving_a_key_takes_its_label(ssh_v1):
     assert load_blackbox("approvals").STORE.approve_confirmed(held.json()["approval"]["id"])
     assert _send(ssh_v1, "POST", "ssh/keys/approve", body).status_code == 200
     assert ssh_v1.sent == [("ssh-key-approve", {"fingerprint": "SHA256:k1", "users": ["me"], "label": "work laptop"})]
+
+
+SESSION = {"id": "ssh-812-192.168.64.1-52344", "how": "ssh", "how_label": "SSH", "method": "publickey",
+           "fingerprint": "SHA256:k1", "ca_fingerprint": "", "user": "admin", "remote_ip": "192.168.64.1",
+           "remote_port": 52344, "local_port": 22, "pid": 812, "started": 100.0, "duration": 60,
+           "who": {"ip": "192.168.64.1", "tailscale_name": "", "host": "laptop.local"},
+           "processes": [{"pid": 813, "name": "zsh", "path": "/bin/zsh"}]}
+REMOTE_FULL = {**REMOTE, "sessions": [SESSION],
+               "recent": [{"kind": "remote-auth-failed", "ts": 7.0, "severity": "medium",
+                           "text": "A login failed from 203.0.113.9", "remote_ip": "203.0.113.9"}],
+               "failed_timeline": [0, 2, 1], "services": {"remote_login": True, "screen_sharing": False},
+               "service_labels": {"remote_login": "Remote Login (SSH)", "screen_sharing": "Screen Sharing"},
+               "apps": [{"id": "anydesk", "name": "AnyDesk", "kind": "app", "pids": [900], "active": True}],
+               "tunnels": [{"id": "ssh-forward-901", "name": "SSH port forwarding", "kind": "tunnel", "pids": [901],
+                            "active": True, "ports": [8080]}], "lock_active": False}
+
+
+@pytest.fixture()
+def remote_v1(tmp_path, monkeypatch):
+    v1 = network_v1(tmp_path, monkeypatch, reads={"remote-access": REMOTE_FULL})
+    api = load_blackbox("shields.network.api").API
+
+    def writer(name, answer):
+        def write(_context, body):
+            v1.sent.append((name, dict(body)))
+            return answer
+        return write
+    monkeypatch.setitem(api.writes, "end-session", writer("end-session", {"requested": True,
+                                                                          "session_id": SESSION["id"]}))
+    monkeypatch.setitem(api.writes, "block-address", writer("block-address", {"lock": False, "brute_force": REMOTE["brute_force"],
+                                                                               "blocked": [{"ip": "198.51.100.3", "reason": "blocked by you",
+                                                                                            "until": 999.0}]}))
+    return v1
+
+
+def test_the_remote_view_carries_its_sessions_alerts_timeline_services_apps_and_tunnels(remote_v1):
+    remote = _send(remote_v1, "GET", "remote").json()
+    assert remote["sessions"] == [{
+        "id": SESSION["id"], "how": "ssh", "how_label": "SSH", "method": "publickey", "fingerprint": "SHA256:k1",
+        "user": "admin", "remote_ip": "192.168.64.1", "remote_port": 52344, "local_port": 22, "pid": 812,
+        "started": 100.0, "duration": 60, "who": {"ip": "192.168.64.1", "tailscale_name": "", "host": "laptop.local"},
+        "processes": [{"pid": 813, "name": "zsh", "path": "/bin/zsh"}]}]
+    assert remote["recent"] == [{"kind": "remote-auth-failed", "at": 7.0, "severity": "medium",
+                                 "text": "A login failed from 203.0.113.9", "remote_ip": "203.0.113.9"}]
+    assert remote["failed_timeline"] == [0, 2, 1]
+    assert remote["services"] == [{"id": "remote_login", "label": "Remote Login (SSH)", "on": True},
+                                  {"id": "screen_sharing", "label": "Screen Sharing", "on": False}]
+    assert remote["apps"] == [{"id": "anydesk", "name": "AnyDesk", "kind": "app", "pids": [900], "active": True,
+                               "ports": []}]
+    assert remote["tunnels"] == [{"id": "ssh-forward-901", "name": "SSH port forwarding", "kind": "tunnel",
+                                  "pids": [901], "active": True, "ports": [8080]}]
+
+
+def test_the_owner_ends_a_session_at_once_with_the_shields_body(remote_v1):
+    answer = _send(remote_v1, "POST", "remote/sessions/end", {"session_id": SESSION["id"]})
+    assert answer.status_code == 200, answer.text
+    assert answer.json() == {"requested": True, "session_id": SESSION["id"]}
+    assert remote_v1.sent == [("end-session", {"session_id": SESSION["id"]})]
+
+
+def test_an_unknown_session_is_the_shields_own_404(remote_v1, monkeypatch):
+    api = load_blackbox("shields.network.api")
+    monkeypatch.setitem(api.API.writes, "end-session", lambda _c, _b: (_ for _ in ()).throw(
+        api.ShieldApiError(404, "That session has already ended.")))
+    answer = _send(remote_v1, "POST", "remote/sessions/end", {"session_id": "ssh-1-192.0.2.1-1"})
+    assert answer.status_code == 404 and answer.json()["error"]["message"] == "That session has already ended."
+
+
+def test_the_owner_blocks_an_address_at_once_with_the_shields_body(remote_v1):
+    answer = _send(remote_v1, "POST", "remote/block", {"ip": "198.51.100.3", "minutes": 120})
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["blocked"][0]["ip"] == "198.51.100.3"
+    assert remote_v1.sent == [("block-address", {"ip": "198.51.100.3", "minutes": 120})]
+
+
+def test_an_agent_is_refused_ending_a_session_and_blocking_an_address(remote_v1):
+    for path, body in (("remote/sessions/end", {"session_id": SESSION["id"]}), ("remote/block", {"ip": "198.51.100.3"})):
+        as_agent(remote_v1)
+        assert remote_v1.client.post(BASE + path, json=body).status_code == 403, path
+    assert remote_v1.sent == []

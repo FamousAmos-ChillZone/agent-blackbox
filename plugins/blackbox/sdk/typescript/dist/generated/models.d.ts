@@ -918,7 +918,59 @@ export interface FailedLogin {
     users?: readonly string[];
     last?: number;
 }
-/** Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked (``lock``, the saved setting) and whether that lock is in force now (``lock_active``, as the helper measured it), the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins. */
+/** Who a remote session comes from: its address, and the names this machine knows for it (its Tailscale name, its host name; "" when none). */
+export interface RemoteWho {
+    ip: string;
+    tailscale_name?: string;
+    host?: string;
+}
+/** A process running in a remote session: its process id, its name and its executable's path (never its arguments). */
+export interface RemoteProcess {
+    pid: number;
+    name?: string;
+    path?: string;
+}
+/** One remote session into this machine now: its id (what ``end_session`` names), how it came in (``how``: ssh, tailscale-ssh, screen-sharing, remote-desktop, smb, remote-apple-events) and that in words, how it logged in, the key it used, the user, the remote address and port, this machine's port, the session's process, when it started (unix seconds), how long it has run (seconds), who it is, and the processes in it. */
+export interface RemoteSession {
+    id: string;
+    how?: string;
+    how_label?: string;
+    method?: string;
+    fingerprint?: string;
+    user?: string;
+    remote_ip?: string;
+    remote_port?: number;
+    local_port?: number;
+    pid?: number;
+    started?: number;
+    duration?: number;
+    who?: RemoteWho | null;
+    processes?: readonly RemoteProcess[];
+}
+/** One recent remote-access event: its kind, when, how serious, one sentence, and the address it names ("" none). */
+export interface RemoteAlert {
+    kind: string;
+    at?: number;
+    severity?: "info" | "low" | "medium" | "high" | "critical";
+    text?: string;
+    remote_ip?: string;
+}
+/** One way into this machine the system can switch on (Remote Login, Screen Sharing …): its id, its name, on or off. */
+export interface RemoteService {
+    id: string;
+    label?: string;
+    on?: boolean;
+}
+/** A remote-control app (TeamViewer, AnyDesk …) or a tunnel (ngrok, an SSH port forward …) found running: its id and name, which it is, its processes, whether it holds a connection or listens now, and the local ports it listens on (a forward's). */
+export interface RemoteTool {
+    id: string;
+    name?: string;
+    kind?: "app" | "tunnel";
+    pids?: readonly number[];
+    active?: boolean;
+    ports?: readonly number[];
+}
+/** Remote access to this machine: whether the helper reports it (``watching``), whether remote access is locked (``lock``, the saved setting) and whether that lock is in force now (``lock_active``, as the helper measured it), the automatic block (its settings and whether it is in force), the addresses it blocked and the failed logins; the live sessions, the recent alerts, the failed logins per minute over the last half hour (oldest first), the remote services, and the remote-control apps and tunnels running. */
 export interface RemoteAccess {
     watching?: boolean;
     lock?: boolean;
@@ -927,12 +979,32 @@ export interface RemoteAccess {
     auto_block?: AutoBlock;
     blocked?: readonly BlockedAddress[];
     failed_logins?: readonly FailedLogin[];
+    sessions?: readonly RemoteSession[];
+    recent?: readonly RemoteAlert[];
+    failed_timeline?: readonly number[];
+    services?: readonly RemoteService[];
+    apps?: readonly RemoteTool[];
+    tunnels?: readonly RemoteTool[];
 }
 /** What a remote write answers: the lock, the automatic block's settings and the blocked addresses. */
 export interface RemoteLock {
     lock?: boolean;
     brute_force?: BruteForce;
     blocked?: readonly BlockedAddress[];
+}
+/** End a live remote session (its ``RemoteSession.id``); the system protection helper ends it. */
+export interface SessionEnd {
+    session_id: string;
+}
+/** The helper was asked to end this session. */
+export interface SessionEndRequested {
+    requested?: boolean;
+    session_id?: string;
+}
+/** Refuse an address inbound for *minutes* (5 to 10080; 60 when not given): applies at once (it only protects more). Never this machine's own address. */
+export interface AddressBlock {
+    ip: string;
+    minutes?: number;
 }
 /** Set SSH access's ``level`` (lowering it waits for the person) and/or remove stored approvals that are not in force, by their ``text`` (at once). */
 export interface SshSettingsChange {
