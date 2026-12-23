@@ -223,6 +223,9 @@ def test_a_judgement_that_holds_the_interpreter_is_stopped_at_the_budget_and_the
     assert json.loads(done.stdout)["decision"] == "deny" and "could not check this action in time" in done.stdout
     assert took < judge_here.BUDGET_SECONDS + 2.0
     wait_until(lambda: _gone(int(mark.read_text(encoding="utf-8"))), timeout=10)   # nothing is left running
+    # WHY wait: the late call's record is written after the answer, off the critical path, so it can land after the
+    # judging process is gone (the Mac, about 1 run in 2).
+    wait_until(lambda: any(spool.folder().glob("*.json")), timeout=10)
     kept = [json.loads(path.read_text(encoding="utf-8")) for path in spool.folder().glob("*.json")]
     assert len(kept) == 1 and kept[0]["late"] is True and kept[0]["decided"] == "block"   # and it is on record
 
