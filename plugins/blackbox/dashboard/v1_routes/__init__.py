@@ -56,6 +56,11 @@ HANDLERS = {**READ_HANDLERS, **CHANGE_HANDLERS, **FILE_HANDLERS, **CONVERSATION_
 DELEGATED = frozenset({"hooks.event"} | {route.operation for route in engine.contract.ROUTES if route.internal})
 
 PREFIX = "/api/v1"
+#: How long one caller lookup may take before the request is answered as an unidentified caller (could-not-tell).
+#: WHY 2 s: a lookup reads the process table in milliseconds; seconds means a machine too loaded to tell anyone apart.
+LOOKUP_SECONDS = 2.0
+#: How many caller lookups run at once, on threads of their own: never more of the shared worker pool than this.
+LOOKUPS_AT_ONCE = 8
 #: The most of a POST body read on every route but the check's. WHY 1 MiB: above every inner cap a change has (the
 #: shield API's and the approval gate's 256 KiB), so no change read before is refused now, and 16 times less than
 #: the check's.
@@ -78,6 +83,27 @@ def publish(app: Any, port: int) -> None:
     record = {"api": "v1", "engine_version": constants.__version__, "port": int(port), "pid": os.getpid(),
               "started_at": int(time.time()), "instance_id": app.state.engine_instance}
     atomic_write(constants.blackbox_home() / RECORD_FILE, json.dumps(record) + "\n", mode=0o644)
+
+
+async def _caller(request: Any, state: Any) -> scope.Caller:
+    """*request*'s caller (``scope.resolve``) on a worker thread of the lookups' OWN (:data:`LOOKUPS_AT_ONCE` at most),
+    within :data:`LOOKUP_SECONDS`; a lookup that does not answer by then is could-not-tell: UNIDENTIFIED, never a
+    guessed scope (LES-159).
+
+    WHY its own threads and a limit: the lookup reads the process table (on Linux every ``/proc/*/fd``) — on the event
+    loop one slow lookup stopped every request (finding C) — and on the worker pool every handler shares, a flood of
+    slow ones would fill it (the security review's Low on C). A lookup past its time is left to end by itself and holds
+    its share until it does, so the flood stays bounded."""
+    import anyio
+    limiter = getattr(state, "v1_lookups", None)
+    if limiter is None:
+        limiter = state.v1_lookups = anyio.CapacityLimiter(LOOKUPS_AT_ONCE)
+    with anyio.move_on_after(LOOKUP_SECONDS):
+        return await anyio.to_thread.run_sync(scope.resolve, request, state.change_token, limiter=limiter,
+                                              abandon_on_cancel=True)
+    logger.warning("blackbox: a v1 caller lookup did not answer within %.1f s; answered as an unidentified caller",
+                   LOOKUP_SECONDS)
+    return scope.Caller(scope.UNIDENTIFIED, verified=False)
 
 
 def body_cap(operation: str) -> int:
@@ -116,9 +142,7 @@ async def _answer(route: Any, request: Any) -> Any:
         if delegate is None:
             return answers.error(request, 501, "internal", f"the engine does not serve {route.operation} yet")
         return await delegate(request)
-    # WHY a worker thread: the process lookup reads the process table (on Linux every /proc/*/fd); on the event
-    # loop one slow lookup stopped every other request (the review of the v1 routes, finding C)
-    caller = await run_in_threadpool(scope.resolve, request, state.change_token)
+    caller = await _caller(request, state)
     refusal = scope.admit(route, caller)
     if refusal:
         return answers.error(request, *refusal)
