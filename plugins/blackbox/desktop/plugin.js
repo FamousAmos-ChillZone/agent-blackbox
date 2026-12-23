@@ -3018,13 +3018,14 @@ const SETUP_COMMAND = 'hermes blackbox setup'
 // helper asks for the administrator password in a terminal (blackbox_terminal_here), so a fresh install
 // started from this page stops there and says to run the command in a terminal. What leaves the machine
 // before sharing: the DKG network, the node's one join request to the graph's owner (community/membership)
-// and the OSV package lookups (osv_lookup, on by default).
+// and the OSV package lookups (osv_lookup, on by default: only a pinned npm, PyPI, crates.io or RubyGems install
+// no graph rule covers, detection/detectors.py discover_dependency_candidates; Homebrew has no OSV ecosystem).
 const SETUP_DISCLOSURE = [
   ['package', 'Installs the OriginTrail DKG node from npm, checksum-verified, with a local graph store (Oxigraph, or Blazegraph when Docker runs). Node.js too, if it is missing.'],
   ['shield', "On macOS and Linux, installs Blackbox's system protection helper: a small service that runs as root for DNS Shield and the Threat Firewall, checked against the checksum this release carries. It needs your administrator password, typed in a terminal: on a new install, run the command below in a terminal."],
   ['globe', "Joins the DKG peer-to-peer network and downloads Umanitek's verified threat graph: about 30 minutes the first time. The graph takes about 16 GB; on macOS and Linux setup first checks for 20 GB of free disk."],
   ['play-circle', 'Starts the node and the Blackbox dashboard (127.0.0.1:9700) now and at every login.'],
-  ['lock', "Threat sharing stays off until you turn it on: no threat report leaves this machine before that. Some things do from the start: the node takes part in the DKG network and sends its address to the graph's owner to be let in to read the community's reports, and the name and version of each package an agent installs is looked up at osv.dev (you can turn that lookup off in Settings)."]
+  ['lock', "Threat sharing stays off until you turn it on: no threat report leaves this machine before that. Some things do from the start: the node takes part in the DKG network and sends its address to the graph's owner to be let in to read the community's reports, and when an agent installs a package at a set version from npm, PyPI, crates.io or RubyGems that the threat graph does not already cover, its name and version are looked up at osv.dev (never Homebrew; you can turn that lookup off in Settings)."]
 ]
 
 const fetchReadiness = () => (rest ? rest('/readiness') : Promise.resolve({ available: false }))
