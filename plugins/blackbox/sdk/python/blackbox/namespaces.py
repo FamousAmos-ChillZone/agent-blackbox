@@ -288,7 +288,7 @@ class Shields(_Namespace):
         return self._list(_op("shields.events", shield_id), models.ShieldEvent)
 
     def event(self, shield_id: str, event_id: str) -> models.ShieldEvent:
-        """One event whole (the person's request and the story that quotes it) by its ``event_id``, while the
+        """One event whole (the person's request and its story, which never quotes it) by its ``event_id``, while the
         person's conversation-text switch allows this program (else ``ScopeRefused``)."""
         return self._get(_op("shields.event", shield_id), models.ShieldEvent, event=event_id)
 

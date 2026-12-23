@@ -469,7 +469,7 @@ export class Shields extends Namespace {
   get(id: string): Promise<m.ShieldStatus> { return this.fetchOne(op("shields.get", id)); }
   /** The shield's local events report, newest first (never the person's request in a list). */
   events(id: string): Promise<Page<m.ShieldEvent>> { return this.fetchPage(op("shields.events", id)); }
-  /** One event whole (the person's request and the story that quotes it) by its `event_id`, while the person's
+  /** One event whole (the person's request and its story, which never quotes it) by its `event_id`, while the person's
    * conversation-text switch allows this program (else `ScopeRefused`). */
   event(id: string, eventId: string): Promise<m.ShieldEvent> { return this.fetchOne(op("shields.event", id), { event: eventId }); }
   /** What installed add-ons serve on this shield: each addition's method, query names and data's JSON Schema. */

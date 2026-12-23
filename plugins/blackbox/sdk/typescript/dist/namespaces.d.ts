@@ -368,7 +368,7 @@ export declare class Shields extends Namespace {
     get(id: string): Promise<m.ShieldStatus>;
     /** The shield's local events report, newest first (never the person's request in a list). */
     events(id: string): Promise<Page<m.ShieldEvent>>;
-    /** One event whole (the person's request and the story that quotes it) by its `event_id`, while the person's
+    /** One event whole (the person's request and its story, which never quotes it) by its `event_id`, while the person's
      * conversation-text switch allows this program (else `ScopeRefused`). */
     event(id: string, eventId: string): Promise<m.ShieldEvent>;
     /** What installed add-ons serve on this shield: each addition's method, query names and data's JSON Schema. */
