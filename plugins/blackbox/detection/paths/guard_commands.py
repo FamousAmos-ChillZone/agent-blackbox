@@ -58,9 +58,10 @@ _SWITCH_OFF = AnyOf(
     # setup's root step through the system's password window and the Set up click's ticket (DEC-355): the person's
     # click only. Running or importing them is refused (``-m …setup.elevate``, ``import_module('…setup.elevate…')``,
     # ``from …kernel import root_ticket``); reading, searching or testing their files is not (the file run by path is
-    # the protected plugin folder's).
+    # the protected plugin folder's). WHY {0,160}: an open-ended gap after each ``from … import`` re-reads the rest of
+    # the line from every start (quadratic: test_blackbox_linear_patterns); an import list is never that long.
     r"-m\s+[\w.]*\bsetup\.elevate\b|\bimport_module\(\s*['\"][\w.]*\bsetup\.elevate\b"
-    r"|\b(?:from|import)\s+[\w.]*\b(?:setup\.elevate|root_ticket)\b|\bfrom\s+[\w.]*\b(?:setup|kernel)\s+import\b[^;\n]*\b(?:elevate|root_ticket)\b",
+    r"|\b(?:from|import)\s+[\w.]*\b(?:setup\.elevate|root_ticket)\b|\bfrom\s+[\w.]*\b(?:setup|kernel)\s+import\b[^;\n]{0,160}\b(?:elevate|root_ticket)\b",
     _same_command(r"\bblackbox\s+(?:attach|setup)\b", "--no-(?:auto|protect)"),
     # The person's consent to share, and their reporter key, are theirs to give (argparse takes any
     # unambiguous prefix: ``--enable-s``, ``--cons``). The dashboard's switch waits for approval; this did not.

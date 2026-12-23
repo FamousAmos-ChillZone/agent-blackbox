@@ -39,6 +39,7 @@ TICKET_SECONDS = 120
 HELPER_NAME = "blackbox-netd"
 #: The most a ticket file holds (its five short fields).
 TICKET_BYTES = 4096
+_SHA256 = re.compile(r"[0-9a-f]{64}")
 _MACHINES = {"aarch64": "arm64", "arm64": "arm64", "x86_64": "x86_64", "amd64": "x86_64"}
 
 
@@ -75,11 +76,13 @@ def release() -> Release:
     system = {"Darwin": "darwin", "Linux": "linux"}.get(platform.system(), "")
     asset = f"{HELPER_NAME}-{system}-{_MACHINES.get(platform.machine().lower(), '')}"
     text = (_plugin() / "helper" / "release-manifest.txt").read_text(encoding="utf-8-sig")
-    version = re.search(r"^version (\S+)$", text, re.MULTILINE)
-    sha = re.search(rf"^([0-9a-f]{{64}})  {re.escape(asset)}$", text, re.MULTILINE)
+    lines = [line.strip() for line in text.splitlines()]
+    version = next((line.split(" ", 1)[1] for line in lines if line.startswith("version ")), "")
+    sha = next((line.split()[0] for line in lines if line.endswith(f"  {asset}") and len(line.split()) == 2
+                and _SHA256.fullmatch(line.split()[0])), "")
     if not (version and sha):
         raise ValueError(f"the release manifest names no helper for {asset}")
-    return Release(version.group(1), sha.group(1), asset)
+    return Release(version, sha, asset)
 
 
 def issue(action: str) -> Ticket:
