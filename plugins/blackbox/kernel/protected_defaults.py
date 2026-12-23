@@ -278,7 +278,15 @@ def private_store_paths(system: str = "") -> tuple[str, ...]:
     return stores + tuple(pattern for name in sandbox_closed_store_names(system) for pattern in (f"*/{name}", f"*/{name}/*"))
 
 
+#: Every agent's timeline and the prompt text the person had kept, below Blackbox's home: the dashboard's alone. The ONE
+#: list (LES-137) every agent sandbox closes to READS as well as writes (review, 1.10 whole-branch, security 10: the
+#: sandboxes closed Blackbox's home to writes only, so an agent could read other agents' timelines and kept prompts).
+#: An agent reads its own record through the engine (v1), never from these files. Relative to ``blackbox_home()``.
+AGENT_RECORD_PLACES: tuple[str, ...] = ("agent-hooks/instances",)
+
+
 __all__ = [
+    "AGENT_RECORD_PLACES",
     "BROWSER_CREDENTIAL_STORES",
     "BROWSER_PROFILE_PLACES",
     "BROWSER_PROFILE_ROOTS",

@@ -309,6 +309,7 @@ def _never(places: Places, home: str, runtime: str) -> list[str]:
     lines += [line.replace("hide-dir-glob ", "hide-glob ", 1) for line in _places("hide-dir", SESSION_SERVER_PLACES, home, runtime)]
     lines += _places("ro", (OWN_RUNTIME_FOLDER,), home, runtime)
     lines.append(_line("ro", CGROUP_TREE))
+    lines += [_line("hide-dir", path) for path in closing.agent_record_folders()]
     return lines
 
 
@@ -353,7 +354,7 @@ def placeholder_lines(places: Places, home: str) -> list[str]:
     (BB-LINUX-PENDING-7649fb, HIGH: one the person deleted after install was creatable by the next
     agent, and ran at their next login)."""
     folders, files = placeholders.every(places, home)
-    lines = [_line("placeholder-dir", folder) for folder in folders]
+    lines = [_line("placeholder-dir", folder) for folder in [*folders, *closing.agent_record_folders()]]
     for path in files:
         text, mode = placeholders.form(path, home)
         contents = text.encode("utf-8")

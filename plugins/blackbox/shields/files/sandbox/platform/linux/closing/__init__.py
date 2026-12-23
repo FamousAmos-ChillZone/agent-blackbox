@@ -30,7 +30,7 @@ from __future__ import annotations
 import dataclasses
 import os
 
-from .......kernel import protected_defaults, shell_path
+from .......kernel import constants, protected_defaults, shell_path
 from .... import own_places
 from ....places import Places
 
@@ -132,4 +132,13 @@ def shell_startup_open(places: Places, lifted: frozenset[str], home: str) -> Pla
                                           for name in ("startup_files", "no_write_files")})
 
 
-__all__ = ["HIDDEN", "HIDDEN_WHILE_ALONE", "READ_ONLY", "SHELL_STARTUP_PERMISSION", "apart", "hidden_folders", "must_close", "read_only_folders", "shell_startup_open", "whole"]
+def agent_record_folders() -> list[str]:
+    """Every agent's timeline and kept prompts as this home spells them (``kernel.protected_defaults``'s
+    ``AGENT_RECORD_PLACES`` below Blackbox's home, canonical: the kernel matches real paths). The profile hides each
+    and has the launcher make a missing one first, so an agent can neither read one nor create one the dashboard
+    would fill (review, 1.10 whole-branch, security 10)."""
+    home = constants.blackbox_home()
+    return [os.path.realpath(home / place) for place in protected_defaults.AGENT_RECORD_PLACES]
+
+
+__all__ = ["HIDDEN", "HIDDEN_WHILE_ALONE", "READ_ONLY", "SHELL_STARTUP_PERMISSION", "agent_record_folders", "apart", "hidden_folders", "must_close", "read_only_folders", "shell_startup_open", "whole"]
