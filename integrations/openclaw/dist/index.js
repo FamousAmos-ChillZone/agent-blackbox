@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:b159decb274ff022881c966ca55fb6e3e0c12ef55429b198c153064b8f6d0eb0 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:f21bb238da0e7472e60daef9efee8ba86aa536f303630329e6001aa6a6f4b58c */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3347,7 +3347,26 @@ var SECRET_VALUE_RULES = [
 ];
 var REDACTION_ONLY_RULES = [
   ["api-key", /\bsk-[A-Za-z0-9_-]{16,}/g],
-  ["github-token", /\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{16,}/g]
+  ["github-token", /\b(?:gh[pousr]|github_pat)_[A-Za-z0-9_]{16,}/g],
+  // A token glued to the letter before it: each provider's exact form (its distinctive prefix and length) with no
+  // boundary before it, as in Python (security finding 2026-12-23); ordinary words ending in a prefix's letters stay.
+  ["github-token", /(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{82,})/g],
+  ["anthropic-api-key", /sk-ant-[A-Za-z0-9_-]{20,}/g],
+  ["openai-api-key", /sk-proj-[A-Za-z0-9_-]{20,}|sk-[A-Za-z0-9]{48,}/g],
+  ["aws-access-key", /(?:AKIA|ASIA)[0-9A-Z]{16}(?![0-9A-Z])/g],
+  ["gitlab-token", /gl(?:pat|dt|rt|ptt)-[A-Za-z0-9_-]{20,}/g],
+  ["slack-token", /xox[baprs]-[A-Za-z0-9-]{10,}/g],
+  ["google-api-key", /AIza[0-9A-Za-z_-]{35}/g],
+  ["stripe-key", /(?:sk|rk)_live_[0-9a-zA-Z]{20,}/g],
+  ["huggingface-token", /hf_[A-Za-z0-9]{34,}/g],
+  // Shapes with no detection rule of their own, as in Python: OpenAI's service-account and admin keys, npm, PyPI,
+  // Slack's app and refresh tokens, Stripe's webhook secrets, DigitalOcean (a glued signed web token: gluedJwt, below).
+  ["openai-api-key", /sk-(?:svcacct|admin)-[A-Za-z0-9_-]{20,}/g],
+  ["npm-token", /npm_[A-Za-z0-9]{36,}/g],
+  ["pypi-token", /pypi-[A-Za-z0-9_-]{50,}/g],
+  ["slack-token", /xapp-[0-9]+-[A-Za-z0-9-]{10,}|xoxe(?:\.xox[bp])?-[0-9]+-[A-Za-z0-9-]{10,}/g],
+  ["stripe-key", /whsec_[A-Za-z0-9]{32,}/g],
+  ["digitalocean-token", /do[opr]_v1_[a-f0-9]{64}/g]
 ];
 var BEARER_RE = /Bearer\s+[A-Za-z0-9._~+/=-]+/gi;
 var SECRET_NAMES = "api[_-]?key|token|secret|password|passwd|credential|authorization|private[_-]?key|access[_-]?key";
@@ -3411,6 +3430,31 @@ var SECRET_KEY_RE = /(api[_-]?key|token|secret|password|passwd|credential|author
 function marker(secretType) {
   return `[REDACTED_${secretType.toUpperCase().replace(/-/g, "_")}]`;
 }
+var JWT_REST = String.raw`\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}`;
+var JWT_WHOLE = new RegExp(String.raw`eyJ[A-Za-z0-9_-]{8,}` + JWT_REST);
+var JWT_TAIL = new RegExp(String.raw`(?<=[A-Za-z0-9_-])` + JWT_REST, "g");
+var JWT_RUN = /[A-Za-z0-9_-]/;
+function gluedJwt(text2) {
+  let out = "";
+  let at = 0;
+  let from = 0;
+  for (; ; ) {
+    JWT_TAIL.lastIndex = from;
+    const tail = JWT_TAIL.exec(text2);
+    if (!tail) break;
+    let start = tail.index;
+    while (start > at && JWT_RUN.test(text2[start - 1])) start--;
+    const found = JWT_WHOLE.exec(text2.slice(start, tail.index + tail[0].length));
+    if (found) {
+      const begin = start + found.index;
+      out += text2.slice(at, begin) + marker("jwt");
+      at = from = begin + found[0].length;
+    } else {
+      from = tail.index + 1;
+    }
+  }
+  return out + text2.slice(at);
+}
 function redactSecretValues(text2) {
   let out = percentDecoded(String(text2));
   out = redactSeedPhrases(out);
@@ -3418,6 +3462,7 @@ function redactSecretValues(text2) {
   out = redactBitcoinKeys(out);
   for (const [secretType, pattern] of SECRET_VALUE_RULES) out = out.replace(pattern, marker(secretType));
   for (const [secretType, pattern] of REDACTION_ONLY_RULES) out = out.replace(pattern, marker(secretType));
+  out = gluedJwt(out);
   out = redactCredentials(out);
   out = out.replace(BEARER_RE, "Bearer [REDACTED]");
   return out.replace(SECRET_ASSIGNMENT_RE, "$<key>$<sep>[REDACTED]");
