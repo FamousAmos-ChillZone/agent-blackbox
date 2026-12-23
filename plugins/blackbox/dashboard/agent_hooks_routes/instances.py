@@ -174,7 +174,7 @@ def _register_kept_text(app: Any, tracking: Any) -> None:
 
     @app.post("/api/agent-instances/prompt-text/delete")
     def agent_instances_prompt_text_delete() -> Any:
-        deleted = tracking.prompt_text.delete_stored()
+        deleted = tracking.prompt_text.delete_stored(by=tracking.prompt_text.BY_DASHBOARD)
         return JSONResponse({"deleted": deleted, "prompt_text": asdict(tracking.prompt_text.status())}, headers=NO_CACHE)
 
     @app.post("/api/agent-instances/export")

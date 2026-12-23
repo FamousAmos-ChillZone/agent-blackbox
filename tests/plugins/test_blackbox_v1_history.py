@@ -7,7 +7,10 @@ the real app and the real instance store:
 - deleting removes the text from every entry that holds one, at once (the dashboard's route asks for no confirmation:
   it is the person's own data, no protection), answers only how many (``deleted``: no state record — the state is
   read with ``agents.prompt_text``, review: one read of it, never two), and leaves the entries, the findings and the
-  audit trail as they were; a body with a field is refused by name;
+  audit trail as they were, but for ONE new audit row per delete (review: a delete wrote none) — what happened, how
+  many entries, by whom (the caller class: ``owner-program`` through v1, ``dashboard`` through its own route), when —
+  and never any prompt text; a delete with nothing to delete still records its row (count 0: the person's action is
+  recorded as every owner action is, whatever it found); a body with a field is refused by name;
 - the export pages through the dashboard's own export (the same instances in its order, the same timeline entries),
   at most 10 instances a page with the total, and never carries a prompt's text (each entry names its ``entry_id`` for
   the gated kept-prompt read, DEC-290): no answer carries a kept text, so no secret in one can leak;
@@ -84,10 +87,43 @@ def test_deleting_removes_every_kept_text_and_leaves_the_entries_findings_and_au
     assert dashboard["stored"] == 0 and dashboard["statement"] == "Prompt text: not recorded."
     assert [entry.kind for entry in _entries()] == ["prompt", "pre_tool"]      # the entries stay …
     assert not any(entry.text for entry in _entries())                         # … without their text
-    assert (audit.count_findings(), audit.count_audit()) == (findings, trail)  # the findings and the audit trail stay
+    assert (audit.count_findings(), audit.count_audit()) == (findings, trail + 1)   # stay, plus the delete's own row
     assert SECRET not in answer.text
     again = v1.client.post("/api/v1/settings/prompt-text/delete", headers=_owner(v1))
     assert again.status_code == 200 and again.json()["deleted"] == 0
+
+
+def _deletion_rows():
+    """The audit rows the deletes wrote, as the log holds them."""
+    log = load_blackbox("audit.log_store")._home() / "audit.jsonl"
+    rows = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines() if line.strip()] if log.exists() else []
+    return [row for row in rows if row.get("event") == "prompt_text_deleted"]
+
+
+def _no_kept_text_in(rows):
+    shown = json.dumps(rows)
+    assert SECRET not in shown and "zebra-quartz" not in shown and KEPT not in shown
+
+
+def test_a_v1_delete_writes_one_audit_row_with_the_count_and_no_text(v1):
+    _timeline()
+    before = time.time()
+    assert v1.client.post("/api/v1/settings/prompt-text/delete", headers=_owner(v1)).json() == {"deleted": 1}
+    (row,) = _deletion_rows()
+    assert row["detail"] == {"what": "the kept prompt text was deleted", "entries": 1, "by": "owner-program"}
+    assert row["ts"] >= before and row["iso"]
+    _no_kept_text_in([row])
+    assert v1.client.post("/api/v1/settings/prompt-text/delete", headers=_owner(v1)).json() == {"deleted": 0}
+    assert [row["detail"]["entries"] for row in _deletion_rows()] == [1, 0]   # nothing to delete: still recorded
+
+
+def test_the_dashboards_delete_writes_the_same_one_row_by_the_dashboard(v1):
+    _timeline()
+    gone = v1.client.post("/api/agent-instances/prompt-text/delete", headers={"X-Blackbox-Token": v1.token})
+    assert gone.status_code == 200 and gone.json()["deleted"] == 1
+    (row,) = _deletion_rows()
+    assert row["detail"] == {"what": "the kept prompt text was deleted", "entries": 1, "by": "dashboard"}
+    _no_kept_text_in([row])
 
 
 def test_a_delete_that_names_a_field_is_refused_by_name_and_deletes_nothing(v1):

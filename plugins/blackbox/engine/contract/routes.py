@@ -349,7 +349,7 @@ ROUTES: tuple[Route, ...] = (
           "SettingsChange", changes=True, may_hold=True),
     Route("POST", "/api/v1/settings/prompt-text/delete", "settings.delete_prompt_text", "settings",
           "Delete every kept prompt text now (it can not be undone; the timeline entries, the findings and the audit "
-          "trail stay). The person's own data: it applies at once, as on the dashboard. The answer says only how many "
+          "trail stay, and the delete writes one audit row: how many entries, by whom, when, never any text). The person's own data: it applies at once, as on the dashboard. The answer says only how many "
           "entries lost their text; the state after is read with agents.prompt_text.", _OWNER, "PromptTextDeleted",
           changes=True),
     Route("GET", "/api/v1/settings/history/export", "settings.export_history", "settings",

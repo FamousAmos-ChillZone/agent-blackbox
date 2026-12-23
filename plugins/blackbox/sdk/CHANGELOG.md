@@ -27,7 +27,7 @@ each release.
   (`settings.delete_prompt_text`; `bb.settings.delete_prompt_text()` / `deletePromptText()`) deletes every kept
   prompt text at once, answering a `PromptTextDeleted` with only `deleted` (how many entries lost their text); the
   state after is read with `agents.prompt_text`. It can not be undone; the timeline entries, the findings and the
-  audit trail stay.
+  audit trail stay, and the delete writes one audit row there (how many entries, by whom, when; never any text).
 - Whether community sharing is on, read only: `Settings.sharing_on` (the switch AND the person's consent in force,
   as the dashboard's Settings toggle reads it; null when the engine could not tell). Sharing is turned on or off only
   by the person: a `settings.update` naming `report`, `sharing`, `sharing_on`, `sharing_consent` or

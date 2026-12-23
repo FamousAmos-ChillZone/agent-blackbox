@@ -57,7 +57,7 @@ class Settings(_Namespace):
 
     def delete_prompt_text(self) -> models.PromptTextDeleted:
         """Delete every kept prompt text now. It can not be undone; the timeline entries, the findings and the audit
-        trail stay. The answer says only how many entries lost their text: read the state after with
+        trail stay, and the delete writes one audit row (how many entries, by whom, when; never any text). The answer says only how many entries lost their text: read the state after with
         ``agents.prompt_text``."""
         return models.PromptTextDeleted.from_json(self._send(_op("settings.delete_prompt_text"), body={}).body)
 

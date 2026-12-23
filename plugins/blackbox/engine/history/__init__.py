@@ -8,7 +8,8 @@ Usage::
 
 The delete is the dashboard's own (``agent_hooks.tracking.prompt_text.delete_stored``, what
 ``POST /api/agent-instances/prompt-text/delete`` serves), never a second copy. It removes the text from every timeline
-entry that holds one (``store.strip_text``) and nothing else: the entries, the findings and the audit trail stay. Its
+entry that holds one (``store.strip_text``) and nothing else: the entries, the findings and the audit trail stay, and
+the delete writes its own one audit row there (by ``owner-program``; the count, never any text). Its
 answer says only what it did (how many entries lost their text): the state of the kept text — before or after — is
 the one v1 read of it, ``agents.prompt_text``, never a second record here.
 
@@ -39,7 +40,8 @@ MAX_EXPORT_PAGE = 10
 def delete_prompt_text() -> models.PromptTextDeleted:
     """Delete every kept prompt text now (``prompt_text.delete_stored``): how many entries lost their text."""
     from ... import agent_hooks
-    return models.PromptTextDeleted(deleted=int(agent_hooks.tracking.prompt_text.delete_stored()))
+    prompt_text = agent_hooks.tracking.prompt_text
+    return models.PromptTextDeleted(deleted=int(prompt_text.delete_stored(by=prompt_text.BY_OWNER_PROGRAM)))
 
 
 def export(limit: int = MAX_EXPORT_PAGE, cursor: Optional[str] = None
