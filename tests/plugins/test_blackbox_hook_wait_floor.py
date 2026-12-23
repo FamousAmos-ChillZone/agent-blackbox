@@ -84,3 +84,8 @@ def test_the_hook_watch_puts_back_a_wait_lowered_below_the_floor_and_says_so(pro
     said = [row for row in audit.read_findings(limit=50) if row.get("identifier") == hook_watch.HOOK_CHANGED_ID]
     assert len(said) == 1 and said[0]["severity"] == "high"
     assert agent_hooks.keep_hooks() == [], "a repaired hook is not said again"
+
+
+def test_the_floor_is_always_above_the_runners_budget_and_below_the_wait_blackbox_writes():
+    assert config_edit.HOOK_WAIT_FLOOR_SECONDS > judge_here.BUDGET_SECONDS
+    assert hosts.HOOK_WAIT_SECONDS >= config_edit.HOOK_WAIT_FLOOR_SECONDS

@@ -232,7 +232,7 @@ def _report_unchecked() -> list[dict[str, Any]]:
 def keep_hooks() -> list[dict[str, Any]]:
     """The hook watch, one look (a few small files per agent): Blackbox's hook gone or changed since it was installed is a
     HIGH finding, put back where the path is safe (``protect.hook_watch``; a file not Blackbox's in its place is moved aside).
-    A hook older than this watch is adopted; an agent removed from this machine is forgotten. One ``{kind, restored, lost}`` per change."""
+    A hook older than this watch is adopted; an agent removed is forgotten. One ``{kind, restored, lost}`` per change (a cut-off wait too)."""
     if (constants.blackbox_home() / "agent-hooks" / JUDGE_HERE_FILE).exists():
         _write_judge_here()   # a changed payload limit reaches the runner within one look (it rewrites only a change)
     state = read_state()["agents"]
@@ -255,14 +255,14 @@ def keep_hooks() -> list[dict[str, Any]]:
                 if now:
                     hook_watch.remember(key, now)   # adopted: installed by a Blackbox before this watch
                 continue
-            lost = hook_watch.changed(key, now)
+            lost = hook_watch.changed(key, now) or ([hook_watch.COMMANDS_KEY] if _invalid(variant) else [])   # a cut-off wait: not in the fingerprint
             if not lost:
                 continue
             restored, moved = False, []
             if hook_watch.safe(_home(), lost):
                 moved = hook_watch.quarantine(lost)
                 restored = install(variant).ok and not hook_watch.changed(key, hook_watch.fingerprint(
-                    variant, _home(), _editor(variant).installed_commands(variant, _home())))
+                    variant, _home(), _editor(variant).installed_commands(variant, _home()))) and not _invalid(variant)
             if not restored:
                 hook_watch.remember(key, now)   # said once; the next change is new again
             still = tuple(foreign_hooks.still_loaded(host, _home()))
