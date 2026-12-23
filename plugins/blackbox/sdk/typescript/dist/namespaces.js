@@ -267,7 +267,7 @@ export class NetworkShield extends Namespace {
     /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
     approveKey(fingerprint, users = []) { return this.change(NETWORK + "ssh/keys/approve", { fingerprint, users }); }
     unapproveKey(fingerprint) { return this.change(NETWORK + "ssh/keys/unapprove", { fingerprint }); }
-    /** Remove a key from `user`'s authorized_keys (the system protection helper does it). */
+    /** Remove a key from `user`'s authorized-keys file (the system protection helper does it). */
     removeKey(user, fingerprint) { return this.change(NETWORK + "ssh/keys/remove", { user, fingerprint }); }
     /** Freeze this machine now (at once): only approved SSH keys and the organisation's addresses stay reachable.
      * `reason` is shown with the freeze; `autoReleaseSeconds` lifts it by itself after that long (0 never). */

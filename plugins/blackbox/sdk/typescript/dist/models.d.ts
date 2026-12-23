@@ -152,7 +152,7 @@ export interface ShieldStatus {
     sections?: readonly ShieldSection[];
     page?: string;
 }
-/** One key that can log in to this machine: whose ``authorized_keys`` it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key). */
+/** One key that can log in to this machine: whose authorized-keys file it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key). */
 export interface SshKey {
     user: string;
     fingerprint: string;
@@ -927,7 +927,7 @@ export interface SshKeyApproval {
 export interface SshKeyChoice {
     fingerprint: string;
 }
-/** Remove this key from this user's ``authorized_keys`` (the helper does it). */
+/** Remove this key from this user's authorized-keys file (the helper does it). */
 export interface SshKeyRemoval {
     user: string;
     fingerprint: string;

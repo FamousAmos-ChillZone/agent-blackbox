@@ -170,7 +170,7 @@ class SshKeyChoice(_Record):
 
 @dataclass(frozen=True)
 class SshKeyRemoval(_Record):
-    """Remove this key from this user's ``authorized_keys`` (the helper does it)."""
+    """Remove this key from this user's authorized-keys file (the helper does it)."""
 
     user: str = ""
     fingerprint: str = ""

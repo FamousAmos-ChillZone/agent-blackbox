@@ -94,7 +94,7 @@ _NETWORK_ROUTES: tuple[Route, ...] = (
           "Take back the person's own approval of a key (at once).", _OWNER, "SshAccessStatus", "SshKeyChoice",
           changes=True),
     Route("POST", _NETWORK + "ssh/keys/remove", "shields.network.remove_key", "shields",
-          "Remove a key from one user's authorized_keys (the system protection helper does it).", _OWNER,
+          "Remove a key from one user's authorized-keys file (the system protection helper does it).", _OWNER,
           "SshKeyRemovalRequested", "SshKeyRemoval", changes=True),
     Route("POST", _NETWORK + "freeze", "shields.network.freeze_machine", "shields",
           "Freeze this machine now, at the trusted level: only approved SSH keys and the organisation's addresses stay "

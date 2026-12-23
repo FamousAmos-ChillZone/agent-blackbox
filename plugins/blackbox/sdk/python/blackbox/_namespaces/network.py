@@ -63,7 +63,7 @@ class NetworkShield(_Namespace):
         return self._change(_PATH + "ssh/keys/unapprove", {"fingerprint": fingerprint}, models.SshAccessStatus)
 
     def remove_key(self, user: str, fingerprint: str) -> Change[models.SshKeyRemovalRequested]:
-        """Remove a key from *user*'s ``authorized_keys`` (the system protection helper does it)."""
+        """Remove a key from *user*'s authorized-keys file (the system protection helper does it)."""
         return self._change(_PATH + "ssh/keys/remove", {"user": user, "fingerprint": fingerprint},
                             models.SshKeyRemovalRequested)
 

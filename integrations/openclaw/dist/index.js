@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:468bf128c4b7f7afef9a0ac7192069e585e2d54f4410297acf779d65fdbeaee9 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:07d70760c98191b77efc253ff24c80ba9e1eff26a298351ba9a3899b0ce2e0f4 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4301,7 +4301,7 @@ var NetworkShield = class extends Namespace {
   unapproveKey(fingerprint) {
     return this.change(NETWORK + "ssh/keys/unapprove", { fingerprint });
   }
-  /** Remove a key from `user`'s authorized_keys (the system protection helper does it). */
+  /** Remove a key from `user`'s authorized-keys file (the system protection helper does it). */
   removeKey(user, fingerprint) {
     return this.change(NETWORK + "ssh/keys/remove", { user, fingerprint });
   }

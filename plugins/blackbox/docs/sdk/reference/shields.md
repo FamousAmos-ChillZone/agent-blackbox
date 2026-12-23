@@ -216,7 +216,7 @@ Lock or unlock remote access, or switch the automatic block (unlocking and switc
 
 `POST /api/v1/shields/network-shield/ssh/keys/remove`
 
-Remove a key from one user's authorized_keys (the system protection helper does it).
+Remove a key from one user's authorized-keys file (the system protection helper does it).
 
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** yes

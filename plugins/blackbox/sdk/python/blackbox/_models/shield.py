@@ -63,7 +63,7 @@ class ShieldStatus(_Record):
 
 @dataclass(frozen=True)
 class SshKey(_Record):
-    """One key that can log in to this machine: whose ``authorized_keys`` it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key)."""
+    """One key that can log in to this machine: whose authorized-keys file it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key)."""
 
     user: str = ""
     fingerprint: str = ""
