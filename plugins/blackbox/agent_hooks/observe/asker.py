@@ -92,7 +92,8 @@ class Asker:
 
     @property
     def may_pair(self) -> bool:
-        return bool(self.pid) and self.browser and not self.agent and self.read and not self.automated and not self.scope
+        """A real browser no agent is tied to, by the one rule (:attr:`acting_agent`), run for no program to drive."""
+        return self.placed and self.browser and not self.acting_agent and not self.automated
 
     @property
     def label(self) -> str:
@@ -107,6 +108,8 @@ class Asker:
             return "Blackbox could not tell which program asked"
         if self.agent:
             return f"{self.label} was started by an AI agent ({self.agent})"
+        if self.responsible_agent:
+            return f"{self.label} was launched for an AI agent ({self.responsible_agent})"
         if self.scope:
             return f"{self.label} runs inside an AI agent's sandbox ({self.scope})"
         if not self.read:

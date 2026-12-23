@@ -119,12 +119,13 @@ def _download_refusal(helper: Release) -> str:
 
 
 def _parents_refusal(parents: Callable[[], object]) -> str:
+    """Why who asks may not run the root step, by the one rule (``agent_hooks.Asker``: ``placed``, ``acting_agent``)."""
     asker = parents()
     if not getattr(asker, "pid", 0):
         return "Blackbox could not tell which program started this step"
-    if getattr(asker, "agent", "") or getattr(asker, "scope", ""):
+    if getattr(asker, "acting_agent", ""):
         return "an AI agent started this step"
-    return "" if getattr(asker, "read", False) else "Blackbox could not read which programs started this step"
+    return "" if getattr(asker, "placed", False) else "Blackbox could not read which programs started this step"
 
 
 @contextlib.contextmanager
