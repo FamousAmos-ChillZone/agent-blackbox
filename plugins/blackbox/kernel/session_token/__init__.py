@@ -63,7 +63,7 @@ def opaque_secret() -> bytes:
     secret_path = constants.blackbox_home() / OPAQUE_FILE
     for _attempt in range(2):
         try:
-            kept = secret_path.read_text(encoding="utf-8").strip()
+            kept = secret_path.read_text(encoding="utf-8-sig").strip()
         except FileNotFoundError:
             kept = ""
         if kept:
@@ -75,7 +75,7 @@ def opaque_secret() -> bytes:
             continue   # another process made it first: read theirs
         with os.fdopen(handle, "w", encoding="utf-8") as out:
             out.write(secrets.token_hex(32) + "\n")
-    return secret_path.read_text(encoding="utf-8").strip().encode("utf-8")
+    return secret_path.read_text(encoding="utf-8-sig").strip().encode("utf-8")
 
 
 __all__ = ["FILE", "OPAQUE_FILE", "VIEWER_FILE", "opaque_secret", "path", "read", "write", "write_viewer"]
