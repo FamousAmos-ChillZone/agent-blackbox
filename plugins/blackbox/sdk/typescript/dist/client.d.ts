@@ -118,4 +118,4 @@ export declare function connect(options: ConnectOptions & {
 export declare function connect(options?: ConnectOptions & {
     asAgent?: false;
 }): Promise<Client>;
-export declare function connect(options?: ConnectOptions): Promise<AgentClient>;
+export declare function connect(options?: ConnectOptions): Promise<Client | AgentClient>;

@@ -17,3 +17,7 @@ export async function anAgentClientHasNoOwnerNamespaces(): Promise<AgentClient> 
   void agent.settings;
   return agent;
 }
+
+export async function aPlainBooleanTypeChecksAsEither(flag: boolean): Promise<Client | AgentClient> {
+  return connect({ asAgent: flag });
+}

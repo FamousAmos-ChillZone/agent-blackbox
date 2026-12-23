@@ -571,10 +571,12 @@ def test_a_late_answer_is_a_timeout_on_python_3_9_too(monkeypatch):
 
 def test_connect_is_typed_as_the_owner_client_and_as_agent_as_the_agent_client():
     """The documented ``bb = blackbox.connect(); bb.settings.update(...)`` must type-check (the code-quality review,
-    M3): the plain call is typed as :class:`Client`, ``as_agent=True`` as :class:`AgentClient`."""
+    M3): the plain call is typed as :class:`Client`, ``as_agent=True`` as :class:`AgentClient`, and a plain ``bool``
+    (``as_agent=flag``) as either."""
     import typing
 
     from blackbox import client
     typed = {str(typing.get_type_hints(each)["as_agent"]): typing.get_type_hints(each)["return"]
              for each in typing.get_overloads(client.connect)}
-    assert typed == {"typing.Literal[True]": client.AgentClient, "typing.Literal[False]": client.Client}
+    assert typed == {"typing.Literal[True]": client.AgentClient, "typing.Literal[False]": client.Client,
+                     "<class 'bool'>": client.Client | client.AgentClient}   # a plain bool: either

@@ -313,8 +313,9 @@ def _check_version(health: Health, base_url: str) -> None:
 
 
 # WHY overloads: the owner's calls (``bb.settings``, ``bb.approvals``) must type-check from the plain ``connect()``
-# the docs show; ``as_agent=True`` is typed as the agent client it always is. Without the owner key, ``connect()``
-# still answers an AgentClient at run time, whose owner namespaces do not exist (the code-quality review, M3).
+# the docs show; ``as_agent=True`` is typed as the agent client it always is, and a plain bool as either. Without
+# the owner key, ``connect()`` still answers an AgentClient at run time, whose owner namespaces do not exist (the
+# code-quality review, M3).
 @overload
 def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, as_agent: Literal[True],
             timeout: float = ..., read_retries: int = ..., retry_backoff: float = ..., on_unavailable: str = ...,
@@ -323,6 +324,10 @@ def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, a
 def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, as_agent: Literal[False] = False,
             timeout: float = ..., read_retries: int = ..., retry_backoff: float = ..., on_unavailable: str = ...,
             environ: Mapping[str, str] = ...) -> Client: ...
+@overload
+def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, as_agent: bool = False,
+            timeout: float = ..., read_retries: int = ..., retry_backoff: float = ..., on_unavailable: str = ...,
+            environ: Mapping[str, str] = ...) -> Client | AgentClient: ...
 def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, as_agent: bool = False,
             timeout: float = ClientOptions.timeout, read_retries: int = ClientOptions.read_retries,
             retry_backoff: float = ClientOptions.retry_backoff, on_unavailable: str = ClientOptions.on_unavailable,
