@@ -14,7 +14,7 @@ import secrets
 
 import pytest
 
-from test_blackbox_trader_shield_attacks import _materialise, _solana_key, _supported
+from _trader_attack_support import _materialise, _solana_key, _supported
 from plugins.blackbox import playground, shields
 from plugins.blackbox import ruleset as ruleset_mod
 from plugins.blackbox.dashboard import playground_routes
