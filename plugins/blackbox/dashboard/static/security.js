@@ -3,9 +3,9 @@
  * shared permission card, permission-card.js), the threat checks, the limits and what is always
  * on — every setting explained where it is edited.
  *
- * Reads GET /api/settings and File Shield's `permissions`; every change goes to POST /api/settings
- * (only the field changed) or File Shield's permission endpoints, so a loosening is held by the
- * approval gate (428): approvals.js asks the person and sends it again once confirmed; still held,
+ * Reads GET /api/settings, and the permissions through the engine's v1 API (/permission-card-v1.js,
+ * DEC-302); every change goes to POST /api/settings (only the field changed) or, for a permission, to
+ * its v1 call, so a loosening is held by the approval gate (428): approvals.js asks the person and sends it again once confirmed; still held,
  * the page says it waits for your approval and shows what is saved. All text is set with textContent.
  */
 (function () {
