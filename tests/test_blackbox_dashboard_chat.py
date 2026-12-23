@@ -8,7 +8,8 @@ from tests.plugins._dashboard_token import dashboard_client, pair_this_browser
 
 from plugins.blackbox import attach
 from plugins.blackbox.attach import plugin_copy as attach_plugin_copy
-from plugins.blackbox.dashboard import graph_pages, server
+from plugins.blackbox.dashboard import server
+from plugins.blackbox.ruleset import browse_page
 from plugins.blackbox.sync.meter import activity as sync_activity, graph_health
 from plugins.blackbox.dashboard.background import ruleset_loop
 from plugins.blackbox.dashboard.assistant import runner as assistant_runner
@@ -377,7 +378,7 @@ def test_dashboard_graph_front_loads_every_populated_category():
         {"identifier": "ioc:one", "category": "ioc"},
     ]
 
-    balanced = graph_pages._balanced_graph_entries(entries)
+    balanced = browse_page._balanced_graph_entries(entries)
 
     assert {item["category"] for item in balanced[:4]} == {
         "dependency", "injection", "skill", "ioc"
