@@ -8,6 +8,9 @@ prove a new one with. The dashboard may still be running and still hold the old 
   changes keep waiting for it.
 * DG1, where nothing is pinned: a fresh key while one is paired is held for the person and replaces the current key
   once they confirm it. It is never refused outright, so the app can show the person what to confirm.
+* AZ1, where nothing is pinned: since a fresh key is held, any caller could raise a "pair in place" prompt at any
+  time. So no pairing is held for a caller that is no program at all to the shared check: one an agent started,
+  one whose parents could not be read, one that runs automated or in an agent's scope.
 * DG2: while a pin exists, any other app's pairing is held as "replace your paired app X with Y". While the
   pinned app's own pairing waits or is done, that replacement is contested. One password prompt can not tell the
   person's app from another program asking beside it.
@@ -146,3 +149,37 @@ def test_a_re_signed_app_vouched_for_by_the_paired_key_is_not_contested(pins):
     store = paired_store(pins)
     held = store.hold_pair(SECOND_KEY.hex(), sign(FIRST_KEY, pair_message(SECOND_KEY.hex())), caller=pins.caller(RESIGNED))
     assert held.reasons[0].startswith(store_mod.REPLACE_REASON) and not store.contested(held.id)
+
+
+# ------------------------------------------------------------- AZ1: where nothing is pinned, never for an agent
+
+
+@pytest.mark.parametrize("asker", [
+    {"agent": "claude-code"},                     # an agent started it
+    {"read": False},                              # its parents could not be read
+    {"automated": "DYLD_INSERT_LIBRARIES"},       # it runs automated
+    {"scope": "claude-code"},                     # it runs in an agent's scope
+])
+def test_where_nothing_is_pinned_no_pairing_is_held_for_a_caller_that_is_no_program(monkeypatch, tmp_path, asker):
+    from plugins.blackbox.agent_hooks import Asker
+    from plugins.blackbox.approvals import companion
+    from plugins.blackbox.dashboard import approval_routes
+    monkeypatch.setattr(companion.code_signing.pinned, "SUPPORTED", False)   # Linux, Windows: nothing is pinned
+    store = Approvals(companion=companion.CompanionPin(home=lambda: tmp_path))
+    fields = {"pid": 41, "program": "/opt/companion/companion", "signer": "", "agent": "", **asker}
+    caller = approval_routes.companion_caller(Asker(**fields), store)
+    assert not caller.enforced
+    assert store.hold_pair(FIRST_KEY.hex(), caller=caller) is None   # not even a first pairing
+    assert pair_confirmed(store, FIRST_KEY)
+    assert store.hold_pair(SECOND_KEY.hex(), caller=caller) is None   # nor a fresh key in place of the paired one
+    assert store.waiting() == []
+
+
+def test_where_nothing_is_pinned_the_persons_own_program_is_still_held_its_pairing(monkeypatch, tmp_path):
+    from plugins.blackbox.agent_hooks import Asker
+    from plugins.blackbox.approvals import companion
+    from plugins.blackbox.dashboard import approval_routes
+    monkeypatch.setattr(companion.code_signing.pinned, "SUPPORTED", False)
+    store = Approvals(companion=companion.CompanionPin(home=lambda: tmp_path))
+    caller = approval_routes.companion_caller(Asker(41, "/opt/companion/companion", "", ""), store)
+    assert store.hold_pair(FIRST_KEY.hex(), caller=caller) is not None

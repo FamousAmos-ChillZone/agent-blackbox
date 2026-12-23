@@ -17,8 +17,9 @@ every later pairing and every answer must come from a program that still holds t
 * a later key or an answer from any other program, or one that could not be checked, is refused and raised
   through :attr:`CompanionPin.alarm` (the dashboard records it HIGH).
 
-Elsewhere nothing is pinned and :class:`Caller` says so (``enforced`` False): the key's proof alone decides, as
-before; the Linux identity (a root-held path and hash) is its own step.
+Elsewhere nothing is pinned and :class:`Caller` says so (``enforced`` False): the key's proof, or the person's
+confirmation, decides; a caller that is no program at all (an agent's, or one whose parents could not be read) is
+never held a pairing to confirm. The Linux identity (a root-held path and hash) is its own step.
 
 The pin lives in ``$BLACKBOX_HOME/companion-app.json`` (0600, written whole by rename), among Blackbox's own
 protected files, so an agent can not write its program into it.

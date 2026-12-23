@@ -13,8 +13,9 @@ from typing import Optional
 from plugins.blackbox.approvals.companion import Caller, CompanionPin
 from plugins.blackbox.approvals.store import Approvals
 
-#: A caller on a system that pins nothing: the key's proof alone decides.
-UNPINNED = Caller("", enforced=False)
+#: A caller on a system that pins nothing: the key's proof alone decides. It names a program: one that could not be
+#: told (an agent's, or one whose parents could not be read) is held no pairing at all.
+UNPINNED = Caller("/opt/companion/companion", enforced=False)
 
 
 class NotPinned(CompanionPin):
