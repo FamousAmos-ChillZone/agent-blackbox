@@ -29,7 +29,7 @@ class FindingConversation:
     filled only when asked for (``include=conversation``) and allowed; ``included`` says which it was, and
     ``truncated`` that the kept text was cut short when it was recorded."""
 
-    finding: Finding = field(default_factory=lambda: Finding(id="", category=""))
+    finding: Finding = field(default_factory=lambda: Finding(id="", category="", severity="info"))
     included: bool = False
     conversation: tuple[ConversationTurn, ...] = ()
     tool_input: str = ""
