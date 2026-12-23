@@ -200,3 +200,20 @@ def test_a_store_that_answers_without_the_verified_assets_stays_paused(tmp_path,
     assert live_lookup.remeasure(_scope(), store=_Store([StoreAnswer([])]), health=health) is False
     state = LookupHealth(tmp_path / "state.json").read()
     assert state.degraded and "holds none" in state.reason
+
+
+@pytest.mark.parametrize("damage", ["missing", "corrupt"])
+def test_a_paused_process_stays_paused_when_the_shared_file_cannot_be_read(tmp_path, clock, damage):
+    """Review of the reload (fail open): a missing or unreadable state file read as "unknown" and replaced this
+    process's pause, so status said nothing was wrong until the next failed lookup. Only a state the file proves
+    replaces this process's view; and a store that does not answer the re-measure keeps it paused."""
+    path = tmp_path / "state.json"
+    health = _paused(tmp_path, clock)
+    if damage == "missing":
+        path.unlink()
+    else:
+        path.write_text("{not json", encoding="utf-8")
+    assert health.reload().degraded, f"a {damage} file ended the pause"
+    assert health.read().degraded
+    assert live_lookup.remeasure(_scope(), store=_Store([StoreAnswer(None, "timeout")]), health=health) is False
+    assert health.read().degraded
