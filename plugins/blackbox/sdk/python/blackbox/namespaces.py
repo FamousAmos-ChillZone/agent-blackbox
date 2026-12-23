@@ -378,10 +378,11 @@ class Protection(_Namespace):
 # WHY here, not at the top: they build on _Namespace and _op above (split out by the size alarm).
 from ._namespaces.activity import Activity
 from ._namespaces.jobs import MAX_JOB_POLL, Jobs
+from ._namespaces.overview import Overview
 
 
 __all__ = [
     "MAX_JOB_POLL", "POLL_SECONDS",
-    "Activity", "AgentPermissions", "Agents", "Approvals", "Change", "Findings", "Jobs", "NetworkShield", "OwnerThreats",
+    "Activity", "AgentPermissions", "Agents", "Approvals", "Change", "Findings", "Jobs", "NetworkShield", "Overview", "OwnerThreats",
     "Page", "Permissions", "Protection", "Settings", "Shields", "Threats",
 ]

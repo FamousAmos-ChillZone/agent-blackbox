@@ -96,6 +96,13 @@ def _activity_recent(call: Call) -> Any:
     return answers.page(found.items, found.next_cursor, total=found.total)
 
 
+def _overview(call: Call) -> Any:
+    try:
+        return answers.ok(call.front.overview())
+    except engine.HealthNotServed as missing:   # could not tell is said so, never an empty health list
+        return answers.error(call.request, 503, "engine_unavailable", str(missing))
+
+
 def _findings_get(call: Call) -> Any:
     finding = call.front.finding(call.ident, agent=_own_agent(call), instance=own_instance(call))
     return answers.ok(finding) if finding else answers.error(call.request, 404, "not_found", "no such finding")
@@ -227,7 +234,7 @@ def _found(call: Call, record: Any, what: str) -> Any:
 #: The operations the engine serves now; every other route of the contract answers 501.
 HANDLERS: dict[str, Callable[[Call], Any]] = {
     "health.get": _health, "check.run": _check, "findings.recent": _findings_recent, "findings.get": _findings_get,
-    "events.read": _events, "activity.recent": _activity_recent,
+    "events.read": _events, "activity.recent": _activity_recent, "overview.get": _overview,
     "threats.status": lambda call: answers.ok(call.front.threat_status()),
     "threats.lookup": _threat_lookup,
     "threats.rule": _threat_rule,

@@ -570,6 +570,26 @@ export interface ActivityEntry {
     finding_count?: number;
     findings?: readonly ActivityFinding[];
 }
+/** Network Shield's enforcer (the system protection helper). ``running`` is true only while the helper is installed and its last report is fresh — measured from the report's age, never a saved flag; ``blocked_total`` is how many lookups it refused and ``firewall_dropped`` how many connections its firewall dropped, since it last started. */
+export interface OverviewEnforcer {
+    running?: boolean;
+    blocked_total?: number;
+    firewall_dropped?: number;
+}
+/** One health item: what is wrong (``message``) and what to do about it (``what_to_do``). ``kind`` is its class: ``action`` (the person should act), ``security`` or ``info`` (nothing to do, protection unchanged); ``red`` says whether a screen may show it red — never for ``info``. */
+export interface OverviewHealthItem {
+    message?: string;
+    what_to_do?: string;
+    red?: boolean;
+    kind?: "action" | "security" | "info";
+}
+/** The overview. ``today_checked`` is how many agent actions Blackbox checked in the last 24 hours (a rolling window, counted exactly from the activity trail: a finding's own entry is not an action); ``enforcer`` is Network Shield's enforcer; ``items`` the health items, red ones first; ``ruleset_age`` the seconds since the threat ruleset was last synced (null when it never was). */
+export interface Overview {
+    today_checked?: number;
+    enforcer?: OverviewEnforcer;
+    items?: readonly OverviewHealthItem[];
+    ruleset_age?: number | null;
+}
 /** One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is "". */
 export interface ThreatRule {
     identifier: string;

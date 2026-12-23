@@ -395,7 +395,6 @@ export class Shields extends Namespace {
   }
 }
 
-/** The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it. */
 /** The activity trail, the owner's: each hook event's time, agent, tool and call id, the hook's decision and its
  * findings' titles — never a prompt, a tool's input or output, or a command. */
 export class Activity extends Namespace {
@@ -405,6 +404,13 @@ export class Activity extends Namespace {
   }
 }
 
+/** The overview, the owner's: the agent actions checked in the last 24 hours, Network Shield's enforcer, the health
+ * items `blackbox status` prints and the threat ruleset's age (seconds; null when it was never synced). */
+export class Overview extends Namespace {
+  get(): Promise<m.Overview> { return this.fetchOne(op("overview.get")); }
+}
+
+/** The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it. */
 export class Protection extends Namespace {
   get(): Promise<m.ProtectionState> { return this.fetchOne(op("protection.get")); }
   set(stopped: boolean): Promise<Change<m.ProtectionState>> { return this.change(op("protection.set"), { stopped }); }

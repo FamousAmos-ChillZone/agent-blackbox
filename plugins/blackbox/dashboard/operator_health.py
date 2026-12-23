@@ -1,9 +1,10 @@
 """The operator's health items as the dashboard serves them (Refine R10): the SAME ``kernel.health`` items
 ``blackbox status`` prints, built from the same inputs, INFO never red.
 
-Usage (``community_routes`` mounts ``GET /api/health`` on it)::
+Usage (``community_routes`` mounts ``GET /api/health`` on it, and hands :func:`reading` to the engine's wiring)::
 
     payload = operator_health.health_payload(community_read, node_reachable, settings)   # {"items": [...], ...}
+    items, inputs = operator_health.reading(community_read, node_reachable, settings)   # typed: what both serve
 
 Split out of ``community_routes`` by the size alarm: the health view is its own concern (the community endpoints
 only serve it). It reads the community card's membership reading (``community_routes.MEMBERSHIP_STATUS``) at call
@@ -16,6 +17,7 @@ import time
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
 if TYPE_CHECKING:   # the route module imports this one: its type names only, never at run time
+    from ..kernel.health import HealthInputs, HealthItem
     from .community_routes import CommunityReadSource, Settings
 
 
@@ -28,9 +30,10 @@ def admission_value(cfg: Any) -> str:
     return status.admission.value if status is not None else ""
 
 
-def health_payload(community_read: CommunityReadSource, node_reachable: Callable[[Any], bool],
-                   settings: Optional[Settings] = None) -> dict[str, Any]:
-    """R10: the operator's health items from the same inputs `blackbox status` uses."""
+def reading(community_read: CommunityReadSource, node_reachable: Callable[[Any], bool],
+            settings: Optional[Settings] = None) -> tuple[list[HealthItem], HealthInputs]:
+    """R10: the operator's health items from the same inputs `blackbox status` uses, and those inputs (the ruleset's
+    age among them): what ``GET /api/health`` and the engine's v1 overview both serve."""
     from .. import audit, community, engine, ruleset, sync
     from ..kernel import health
     from . import sync_meter
@@ -49,9 +52,16 @@ def health_payload(community_read: CommunityReadSource, node_reachable: Callable
                            verified_lookup_problem=lookups.problem(), verified_lookup_store_answers=lookups.store_answers,
                            first_sync=sync_meter.first_sync_state(),
                            admission=admission_value(cfg), sharing_since=community.consent.in_force_since(), graph_sync_problem=sync.unfinished_reason(cfg))
-    items = health.operator_health(inputs)
+    return health.operator_health(inputs), inputs
+
+
+def health_payload(community_read: CommunityReadSource, node_reachable: Callable[[Any], bool],
+                   settings: Optional[Settings] = None) -> dict[str, Any]:
+    """``GET /api/health``'s answer: each item with its class and whether it may be red, and the ruleset's age."""
+    from ..kernel import health
+    items, inputs = reading(community_read, node_reachable, settings)
     return {"items": [{**item.as_dict(), "red": health.red(item)} for item in items],
             "ruleset_age": health.ruleset_age_text(inputs.ruleset_age_s), "community_paused": inputs.community_paused}
 
 
-__all__ = ["admission_value", "health_payload"]
+__all__ = ["admission_value", "health_payload", "reading"]

@@ -336,7 +336,13 @@ def register_community_routes(app: Any, *, community_read: CommunityReadSource,
     approvals.SECTION_JUDGES[community.consent.SHARING_KEY] = approvals.privacy(community.consent.sharing_weakening)   # consent is the person's
     verified_reports = _reports_of(community_read)
     reachable = node_reachable or (lambda cfg: True)
-    settings = engine.Wiring.of(app).config   # the app's settings reader (I2)
+    wiring = engine.Wiring.of(app)
+    settings = wiring.config   # the app's settings reader (I2)
+
+    def health_now() -> tuple[list[Any], Optional[float]]:
+        items, inputs = operator_health.reading(community_read, reachable, settings)
+        return items, inputs.ruleset_age_s
+    wiring.serve_health(health_now)   # the engine's v1 overview serves these same items (never a second reader)
     driver = pulse_driver or PulseDriver(settings=settings)
     on_startup(app)(driver.start)
     on_shutdown(app)(driver.stop)

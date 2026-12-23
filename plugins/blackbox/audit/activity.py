@@ -27,6 +27,9 @@ _EVENT_SEVERITY = {
     "file_access": "info",
     "dependency_install": "info",
 }
+#: The event of the row the merged feed adds for each finding, beside the row of the action it was met in: a
+#: finding's own row, never an action of its own (:func:`count_actions_since`).
+FINDING_EVENT = "flagged"
 
 
 def _finding_event_rows() -> list[dict[str, Any]]:
@@ -42,7 +45,7 @@ def _finding_event_rows() -> list[dict[str, Any]]:
             out.append({
                 "ts": rec.get("ts") or 0,
                 "iso": rec.get("iso") or "",
-                "event": "flagged",
+                "event": FINDING_EVENT,
                 "framework": finding.get("framework") or rec.get("framework") or default_fw,
                 "workspace": finding.get("workspace") or rec.get("workspace") or (rec.get("detail") or {}).get("workspace"),
                 "severity": finding.get("severity") or "warning",
@@ -111,6 +114,20 @@ def count_audit() -> int:
     """How many rows the activity feed holds (:func:`read_audit`'s pager total) — the same
     cached list, so a dashboard poll re-reads no log that has not changed."""
     return len(log_store.cached(f"audit:{log_store._home()}", _activity_log_paths(), _load_merged_audit))
+
+
+def count_actions_since(since: float) -> int:
+    """How many agent actions the activity feed (:func:`read_audit`'s rows) holds from *since* on (unix seconds):
+    every row but a finding's own (:data:`FINDING_EVENT`). Exact, from the same cached list, read newest first up to
+    the first older row. WHY not a page's length: a client that counted one page of the feed read "500+" on a busy
+    day, and counted each finding's row as one more action."""
+    count = 0
+    for row in log_store.cached(f"audit:{log_store._home()}", _activity_log_paths(), _load_merged_audit):
+        if (row.get("ts") or 0) < since:
+            break   # the list is newest first: every row after this one is older too
+        if row.get("event") != FINDING_EVENT:
+            count += 1
+    return count
 
 
 @dataclass(frozen=True)

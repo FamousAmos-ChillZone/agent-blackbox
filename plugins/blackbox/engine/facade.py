@@ -7,6 +7,7 @@ Usage::
     engine.check(models.CheckRequest(tool="bash", args={...}), agent="openclaw")   # -> models.Verdict
     engine.findings_recent(limit=20, cursor=None, agent=None)                       # -> Page[models.Finding]
     engine.activity_recent(limit=20, cursor=None)                                   # -> Page[models.ActivityEntry]
+    engine.overview()                                                               # -> models.Overview
     engine.threat_status(); engine.threat_lookup("evil.example"); engine.start_sync()   # -> ThreatStatus / ThreatMatch / Job
     engine.agents(); engine.start_rescan(); engine.shields(); engine.shield("file-shield")
     engine.ssh_access(); engine.freeze(); engine.job(job_id)
@@ -33,6 +34,7 @@ from ..kernel import agent_hosts
 from . import activity, asks, configuration, instances, models, network, readings, threat_rules
 from .changes import Outcome, through_approvals
 from .jobs import JobBook
+from .overview import read as read_overview
 from .proof import sign_proof
 from .verdicts import agent_view, to_finding, to_verdict
 from .wiring import Wiring
@@ -141,6 +143,10 @@ class Engine:
         """The activity trail newest first, the owner's, with its total (``engine.activity`` over ``audit.read_audit``,
         the dashboard's own reader)."""
         return Page(*activity.recent(limit, cursor))
+
+    def overview(self) -> models.Overview:
+        """The owner's overview (``engine.overview``: today's checked actions, the enforcer, the health items)."""
+        return read_overview(self.wiring)
 
     def events_after(self, *, cursor: str = "", kinds: tuple[str, ...] = (), wait: float = 0.0,
                      agent: Optional[str] = None, instance: str = "") -> Page[models.Event]:

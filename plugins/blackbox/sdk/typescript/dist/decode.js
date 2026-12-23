@@ -724,6 +724,32 @@ const ACTIVITYENTRY_FIELDS = [
 export function decodeActivityEntry(body) {
     return decodeWith(body, "ActivityEntry", ACTIVITYENTRY_FIELDS);
 }
+const OVERVIEWENFORCER_FIELDS = [
+    ["running", () => false],
+    ["blocked_total", () => 0],
+    ["firewall_dropped", () => 0],
+];
+export function decodeOverviewEnforcer(body) {
+    return decodeWith(body, "OverviewEnforcer", OVERVIEWENFORCER_FIELDS);
+}
+const OVERVIEWHEALTHITEM_FIELDS = [
+    ["message", () => ""],
+    ["what_to_do", () => ""],
+    ["red", () => false],
+    ["kind", () => "info"],
+];
+export function decodeOverviewHealthItem(body) {
+    return decodeWith(body, "OverviewHealthItem", OVERVIEWHEALTHITEM_FIELDS);
+}
+const OVERVIEW_FIELDS = [
+    ["today_checked", () => 0],
+    ["enforcer", () => decodeOverviewEnforcer({}), decodeOverviewEnforcer],
+    ["items", () => [], decodeOverviewHealthItem],
+    ["ruleset_age", () => null],
+];
+export function decodeOverview(body) {
+    return decodeWith(body, "Overview", OVERVIEW_FIELDS);
+}
 const THREATRULE_FIELDS = [
     ["identifier", null],
     ["tier", () => "verified"],
@@ -1360,6 +1386,9 @@ export const DECODERS = {
     WatchSuggestion: decodeWatchSuggestion,
     ActivityFinding: decodeActivityFinding,
     ActivityEntry: decodeActivityEntry,
+    OverviewEnforcer: decodeOverviewEnforcer,
+    OverviewHealthItem: decodeOverviewHealthItem,
+    Overview: decodeOverview,
     ThreatRule: decodeThreatRule,
     ShieldEventFact: decodeShieldEventFact,
     ShieldEventStep: decodeShieldEventStep,

@@ -814,6 +814,38 @@ A place to accept open (agents may start with it although this machine could not
 | `path` | text | no |
 | `row` | text | no |
 
+## Overview
+
+The overview. ``today_checked`` is how many agent actions Blackbox checked in the last 24 hours (a rolling window, counted exactly from the activity trail: a finding's own entry is not an action); ``enforcer`` is Network Shield's enforcer; ``items`` the health items, red ones first; ``ruleset_age`` the seconds since the threat ruleset was last synced (null when it never was).
+
+| Field | Type | Always there |
+|---|---|---|
+| `enforcer` | [OverviewEnforcer](records.md#overviewenforcer) | no |
+| `items` | list of [OverviewHealthItem](records.md#overviewhealthitem) | no |
+| `ruleset_age` | number or null | no |
+| `today_checked` | whole number | no |
+
+## OverviewEnforcer
+
+Network Shield's enforcer (the system protection helper). ``running`` is true only while the helper is installed and its last report is fresh — measured from the report's age, never a saved flag; ``blocked_total`` is how many lookups it refused and ``firewall_dropped`` how many connections its firewall dropped, since it last started.
+
+| Field | Type | Always there |
+|---|---|---|
+| `blocked_total` | whole number | no |
+| `firewall_dropped` | whole number | no |
+| `running` | true or false | no |
+
+## OverviewHealthItem
+
+One health item: what is wrong (``message``) and what to do about it (``what_to_do``). ``kind`` is its class: ``action`` (the person should act), ``security`` or ``info`` (nothing to do, protection unchanged); ``red`` says whether a screen may show it red — never for ``info``.
+
+| Field | Type | Always there |
+|---|---|---|
+| `kind` | `action` \| `security` \| `info` | no |
+| `message` | text | no |
+| `red` | true or false | no |
+| `what_to_do` | text | no |
+
 ## Permission
 
 One capability's setting for an agent (or every agent) and a project (or every project).

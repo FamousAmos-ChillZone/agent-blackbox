@@ -20,6 +20,12 @@ each release.
 
 - `Finding.tool_call_id`: the one tool call a finding was met in ("" when its row names none), the same id
   an `ActivityEntry` names, so a finding can be tied to the entry of the call that set it off.
+- The overview (owner only): `GET /api/v1/overview` (`overview.get`; `bb.overview.get()` in both clients) answers an
+  `Overview`: `today_checked` (the agent actions checked in the last 24 hours, counted exactly from the activity
+  trail), `enforcer` (an `OverviewEnforcer`: `running` only while Network Shield's helper reports now, and its
+  `blocked_total` and `firewall_dropped`), `items` (each an `OverviewHealthItem` with `message`, `what_to_do`, `red`
+  and `kind`: the health items `blackbox status` prints) and `ruleset_age` (seconds since the threat ruleset was last
+  synced; null when it never was).
 - The activity trail (owner only): `GET /api/v1/activity` (`activity.recent`; `bb.activity.recent(limit=, cursor=)` /
   `bb.activity.recent({ limit, cursor })`) answers a page of `ActivityEntry`, newest first, with its `total`: `at`,
   `event`, `agent`, `tool`, `tool_call_id`, `decision`, `finding_count` and `findings` (each an `ActivityFinding`

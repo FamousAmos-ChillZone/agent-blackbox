@@ -306,7 +306,6 @@ export declare class Shields extends Namespace {
         removeUnreadable?: Record<string, string[]>;
     }): Promise<Change<m.ShieldSettingsForm>>;
 }
-/** The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it. */
 /** The activity trail, the owner's: each hook event's time, agent, tool and call id, the hook's decision and its
  * findings' titles — never a prompt, a tool's input or output, or a command. */
 export declare class Activity extends Namespace {
@@ -316,6 +315,12 @@ export declare class Activity extends Namespace {
         cursor?: string | null;
     }): Promise<Page<m.ActivityEntry>>;
 }
+/** The overview, the owner's: the agent actions checked in the last 24 hours, Network Shield's enforcer, the health
+ * items `blackbox status` prints and the threat ruleset's age (seconds; null when it was never synced). */
+export declare class Overview extends Namespace {
+    get(): Promise<m.Overview>;
+}
+/** The person's Stop: whether Blackbox is stopped, and stopping it (that waits for the person) or starting it. */
 export declare class Protection extends Namespace {
     get(): Promise<m.ProtectionState>;
     set(stopped: boolean): Promise<Change<m.ProtectionState>>;

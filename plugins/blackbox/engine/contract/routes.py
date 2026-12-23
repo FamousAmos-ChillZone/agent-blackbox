@@ -143,6 +143,11 @@ ROUTES: tuple[Route, ...] = (
           "The activity trail, newest first, with its total: each hook event's time, agent, tool and call id, the "
           "hook's decision and its findings' titles — never a prompt, a tool's input or output, or a command (owner "
           "only).", _OWNER, "ActivityEntry", many=True, params=(_LIMIT, _CURSOR)),
+    Route("GET", "/api/v1/overview", "overview.get", "overview",
+          "Is this machine protected right now, and what Blackbox did today: the agent actions checked in the last 24 "
+          "hours, Network Shield's enforcer (running only while its helper reports now; what it stopped), the health "
+          "items `blackbox status` prints and how old the threat ruleset is (owner only). The threat graph's sync meter is "
+          "not here: read it from threats.status.", _OWNER, "Overview"),
     Route("GET", "/api/v1/events", "events.read", "events",
           "Events after a cursor, in order; a gap event when some can no longer be read.", _OWNER_AGENT, "Event",
           many=True, params=(_CURSOR, Param("kinds", "Comma-separated kinds to keep."),

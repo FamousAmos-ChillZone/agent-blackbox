@@ -2001,6 +2001,72 @@
         },
         "type": "object"
       },
+      "Overview": {
+        "description": "The overview. ``today_checked`` is how many agent actions Blackbox checked in the last 24 hours (a rolling window, counted exactly from the activity trail: a finding's own entry is not an action); ``enforcer`` is Network Shield's enforcer; ``items`` the health items, red ones first; ``ruleset_age`` the seconds since the threat ruleset was last synced (null when it never was).",
+        "properties": {
+          "enforcer": {
+            "$ref": "#/components/schemas/OverviewEnforcer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewHealthItem"
+            },
+            "type": "array"
+          },
+          "ruleset_age": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "today_checked": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "OverviewEnforcer": {
+        "description": "Network Shield's enforcer (the system protection helper). ``running`` is true only while the helper is installed and its last report is fresh — measured from the report's age, never a saved flag; ``blocked_total`` is how many lookups it refused and ``firewall_dropped`` how many connections its firewall dropped, since it last started.",
+        "properties": {
+          "blocked_total": {
+            "type": "integer"
+          },
+          "firewall_dropped": {
+            "type": "integer"
+          },
+          "running": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "OverviewHealthItem": {
+        "description": "One health item: what is wrong (``message``) and what to do about it (``what_to_do``). ``kind`` is its class: ``action`` (the person should act), ``security`` or ``info`` (nothing to do, protection unchanged); ``red`` says whether a screen may show it red — never for ``info``.",
+        "properties": {
+          "kind": {
+            "enum": [
+              "action",
+              "security",
+              "info"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "red": {
+            "type": "boolean"
+          },
+          "what_to_do": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Permission": {
         "description": "One capability's setting for an agent (or every agent) and a project (or every project).",
         "properties": {
@@ -6181,6 +6247,38 @@
         "summary": "How a long call is going.",
         "tags": [
           "jobs"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/overview": {
+      "get": {
+        "operationId": "overview.get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Overview"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Is this machine protected right now, and what Blackbox did today: the agent actions checked in the last 24 hours, Network Shield's enforcer (running only while its helper reports now; what it stopped), the health items `blackbox status` prints and how old the threat ruleset is (owner only). The threat graph's sync meter is not here: read it from threats.status.",
+        "tags": [
+          "overview"
         ],
         "x-blackbox-scopes": [
           "owner"

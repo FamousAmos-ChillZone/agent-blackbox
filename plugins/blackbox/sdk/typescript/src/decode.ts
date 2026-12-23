@@ -856,6 +856,38 @@ export function decodeActivityEntry(body: unknown): m.ActivityEntry {
   return decodeWith(body, "ActivityEntry", ACTIVITYENTRY_FIELDS) as unknown as m.ActivityEntry;
 }
 
+const OVERVIEWENFORCER_FIELDS: readonly Field[] = [
+  ["running", () => false],
+  ["blocked_total", () => 0],
+  ["firewall_dropped", () => 0],
+];
+
+export function decodeOverviewEnforcer(body: unknown): m.OverviewEnforcer {
+  return decodeWith(body, "OverviewEnforcer", OVERVIEWENFORCER_FIELDS) as unknown as m.OverviewEnforcer;
+}
+
+const OVERVIEWHEALTHITEM_FIELDS: readonly Field[] = [
+  ["message", () => ""],
+  ["what_to_do", () => ""],
+  ["red", () => false],
+  ["kind", () => "info"],
+];
+
+export function decodeOverviewHealthItem(body: unknown): m.OverviewHealthItem {
+  return decodeWith(body, "OverviewHealthItem", OVERVIEWHEALTHITEM_FIELDS) as unknown as m.OverviewHealthItem;
+}
+
+const OVERVIEW_FIELDS: readonly Field[] = [
+  ["today_checked", () => 0],
+  ["enforcer", () => decodeOverviewEnforcer({}), decodeOverviewEnforcer],
+  ["items", () => [], decodeOverviewHealthItem],
+  ["ruleset_age", () => null],
+];
+
+export function decodeOverview(body: unknown): m.Overview {
+  return decodeWith(body, "Overview", OVERVIEW_FIELDS) as unknown as m.Overview;
+}
+
 const THREATRULE_FIELDS: readonly Field[] = [
   ["identifier", null],
   ["tier", () => "verified"],
@@ -1608,6 +1640,9 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   WatchSuggestion: decodeWatchSuggestion,
   ActivityFinding: decodeActivityFinding,
   ActivityEntry: decodeActivityEntry,
+  OverviewEnforcer: decodeOverviewEnforcer,
+  OverviewHealthItem: decodeOverviewHealthItem,
+  Overview: decodeOverview,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,
   ShieldEventStep: decodeShieldEventStep,
