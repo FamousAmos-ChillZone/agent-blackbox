@@ -104,17 +104,19 @@ for (const vp of viewports) {
   found.settingsInputs = await page.locator('[data-shield-settings="trader"] input[data-field], [data-shield-settings="trader"] textarea[data-field]').count();
   checks.push(await overflow("settings"));
   // A "lines" field never sends a line its pattern refuses: type one accepted and one refused line,
-  // save, and read what the real POST /api/settings carried.
-  const posted = page.waitForRequest((req) => req.method() === "POST" && /\/api\/settings$/.test(req.url()), { timeout: 15000 });
-  const linesKey = await page.evaluate(() => {
+  // save, and read what the shield's own save (POST /api/v1/shields/trader/settings, sent to the real app) carried.
+  // Save sends only a shield the person changed, and the first width's save stands: the phone adds a second address
+  // to it (a…a at desktop; a…a and b…b on a phone — one more, so nothing is held).
+  const posted = page.waitForRequest((req) => req.method() === "POST" && /\/api\/v1\/shields\/trader\/settings$/.test(req.url()), { timeout: 15000 });
+  const linesKey = await page.evaluate((lines) => {
     const box = document.querySelector('[data-shield-settings="trader"] textarea[data-field]');
-    box.value = "0x" + "a".repeat(40) + "\nnot-an-address";
+    box.value = lines + "\nnot-an-address";
     box.dispatchEvent(new Event("input", { bubbles: true }));
     return box.getAttribute("data-field");
-  });
+  }, ["a"].concat(vp.width > 1000 ? [] : ["b"]).map((digit) => "0x" + digit.repeat(40)).join("\n"));
   found.linesNote = await shown(`[data-shield-settings="trader"] [data-lines-note="${linesKey}"]`);
   await page.evaluate(() => document.getElementById("set-save").click());
-  found.linesSent = ((await posted).postDataJSON().shields?.trader ?? {})[linesKey] ?? null;
+  found.linesSent = ((await posted).postDataJSON().values ?? []).find((row) => row.key === linesKey)?.values ?? null;
   await page.waitForTimeout(800);
   await page.evaluate(() => document.getElementById("set-cancel").click());
 
