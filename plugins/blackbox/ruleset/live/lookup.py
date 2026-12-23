@@ -69,6 +69,8 @@ CHECKSUM_SPELLINGS = 64
 RETRY_AFTER_SECONDS = 10.0
 #: The longest a re-measure (:func:`remeasure`) waits for the store.
 REMEASURE_TIMEOUT_SECONDS = 5.0
+#: Why lookups stay paused when the store answers a re-measure without the verified asset it was asked about.
+EMPTIED_STORE = "the store answers but holds none of the verified graph's assets it was asked about (emptied?)"
 
 _DP = constants.DEFENDER_PREDICATES
 _BP = constants.BLACKBOX_PREDICATES
@@ -331,8 +333,10 @@ def remeasure(scope: Any, *, store: Optional[Any] = None, health: LookupHealth =
     DEGRADED banner showed) for as long as nothing happened. A beat calls this. It asks only when
     the breaker would (the store did not answer, the last try is :data:`RETRY_AFTER_SECONDS` old),
     never for a store that answers while assets are distrusted (BB-095, the listing and integrity
-    proofs end that one), and reads one real asset's presence, a shape the read front relays."""
-    state = health.read()
+    proofs end that one), and reads one real asset's presence, a shape the read front relays. It reads the state
+    every process shares (an agent's lookup may have paused them since this process last looked), and ends a pause only
+    on the asset's presence: a store that answers without it (emptied) is still not the graph (LES-159)."""
+    state = health.reload()
     graphs = sorted(getattr(scope, "assertion_graphs", None) or ())
     store_url = getattr(scope, "store_url", "") or ""
     if (not state.degraded or state.store_answers or time.time() - state.last_at < RETRY_AFTER_SECONDS
@@ -340,5 +344,9 @@ def remeasure(scope: Any, *, store: Optional[Any] = None, health: LookupHealth =
         return None
     answer = (store or StoreClient(current_store_url(store_url))).select(present_sparql(graphs[:1]),
                                                                           timeout=REMEASURE_TIMEOUT_SECONDS)
-    health.record(answer.known, "" if answer.known else explain_failure(store_url, answer.reason))
-    return answer.known
+    present = answer.known and bool(answer.rows)
+    if present:
+        health.record(True)
+    else:
+        health.record(False, EMPTIED_STORE if answer.known else explain_failure(store_url, answer.reason))
+    return present
