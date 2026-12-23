@@ -35,7 +35,7 @@ from typing import Any, Callable, Mapping, Optional
 
 from ..... import audit
 from .....kernel import admin_programs
-from .....kernel.agent_hosts import product_name
+from .....kernel.agent_hosts import UNKNOWN_AGENT, product_name
 from .....kernel.display_safety import show_hidden
 from ....shield_api import ShieldApiError, ShieldContext
 from .. import permissions, platform
@@ -132,7 +132,7 @@ def run(context: ShieldContext, body: Mapping[str, Any]) -> Planned:
     argv = list(body["argv"])
     # Every OS runs the command in "/" (K3: never a folder the agent can write); the dialog and the question say so, so a
     # relative path means what the person reads. The asker's folder goes to the platform for its checks only.
-    text = prompt(product_name(asked.agent) if asked.agent else "An AI agent", line, asked.folder)
+    text = prompt(product_name(asked.agent) if asked.agent else UNKNOWN_AGENT, line, asked.folder)
     if refusal := platform_refusal(argv, text, asked.folder):   # K4: before the question, never after the person's yes
         raise ShieldApiError(403, f"Blackbox does not run this as an administrator: {refusal}")
     _admitted(session)

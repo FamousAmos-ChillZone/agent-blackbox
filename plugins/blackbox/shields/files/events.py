@@ -21,6 +21,7 @@ from ..contract import EventFact, SessionSummary, ShieldEvent
 from ..shield_api import InstanceRef
 from . import changes
 from .protect import FILE_HIT_ID, FOLDER_HIT_ID, MENTION_ID, ROUTES, SANDBOX_AGENT
+from ...kernel.agent_hosts import UNKNOWN_AGENT
 
 FINDINGS_SCANNED = 500
 MAX_EVENTS = 100
@@ -33,7 +34,7 @@ def _hit_event(row: dict[str, Any]) -> ShieldEvent:
     item = str(fields.get("item") or "")
     path = str(fields.get("path") or item)
     route = str(fields.get("route") or "")
-    agent = str(row.get("framework") or "An AI agent")
+    agent = str(row.get("framework") or UNKNOWN_AGENT)
     mention = row.get("identifier") == MENTION_ID
     blocked = row.get("decision") == "block"
     if mention:

@@ -52,6 +52,8 @@ USER_BIN_DIRS = (".npm-global/bin", ".local/bin", ".bun/bin", ".claude/local", "
 #: Blackbox installs), and shown in the instance tree beside the coding agents
 #: (``agent_hooks.hermes_sessions``). Not in :data:`HOSTS`: nothing here installs or sweeps it.
 HERMES_ID = "hermes"
+#: Blackbox's own words for an agent a record could not name (a shield event with no framework, an ask with no agent).
+UNKNOWN_AGENT = "An AI agent"
 #: Written in every placeholder the Linux sandbox makes for an agent's missing hook file (an empty
 #: "no hooks" form, so an agent in the sandbox can not create the file: security finding, HIGH). The
 #: hook installer replaces such a file as its own, and never reads it as Blackbox's hook installed.
@@ -348,5 +350,5 @@ _PACKAGES = tuple(package for one in HOSTS for package in one.packages)
 _COMMANDS = tuple(program for one in HOSTS for program in one.programs if program.islower())
 
 
-__all__ = ["BY_ID", "DECISION_TOO_LATE", "EVENTS", "HERMES_ID", "HERMES_NAME", "HOOK_WAIT_FLOOR_SECONDS", "HOOK_WAIT_SECONDS", "HOSTS", "PLACEHOLDER_MARK", "PROTECTION_HOOKS", "PROTECTION_SANDBOXED", "PROTECTION_SHELLS", "TOOL_KINDS", "USER_BIN_DIRS",
+__all__ = ["BY_ID", "DECISION_TOO_LATE", "EVENTS", "HERMES_ID", "HERMES_NAME", "HOOK_WAIT_FLOOR_SECONDS", "HOOK_WAIT_SECONDS", "HOSTS", "PLACEHOLDER_MARK", "PROTECTION_HOOKS", "PROTECTION_SANDBOXED", "PROTECTION_SHELLS", "TOOL_KINDS", "UNKNOWN_AGENT", "USER_BIN_DIRS",
            "HookTimeout", "Host", "agent_installs", "hermes_catalog", "hook_callers", "hook_switches", "host", "installs", "instance_key", "is_agents_program", "keychain_items", "other_homes", "product_name", "runner_record", "session_key"]
