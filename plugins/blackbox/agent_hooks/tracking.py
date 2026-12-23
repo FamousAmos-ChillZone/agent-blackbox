@@ -33,7 +33,8 @@ from .protect.events import session_key as key_of_session
 logger = logging.getLogger(__name__)
 
 __all__ = ["EXPORT_ACTIONS", "HISTORY_OUTCOMES", "OWN_END_REASONS", "WAITING_FOR", "Captured", "capture", "detail",
-           "export", "export_keys", "history", "kept_prompt", "kept_prompts", "live", "new_profiles", "observe_now",]
+           "export", "export_keys", "history", "kept_prompt", "kept_prompts", "live", "new_profiles", "observe_now",
+           "process_table", "profile", "profile_rows", "prompt_text", "track", "wait"]
 
 #: How long one reading of the process list is reused.
 TABLE_SECONDS = 1.5
