@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:249614b0e4c327b182d6df18d108381a131d32d7f921ef524475d022de9d3b2b */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:89016804067b96a170a15dccc944e748217df4204388268efa0e64bf4c7d1f49 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -7820,7 +7820,11 @@ var AgentClient = class {
     if (answer.status !== 200 || !verdict || typeof verdict !== "object" || typeof verdict.decision !== "string" || !DECISIONS.has(verdict.decision) || !Array.isArray(verdict.findings ?? [])) {
       return unchecked("block", "not_a_verdict");
     }
-    return decodeVerdict(verdict);
+    try {
+      return decodeVerdict(verdict);
+    } catch {
+      return unchecked("block", "not_a_verdict");
+    }
   }
   /** One v1 request with this client's credential, connecting first when needed. A 428 is returned, every
    * other failure thrown. Reads are retried (`options.readRetries`); changes never. */

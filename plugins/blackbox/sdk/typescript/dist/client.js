@@ -241,7 +241,14 @@ export class AgentClient {
             || !DECISIONS.has(verdict.decision) || !Array.isArray(verdict.findings ?? [])) {
             return unchecked("block", "not_a_verdict");
         }
-        return decodeVerdict(verdict); // the generated decoder fills every default (S2), as the Python client does
+        // WHY inside a try: the generated decoder fills every default (S2) and throws on a finding without its id, category or
+        // severity; a half-formed verdict is a block, and check() never throws because of the engine.
+        try {
+            return decodeVerdict(verdict);
+        }
+        catch {
+            return unchecked("block", "not_a_verdict");
+        }
     }
     /** One v1 request with this client's credential, connecting first when needed. A 428 is returned, every
      * other failure thrown. Reads are retried (`options.readRetries`); changes never. */
