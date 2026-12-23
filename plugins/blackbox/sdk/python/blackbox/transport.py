@@ -24,10 +24,14 @@ proxy settings and follows no redirect, and only it lets the proof and the reque
 
 from __future__ import annotations
 
+import email.utils
 import errno
 import http.client
 import json
+import math
+import re
 import socket
+import time
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 from urllib.parse import urlencode
@@ -181,11 +185,32 @@ class Transport:
             return Answer(status, {}, request_id, wait, replayed)
 
 
-def retry_after(value: Optional[str]) -> Optional[float]:
-    """A ``Retry-After`` header's wait in seconds: a whole number from 0 to :data:`MAX_RETRY_AFTER`; anything else
-    (an HTTP date, a negative or huge number, text) names no wait."""
+#: The two forms a Retry-After is read in, ASCII only (WHY not ``str.isdigit``: it is true for ``²`` and other Unicode
+#: digits, which ``int`` then refuses, so a stray header raised instead of being ignored): whole seconds, or an HTTP
+#: date in its one fixed form (IMF-fixdate, RFC 9110 §5.6.7).
+_SECONDS = re.compile(r"[0-9]{1,9}")
+_HTTP_DATE = re.compile(r"(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) "
+                        r"[0-9]{4} (?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9] GMT")
+
+
+def retry_after(value: Optional[str], *, now: Optional[float] = None) -> Optional[float]:
+    """A ``Retry-After`` header's wait in seconds, read strictly: whole seconds from 0 to :data:`MAX_RETRY_AFTER`, or
+    an HTTP date (the seconds from *now*, epoch seconds, the clock's when None, to then: 0 once past, rounded up). Anything else (a
+    negative, fractional or huge number, another date form, text) names no wait and never raises."""
     text = (value or "").strip()
-    return float(text) if text.isdigit() and int(text) <= MAX_RETRY_AFTER else None
+    if _SECONDS.fullmatch(text):
+        seconds = int(text)
+    elif _HTTP_DATE.fullmatch(text):
+        try:
+            then = email.utils.parsedate_to_datetime(text)
+        except (TypeError, ValueError):   # a day that does not exist (31 Feb)
+            return None
+        if email.utils.format_datetime(then, usegmt=True) != text:   # its weekday is wrong: not a date
+            return None
+        seconds = max(0, math.ceil(then.timestamp() - (time.time() if now is None else now)))
+    else:
+        return None
+    return float(seconds) if seconds <= MAX_RETRY_AFTER else None
 
 
 __all__ = ["CLIENT_HEADER", "CLIENT_HEADERS", "HELD", "LOOPBACK_HOSTS", "MAX_ANSWER_BYTES", "TOKEN_HEADER", "VERSION", "Answer", "OwnerProof", "Transport",

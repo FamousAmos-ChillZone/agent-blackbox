@@ -38,9 +38,10 @@ export interface SendOptions {
 }
 /** The longest wait a Retry-After is read as (a day): a larger or malformed value is no wait named. */
 export declare const MAX_RETRY_AFTER = 86400;
-/** A `Retry-After` header's wait in seconds: a whole number from 0 to a day; anything else (an HTTP date, a negative
- * or huge number, text) names no wait. */
-export declare function retryAfterOf(value: string | string[] | undefined): number | null;
+/** A `Retry-After` header's wait in seconds, read strictly: whole seconds from 0 to a day, or an HTTP date (the
+ * seconds from *now* to then: 0 once past, rounded up). Anything else (a negative, fractional or huge number, another
+ * date form, text) names no wait. */
+export declare function retryAfterOf(value: string | string[] | undefined, now?: number): number | null;
 export declare class Transport {
     readonly host: string;
     readonly port: number;

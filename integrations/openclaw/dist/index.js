@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:c720fc8d0dedeb3e00625ce80576262ff0d78e087e7d1a1f39c8093c6f19d890 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:95396fe083cf9e7243ea2ca803f5c6bcbbad126b8f899cf0640be6ead9863bab */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4621,9 +4621,21 @@ var TOKEN_HEADER = "x-blackbox-token";
 var HEALTH_PATH = "/api/v1/health";
 var UNREACHABLE = /* @__PURE__ */ new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "EADDRNOTAVAIL"]);
 var MAX_RETRY_AFTER = 86400;
-function retryAfterOf(value) {
+var SECONDS = /^[0-9]{1,9}$/;
+var HTTP_DATE = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4} (?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9] GMT$/;
+function retryAfterOf(value, now = Date.now()) {
   const text2 = (typeof value === "string" ? value : "").trim();
-  return /^[0-9]+$/.test(text2) && Number(text2) <= MAX_RETRY_AFTER ? Number(text2) : null;
+  let seconds;
+  if (SECONDS.test(text2))
+    seconds = Number(text2);
+  else if (HTTP_DATE.test(text2)) {
+    const then = Date.parse(text2);
+    if (Number.isNaN(then) || new Date(then).toUTCString() !== text2)
+      return null;
+    seconds = Math.max(0, Math.ceil((then - now) / 1e3));
+  } else
+    return null;
+  return seconds <= MAX_RETRY_AFTER ? seconds : null;
 }
 var Transport = class {
   host;

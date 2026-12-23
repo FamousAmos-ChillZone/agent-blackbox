@@ -134,6 +134,8 @@ Only reads are retried. A change and a `check()` are never sent twice.
 When Blackbox asks the client to wait (a `Retry-After` on a busy or rate-limited answer), the client waits exactly
 that long before it asks again. If that wait would take the read past `retry_budget`, the client does not wait: it
 raises the error at once, and the error's `retry_after` (`retryAfter`) says how many seconds Blackbox asked for.
+The client reads a `Retry-After` as whole seconds (up to a day) or an HTTP date; any other value is ignored, and
+the client's own backoff applies.
 
 ## Async Python
 

@@ -31,11 +31,27 @@ const HEALTH_PATH = "/api/v1/health";
 const UNREACHABLE = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "EADDRNOTAVAIL"]);
 /** The longest wait a Retry-After is read as (a day): a larger or malformed value is no wait named. */
 export const MAX_RETRY_AFTER = 86_400;
-/** A `Retry-After` header's wait in seconds: a whole number from 0 to a day; anything else (an HTTP date, a negative
- * or huge number, text) names no wait. */
-export function retryAfterOf(value) {
+/** The two forms a Retry-After is read in, ASCII only, as the Python client: whole seconds, or an HTTP date in its one
+ * fixed form (IMF-fixdate, RFC 9110 §5.6.7). */
+const SECONDS = /^[0-9]{1,9}$/;
+const HTTP_DATE = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4} (?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9] GMT$/;
+/** A `Retry-After` header's wait in seconds, read strictly: whole seconds from 0 to a day, or an HTTP date (the
+ * seconds from *now* to then: 0 once past, rounded up). Anything else (a negative, fractional or huge number, another
+ * date form, text) names no wait. */
+export function retryAfterOf(value, now = Date.now()) {
     const text = (typeof value === "string" ? value : "").trim();
-    return /^[0-9]+$/.test(text) && Number(text) <= MAX_RETRY_AFTER ? Number(text) : null;
+    let seconds;
+    if (SECONDS.test(text))
+        seconds = Number(text);
+    else if (HTTP_DATE.test(text)) {
+        const then = Date.parse(text);
+        if (Number.isNaN(then) || new Date(then).toUTCString() !== text)
+            return null; // a day that does not exist (31 Feb)
+        seconds = Math.max(0, Math.ceil((then - now) / 1000));
+    }
+    else
+        return null;
+    return seconds <= MAX_RETRY_AFTER ? seconds : null;
 }
 export class Transport {
     host;
