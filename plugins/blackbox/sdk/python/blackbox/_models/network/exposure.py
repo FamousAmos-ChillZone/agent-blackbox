@@ -36,13 +36,13 @@ class ExposedListener(_Record):
     port: int = 0  #: The local port it listens on.
     program: str = ''  #: The listening program's path or name.
     pid: int = 0  #: The listening program's process id.
-    service: str = ''  #: The service this port is commonly known as; empty when none.
+    service: str = ''  #: The service this port is commonly known as (Blackbox (this protection) for Blackbox's dashboard); empty when none.
     risk: Literal["critical", "high", "medium", "checking", "low"] | str = 'checking'  #: How risky it is: critical, high, medium or low; checking while its signature is still being read.
     why: str = ''  #: Why it has that risk, in one sentence.
     signature: Optional[ProgramSignature] = None  #: Who signed the program; null when not read yet or no signature was found.
     first_seen: Optional[float] = None  #: When Blackbox first saw it listening, in seconds since 1970; null when not known.
-    own: bool = False  #: Whether it is one of Blackbox's own programs.
-    claims_own: bool = False  #: True when it claims to be Blackbox's own without being it (a warning sign).
+    own: bool = False  #: True only for Blackbox's own dashboard process.
+    claims_own: bool = False  #: True when it looks like Blackbox's own threat-graph node but Blackbox cannot prove it is.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -54,14 +54,14 @@ class StartupItem(_Record):
     kind: str = ''  #: What kind of item it is (launch-agent, launch-daemon, login-item, profile, kernel-extension, systemd-unit …).
     kind_name: str = ''  #: The kind in words, as shown to the person.
     id: str = ''  #: The item's identifier as the system reports it.
-    label: str = ''  #: The item's label or name; empty when it has none.
+    label: str = ''  #: The item's label; when the system gives none, its program's file name or Unnamed item, so it is never empty.
     program: str = ''  #: The program it runs; empty when it names none.
     risk: Literal["critical", "high", "medium", "checking", "low"] | str = 'checking'  #: How risky it is: critical, high, medium or low; checking while its signature is still being read.
     why: str = ''  #: Why it has that risk, in one sentence.
     signature: Optional[ProgramSignature] = None  #: Who signed the program it runs; null when not read or none.
     added_at: Optional[float] = None  #: When Blackbox first saw the item, in seconds since 1970; null when not known.
     own: bool = False  #: Whether it is one of Blackbox's own startup items.
-    claims_own: bool = False  #: True when it claims to be Blackbox's own without being it (a warning sign).
+    claims_own: bool = False  #: True when it looks like one of Blackbox's own startup items but Blackbox cannot prove it is.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -88,7 +88,7 @@ class ExposureView(_Record):
     updated_at: Optional[float] = None  #: When the helper's report was taken, in seconds since 1970; null when none.
     listeners: tuple[ExposedListener, ...] = ()  #: The programs listening for connections, riskiest first.
     startup: tuple[StartupItem, ...] = ()  #: The things that start by themselves, riskiest first.
-    tamper: Optional[TamperStatus] = None  #: The look at network settings that could be tampered with; null when there is no report.
+    tamper: Optional[TamperStatus] = None  #: The look at network settings that could be tampered with; always present, never null.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

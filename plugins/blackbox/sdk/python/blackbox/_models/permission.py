@@ -33,7 +33,7 @@ class CataloguePermission(_Record):
     unlocks: str = ''  #: What an agent can do when the permission is allowed.
     when_blocked: str = ''  #: What the agent meets while the permission is blocked.
     cost: str = ''  #: What allowing the permission can cost the person.
-    default: Literal["block", "ask", "allow"] | str = 'block'  #: The strict mode the permission has when nobody set it: block, ask or allow.
+    default: Literal["block", "ask", "allow"] | str = 'block'  #: The mode the permission has when nobody set one: block, ask or allow.
     modes: tuple[str, ...] = ()  #: The modes this permission may take (block, ask, allow).
     mode: Literal["block", "ask", "allow"] | str = 'block'  #: The mode in force for the scope shown: block (refused), ask (the person answers) or allow.
     set_here: bool = False  #: True when a rule for exactly this scope decides the mode, so clearing it falls back to the wider setting.

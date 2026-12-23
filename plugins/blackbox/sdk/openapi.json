@@ -1907,11 +1907,11 @@
         "description": "A name the helper refused: the name, which list refused it (``verified``, the public ``lists``, the person's ``block``), how many times, and when (the latest).",
         "properties": {
           "at": {
-            "description": "When it was last refused, in seconds since 1970.",
+            "description": "When it was last refused, in seconds since 1970 (for a recent-blocks row, that report's time).",
             "type": "number"
           },
           "count": {
-            "description": "How many times it was refused.",
+            "description": "How many times it was refused (for a recent-blocks row, the count that report gave).",
             "type": "integer"
           },
           "domain": {
@@ -1974,7 +1974,7 @@
             "type": "string"
           },
           "default": {
-            "description": "The strict mode the permission has when nobody set it: block, ask or allow.",
+            "description": "The mode the permission has when nobody set one: block, ask or allow.",
             "enum": [
               "block",
               "ask",
@@ -2132,7 +2132,7 @@
         "description": "What the community tier says of one identifier: its ``stage`` (Blackbox's closed word: how far the reports went) and ``stage_reason``, its ``enforcement`` (community rules only flag), how many ``reporters`` it has, and when THIS node first and last saw a report (``first_seen``, ``last_seen``: epoch seconds; None when unknown). The words come from reports other people sent: control characters are stripped and each is capped.",
         "properties": {
           "enforcement": {
-            "description": "What the community rule does: monitor or flag; community rules never block.",
+            "description": "What the community rule does: monitor (records only) or flag; community rules never block.",
             "type": "string"
           },
           "first_seen": {
@@ -2371,7 +2371,7 @@
             "type": "boolean"
           },
           "firewall_dropped": {
-            "description": "How many connections the firewall has dropped in all.",
+            "description": "Packets (not connections) the helper's firewall rules dropped, its live counter; 0 while the firewall is off.",
             "type": "integer"
           },
           "installed": {
@@ -2586,7 +2586,7 @@
             "type": "string"
           },
           "claims_own": {
-            "description": "True when it claims to be Blackbox's own without being it (a warning sign).",
+            "description": "True when it looks like Blackbox's own threat-graph node but Blackbox cannot prove it is.",
             "type": "boolean"
           },
           "first_seen": {
@@ -2601,7 +2601,7 @@
             "description": "When Blackbox first saw it listening, in seconds since 1970; null when not known."
           },
           "own": {
-            "description": "Whether it is one of Blackbox's own programs.",
+            "description": "True only for Blackbox's own dashboard process.",
             "type": "boolean"
           },
           "pid": {
@@ -2632,7 +2632,7 @@
             "type": "string"
           },
           "service": {
-            "description": "The service this port is commonly known as; empty when none.",
+            "description": "The service this port is commonly known as (Blackbox (this protection) for Blackbox's dashboard); empty when none.",
             "type": "string"
           },
           "signature": {
@@ -2679,7 +2679,7 @@
                 "type": "null"
               }
             ],
-            "description": "The look at network settings that could be tampered with; null when there is no report."
+            "description": "The look at network settings that could be tampered with; always present, never null."
           },
           "updated_at": {
             "anyOf": [
@@ -2809,7 +2809,7 @@
             "type": "string"
           },
           "path": {
-            "description": "The path the agent asked for; empty when it was the item itself or only named.",
+            "description": "The path the agent asked for; filled for every refusal except a prompt that only named the item.",
             "type": "string"
           },
           "route": {
@@ -3271,7 +3271,7 @@
             "type": "string"
           },
           "enforcement": {
-            "description": "Community rows only: what the rule does, monitor or flag (community rules never block); empty otherwise.",
+            "description": "Community rows only: monitor (records only) or flag, as community rules never block; empty for other rows.",
             "type": "string"
           },
           "identifier": {
@@ -3639,7 +3639,7 @@
             "type": "array"
           },
           "tool": {
-            "description": "The agent tool that did it (tool, file and dependency events); empty otherwise.",
+            "description": "The agent tool that did it (tool, file, dependency and threat events); empty otherwise.",
             "type": "string"
           },
           "tool_call_id": {
@@ -3665,7 +3665,7 @@
             "type": "integer"
           },
           "sessions": {
-            "description": "This machine's agent sessions, newest first, at most the number asked for.",
+            "description": "This machine's agent sessions, newest first, at most the number asked for (up to twice that in playground mode).",
             "items": {
               "$ref": "#/components/schemas/LocalSession"
             },
@@ -3765,7 +3765,7 @@
             "type": "boolean"
           },
           "decision": {
-            "description": "What the hook decided: block or flag; empty for older rows.",
+            "description": "What Blackbox did: block, flag, flag (local override) or too-late (meant to stop it, but its answer came too late); empty for older rows.",
             "type": "string"
           },
           "found_in": {
@@ -3924,7 +3924,7 @@
             "type": "string"
           },
           "title": {
-            "description": "A short title; empty when none.",
+            "description": "A short title for the alert; empty when its source gives none (no source sets one today).",
             "type": "string"
           }
         },
@@ -5127,7 +5127,7 @@
             "type": "boolean"
           },
           "enforced": {
-            "description": "For a built-in item, true when it is refused rather than only flagged in Audit mode.",
+            "description": "True for every built-in item; built-in items are refused in Block mode and only flagged in Audit mode.",
             "type": "boolean"
           },
           "exists": {
@@ -5216,7 +5216,7 @@
             "type": "string"
           },
           "refused": {
-            "description": "True when the newest download was not taken and an older copy stays in use (accept its new size to take it).",
+            "description": "True after any failed download of the list while an older copy stays in use.",
             "type": "boolean"
           }
         },
@@ -5269,7 +5269,7 @@
             "type": "boolean"
           },
           "lock_active": {
-            "description": "Whether the lock is in effect now, as the helper measured it.",
+            "description": "Whether the lock was in effect in the helper's last snapshot, however old; EnforcerStatus.remote_lock_active is the fresh reading.",
             "type": "boolean"
           },
           "recent": {
@@ -5473,7 +5473,7 @@
                 "type": "null"
               }
             ],
-            "description": "The names this machine knows for the remote address; null when not looked up."
+            "description": "Who the remote address is: its IP, with its Tailscale name and host name when this machine knows them; always filled."
           }
         },
         "required": [
@@ -5550,7 +5550,7 @@
             "type": "boolean"
           },
           "id": {
-            "description": "The tool's id in Blackbox's catalogue of remote-control apps and tunnels.",
+            "description": "The tool's id in Blackbox's catalogue of remote-control apps and tunnels, or ssh-forward-<pid> for an SSH port forward.",
             "type": "string"
           },
           "kind": {
@@ -5657,7 +5657,7 @@
             "type": "string"
           },
           "launcher": {
-            "description": "True when every launcher the agent needs is in place (always false when it is not picked).",
+            "description": "True when every launcher the agent needs is in place; false for an agent not picked, except Hermes, whose launchers are checked either way.",
             "type": "boolean"
           },
           "name": {
@@ -5665,7 +5665,7 @@
             "type": "string"
           },
           "protection": {
-            "description": "\"sandboxed\" (runs in the sandbox), \"shells\" (only its shells do) or \"hooks\" (Blackbox's hooks only).",
+            "description": "How the agent runs, in the words every screen shows: sandboxed (kernel-enforced), terminal tool sandboxed with execute_code on hooks only, or hooks only.",
             "enum": [
               "sandboxed",
               "shells",
@@ -6288,7 +6288,7 @@
             "type": "string"
           },
           "what_to_do": {
-            "description": "What the person should do about the event, one sentence each, most important first.",
+            "description": "What the person can do about the event, one sentence each, in the order the shield wrote them; empty when nothing.",
             "items": {
               "type": "string"
             },
@@ -7062,7 +7062,7 @@
             "type": "integer"
           },
           "program": {
-            "description": "The program running the session: \"ssh\" for one coming in, the SSH client's name for one going out.",
+            "description": "How the session runs: ssh for one coming in, the SSH client's name for one going out, or tailscale-ssh.",
             "type": "string"
           },
           "remote_ip": {
@@ -7074,7 +7074,7 @@
             "type": "integer"
           },
           "started": {
-            "description": "When the session started, in seconds since 1970 (for an outgoing session, when it was first seen).",
+            "description": "When the session started, in seconds since 1970; for an outgoing session, the time it was read, which changes on each read.",
             "type": "number"
           },
           "user": {
@@ -7193,7 +7193,7 @@
             "description": "When Blackbox first saw the item, in seconds since 1970; null when not known."
           },
           "claims_own": {
-            "description": "True when it claims to be Blackbox's own without being it (a warning sign).",
+            "description": "True when it looks like one of Blackbox's own startup items but Blackbox cannot prove it is.",
             "type": "boolean"
           },
           "id": {
@@ -7209,7 +7209,7 @@
             "type": "string"
           },
           "label": {
-            "description": "The item's label or name; empty when it has none.",
+            "description": "The item's label; when the system gives none, its program's file name or Unnamed item, so it is never empty.",
             "type": "string"
           },
           "own": {
@@ -7546,7 +7546,7 @@
             "type": "string"
           },
           "modified": {
-            "description": "When the graph last changed the rule, as the graph writes the date; empty when not given.",
+            "description": "When the graph last changed the rule, as the graph's dateModified text; empty when not given.",
             "type": "string"
           },
           "name": {
@@ -7684,7 +7684,7 @@
                 "type": "null"
               }
             ],
-            "description": "When the last sync finished, in seconds since 1970; null when no sync has finished."
+            "description": "When the last finished sync ended, in seconds since 1970; null when no sync has finished."
           },
           "lookups": {
             "anyOf": [
@@ -7763,7 +7763,7 @@
             "type": "string"
           },
           "state": {
-            "description": "Where this tier's sync stands, in Blackbox's word, such as ready, syncing, empty, unreachable or paused.",
+            "description": "Where the tier's sync stands: verified tier ready, syncing, incomplete, empty, unreachable or not-subscribed; community tier ready, paused or not-configured.",
             "type": "string"
           }
         },
@@ -7786,7 +7786,7 @@
             "type": "string"
           },
           "expires_at": {
-            "description": "When the signed release stops being valid, as the organisation's command gives it.",
+            "description": "When the signed release stops being valid, in seconds since 1970.",
             "type": "integer"
           },
           "machine_id": {

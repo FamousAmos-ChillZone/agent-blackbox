@@ -20,7 +20,7 @@ class PublicList(_Record):
     name: str = ''  #: The blocklist's name as shown to the person.
     names: int = 0  #: How many domain names the copy in use blocks; 0 when no copy is in use.
     problem: str = ''  #: Why the list blocks nothing (not downloaded yet, or the download failed); empty when it works.
-    refused: bool = False  #: True when the newest download was not taken and an older copy stays in use (accept its new size to take it).
+    refused: bool = False  #: True after any failed download of the list while an older copy stays in use.
     copy_date: str = ''  #: The UTC date (YYYY-MM-DD) the copy in use was downloaded; empty unless a newer download was refused.
     extra: Mapping[str, object] = field(default_factory=dict)
 
@@ -78,7 +78,7 @@ class EnforcerStatus(_Record):
     cut_total: int = 0  #: How many connections have been cut in all.
     reported_at: Optional[float] = None  #: When the helper last reported, in seconds since 1970; null when it never has.
     queries: int = 0  #: How many DNS queries the helper has answered in all.
-    firewall_dropped: int = 0  #: How many connections the firewall has dropped in all.
+    firewall_dropped: int = 0  #: Packets (not connections) the helper's firewall rules dropped, its live counter; 0 while the firewall is off.
     blocked_total: int = 0  #: How many domain name lookups have been refused in all.
     extra: Mapping[str, object] = field(default_factory=dict)
 
@@ -102,8 +102,8 @@ class BlockedName(_Record):
 
     domain: str = ""  #: The domain name that was refused.
     list: str = ''  #: Which list refused it: verified (the threat graph), lists (a public blocklist) or block (the person's own).
-    count: int = 0  #: How many times it was refused.
-    at: float = 0.0  #: When it was last refused, in seconds since 1970.
+    count: int = 0  #: How many times it was refused (for a recent-blocks row, the count that report gave).
+    at: float = 0.0  #: When it was last refused, in seconds since 1970 (for a recent-blocks row, that report's time).
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -114,7 +114,7 @@ class NetworkAlert(_Record):
     at: float = 0.0  #: When it happened, in seconds since 1970.
     severity: Literal["info", "low", "medium", "high", "critical"] | str = 'info'  #: How serious it is: info, low, medium, high or critical.
     text: str = ''  #: What happened, in one sentence.
-    title: str = ''  #: A short title; empty when none.
+    title: str = ''  #: A short title for the alert; empty when its source gives none (no source sets one today).
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -169,7 +169,7 @@ class RemoteSession(_Record):
     pid: int = 0  #: The process id of the session's process.
     started: float = 0.0  #: When the session started, in seconds since 1970.
     duration: int = 0  #: How long the session has run, in seconds.
-    who: Optional[RemoteWho] = None  #: The names this machine knows for the remote address; null when not looked up.
+    who: Optional[RemoteWho] = None  #: Who the remote address is: its IP, with its Tailscale name and host name when this machine knows them; always filled.
     processes: tuple[RemoteProcess, ...] = ()  #: The processes running in the session.
     extra: Mapping[str, object] = field(default_factory=dict)
 
@@ -197,7 +197,7 @@ class RemoteService(_Record):
 class RemoteTool(_Record):
     """A remote-control app (TeamViewer, AnyDesk …) or a tunnel (ngrok, an SSH port forward …) found running: its id and name, which it is, its processes, whether it holds a connection or listens now, and the local ports it listens on (a forward's)."""
 
-    id: str = ""  #: The tool's id in Blackbox's catalogue of remote-control apps and tunnels.
+    id: str = ""  #: The tool's id in Blackbox's catalogue of remote-control apps and tunnels, or ssh-forward-<pid> for an SSH port forward.
     name: str = ''  #: The tool's name.
     kind: Literal["app", "tunnel"] | str = 'app'  #: What it is: app (a remote-control app) or tunnel (a tunnel or port forward).
     pids: tuple[int, ...] = ()  #: The process ids of its running processes.
@@ -213,7 +213,7 @@ class RemoteAccess(_Record):
 
     watching: bool = False  #: Whether the system protection helper reports remote access (a fresh report is in hand).
     lock: bool = False  #: Whether remote access is set to locked (the saved setting).
-    lock_active: bool = False  #: Whether the lock is in effect now, as the helper measured it.
+    lock_active: bool = False  #: Whether the lock was in effect in the helper's last snapshot, however old; EnforcerStatus.remote_lock_active is the fresh reading.
     brute_force: BruteForce = field(default_factory=BruteForce)  #: The automatic block's settings.
     auto_block: AutoBlock = field(default_factory=AutoBlock)  #: Whether the automatic block acts now, and why.
     blocked: tuple[BlockedAddress, ...] = ()  #: The addresses blocked from logging in now.
@@ -340,7 +340,7 @@ class Unfreeze(_Record):
     release_code: str = ''  #: The organisation's release code, when by is code; never kept in the held approval.
     signature_hex: str = ''  #: The organisation's ed25519 signature of the release, in hex, when by is organisation.
     command_id: str = ''  #: The id of the organisation's release command the signature is bound to.
-    expires_at: int = 0  #: When the signed release stops being valid, as the organisation's command gives it.
+    expires_at: int = 0  #: When the signed release stops being valid, in seconds since 1970.
     machine_id: str = ''  #: The id of the machine the signed release is bound to.
     extra: Mapping[str, object] = field(default_factory=dict)
 

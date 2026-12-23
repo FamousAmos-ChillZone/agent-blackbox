@@ -210,13 +210,13 @@ export interface SshLogin {
   /** "in" for a session into this machine, "out" for one this machine opened to another. */ direction?: string;
   /** The other machine's IP address. */ remote_ip?: string;
   /** The account logged in to on this machine; empty for an outgoing session. */ user?: string;
-  /** The program running the session: "ssh" for one coming in, the SSH client's name for one going out. */ program?: string;
+  /** How the session runs: ssh for one coming in, the SSH client's name for one going out, or tailscale-ssh. */ program?: string;
   /** How the session logged in, such as "publickey" or "password"; empty for an outgoing session. */ method?: string;
   /** True or false: whether the key used is approved; null when it cannot be told (no key, or outgoing). */ approved?: boolean | null;
   /** The other machine's port number. */ remote_port?: number;
   /** This machine's port number. */ local_port?: number;
   /** The process id of the session on this machine. */ pid?: number;
-  /** When the session started, in seconds since 1970 (for an outgoing session, when it was first seen). */ started?: number;
+  /** When the session started, in seconds since 1970; for an outgoing session, the time it was read, which changes on each read. */ started?: number;
   /** The SHA256 fingerprint of the key or certificate authority used; empty when none or not known. */ fingerprint?: string;
 }
 
@@ -824,7 +824,7 @@ export interface WatchSuggestion {
 /** One tier's sync progress: how many rules it holds (``count``), its ``state`` (Blackbox's word, such as ``ready``, ``syncing``, ``empty``, ``unreachable``, ``not-subscribed``, ``paused``) and the ``label`` a page shows for it. */
 export interface TierProgress {
   /** How many rules this tier of the threat graph holds on this machine right now. */ count?: number;
-  /** Where this tier's sync stands, in Blackbox's word, such as ready, syncing, empty, unreachable or paused. */ state?: string;
+  /** Where the tier's sync stands: verified tier ready, syncing, incomplete, empty, unreachable or not-subscribed; community tier ready, paused or not-configured. */ state?: string;
   /** The few words a page shows for this tier's progress. */ label?: string;
 }
 
@@ -846,7 +846,7 @@ export interface ThreatStatus {
   /** How current the local threat graph is: synced (last sync finished), syncing, behind, unavailable or unknown. */ state: "synced" | "syncing" | "behind" | "unavailable" | "unknown" | (string & {});
   /** How many verified-graph rules this machine holds (a count). */ verified_rules?: number;
   /** How many community-graph rules this machine holds (a count). */ community_rules?: number;
-  /** When the last sync finished, in seconds since 1970; null when no sync has finished. */ last_sync?: number | null;
+  /** When the last finished sync ended, in seconds since 1970; null when no sync has finished. */ last_sync?: number | null;
   /** Owner only: how many graph assets the local node has downloaded; null when it could not be read. */ downloaded_assets?: number | null;
   /** Owner only: how many downloaded assets were turned into rules; null when it could not be read. */ compiled_assets?: number | null;
   /** Owner only: how many assets the verified graph holds in all; null while the node has not said. */ graph_assets?: number | null;
@@ -893,7 +893,7 @@ export interface GraphRow {
   /** The threat's name as the graph gives it. */ name?: string;
   /** Community rows only: how far its reports went (reported, held, corroborated and so on); empty otherwise. */ stage?: string;
   /** Community rows only: why it is at that stage, in words; empty otherwise. */ stage_reason?: string;
-  /** Community rows only: what the rule does, monitor or flag (community rules never block); empty otherwise. */ enforcement?: string;
+  /** Community rows only: monitor (records only) or flag, as community rules never block; empty for other rows. */ enforcement?: string;
   /** Community rows only: how many reporters reported it; 0 otherwise. */ reporter_count?: number;
 }
 
@@ -915,7 +915,7 @@ export interface GraphPage {
 export interface CommunityStanding {
   /** How far the community's reports went: reported, held, corroborated, deferred, rejected, revoked or expired. */ stage?: string;
   /** Why the identifier is at that stage, in words (from other people's reports, cleaned and capped). */ stage_reason?: string;
-  /** What the community rule does: monitor or flag; community rules never block. */ enforcement?: string;
+  /** What the community rule does: monitor (records only) or flag; community rules never block. */ enforcement?: string;
   /** How many reporters reported this identifier (a count). */ reporters?: number;
   /** When this machine first saw a report of it, in seconds since 1970; null when unknown. */ first_seen?: number | null;
   /** When this machine last saw a report of it, in seconds since 1970; null when unknown. */ last_seen?: number | null;
@@ -944,7 +944,7 @@ export interface ThreatRule {
   /** Skill rules: what makes the skill dangerous; empty otherwise. */ danger_shape?: string;
   /** The sources the graph names for the rule. */ sources?: readonly string[];
   /** Who the graph credits as the rule's contributor; empty when it names none. */ contributor?: string;
-  /** When the graph last changed the rule, as the graph writes the date; empty when not given. */ modified?: string;
+  /** When the graph last changed the rule, as the graph's dateModified text; empty when not given. */ modified?: string;
   /** The rule's name as the graph gives it; empty when not given. */ name?: string;
   /** The rule's severity as the graph gives it, such as low, medium, high or critical; empty when not given. */ severity?: string;
   /** The id of an advisory the rule names; empty when it names none. */ advisory_id?: string;
@@ -1026,7 +1026,7 @@ export interface LocalThreat {
   /** The agent tool the threat was met in; empty when none. */ tool?: string;
   /** When it was met, in seconds since 1970. */ at?: number;
   /** Injections only: where it was met, such as in tool output; empty otherwise. */ found_in?: string;
-  /** What the hook decided: block or flag; empty for older rows. */ decision?: string;
+  /** What Blackbox did: block, flag, flag (local override) or too-late (meant to stop it, but its answer came too late); empty for older rows. */ decision?: string;
   /** The id of this one meeting (32 hex digits) for the gated details read; empty for old rows and tests. */ occurrence?: string;
   /** True when this is a Playground test, shown only to the owner while sandbox mode is on. */ sandbox?: boolean;
 }
@@ -1035,7 +1035,7 @@ export interface LocalThreat {
 export interface LocalEvent {
   /** What the event is: api (a model request), tool (a tool call), file, dependency (an install) or threat. */ kind?: "api" | "tool" | "file" | "dependency" | "threat" | (string & {});
   /** When it happened, in seconds since 1970. */ at?: number;
-  /** The agent tool that did it (tool, file and dependency events); empty otherwise. */ tool?: string;
+  /** The agent tool that did it (tool, file, dependency and threat events); empty otherwise. */ tool?: string;
   /** Model requests only: the model asked; empty otherwise. */ model?: string;
   /** Model requests only: the model provider; empty otherwise. */ provider?: string;
   /** Tool calls only: the agent's id for the call; empty otherwise. */ tool_call_id?: string;
@@ -1069,7 +1069,7 @@ export interface LocalSession {
 
 /** This machine's sessions, newest first (at most the number asked for, of each kind). ``session_count`` and ``threat_count`` are the REAL totals, never a Playground test; ``sandbox`` says the Playground's tests are among the sessions (the owner's read while sandbox mode is on). */
 export interface LocalGraph {
-  /** This machine's agent sessions, newest first, at most the number asked for. */ sessions?: readonly LocalSession[];
+  /** This machine's agent sessions, newest first, at most the number asked for (up to twice that in playground mode). */ sessions?: readonly LocalSession[];
   /** How many real sessions the logs hold in all, never counting Playground tests. */ session_count?: number;
   /** How many threats the real sessions met in all, never counting Playground tests. */ threat_count?: number;
   /** True when the Playground's tests are among the sessions (the owner's read in sandbox mode). */ sandbox?: boolean;
@@ -1118,7 +1118,7 @@ export interface ShieldEvent {
   /** A logo's path on this engine (such as a wallet's logo); empty when none. */ logo?: string;
   /** What happened, in sentences of HTML-safe text with a few bold spans; empty in a list when it would hold the request. */ story?: string;
   /** The agent session the event happened in; its fields are empty when there is none. */ session?: ShieldEventSession;
-  /** What the person should do about the event, one sentence each, most important first. */ what_to_do?: readonly string[];
+  /** What the person can do about the event, one sentence each, in the order the shield wrote them; empty when nothing. */ what_to_do?: readonly string[];
   /** The event's labelled facts, in the order they are shown. */ facts?: readonly ShieldEventFact[];
   /** The steps of the agent session around the event. */ timeline?: readonly ShieldEventStep[];
   /** The event's stable id (16 hex digits); pass it to the single-event read. */ event_id?: string;
@@ -1132,7 +1132,7 @@ export interface ProtectedItem {
   /** True when the item is on disk now (always true for a built-in item). */ exists?: boolean;
   /** How many of the latest refusals were for this item (always 0 for a built-in item). */ hits?: number;
   /** True when Blackbox protects the item from install; such an item cannot be removed here. */ built_in?: boolean;
-  /** For a built-in item, true when it is refused rather than only flagged in Audit mode. */ enforced?: boolean;
+  /** True for every built-in item; built-in items are refused in Block mode and only flagged in Audit mode. */ enforced?: boolean;
 }
 
 /** One refusal: when, what kind, the protected ``item`` and the ``path`` asked for, the ``route`` it was reached by, the agent, its tool and the decision, and the agent ``instance`` (and ``sub_agent``) it belongs to ("" unknown). */
@@ -1140,7 +1140,7 @@ export interface FileRefusal {
   /** When the agent was refused, in seconds since 1970. */ at: number;
   /** What was caught: "file-hit", "folder-hit" or "protected-mention" (a prompt named a protected item). */ kind: string;
   /** The protected item the agent reached for, as the person wrote it. */ item: string;
-  /** The path the agent asked for; empty when it was the item itself or only named. */ path: string;
+  /** The path the agent asked for; filled for every refusal except a prompt that only named the item. */ path: string;
   /** How the item was reached, such as "read", "copy", "write", "mention" or "sandbox". */ route?: string;
   /** The agent that was refused; empty when not known. */ agent?: string;
   /** The tool the agent called; empty when none. */ tool?: string;
@@ -1180,8 +1180,8 @@ export interface SandboxAgent {
   /** The agent's name as a person reads it. */ name: string;
   /** The commands that start the agent, which Blackbox's launchers stand in for. */ commands?: readonly string[];
   /** True when the person picked this agent to run in the sandbox. */ sandboxed?: boolean;
-  /** True when every launcher the agent needs is in place (always false when it is not picked). */ launcher?: boolean;
-  /** "sandboxed" (runs in the sandbox), "shells" (only its shells do) or "hooks" (Blackbox's hooks only). */ protection?: "sandboxed" | "shells" | "hooks" | (string & {});
+  /** True when every launcher the agent needs is in place; false for an agent not picked, except Hermes, whose launchers are checked either way. */ launcher?: boolean;
+  /** How the agent runs, in the words every screen shows: sandboxed (kernel-enforced), terminal tool sandboxed with execute_code on hooks only, or hooks only. */ protection?: "sandboxed" | "shells" | "hooks" | (string & {});
   /** A sentence saying why the agent has that protection. */ protection_note?: string;
 }
 
@@ -1237,7 +1237,7 @@ export interface CataloguePermission {
   /** What an agent can do when the permission is allowed. */ unlocks?: string;
   /** What the agent meets while the permission is blocked. */ when_blocked?: string;
   /** What allowing the permission can cost the person. */ cost?: string;
-  /** The strict mode the permission has when nobody set it: block, ask or allow. */ default?: "block" | "ask" | "allow" | (string & {});
+  /** The mode the permission has when nobody set one: block, ask or allow. */ default?: "block" | "ask" | "allow" | (string & {});
   /** The modes this permission may take (block, ask, allow). */ modes?: readonly string[];
   /** The mode in force for the scope shown: block (refused), ask (the person answers) or allow. */ mode?: "block" | "ask" | "allow" | (string & {});
   /** True when a rule for exactly this scope decides the mode, so clearing it falls back to the wider setting. */ set_here?: boolean;
@@ -1480,7 +1480,7 @@ export interface PublicList {
   /** The blocklist's name as shown to the person. */ name?: string;
   /** How many domain names the copy in use blocks; 0 when no copy is in use. */ names?: number;
   /** Why the list blocks nothing (not downloaded yet, or the download failed); empty when it works. */ problem?: string;
-  /** True when the newest download was not taken and an older copy stays in use (accept its new size to take it). */ refused?: boolean;
+  /** True after any failed download of the list while an older copy stays in use. */ refused?: boolean;
   /** The UTC date (YYYY-MM-DD) the copy in use was downloaded; empty unless a newer download was refused. */ copy_date?: string;
 }
 
@@ -1531,13 +1531,13 @@ export interface ExposedListener {
   /** The local port it listens on. */ port?: number;
   /** The listening program's path or name. */ program?: string;
   /** The listening program's process id. */ pid?: number;
-  /** The service this port is commonly known as; empty when none. */ service?: string;
+  /** The service this port is commonly known as (Blackbox (this protection) for Blackbox's dashboard); empty when none. */ service?: string;
   /** How risky it is: critical, high, medium or low; checking while its signature is still being read. */ risk?: "critical" | "high" | "medium" | "checking" | "low" | (string & {});
   /** Why it has that risk, in one sentence. */ why?: string;
   /** Who signed the program; null when not read yet or no signature was found. */ signature?: ProgramSignature | null;
   /** When Blackbox first saw it listening, in seconds since 1970; null when not known. */ first_seen?: number | null;
-  /** Whether it is one of Blackbox's own programs. */ own?: boolean;
-  /** True when it claims to be Blackbox's own without being it (a warning sign). */ claims_own?: boolean;
+  /** True only for Blackbox's own dashboard process. */ own?: boolean;
+  /** True when it looks like Blackbox's own threat-graph node but Blackbox cannot prove it is. */ claims_own?: boolean;
 }
 
 /** Something that starts by itself (a launch agent or daemon, a login item, a profile, a kernel extension …): its kind and that in words, its id and label, the program it runs, how risky and why, who signed it, when it was added (None: not known), whether it is Blackbox's own, and whether it claims to be without being it. */
@@ -1545,14 +1545,14 @@ export interface StartupItem {
   /** What kind of item it is (launch-agent, launch-daemon, login-item, profile, kernel-extension, systemd-unit …). */ kind?: string;
   /** The kind in words, as shown to the person. */ kind_name?: string;
   /** The item's identifier as the system reports it. */ id?: string;
-  /** The item's label or name; empty when it has none. */ label?: string;
+  /** The item's label; when the system gives none, its program's file name or Unnamed item, so it is never empty. */ label?: string;
   /** The program it runs; empty when it names none. */ program?: string;
   /** How risky it is: critical, high, medium or low; checking while its signature is still being read. */ risk?: "critical" | "high" | "medium" | "checking" | "low" | (string & {});
   /** Why it has that risk, in one sentence. */ why?: string;
   /** Who signed the program it runs; null when not read or none. */ signature?: ProgramSignature | null;
   /** When Blackbox first saw the item, in seconds since 1970; null when not known. */ added_at?: number | null;
   /** Whether it is one of Blackbox's own startup items. */ own?: boolean;
-  /** True when it claims to be Blackbox's own without being it (a warning sign). */ claims_own?: boolean;
+  /** True when it looks like one of Blackbox's own startup items but Blackbox cannot prove it is. */ claims_own?: boolean;
 }
 
 /** The tamper look: whether it was checked; with DNS Shield on, whether the system still asks Blackbox's resolver (``dns_ok``; None unchecked); the DNS servers in use, proxies set, VPNs up, the firewall's state, and whether the tamper guard is on (None unchecked). */
@@ -1573,7 +1573,7 @@ export interface ExposureView {
   /** When the helper's report was taken, in seconds since 1970; null when none. */ updated_at?: number | null;
   /** The programs listening for connections, riskiest first. */ listeners?: readonly ExposedListener[];
   /** The things that start by themselves, riskiest first. */ startup?: readonly StartupItem[];
-  /** The look at network settings that could be tampered with; null when there is no report. */ tamper?: TamperStatus | null;
+  /** The look at network settings that could be tampered with; always present, never null. */ tamper?: TamperStatus | null;
 }
 
 /** One posture check: its id and title, its status, why, the one-click fix that would set it right ("" none), the System Settings link where the person sets it, more detail, and its weight in the score. */
@@ -1640,7 +1640,7 @@ export interface EnforcerStatus {
   /** How many connections have been cut in all. */ cut_total?: number;
   /** When the helper last reported, in seconds since 1970; null when it never has. */ reported_at?: number | null;
   /** How many DNS queries the helper has answered in all. */ queries?: number;
-  /** How many connections the firewall has dropped in all. */ firewall_dropped?: number;
+  /** Packets (not connections) the helper's firewall rules dropped, its live counter; 0 while the firewall is off. */ firewall_dropped?: number;
   /** How many domain name lookups have been refused in all. */ blocked_total?: number;
 }
 
@@ -1660,8 +1660,8 @@ export interface GraphState {
 export interface BlockedName {
   /** The domain name that was refused. */ domain: string;
   /** Which list refused it: verified (the threat graph), lists (a public blocklist) or block (the person's own). */ list?: string;
-  /** How many times it was refused. */ count?: number;
-  /** When it was last refused, in seconds since 1970. */ at?: number;
+  /** How many times it was refused (for a recent-blocks row, the count that report gave). */ count?: number;
+  /** When it was last refused, in seconds since 1970 (for a recent-blocks row, that report's time). */ at?: number;
 }
 
 /** One of the shield's alerts (SSH and login files, remote access, the system watch): its kind, when, how serious, one sentence, and a title ("" none). */
@@ -1670,7 +1670,7 @@ export interface NetworkAlert {
   /** When it happened, in seconds since 1970. */ at?: number;
   /** How serious it is: info, low, medium, high or critical. */ severity?: "info" | "low" | "medium" | "high" | "critical" | (string & {});
   /** What happened, in one sentence. */ text?: string;
-  /** A short title; empty when none. */ title?: string;
+  /** A short title for the alert; empty when its source gives none (no source sets one today). */ title?: string;
 }
 
 /** The Network Shield page's top: the protections in force, whether it blocks, whether the system protection helper is installed and an add-on is registered, the enforcer, the threat graph's state, the busiest refused names and the latest alerts. The shield's settings are ``shields.settings``'s. */
@@ -1713,7 +1713,7 @@ export interface RemoteSession {
   /** The process id of the session's process. */ pid?: number;
   /** When the session started, in seconds since 1970. */ started?: number;
   /** How long the session has run, in seconds. */ duration?: number;
-  /** The names this machine knows for the remote address; null when not looked up. */ who?: RemoteWho | null;
+  /** Who the remote address is: its IP, with its Tailscale name and host name when this machine knows them; always filled. */ who?: RemoteWho | null;
   /** The processes running in the session. */ processes?: readonly RemoteProcess[];
 }
 
@@ -1735,7 +1735,7 @@ export interface RemoteService {
 
 /** A remote-control app (TeamViewer, AnyDesk …) or a tunnel (ngrok, an SSH port forward …) found running: its id and name, which it is, its processes, whether it holds a connection or listens now, and the local ports it listens on (a forward's). */
 export interface RemoteTool {
-  /** The tool's id in Blackbox's catalogue of remote-control apps and tunnels. */ id: string;
+  /** The tool's id in Blackbox's catalogue of remote-control apps and tunnels, or ssh-forward-<pid> for an SSH port forward. */ id: string;
   /** The tool's name. */ name?: string;
   /** What it is: app (a remote-control app) or tunnel (a tunnel or port forward). */ kind?: "app" | "tunnel" | (string & {});
   /** The process ids of its running processes. */ pids?: readonly number[];
@@ -1747,7 +1747,7 @@ export interface RemoteTool {
 export interface RemoteAccess {
   /** Whether the system protection helper reports remote access (a fresh report is in hand). */ watching?: boolean;
   /** Whether remote access is set to locked (the saved setting). */ lock?: boolean;
-  /** Whether the lock is in effect now, as the helper measured it. */ lock_active?: boolean;
+  /** Whether the lock was in effect in the helper's last snapshot, however old; EnforcerStatus.remote_lock_active is the fresh reading. */ lock_active?: boolean;
   /** The automatic block's settings. */ brute_force?: BruteForce;
   /** Whether the automatic block acts now, and why. */ auto_block?: AutoBlock;
   /** The addresses blocked from logging in now. */ blocked?: readonly BlockedAddress[];
@@ -1844,7 +1844,7 @@ export interface Unfreeze {
   /** The organisation's release code, when by is code; never kept in the held approval. */ release_code?: string;
   /** The organisation's ed25519 signature of the release, in hex, when by is organisation. */ signature_hex?: string;
   /** The id of the organisation's release command the signature is bound to. */ command_id?: string;
-  /** When the signed release stops being valid, as the organisation's command gives it. */ expires_at?: number;
+  /** When the signed release stops being valid, in seconds since 1970. */ expires_at?: number;
   /** The id of the machine the signed release is bound to. */ machine_id?: string;
 }
 

@@ -17,7 +17,7 @@ class TierProgress(_Record):
     """One tier's sync progress: how many rules it holds (``count``), its ``state`` (Blackbox's word, such as ``ready``, ``syncing``, ``empty``, ``unreachable``, ``not-subscribed``, ``paused``) and the ``label`` a page shows for it."""
 
     count: int = 0  #: How many rules this tier of the threat graph holds on this machine right now.
-    state: str = ''  #: Where this tier's sync stands, in Blackbox's word, such as ready, syncing, empty, unreachable or paused.
+    state: str = ''  #: Where the tier's sync stands: verified tier ready, syncing, incomplete, empty, unreachable or not-subscribed; community tier ready, paused or not-configured.
     label: str = ''  #: The few words a page shows for this tier's progress.
     extra: Mapping[str, object] = field(default_factory=dict)
 
@@ -49,7 +49,7 @@ class ThreatStatus(_Record):
     state: Literal["synced", "syncing", "behind", "unavailable", "unknown"] | str = ""  #: How current the local threat graph is: synced (last sync finished), syncing, behind, unavailable or unknown.
     verified_rules: int = 0  #: How many verified-graph rules this machine holds (a count).
     community_rules: int = 0  #: How many community-graph rules this machine holds (a count).
-    last_sync: Optional[float] = None  #: When the last sync finished, in seconds since 1970; null when no sync has finished.
+    last_sync: Optional[float] = None  #: When the last finished sync ended, in seconds since 1970; null when no sync has finished.
     downloaded_assets: Optional[int] = None  #: Owner only: how many graph assets the local node has downloaded; null when it could not be read.
     compiled_assets: Optional[int] = None  #: Owner only: how many downloaded assets were turned into rules; null when it could not be read.
     graph_assets: Optional[int] = None  #: Owner only: how many assets the verified graph holds in all; null while the node has not said.
@@ -104,7 +104,7 @@ class GraphRow(_Record):
     name: str = ''  #: The threat's name as the graph gives it.
     stage: str = ''  #: Community rows only: how far its reports went (reported, held, corroborated and so on); empty otherwise.
     stage_reason: str = ''  #: Community rows only: why it is at that stage, in words; empty otherwise.
-    enforcement: str = ''  #: Community rows only: what the rule does, monitor or flag (community rules never block); empty otherwise.
+    enforcement: str = ''  #: Community rows only: monitor (records only) or flag, as community rules never block; empty for other rows.
     reporter_count: int = 0  #: Community rows only: how many reporters reported it; 0 otherwise.
     extra: Mapping[str, object] = field(default_factory=dict)
 
@@ -132,7 +132,7 @@ class CommunityStanding(_Record):
 
     stage: str = ''  #: How far the community's reports went: reported, held, corroborated, deferred, rejected, revoked or expired.
     stage_reason: str = ''  #: Why the identifier is at that stage, in words (from other people's reports, cleaned and capped).
-    enforcement: str = ''  #: What the community rule does: monitor or flag; community rules never block.
+    enforcement: str = ''  #: What the community rule does: monitor (records only) or flag; community rules never block.
     reporters: int = 0  #: How many reporters reported this identifier (a count).
     first_seen: Optional[float] = None  #: When this machine first saw a report of it, in seconds since 1970; null when unknown.
     last_seen: Optional[float] = None  #: When this machine last saw a report of it, in seconds since 1970; null when unknown.
@@ -165,7 +165,7 @@ class ThreatRule(_Record):
     danger_shape: str = ''  #: Skill rules: what makes the skill dangerous; empty otherwise.
     sources: tuple[str, ...] = ()  #: The sources the graph names for the rule.
     contributor: str = ''  #: Who the graph credits as the rule's contributor; empty when it names none.
-    modified: str = ''  #: When the graph last changed the rule, as the graph writes the date; empty when not given.
+    modified: str = ''  #: When the graph last changed the rule, as the graph's dateModified text; empty when not given.
     name: str = ''  #: The rule's name as the graph gives it; empty when not given.
     severity: str = ''  #: The rule's severity as the graph gives it, such as low, medium, high or critical; empty when not given.
     advisory_id: str = ''  #: The id of an advisory the rule names; empty when it names none.

@@ -81,13 +81,13 @@ class SshLogin(_Record):
     direction: str = 'in'  #: "in" for a session into this machine, "out" for one this machine opened to another.
     remote_ip: str = ''  #: The other machine's IP address.
     user: str = ''  #: The account logged in to on this machine; empty for an outgoing session.
-    program: str = ''  #: The program running the session: "ssh" for one coming in, the SSH client's name for one going out.
+    program: str = ''  #: How the session runs: ssh for one coming in, the SSH client's name for one going out, or tailscale-ssh.
     method: str = ''  #: How the session logged in, such as "publickey" or "password"; empty for an outgoing session.
     approved: Optional[bool] = None  #: True or false: whether the key used is approved; null when it cannot be told (no key, or outgoing).
     remote_port: int = 0  #: The other machine's port number.
     local_port: int = 0  #: This machine's port number.
     pid: int = 0  #: The process id of the session on this machine.
-    started: float = 0.0  #: When the session started, in seconds since 1970 (for an outgoing session, when it was first seen).
+    started: float = 0.0  #: When the session started, in seconds since 1970; for an outgoing session, the time it was read, which changes on each read.
     fingerprint: str = ''  #: The SHA256 fingerprint of the key or certificate authority used; empty when none or not known.
     extra: Mapping[str, object] = field(default_factory=dict)
 
@@ -232,7 +232,7 @@ class ShieldEvent(_Record):
     logo: str = ''  #: A logo's path on this engine (such as a wallet's logo); empty when none.
     story: str = ''  #: What happened, in sentences of HTML-safe text with a few bold spans; empty in a list when it would hold the request.
     session: ShieldEventSession = field(default_factory=ShieldEventSession)  #: The agent session the event happened in; its fields are empty when there is none.
-    what_to_do: tuple[str, ...] = ()  #: What the person should do about the event, one sentence each, most important first.
+    what_to_do: tuple[str, ...] = ()  #: What the person can do about the event, one sentence each, in the order the shield wrote them; empty when nothing.
     facts: tuple[ShieldEventFact, ...] = ()  #: The event's labelled facts, in the order they are shown.
     timeline: tuple[ShieldEventStep, ...] = ()  #: The steps of the agent session around the event.
     event_id: str = ''  #: The event's stable id (16 hex digits); pass it to the single-event read.

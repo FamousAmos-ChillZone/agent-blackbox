@@ -21,7 +21,7 @@ class ProtectedItem(_Record):
     exists: bool = False  #: True when the item is on disk now (always true for a built-in item).
     hits: int = 0  #: How many of the latest refusals were for this item (always 0 for a built-in item).
     built_in: bool = False  #: True when Blackbox protects the item from install; such an item cannot be removed here.
-    enforced: bool = False  #: For a built-in item, true when it is refused rather than only flagged in Audit mode.
+    enforced: bool = False  #: True for every built-in item; built-in items are refused in Block mode and only flagged in Audit mode.
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -31,7 +31,7 @@ class FileRefusal(_Record):
     at: float = 0.0  #: When the agent was refused, in seconds since 1970.
     kind: str = ""  #: What was caught: "file-hit", "folder-hit" or "protected-mention" (a prompt named a protected item).
     item: str = ""  #: The protected item the agent reached for, as the person wrote it.
-    path: str = ""  #: The path the agent asked for; empty when it was the item itself or only named.
+    path: str = ""  #: The path the agent asked for; filled for every refusal except a prompt that only named the item.
     route: str = ''  #: How the item was reached, such as "read", "copy", "write", "mention" or "sandbox".
     agent: str = ''  #: The agent that was refused; empty when not known.
     tool: str = ''  #: The tool the agent called; empty when none.
@@ -79,8 +79,8 @@ class SandboxAgent(_Record):
     name: str = ""  #: The agent's name as a person reads it.
     commands: tuple[str, ...] = ()  #: The commands that start the agent, which Blackbox's launchers stand in for.
     sandboxed: bool = False  #: True when the person picked this agent to run in the sandbox.
-    launcher: bool = False  #: True when every launcher the agent needs is in place (always false when it is not picked).
-    protection: Literal["sandboxed", "shells", "hooks"] | str = 'hooks'  #: "sandboxed" (runs in the sandbox), "shells" (only its shells do) or "hooks" (Blackbox's hooks only).
+    launcher: bool = False  #: True when every launcher the agent needs is in place; false for an agent not picked, except Hermes, whose launchers are checked either way.
+    protection: Literal["sandboxed", "shells", "hooks"] | str = 'hooks'  #: How the agent runs, in the words every screen shows: sandboxed (kernel-enforced), terminal tool sandboxed with execute_code on hooks only, or hooks only.
     protection_note: str = ''  #: A sentence saying why the agent has that protection.
     extra: Mapping[str, object] = field(default_factory=dict)
 

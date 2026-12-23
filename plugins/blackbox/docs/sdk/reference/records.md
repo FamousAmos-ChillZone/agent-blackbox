@@ -660,8 +660,8 @@ A name the helper refused: the name, which list refused it (``verified``, the pu
 
 | Field | Type | Always there | What it holds |
 |---|---|---|---|
-| `at` | number | no | When it was last refused, in seconds since 1970. |
-| `count` | whole number | no | How many times it was refused. |
+| `at` | number | no | When it was last refused, in seconds since 1970 (for a recent-blocks row, that report's time). |
+| `count` | whole number | no | How many times it was refused (for a recent-blocks row, the count that report gave). |
 | `domain` | text | yes | The domain name that was refused. |
 | `list` | text | no | Which list refused it: verified (the threat graph), lists (a public blocklist) or block (the person's own). |
 
@@ -686,7 +686,7 @@ One permission as the card sets it: what it unlocks, what the agent meets while 
 | `applies_line` | text | no | When a change takes effect, said as a sentence. |
 | `controllable` | true or false | no | False when the permission can not be set on this machine yet; note says why. |
 | `cost` | text | no | What allowing the permission can cost the person. |
-| `default` | `block` \| `ask` \| `allow` | no | The strict mode the permission has when nobody set it: block, ask or allow. |
+| `default` | `block` \| `ask` \| `allow` | no | The mode the permission has when nobody set one: block, ask or allow. |
 | `id` | text | yes | The permission's id, the name a rule uses for it. |
 | `mode` | `block` \| `ask` \| `allow` | no | The mode in force for the scope shown: block (refused), ask (the person answers) or allow. |
 | `modes` | list of text | no | The modes this permission may take (block, ask, allow). |
@@ -734,7 +734,7 @@ What the community tier says of one identifier: its ``stage`` (Blackbox's closed
 
 | Field | Type | Always there | What it holds |
 |---|---|---|---|
-| `enforcement` | text | no | What the community rule does: monitor or flag; community rules never block. |
+| `enforcement` | text | no | What the community rule does: monitor (records only) or flag; community rules never block. |
 | `first_seen` | number or null | no | When this machine first saw a report of it, in seconds since 1970; null when unknown. |
 | `last_seen` | number or null | no | When this machine last saw a report of it, in seconds since 1970; null when unknown. |
 | `reporters` | whole number | no | How many reporters reported this identifier (a count). |
@@ -819,7 +819,7 @@ The system protection helper as it last reported (each protection ``*_active`` o
 | `dns_active` | true or false | no | Whether DNS Shield is wanted and a fresh helper report says it is in effect. |
 | `errors` | map of text to text | no | Why a wanted protection is not applied: protection name to the helper's words; empty when none. |
 | `firewall_active` | true or false | no | Whether the threat firewall is wanted and a fresh helper report says it is in effect. |
-| `firewall_dropped` | whole number | no | How many connections the firewall has dropped in all. |
+| `firewall_dropped` | whole number | no | Packets (not connections) the helper's firewall rules dropped, its live counter; 0 while the firewall is off. |
 | `installed` | true or false | no | Whether the system protection helper is installed. |
 | `pf_enabled` | true or false or null | no | Whether the system packet filter is really enabled; null when the helper did not say. |
 | `queries` | whole number | no | How many DNS queries the helper has answered in all. |
@@ -873,15 +873,15 @@ A program listening for connections: protocol, address and port, the program and
 | Field | Type | Always there | What it holds |
 |---|---|---|---|
 | `address` | text | no | The local IP address it listens on (a wildcard address means every network). |
-| `claims_own` | true or false | no | True when it claims to be Blackbox's own without being it (a warning sign). |
+| `claims_own` | true or false | no | True when it looks like Blackbox's own threat-graph node but Blackbox cannot prove it is. |
 | `first_seen` | number or null | no | When Blackbox first saw it listening, in seconds since 1970; null when not known. |
-| `own` | true or false | no | Whether it is one of Blackbox's own programs. |
+| `own` | true or false | no | True only for Blackbox's own dashboard process. |
 | `pid` | whole number | no | The listening program's process id. |
 | `port` | whole number | no | The local port it listens on. |
 | `program` | text | no | The listening program's path or name. |
 | `protocol` | text | no | The socket's protocol: tcp4, tcp6, udp4 or udp6. |
 | `risk` | `critical` \| `high` \| `medium` \| `checking` \| `low` | no | How risky it is: critical, high, medium or low; checking while its signature is still being read. |
-| `service` | text | no | The service this port is commonly known as; empty when none. |
+| `service` | text | no | The service this port is commonly known as (Blackbox (this protection) for Blackbox's dashboard); empty when none. |
 | `signature` | [ProgramSignature](records.md#programsignature) or null | no | Who signed the program; null when not read yet or no signature was found. |
 | `why` | text | no | Why it has that risk, in one sentence. |
 
@@ -893,7 +893,7 @@ What is exposed on this machine, from the helper's latest system report: ``watch
 |---|---|---|---|
 | `listeners` | list of [ExposedListener](records.md#exposedlistener) | no | The programs listening for connections, riskiest first. |
 | `startup` | list of [StartupItem](records.md#startupitem) | no | The things that start by themselves, riskiest first. |
-| `tamper` | [TamperStatus](records.md#tamperstatus) or null | no | The look at network settings that could be tampered with; null when there is no report. |
+| `tamper` | [TamperStatus](records.md#tamperstatus) or null | no | The look at network settings that could be tampered with; always present, never null. |
 | `updated_at` | number or null | no | When the helper's report was taken, in seconds since 1970; null when none. |
 | `watching` | true or false | no | Whether a fresh report from the system protection helper is in hand; when false nothing else is filled. |
 
@@ -934,7 +934,7 @@ One refusal: when, what kind, the protected ``item`` and the ``path`` asked for,
 | `instance` | text | no | The running agent instance the refusal belongs to; empty when not known. |
 | `item` | text | yes | The protected item the agent reached for, as the person wrote it. |
 | `kind` | text | yes | What was caught: "file-hit", "folder-hit" or "protected-mention" (a prompt named a protected item). |
-| `path` | text | yes | The path the agent asked for; empty when it was the item itself or only named. |
+| `path` | text | yes | The path the agent asked for; filled for every refusal except a prompt that only named the item. |
 | `route` | text | no | How the item was reached, such as "read", "copy", "write", "mention" or "sandbox". |
 | `sub_agent` | text | no | The sub-agent the refusal belongs to; empty when none or not known. |
 | `tool` | text | no | The tool the agent called; empty when none. |
@@ -1079,7 +1079,7 @@ One threat of a graph page: its ``identifier``, ``category`` (always from the id
 | Field | Type | Always there | What it holds |
 |---|---|---|---|
 | `category` | text | no | The threat's category, taken from its identifier (dependency, ioc, injection and so on). |
-| `enforcement` | text | no | Community rows only: what the rule does, monitor or flag (community rules never block); empty otherwise. |
+| `enforcement` | text | no | Community rows only: monitor (records only) or flag, as community rules never block; empty for other rows. |
 | `identifier` | text | yes | The threat's identifier, the key that names its rule. |
 | `name` | text | no | The threat's name as the graph gives it. |
 | `reporter_count` | whole number | no | Community rows only: how many reporters reported it; 0 otherwise. |
@@ -1204,7 +1204,7 @@ One thing a session did, at ``at``. ``kind`` says which fields it fills: ``api``
 | `provider` | text | no | Model requests only: the model provider; empty otherwise. |
 | `result_status` | text | no | Tool calls only: how the call ended, ok, error or blocked; empty while unknown. |
 | `threats` | list of [LocalThreat](records.md#localthreat) | no | The threats this event met; never the tool's command or input. |
-| `tool` | text | no | The agent tool that did it (tool, file and dependency events); empty otherwise. |
+| `tool` | text | no | The agent tool that did it (tool, file, dependency and threat events); empty otherwise. |
 | `tool_call_id` | text | no | Tool calls only: the agent's id for the call; empty otherwise. |
 | `version` | text | no | Dependency events only: the version installed; empty when not given. |
 
@@ -1216,7 +1216,7 @@ This machine's sessions, newest first (at most the number asked for, of each kin
 |---|---|---|---|
 | `sandbox` | true or false | no | True when the Playground's tests are among the sessions (the owner's read in sandbox mode). |
 | `session_count` | whole number | no | How many real sessions the logs hold in all, never counting Playground tests. |
-| `sessions` | list of [LocalSession](records.md#localsession) | no | This machine's agent sessions, newest first, at most the number asked for. |
+| `sessions` | list of [LocalSession](records.md#localsession) | no | This machine's agent sessions, newest first, at most the number asked for (up to twice that in playground mode). |
 | `threat_count` | whole number | no | How many threats the real sessions met in all, never counting Playground tests. |
 
 ## LocalSession
@@ -1249,7 +1249,7 @@ One threat a session met. ``identifier`` names the threat (two sessions' rows sh
 | `at` | number | no | When it was met, in seconds since 1970. |
 | `category` | text | no | The threat's category, such as dependency or injection; other when the log names none. |
 | `confirmed` | true or false | no | True when a verified rule found it, false for an unconfirmed (heuristic) finding. |
-| `decision` | text | no | What the hook decided: block or flag; empty for older rows. |
+| `decision` | text | no | What Blackbox did: block, flag, flag (local override) or too-late (meant to stop it, but its answer came too late); empty for older rows. |
 | `found_in` | text | no | Injections only: where it was met, such as in tool output; empty otherwise. |
 | `identifier` | text | no | The threat's identifier; the same threat met in two sessions shares it. |
 | `occurrence` | text | no | The id of this one meeting (32 hex digits) for the gated details read; empty for old rows and tests. |
@@ -1306,7 +1306,7 @@ One of the shield's alerts (SSH and login files, remote access, the system watch
 | `kind` | text | yes | What kind of alert it is. |
 | `severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no | How serious it is: info, low, medium, high or critical. |
 | `text` | text | no | What happened, in one sentence. |
-| `title` | text | no | A short title; empty when none. |
+| `title` | text | no | A short title for the alert; empty when its source gives none (no source sets one today). |
 
 ## NetworkInterface
 
@@ -1726,7 +1726,7 @@ One protected item as the person wrote it: a file, a folder or (built in only) a
 | Field | Type | Always there | What it holds |
 |---|---|---|---|
 | `built_in` | true or false | no | True when Blackbox protects the item from install; such an item cannot be removed here. |
-| `enforced` | true or false | no | For a built-in item, true when it is refused rather than only flagged in Audit mode. |
+| `enforced` | true or false | no | True for every built-in item; built-in items are refused in Block mode and only flagged in Audit mode. |
 | `exists` | true or false | no | True when the item is on disk now (always true for a built-in item). |
 | `hits` | whole number | no | How many of the latest refusals were for this item (always 0 for a built-in item). |
 | `item` | text | yes | The protected file, folder or pattern, written as the person or the built-in list wrote it. |
@@ -1760,7 +1760,7 @@ One public blocklist: its id and name, how many names it holds, its ``problem`` 
 | `name` | text | no | The blocklist's name as shown to the person. |
 | `names` | whole number | no | How many domain names the copy in use blocks; 0 when no copy is in use. |
 | `problem` | text | no | Why the list blocks nothing (not downloaded yet, or the download failed); empty when it works. |
-| `refused` | true or false | no | True when the newest download was not taken and an older copy stays in use (accept its new size to take it). |
+| `refused` | true or false | no | True after any failed download of the list while an older copy stays in use. |
 
 ## RemoteAccess
 
@@ -1775,7 +1775,7 @@ Remote access to this machine: whether the helper reports it (``watching``), whe
 | `failed_logins` | list of [FailedLogin](records.md#failedlogin) | no | The addresses that failed to log in lately, most failures first. |
 | `failed_timeline` | list of whole number | no | Failed logins per minute over the last 30 minutes, oldest first. |
 | `lock` | true or false | no | Whether remote access is set to locked (the saved setting). |
-| `lock_active` | true or false | no | Whether the lock is in effect now, as the helper measured it. |
+| `lock_active` | true or false | no | Whether the lock was in effect in the helper's last snapshot, however old; EnforcerStatus.remote_lock_active is the fresh reading. |
 | `recent` | list of [RemoteAlert](records.md#remotealert) | no | The recent remote-access events, newest first. |
 | `services` | list of [RemoteService](records.md#remoteservice) | no | The ways into this machine the system can switch on, and whether each is on. |
 | `sessions` | list of [RemoteSession](records.md#remotesession) | no | The live remote sessions into this machine. |
@@ -1843,7 +1843,7 @@ One remote session into this machine now: its id (what ``end_session`` names), h
 | `remote_port` | whole number | no | The remote port. |
 | `started` | number | no | When the session started, in seconds since 1970. |
 | `user` | text | no | The user it logged in as. |
-| `who` | [RemoteWho](records.md#remotewho) or null | no | The names this machine knows for the remote address; null when not looked up. |
+| `who` | [RemoteWho](records.md#remotewho) or null | no | Who the remote address is: its IP, with its Tailscale name and host name when this machine knows them; always filled. |
 
 ## RemoteSettingsChange
 
@@ -1864,7 +1864,7 @@ A remote-control app (TeamViewer, AnyDesk …) or a tunnel (ngrok, an SSH port f
 | Field | Type | Always there | What it holds |
 |---|---|---|---|
 | `active` | true or false | no | Whether it holds a connection or listens now. |
-| `id` | text | yes | The tool's id in Blackbox's catalogue of remote-control apps and tunnels. |
+| `id` | text | yes | The tool's id in Blackbox's catalogue of remote-control apps and tunnels, or ssh-forward-<pid> for an SSH port forward. |
 | `kind` | `app` \| `tunnel` | no | What it is: app (a remote-control app) or tunnel (a tunnel or port forward). |
 | `name` | text | no | The tool's name. |
 | `pids` | list of whole number | no | The process ids of its running processes. |
@@ -1900,9 +1900,9 @@ One coding agent: its commands, whether it is picked for the sandbox and its lau
 |---|---|---|---|
 | `commands` | list of text | no | The commands that start the agent, which Blackbox's launchers stand in for. |
 | `id` | text | yes | The agent's id, such as "claude-code". |
-| `launcher` | true or false | no | True when every launcher the agent needs is in place (always false when it is not picked). |
+| `launcher` | true or false | no | True when every launcher the agent needs is in place; false for an agent not picked, except Hermes, whose launchers are checked either way. |
 | `name` | text | yes | The agent's name as a person reads it. |
-| `protection` | `sandboxed` \| `shells` \| `hooks` | no | "sandboxed" (runs in the sandbox), "shells" (only its shells do) or "hooks" (Blackbox's hooks only). |
+| `protection` | `sandboxed` \| `shells` \| `hooks` | no | How the agent runs, in the words every screen shows: sandboxed (kernel-enforced), terminal tool sandboxed with execute_code on hooks only, or hooks only. |
 | `protection_note` | text | no | A sentence saying why the agent has that protection. |
 | `sandboxed` | true or false | no | True when the person picked this agent to run in the sandbox. |
 
@@ -2076,7 +2076,7 @@ One event of a shield's local report (the shields screen's events): what happene
 | `timeline` | list of [ShieldEventStep](records.md#shieldeventstep) | no | The steps of the agent session around the event. |
 | `title` | text | no | A one-line title of what happened. |
 | `tool` | text | no | The tool or channel the action went through; empty when none. |
-| `what_to_do` | list of text | no | What the person should do about the event, one sentence each, most important first. |
+| `what_to_do` | list of text | no | What the person can do about the event, one sentence each, in the order the shield wrote them; empty when nothing. |
 
 ## ShieldEventFact
 
@@ -2345,10 +2345,10 @@ One SSH session now: ``in`` to this machine or ``out`` from it, the remote addre
 | `local_port` | whole number | no | This machine's port number. |
 | `method` | text | no | How the session logged in, such as "publickey" or "password"; empty for an outgoing session. |
 | `pid` | whole number | no | The process id of the session on this machine. |
-| `program` | text | no | The program running the session: "ssh" for one coming in, the SSH client's name for one going out. |
+| `program` | text | no | How the session runs: ssh for one coming in, the SSH client's name for one going out, or tailscale-ssh. |
 | `remote_ip` | text | no | The other machine's IP address. |
 | `remote_port` | whole number | no | The other machine's port number. |
-| `started` | number | no | When the session started, in seconds since 1970 (for an outgoing session, when it was first seen). |
+| `started` | number | no | When the session started, in seconds since 1970; for an outgoing session, the time it was read, which changes on each read. |
 | `user` | text | no | The account logged in to on this machine; empty for an outgoing session. |
 
 ## SshNote
@@ -2397,11 +2397,11 @@ Something that starts by itself (a launch agent or daemon, a login item, a profi
 | Field | Type | Always there | What it holds |
 |---|---|---|---|
 | `added_at` | number or null | no | When Blackbox first saw the item, in seconds since 1970; null when not known. |
-| `claims_own` | true or false | no | True when it claims to be Blackbox's own without being it (a warning sign). |
+| `claims_own` | true or false | no | True when it looks like one of Blackbox's own startup items but Blackbox cannot prove it is. |
 | `id` | text | no | The item's identifier as the system reports it. |
 | `kind` | text | no | What kind of item it is (launch-agent, launch-daemon, login-item, profile, kernel-extension, systemd-unit …). |
 | `kind_name` | text | no | The kind in words, as shown to the person. |
-| `label` | text | no | The item's label or name; empty when it has none. |
+| `label` | text | no | The item's label; when the system gives none, its program's file name or Unnamed item, so it is never empty. |
 | `own` | true or false | no | Whether it is one of Blackbox's own startup items. |
 | `program` | text | no | The program it runs; empty when it names none. |
 | `risk` | `critical` \| `high` \| `medium` \| `checking` \| `low` | no | How risky it is: critical, high, medium or low; checking while its signature is still being read. |
@@ -2493,7 +2493,7 @@ One rule of the threat graph, by its ``identifier``: a ``verified`` rule, or a `
 | `identifier` | text | yes | The rule's identifier, the key it was looked up by. |
 | `ioc_type` | text | no | Indicator rules: the indicator's type, such as a domain, an address or a URL; empty otherwise. |
 | `kind` | text | no | What the graph calls the threat, such as malware, phishing or vulnerability; empty when not given. |
-| `modified` | text | no | When the graph last changed the rule, as the graph writes the date; empty when not given. |
+| `modified` | text | no | When the graph last changed the rule, as the graph's dateModified text; empty when not given. |
 | `name` | text | no | The rule's name as the graph gives it; empty when not given. |
 | `owasp` | text | no | Injection rules: the OWASP category it falls under; empty otherwise. |
 | `package` | text | no | Package rules: the package's name; empty otherwise. |
@@ -2519,7 +2519,7 @@ The local copy of the threat graph: how current it is and how many rules it hold
 | `downloaded_assets` | whole number or null | no | Owner only: how many graph assets the local node has downloaded; null when it could not be read. |
 | `downloaded_triples` | whole number or null | no | Owner only: how many graph statements (triples) the local node has downloaded; null when unread. |
 | `graph_assets` | whole number or null | no | Owner only: how many assets the verified graph holds in all; null while the node has not said. |
-| `last_sync` | number or null | no | When the last sync finished, in seconds since 1970; null when no sync has finished. |
+| `last_sync` | number or null | no | When the last finished sync ended, in seconds since 1970; null when no sync has finished. |
 | `lookups` | [LookupSource](records.md#lookupsource) or null | no | Owner only: where verified checks get their answer right now; null when it could not be read. |
 | `percent_downloaded` | number or null | no | Owner only: how much of the graph is downloaded, as a percentage from 0 to 100; null when unread. |
 | `phase_text` | text or null | no | Owner only: the sync's current step as a sentence; empty when there is nothing to say, null when unread. |
@@ -2535,7 +2535,7 @@ One tier's sync progress: how many rules it holds (``count``), its ``state`` (Bl
 |---|---|---|---|
 | `count` | whole number | no | How many rules this tier of the threat graph holds on this machine right now. |
 | `label` | text | no | The few words a page shows for this tier's progress. |
-| `state` | text | no | Where this tier's sync stands, in Blackbox's word, such as ready, syncing, empty, unreachable or paused. |
+| `state` | text | no | Where the tier's sync stands: verified tier ready, syncing, incomplete, empty, unreachable or not-subscribed; community tier ready, paused or not-configured. |
 
 ## Unfreeze
 
@@ -2545,7 +2545,7 @@ Lift this machine's freeze: ``local`` (the person's own yes), ``code`` with the 
 |---|---|---|---|
 | `by` | `local` \| `code` \| `organisation` | no | How the freeze is lifted: local (the person's yes), code (the organisation's release code) or organisation (its signed release). |
 | `command_id` | text | no | The id of the organisation's release command the signature is bound to. |
-| `expires_at` | whole number | no | When the signed release stops being valid, as the organisation's command gives it. |
+| `expires_at` | whole number | no | When the signed release stops being valid, in seconds since 1970. |
 | `machine_id` | text | no | The id of the machine the signed release is bound to. |
 | `release_code` | text | no | The organisation's release code, when by is code; never kept in the held approval. |
 | `signature_hex` | text | no | The organisation's ed25519 signature of the release, in hex, when by is organisation. |

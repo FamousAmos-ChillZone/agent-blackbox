@@ -25,7 +25,7 @@ class LocalThreat(_Record):
     tool: str = ''  #: The agent tool the threat was met in; empty when none.
     at: float = 0.0  #: When it was met, in seconds since 1970.
     found_in: str = ''  #: Injections only: where it was met, such as in tool output; empty otherwise.
-    decision: str = ''  #: What the hook decided: block or flag; empty for older rows.
+    decision: str = ''  #: What Blackbox did: block, flag, flag (local override) or too-late (meant to stop it, but its answer came too late); empty for older rows.
     occurrence: str = ''  #: The id of this one meeting (32 hex digits) for the gated details read; empty for old rows and tests.
     sandbox: bool = False  #: True when this is a Playground test, shown only to the owner while sandbox mode is on.
     extra: Mapping[str, object] = field(default_factory=dict)
@@ -38,7 +38,7 @@ class LocalEvent(_Record):
 
     kind: Literal["api", "tool", "file", "dependency", "threat"] | str = 'tool'  #: What the event is: api (a model request), tool (a tool call), file, dependency (an install) or threat.
     at: float = 0.0  #: When it happened, in seconds since 1970.
-    tool: str = ''  #: The agent tool that did it (tool, file and dependency events); empty otherwise.
+    tool: str = ''  #: The agent tool that did it (tool, file, dependency and threat events); empty otherwise.
     model: str = ''  #: Model requests only: the model asked; empty otherwise.
     provider: str = ''  #: Model requests only: the model provider; empty otherwise.
     tool_call_id: str = ''  #: Tool calls only: the agent's id for the call; empty otherwise.
@@ -80,7 +80,7 @@ class LocalGraph(_Record):
 
     _NESTED: ClassVar[dict[str, type]] = {"sessions": LocalSession}
 
-    sessions: tuple[LocalSession, ...] = ()  #: This machine's agent sessions, newest first, at most the number asked for.
+    sessions: tuple[LocalSession, ...] = ()  #: This machine's agent sessions, newest first, at most the number asked for (up to twice that in playground mode).
     session_count: int = 0  #: How many real sessions the logs hold in all, never counting Playground tests.
     threat_count: int = 0  #: How many threats the real sessions met in all, never counting Playground tests.
     sandbox: bool = False  #: True when the Playground's tests are among the sessions (the owner's read in sandbox mode).
