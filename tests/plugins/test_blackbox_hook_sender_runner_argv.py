@@ -153,7 +153,7 @@ def test_the_launcher_runs_only_recorded_base_interpreters_isolated(tmp_path, mo
     from plugins.blackbox import agent_hooks
     _homes(tmp_path, monkeypatch)
     launcher = agent_hooks._python().read_text(encoding="utf-8")
-    agent_hooks._runner()
+    agent_hooks.install_runner()
     believed = sender.believed_interpreters()
     assert 'exec "$py" -I -S "$@"' in launcher and believed
     for python in believed:
@@ -168,7 +168,7 @@ def test_the_installed_runner_runs_as_the_launcher_starts_it(tmp_path, monkeypat
     import subprocess
     from plugins.blackbox import agent_hooks
     _homes(tmp_path, monkeypatch)
-    copied = agent_hooks._runner()
+    copied = agent_hooks.install_runner()
     python = sorted(sender.believed_interpreters())[0]
     event = '{"tool_name": "Bash", "tool_input": {"command": "ls"}}'
     done = subprocess.run([python, "-I", "-S", str(copied), "claude-code", "pre_tool", "http://127.0.0.1:9"],
@@ -184,7 +184,7 @@ def test_the_config_library_imports_in_the_launchers_run(tmp_path, monkeypatch):
     from plugins.blackbox import agent_hooks
     from plugins.blackbox.kernel import yaml_files
     _homes(tmp_path, monkeypatch)
-    agent_hooks._runner()
+    agent_hooks.install_runner()
     where = json.loads((tmp_path / ".hermes" / "blackbox" / "agent-hooks" / "judge-here.json").read_text(encoding="utf-8"))
     probe = ("import importlib, sys\nsys.path.extend(sys.argv[1].split('\\n'))\nfor name in sys.argv[2:]:\n"
              "    try:\n        importlib.import_module(name); sys.exit(0)\n    except ImportError:\n        pass\nsys.exit(1)\n")
@@ -268,7 +268,7 @@ def test_the_launcher_records_each_interpreters_hash(tmp_path, monkeypatch):
     from plugins.blackbox import agent_hooks
     from plugins.blackbox.kernel.agent_hosts import runner_record
     _homes(tmp_path, monkeypatch)
-    agent_hooks._runner()
+    agent_hooks.install_runner()
     recorded = runner_record.recorded_hashes()
     assert runner_record.interpreters() and all(recorded.get(path) == runner_record.digest(path) for path in runner_record.interpreters())
 
@@ -294,7 +294,7 @@ def swappable(tmp_path, monkeypatch):
     binary.parent.mkdir(parents=True)
     binary.write_bytes(b"\x7fELF the interpreter the person installed")
     monkeypatch.setattr(agent_hooks, "_believed_pythons", lambda: [str(binary)])
-    agent_hooks._runner()                                    # the launcher's record, as an install writes it
+    agent_hooks.install_runner()                                    # the launcher's record, as an install writes it
     runner = constants.blackbox_home() / "agent-hooks" / "runner.py"
     return binary, [str(binary), "-I", "-S", str(runner), "claude-code", "pre_tool"]
 

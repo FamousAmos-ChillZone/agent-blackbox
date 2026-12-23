@@ -25,7 +25,7 @@ import pytest
 
 from plugins.blackbox import agent_hooks, audit
 from plugins.blackbox import ruleset as ruleset_mod
-from plugins.blackbox.agent_hooks.protect import events, judge_apart, judge_here, runner, spool
+from plugins.blackbox.agent_hooks.protect import events, identity, judge_apart, judge_here, runner, spool
 from plugins.blackbox.guard import background as guard_background
 from plugins.blackbox.guard import hooks as guard_hooks
 from plugins.blackbox.guard import reporting as guard_reporting
@@ -108,6 +108,7 @@ class _SlowDashboard(BaseHTTPRequestHandler):
 def test_a_slow_dashboard_never_weakens_the_verdict(machine, monkeypatch, capsys):
     """The dashboard that answers too late is not waited for past its share of the budget; the
     runner's own judgement — the same checks, the same graph rules — refuses the listed package."""
+    monkeypatch.setattr(identity, "prove_dashboard", lambda url, lookup=None, body=None: None)   # this test's own listener, proven (the proof: test_blackbox_hook_runner_dashboard_identity)
     server = HTTPServer(("127.0.0.1", 0), _SlowDashboard)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -177,7 +178,7 @@ def _fake_plugin(tmp_path: Path, events_source: str) -> Path:
 
 
 def _installed_runner(plugin: Path) -> Path:
-    folder = Path(agent_hooks._runner()).parent
+    folder = Path(agent_hooks.install_runner()).parent
     (folder / judge_here.JUDGE_HERE_FILE).write_text(json.dumps({"plugin": str(plugin), judge_here.SPOOL_KEY: str(spool.folder()),
                                                                    "blackbox_home": os.environ["BLACKBOX_HOME"]}), encoding="utf-8")
     return folder / "runner.py"

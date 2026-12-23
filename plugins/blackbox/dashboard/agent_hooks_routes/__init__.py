@@ -86,12 +86,26 @@ class _Sweeper:
     def __init__(self) -> None:
         self.seen: frozenset[str] | None = None
         self.last = float("-inf")
+        self.runner_installed = False
 
     def step(self) -> bool:
         """One look; True when it swept."""
         import time
 
         from ... import agent_hooks
+        if not self.runner_installed:
+            # WHY here, once per engine (engine SDK U4): the runner's lookup and judge-here.json are what OpenClaw's
+            # listener proof asks, and a machine with only OpenClaw has no hooked install to write them. The engine
+            # composes attach and agent_hooks (attach may not import agent_hooks), so it calls the hooked install's
+            # own writer: one writer of the runner's folder, whichever agent is protected.
+            try:
+                agent_hooks.install_runner()
+                self.runner_installed = True
+            # WHY every exception (security review AX1): any failure here — a full disk, a damaged judge-here.json
+            # that does not decode — must never end the round before the hook watch below, or the tamper watch,
+            # present() and the alarms would stop for as long as the engine runs; it is tried again next look.
+            except Exception:   # health: allow BLE001 -- the hook watch below must run whatever went wrong here
+                logger.warning("blackbox dashboard: the hook runner's files could not be written", exc_info=True)
         agent_hooks.tracking.observe_now()
         present = agent_hooks.present()
         # A config home learned since the last look (a hook event or a running agent named it)

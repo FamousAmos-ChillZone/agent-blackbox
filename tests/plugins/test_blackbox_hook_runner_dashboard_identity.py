@@ -109,8 +109,9 @@ def test_the_recorded_dashboard_still_decides(squatter, lookup):
 
 
 def test_where_the_os_has_no_lookup_the_dashboard_is_asked_as_before(squatter, monkeypatch):
-    """Windows: today's behaviour, and the status page says so."""
+    """Windows: today's behaviour, and the status page says so (a lookup OS without its lookup: U4, could-not-tell)."""
     monkeypatch.setattr(identity, "_lookup", lambda: None)
+    monkeypatch.setattr(identity, "_this_os", lambda: "win32")
     assert judge_here.answer_in_time(squatter, "pre_tool", BODY).answer == {"decision": "allow", "message": ""}
 
 
@@ -139,7 +140,7 @@ def test_the_runner_is_copied_with_this_oss_lookup_only(home, monkeypatch, syste
     from plugins.blackbox.dashboard import command
     from plugins.blackbox.kernel import constants
     monkeypatch.setattr(agent_hooks.sys, "platform", system)
-    agent_hooks._runner()
+    agent_hooks.install_runner()
     folder = constants.blackbox_home() / "agent-hooks"
     assert (folder / identity.LOOKUP_FILE).is_file() is copied
     assert identity.LOOKUP_FILE == "dashboard_lookup.py" and identity.DASHBOARD_RECORD == command.DASHBOARD_RECORD_FILE
@@ -151,7 +152,7 @@ def test_the_copied_runner_loads_the_lookup_beside_it(home, monkeypatch, system)
     from plugins.blackbox import agent_hooks
     from plugins.blackbox.kernel import constants
     monkeypatch.setattr(agent_hooks.sys, "platform", system)
-    agent_hooks._runner()
+    agent_hooks.install_runner()
     folder = constants.blackbox_home() / "agent-hooks"
     spec = importlib.util.spec_from_file_location("copied_identity", folder / "identity.py")
     copied = importlib.util.module_from_spec(spec)

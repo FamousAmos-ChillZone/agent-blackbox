@@ -20,7 +20,7 @@ import pytest
 
 from plugins.blackbox import audit
 from plugins.blackbox import agent_hooks
-from plugins.blackbox.agent_hooks.protect import config_edit, events, judge_here, own_files, runner
+from plugins.blackbox.agent_hooks.protect import config_edit, events, identity, judge_here, own_files, runner
 from plugins.blackbox.kernel import agent_hosts as hosts
 
 CLAUDE = hosts.BY_ID["claude-code"]
@@ -86,7 +86,8 @@ def test_no_dashboard_lets_every_agent_continue(monkeypatch):
         assert runner.main(["runner", host.id, "pre_tool", "http://127.0.0.1:9"]) == 0, host.id
 
 
-def test_the_runner_asks_a_real_dashboard_without_a_change_token():
+def test_the_runner_asks_a_real_dashboard_without_a_change_token(monkeypatch):
+    monkeypatch.setattr(identity, "prove_dashboard", lambda url, lookup=None, body=None: None)   # this test's own listener, proven (the proof: test_blackbox_hook_runner_dashboard_identity)
     seen: dict = {}
 
     class Handler(BaseHTTPRequestHandler):
