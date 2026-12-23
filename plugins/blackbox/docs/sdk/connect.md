@@ -155,6 +155,9 @@ Only reads are retried. A change and a `check()` are never sent twice.
 Use `bb = await blackbox.connect_async()`. Every call then returns something to `await`, with
 the same names. The TypeScript client is always async.
 
+The async client is typed: your editor and type checker see each call's real answer (`await bb.findings.recent()` is a
+`Page` of `Finding`), and `connect_async(as_agent=True)` gives an `AsyncAgentClient`, which has no owner namespaces.
+
 ## Safety
 
 - The key stays in memory. The client never writes it, logs it or puts it in an error, and

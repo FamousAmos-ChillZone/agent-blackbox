@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,017 Python files, 151,476 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,018 Python files, 151,749 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -940,7 +940,7 @@ plugins/blackbox/
 | `ruleset/` | 46 | 8,410 | `██████` |
 | `engine/` | 38 | 5,864 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
-| `sdk/` | 36 | 4,701 | `███` |
+| `sdk/` | 37 | 4,974 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
@@ -2099,7 +2099,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 36 files · 4,701 lines</summary>
+<summary><b><code>sdk/</code></b> · 37 files · 4,974 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2139,6 +2139,7 @@ Click a module to open its file list.
 | `python/blackbox/testing/event_log.py` | The FakeEngine's event log: what ``GET /api/v1/events`` reads — ordered, trimmed, resumable, gaps said out loud |
 | `python/blackbox/testing/impostor.py` | A program that takes the engine's port after a client connected: answers like an engine (a proof it can not |
 | `python/blackbox/transport.py` | The one way the client sends a request: HTTP to 127.0.0.1, one connection per request, proven first |
+| `python/build_async_stub.py` | Write the async client's type stub, ``blackbox/aio.pyi``, from the synchronous client it wraps |
 
 </details>
 

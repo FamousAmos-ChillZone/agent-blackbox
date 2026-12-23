@@ -9,7 +9,9 @@ Usage::
 
 WHY a wrapper and not a second client: one implementation of the connection rule, the proof and the
 fail-open policy. Each call runs the synchronous client in a worker thread (``asyncio.to_thread``), so an
-event loop never waits on the engine; namespaces are wrapped the same way, all the way down.
+event loop never waits on the engine; namespaces are wrapped the same way, all the way down. Editors and type checkers
+read the generated stub beside this file (``aio.pyi``, by ``build_async_stub.py``): every awaitable with its real
+types, the agent client (``AsyncAgentClient``) apart from the owner's.
 """
 
 from __future__ import annotations
@@ -65,9 +67,14 @@ class AsyncClient(_Awaitable):
         return AsyncAgent(self._wrapped.agent(name, **options))
 
 
+#: The agent client's async name, as the type stub (``aio.pyi``) types it apart from the owner's. WHY the same class at
+#: runtime: one wrapper serves both, as one synchronous client class (``Client`` extends ``AgentClient``) does.
+AsyncAgentClient = AsyncClient
+
+
 async def connect_async(**kwargs: Any) -> AsyncClient:
     """:func:`client.connect` without blocking the event loop."""
     return AsyncClient(await asyncio.to_thread(functools.partial(client.connect, **kwargs)))
 
 
-__all__ = ["AsyncAgent", "AsyncClient", "connect_async"]
+__all__ = ["AsyncAgent", "AsyncAgentClient", "AsyncClient", "connect_async"]

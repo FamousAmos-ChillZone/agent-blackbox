@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- The async client is typed: `blackbox/aio.pyi`, generated from the synchronous client
+  (`build_async_stub.py`, checked by a test), types every awaitable with its real answer, each namespace as its own
+  class (`AsyncFindings`, `AsyncShields` …), and `connect_async`'s overloads as `connect`'s:
+  `as_agent=True` gives an `AsyncAgentClient` (also importable at runtime), the rest an `AsyncClient`.
 - The listener proof in Python too: `blackbox.prove_listener(port, home=None)` answers as the TypeScript
   `proveListener` ("proven", "not-ours", "could-not-tell", "unchecked"), from `/proc` on Linux and the hook runner's
   lookup on macOS. Both clients now answer "could-not-tell" on a Mac whose home has no lookup installed, never
