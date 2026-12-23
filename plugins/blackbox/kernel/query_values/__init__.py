@@ -11,14 +11,19 @@ Usage::
         return answers.error(request, 400, "invalid_request", str(bad), param=bad.param)
 
 WHY ASCII digits and not ``str.isdigit``: ``"²".isdigit()`` is True but ``int("²")`` raises, so a check by
-``isdigit`` lets through a value its own ``int`` then fails on. Standard library only, like the rest of the kernel.
+``isdigit`` lets through a value its own ``int`` then fails on. WHY a ceiling: ``int`` refuses text past 4,300
+digits, so a longer cursor is read as :data:`CEILING` (``kernel.whole_numbers``), past every page, and answered.
+Standard library only, like the rest of the kernel.
 """
 
 from __future__ import annotations
 
 from typing import Optional
 
-_DIGITS = frozenset("0123456789")
+from ..whole_numbers import whole_number
+
+#: The largest number a cursor is read as (a longer one is this): past every offset and sequence.
+CEILING = 2 ** 63 - 1
 
 
 class BadQueryValue(ValueError):
@@ -29,18 +34,15 @@ class BadQueryValue(ValueError):
         self.param = param
 
 
-def _ascii_whole(text: str) -> bool:
-    return bool(text) and set(text) <= _DIGITS
-
-
 def page_offset(cursor: Optional[str], param: str = "cursor") -> int:
     """A page cursor as its whole number: 0 when *cursor* is None or "" (the first page), the number when it is ASCII
     digits (what a previous page answered). Raises :class:`BadQueryValue` naming *param* for anything else."""
     if not cursor:
         return 0
-    if not _ascii_whole(cursor):
+    found = whole_number(cursor, CEILING) if cursor.isascii() else None
+    if found is None:
         raise BadQueryValue(param, f"{param} is a cursor a previous page answered (digits 0-9)")
-    return int(cursor)
+    return found
 
 
-__all__ = ["BadQueryValue", "page_offset"]
+__all__ = ["CEILING", "BadQueryValue", "page_offset"]
