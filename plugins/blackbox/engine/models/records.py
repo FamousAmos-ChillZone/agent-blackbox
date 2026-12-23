@@ -99,8 +99,9 @@ class Finding:
     #: sessions' rows share it; the conversation around ONE of them is read by this. "" in a row written before it.
     occurrence: str = ""
     #: Where the rule came from in the detector's own word (finer than ``tier``, which folds the built-in ones into
-    #: "local"): public, community, heuristic, custom, llm (the AI reviewer), secret, engine or helper.
-    source: str = one_of(*SOURCES, default="heuristic")
+    #: "local"): public, community, heuristic, custom, llm (the AI reviewer), secret, engine or helper. "" for any
+    #: caller but the owner: it would tell an agent which detector caught it (S6, as the rule id).
+    source: str = one_of(*SOURCES, "", default="heuristic")
     #: The agent inside its host that met it (an OpenClaw agent's name; ``agent`` is the host), "" when none is named.
     host_agent: str = ""
 

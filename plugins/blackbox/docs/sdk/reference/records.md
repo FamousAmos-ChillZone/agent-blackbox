@@ -595,7 +595,7 @@ One thing Blackbox found in an action: what kind, how severe, which rule tier, a
 | `rule` | text | no |
 | `session` | text | no |
 | `severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | yes |
-| `source` | `public` \| `community` \| `heuristic` \| `custom` \| `llm` \| `secret` \| `engine` \| `helper` | no |
+| `source` | `public` \| `community` \| `heuristic` \| `custom` \| `llm` \| `secret` \| `engine` \| `helper` \| `` | no |
 | `tier` | `verified` \| `community` \| `heuristic` \| `custom` \| `local` | no |
 | `title` | text | no |
 | `tool` | text | no |

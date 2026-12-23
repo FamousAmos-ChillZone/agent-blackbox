@@ -34,6 +34,8 @@ _TIER_OF_SOURCE = {"public": "verified", "secret": "local", "engine": "local", "
 
 #: The longest matched value and evidence line kept, and the most detector extras.
 MAX_MATCHED, MAX_EVIDENCE, MAX_FIELDS, MAX_FIELD = 512, 2000, 32, 300
+#: The longest name of the agent inside its host kept (``Finding.host_agent``).
+MAX_HOST_AGENT = 120
 
 
 def _extras(value: object) -> dict[str, str]:
@@ -57,10 +59,11 @@ def _found_in(row: audit.FindingRow) -> str:
 def agent_view(finding: models.Finding) -> models.Finding:
     """*finding* as any caller but the owner may see it: no rule id (S6: it would map the rules to probe), and — for a
     finding met in the person's own prompt — no ``evidence``, no ``matched`` and of its ``fields`` only the context
-    word: those hold up to 200 characters of the person's conversation (the privacy review of DEC-290, item 5)."""
+    word: those hold up to 200 characters of the person's conversation (the privacy review of DEC-290, item 5). Never the
+    rule's ``source`` either: like the rule id, it would tell an agent which detector caught it (only the tier stays)."""
     if finding.found_in != PERSONS_PROMPT:
-        return dataclasses.replace(finding, rule="")
-    return dataclasses.replace(finding, rule="", evidence="", matched="", fields={"context": PERSONS_PROMPT})
+        return dataclasses.replace(finding, rule="", source="")
+    return dataclasses.replace(finding, rule="", source="", evidence="", matched="", fields={"context": PERSONS_PROMPT})
 
 
 def _source(row: audit.FindingRow) -> str:
@@ -74,7 +77,8 @@ def _source(row: audit.FindingRow) -> str:
 def to_finding(row: audit.FindingRow, *, blocking: bool = False) -> models.Finding:
     """The public record of one finding row (*blocking*: in a verdict, this finding blocks the call)."""
     from .. import audit
-    tier = _TIER_OF_SOURCE.get(row.source, row.source)
+    source = _source(row)
+    tier = _TIER_OF_SOURCE.get(source, source)   # the tier from the SAME source word, never a second reading of the row
     return models.Finding(
         id=row.identifier, category=row.category, severity=row.severity if row.severity in SEVERITIES else "info",
         title=row.title, tier=tier if tier in TIERS else "local", confirmed=row.confirmed, tool=row.tool_name,
@@ -83,8 +87,8 @@ def to_finding(row: audit.FindingRow, *, blocking: bool = False) -> models.Findi
         evidence=audit.sanitize_text(row.evidence, MAX_EVIDENCE), fields=_extras(row.fields), key=row.display_key,
         blocking=blocking, rank=row.display_rank, event=row.event[:64], decision=row.decision[:32],
         found_in=_found_in(row), session=row.session_id[:200], folder=row.folder[:4096], after_install=row.after_install,
-        occurrence=row.occurrence[:64], source=_source(row),
-        host_agent=row.agent[:120] if row.framework else "")
+        occurrence=row.occurrence[:64], source=source,
+        host_agent=audit.sanitize_text(row.agent, MAX_HOST_AGENT) if row.framework else "")
 
 
 def to_verdict(verdict: Mapping[str, object]) -> models.Verdict:

@@ -41,7 +41,7 @@ export interface Finding {
   folder?: string;
   after_install?: boolean;
   occurrence?: string;
-  source?: "public" | "community" | "heuristic" | "custom" | "llm" | "secret" | "engine" | "helper";
+  source?: "public" | "community" | "heuristic" | "custom" | "llm" | "secret" | "engine" | "helper" | "";
   host_agent?: string;
 }
 
