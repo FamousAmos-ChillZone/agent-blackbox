@@ -199,9 +199,14 @@ def test_a_refused_switch_is_said_in_the_engines_words_by_the_agents_folder(scre
     listed = _agents(screen)
     main = _by_folder(listed, screen.main)
     path = f"/api/v1/agents/{main['id']}/protection"
+    # WHY the work folder's real answer: the modal switches its unticked agent off first, and that switch must
+    # succeed for main's refusal to be the one shown (an unanswered path is answered with the agents list, which the
+    # client rightly refuses to read as an Agent).
+    work_path, _, work_off = _switch(screen, _by_folder(listed, screen.work), False)
     refused = {"error": {"code": "invalid_request", "message": "its config is not writable", "doc_url": "", "request_id": ""}}
-    drawn = _run(tmp_path, answers=[["/api/v1/agents", listed]], sequence={path: [[400, refused]]},
+    drawn = _run(tmp_path, answers=[["/api/v1/agents", listed], [work_path, work_off]], sequence={path: [[400, refused]]},
                  run=["openAttachModal()", "attachSelected()"])
+    assert [posted for posted, _body in drawn["posted"]] == [work_path, path]   # work off first, then main refused
     assert drawn["shown"]["attach-status"]["text"] == f"Not saved. {screen.main}: its config is not writable"
     assert _polls(drawn) == 0
 
