@@ -314,7 +314,7 @@ def test_the_agents_are_listed_with_stable_ids_and_a_rescan_is_a_job(v1, monkeyp
 def test_the_shields_ssh_access_and_the_freeze_are_public_records(v1, monkeypatch):
     listed = _owner_get(v1, "/api/v1/shields").json()["items"]
     ids = {row["id"] for row in listed}
-    card = {"id", "name", "enabled", "blocking", "tagline", "beta", "claims", "options", "problems", "sections"}
+    card = {"id", "name", "enabled", "blocking", "tagline", "beta", "claims", "options", "problems", "sections", "page"}
     assert {"file-shield", "network-shield"} <= ids and all(set(row) == card for row in listed)
     assert _owner_get(v1, "/api/v1/shields/file-shield").json()["id"] == "file-shield"
     assert _owner_get(v1, "/api/v1/shields/no-such-shield").status_code == 404
