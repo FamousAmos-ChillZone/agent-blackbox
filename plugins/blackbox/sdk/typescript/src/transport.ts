@@ -21,7 +21,7 @@
 import http from "node:http";
 import type { Socket } from "node:net";
 import { CLIENT_HEADERS } from "./version.ts";
-import { DOC_PATH, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, fromAnswer } from "./errors.ts";
+import { DEFAULT_ENGINE_URL, DOC_PATH, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineStarting, EngineTimeout, fromAnswer } from "./errors.ts";
 import { ROUTES } from "./generated/models.ts";
 import * as proof from "./proof.ts";
 import { HELD, type Answer } from "./wire.ts";
@@ -111,8 +111,16 @@ export class Transport {
   private async prove(agent: http.Agent, owner: OwnerProof, timeoutMs: number): Promise<Socket> {
     const nonce = proof.newNonce();
     const raw = await this.once("GET", `${HEALTH_PATH}?${new URLSearchParams({ nonce })}`, undefined, {}, agent, timeoutMs);
-    let signed: unknown = null;
-    try { signed = (JSON.parse(raw.data.toString("utf8")) as { proof?: unknown }).proof; } catch { signed = null; }
+    let body: unknown = {};
+    try { body = JSON.parse(raw.data.toString("utf8")); } catch { body = {}; }
+    if (raw.status !== 200) {
+      // WHY "starting" passes and nothing else does: inside its start window the engine has not taken its port, so it
+      // can sign for none and says so (503 engine_starting). That is "not yet", never "proven": no credential was
+      // sent, the next connection proves again. Its help link is the default engine's page (the identity errors' rule).
+      const refused = fromAnswer(raw.status, body, DEFAULT_ENGINE_URL, raw.requestId, raw.retryAfter);
+      if (refused instanceof EngineStarting) throw refused;
+    }
+    const signed = body && typeof body === "object" ? (body as { proof?: unknown }).proof ?? null : null;
     if (raw.status !== 200 || !raw.socket || !proof.verify(owner.key, nonce, owner.port, owner.instanceId, signed)) {
       throw new EngineIdentityUnproven(`the program on port ${this.port} could not prove it is the recorded engine; the credential was not sent`);
     }

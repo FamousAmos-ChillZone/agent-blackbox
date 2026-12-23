@@ -13,7 +13,7 @@
  * it); the record; for an owner, a fresh nonce the engine must sign for the recorded port and instance
  * before the key is sent; the version. A 401 re-reads the key once. The key is never shown.
  */
-import { BlackboxError, EngineConnectionLost, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.js";
+import { BlackboxError, EngineConnectionLost, EngineIdentityUnproven, EngineNotRunning, EngineStarting, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.js";
 import { Agent } from "./agent.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
@@ -345,7 +345,9 @@ export async function connect(options = {}) {
         await link.establish();
     }
     catch (error) {
-        if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost))
+        // Down, not answering, or still starting (its start window): a client anyway, which connects on its next call.
+        if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost)
+            && !(error instanceof EngineStarting))
             throw error;
         const owner = !link.asAgent && link.home !== null && discovery.readOwnerKey(link.home) !== "";
         return owner ? new Client(link) : new AgentClient(link);

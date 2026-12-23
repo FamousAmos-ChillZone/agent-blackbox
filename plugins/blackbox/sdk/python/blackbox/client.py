@@ -23,8 +23,8 @@ How a connection is made, in order:
    readable by others) gives agent scope: no secret is sent at all.
 4. **Version.** An engine older than :data:`MIN_ENGINE_VERSION` is :class:`EngineTooOld`.
 
-When no engine answers (nothing listens, or it does not answer in time), ``connect()`` still returns a
-client: ``running`` is False, ``health()``
+When no engine answers (nothing listens, or it does not answer in time), or it is still starting
+(:class:`errors.EngineStarting`), ``connect()`` still returns a client: ``running`` is False, ``health()``
 says "off", ``check()`` follows ``on_unavailable``, and any other call tries to connect again and raises
 :class:`errors.EngineNotRunning` if it still can not. An engine that answers but can not prove itself, or
 is too old, IS an error at ``connect()`` — that is not "down", it is wrong. Pass ``home=`` (or set
@@ -372,7 +372,8 @@ def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, a
                  options=options, environ=environ)
     try:
         link.establish()
-    except (errors.EngineNotRunning, errors.EngineTimeout, errors.EngineConnectionLost):   # down or not answering: a client anyway
+    # Down, not answering, or still starting (its start window): a client anyway, which connects on its next call.
+    except (errors.EngineNotRunning, errors.EngineTimeout, errors.EngineConnectionLost, errors.EngineStarting):
         owner = not as_agent and link.home is not None and bool(discovery.read_owner_key(link.home))
         return (Client if owner else AgentClient)(link)
     return (Client if link.token else AgentClient)(link)

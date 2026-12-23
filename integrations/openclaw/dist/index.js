@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:239e7652d50393a4daab35c4df3aea8f5bfbfd21ca974b8ee70182cfaefbbfc6 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:5b109d3c56fda410cdbe4a29a9aa3014ab3bdd8438a35f8dada425351c73cbdf */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -7498,12 +7498,18 @@ var Transport = class {
   async prove(agent, owner, timeoutMs) {
     const nonce = newNonce();
     const raw = await this.once("GET", `${HEALTH_PATH}?${new URLSearchParams({ nonce })}`, void 0, {}, agent, timeoutMs);
-    let signed = null;
+    let body = {};
     try {
-      signed = JSON.parse(raw.data.toString("utf8")).proof;
+      body = JSON.parse(raw.data.toString("utf8"));
     } catch {
-      signed = null;
+      body = {};
     }
+    if (raw.status !== 200) {
+      const refused2 = fromAnswer(raw.status, body, DEFAULT_ENGINE_URL, raw.requestId, raw.retryAfter);
+      if (refused2 instanceof EngineStarting)
+        throw refused2;
+    }
+    const signed = body && typeof body === "object" ? body.proof ?? null : null;
     if (raw.status !== 200 || !raw.socket || !verify(owner.key, nonce, owner.port, owner.instanceId, signed)) {
       throw new EngineIdentityUnproven(`the program on port ${this.port} could not prove it is the recorded engine; the credential was not sent`);
     }
@@ -7923,7 +7929,7 @@ async function connect(options2 = {}) {
   try {
     await link.establish();
   } catch (error) {
-    if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost))
+    if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost) && !(error instanceof EngineStarting))
       throw error;
     const owner = !link.asAgent && link.home !== null && readOwnerKey(link.home) !== "";
     return owner ? new Client(link) : new AgentClient(link);

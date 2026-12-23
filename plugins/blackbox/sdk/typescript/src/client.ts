@@ -14,7 +14,7 @@
  * before the key is sent; the version. A 401 re-reads the key once. The key is never shown.
  */
 
-import { BlackboxError, EngineConnectionLost, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.ts";
+import { BlackboxError, EngineConnectionLost, EngineIdentityUnproven, EngineNotRunning, EngineStarting, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.ts";
 import { Agent, type AgentOptions } from "./agent.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
@@ -357,7 +357,7 @@ export class Client extends AgentClient {
 
 /**
  * Connect to the local engine: a `Client` when this program holds the owner key, else an `AgentClient`.
- * Never throws because no engine answers: the client's `running` is false, `health()` says
+ * Never throws because no engine answers, or because it is still starting: the client's `running` is false, `health()` says
  * "off", `check()` follows `onUnavailable`, and any other call connects then or throws `EngineNotRunning`.
  * An engine that answers but can not prove itself, or is too old, IS an error here.
  */
@@ -375,7 +375,9 @@ export async function connect(options: ConnectOptions = {}): Promise<AgentClient
   try {
     await link.establish();
   } catch (error) {
-    if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost)) throw error;
+    // Down, not answering, or still starting (its start window): a client anyway, which connects on its next call.
+    if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost)
+        && !(error instanceof EngineStarting)) throw error;
     const owner = !link.asAgent && link.home !== null && discovery.readOwnerKey(link.home) !== "";
     return owner ? new Client(link) : new AgentClient(link);
   }

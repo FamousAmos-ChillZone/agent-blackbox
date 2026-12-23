@@ -142,6 +142,15 @@ class Transport:
         nonce = proof.new_nonce()
         answer = self._exchange(connection, "GET", f"{HEALTH_PATH}?{urlencode({'nonce': nonce})}", None,
                                 {**CLIENT_HEADERS, "Accept": "application/json"})
+        if answer.status != 200:
+            refused = errors.from_answer(answer.status, answer.body, base_url=errors.DEFAULT_ENGINE_URL,
+                                         request_id=answer.request_id, retry_after=answer.retry_after)
+            # WHY "starting" passes and nothing else does: inside its start window the engine has not taken its port,
+            # so it can sign for none and says so (503 engine_starting). That is "not yet", never "proven": no
+            # credential was sent, the next connection proves again. Its help link is the default engine's page,
+            # as every error from a program not yet proven (the identity errors' rule).
+            if isinstance(refused, errors.EngineStarting):
+                raise refused
         signed = answer.body.get("proof") if isinstance(answer.body, dict) else None
         if answer.status != 200 or not proof.verify(owner.key, nonce, owner.port, owner.instance_id, signed):
             raise errors.EngineIdentityUnproven(f"the program on port {self.port} could not prove it is the recorded "
