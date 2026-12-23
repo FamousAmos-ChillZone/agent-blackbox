@@ -176,3 +176,10 @@ def test_a_secret_kept_by_an_older_build_is_redacted_when_read(v1, monkeypatch):
     assert body["included"] is True
     assert token not in json.dumps(body)
     assert body["tool_result"].startswith("result ") and body["tool_input"].startswith("input ")
+
+
+def test_a_conversation_record_can_be_made_without_a_finding():
+    """A latent bug: FindingConversation's default finding was Finding(id="", category=""), but Finding's severity has
+    no default, so building the record without a finding raised TypeError."""
+    record = load_blackbox("engine.models").FindingConversation()
+    assert record.finding.id == "" and record.finding.severity == "info" and record.included is False
