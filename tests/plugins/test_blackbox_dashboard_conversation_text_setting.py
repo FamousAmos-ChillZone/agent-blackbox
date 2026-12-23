@@ -84,7 +84,7 @@ def v1(tmp_path, monkeypatch):
 
 def test_the_script_is_served_to_the_page_and_never_to_the_guest_view(v1):
     from _v1_app import as_plain_program
-    page = v1.client.get("/conversation-text.js", headers={"X-Blackbox-Token": v1.token})
+    page = v1.client.get("/conversation-text.js")   # as the page's import() asks: no token header
     assert page.status_code == 200 and "javascript" in page.headers["content-type"]
     as_plain_program(v1)
     guest = {"X-Blackbox-Token": load_blackbox("engine").viewer_token(v1.token)}

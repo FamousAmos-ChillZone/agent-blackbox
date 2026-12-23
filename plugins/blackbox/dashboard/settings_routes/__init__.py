@@ -1,7 +1,9 @@
 """The person's Blackbox settings: ``GET /api/settings`` (the detection policy with its defaults, the shields'
 sections and the sharing state that is in effect) and ``POST /api/settings`` (validated server-side, written under
 ``plugins.entries.blackbox.*``; turning sharing on is the person opting in, and a weakening waits for their
-approval through the approvals gate). Moved out of ``server.create_app`` as is (engine SDK I3).
+approval through the approvals gate). Moved out of ``server.create_app`` as is (engine SDK I3). Also ``GET
+/conversation-text.js``: the window's conversation-text control (DEC-290), which reads and writes the switch through v1;
+the read-only view is never served it (it is not among ``v1_routes.VIEWER_OLD_READS``).
 
 Usage::
 
@@ -11,9 +13,12 @@ Usage::
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any, Callable
 
 logger = logging.getLogger(__name__)
+#: The Settings window's conversation-text control (``static/conversation_text.js``).
+CONVERSATION_TEXT_SCRIPT = Path(__file__).resolve().parent.parent / "static" / "conversation_text.js"
 
 
 def register(app: Any, swr_store: Callable[..., Any]) -> None:
@@ -24,6 +29,12 @@ def register(app: Any, swr_store: Callable[..., Any]) -> None:
     from ... import community, shields
     from ...kernel import settings
     from .. import community_routes, shields_routes
+
+    @app.get("/conversation-text.js", include_in_schema=False)
+    def conversation_text_script() -> Any:
+        from fastapi.responses import FileResponse
+        return FileResponse(str(CONVERSATION_TEXT_SCRIPT), media_type="application/javascript",
+                            headers={"Cache-Control": "no-store"})
 
     @app.get("/api/settings")
     def get_settings() -> Any:

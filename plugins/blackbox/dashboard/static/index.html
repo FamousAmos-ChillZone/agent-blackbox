@@ -8186,6 +8186,7 @@
       setState = normalizeSettings(read[0]);
       setLoaded = true;
       renderAllSettings();
+      mountConversationText();
       setStatus("");
     }).catch(function (err) {
       if (!setState) setState = defaultSetState();
@@ -8193,6 +8194,17 @@
       setStatus(err && err.readOnly ? READ_ONLY_VIEW_MESSAGE
         : "Could not load the current settings, so Save is off (nothing old is written back). Close and open Settings to try again.", "err");
     });
+  }
+
+  // The conversation-text control (DEC-290): its own module, mounted with the page's v1 client. WHY not part of the
+  // window's Save: the switch is v1's (settings.update {conversation_text}), its step up is held by the engine and
+  // confirmed in the approvals dialog, and the read-only view must never load or reach it (a refused read hides it).
+  function mountConversationText() {
+    var host = document.getElementById("set-conversation-text");
+    if (!host) return;
+    Promise.all([import("/conversation-text.js"), v1()]).then(function (loaded) {
+      return loaded[0].mount(host, loaded[1]);
+    }).catch(function () { host.hidden = true; });
   }
 
   // ---- open / close (mirrors the threat-modal conventions) ----
@@ -8761,6 +8773,9 @@
             <label class="set-toggle"><input type="checkbox" id="set-auto-attach" /><span class="set-track"></span></label>
           </div>
         </div>
+        <!-- Who may read the conversation around a finding (DEC-290): the ONE switch, read and changed through v1 by
+             /conversation-text.js (it applies at once; a step up asks for approval); hidden in the read-only view -->
+        <div id="set-conversation-text" hidden></div>
         <div id="set-activity-rows" hidden>
           <div class="set-row">
             <div class="set-rl">
