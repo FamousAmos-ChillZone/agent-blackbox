@@ -38,6 +38,14 @@ STALL_SECONDS = 600.0
 #: While ``--wait`` watches a job, its state is printed when it changes and at least this often
 #: (BB-120: a 20-minute watch printed nothing).
 HEARTBEAT_SECONDS = 60.0
+#: While a job is watched, the local rules are re-read at most this often; the coverage barrier
+#: forces ONE fresh generation per job (BB-PENDING-9bce7b: a wait re-read the whole verified graph
+#: every 30 s, and every 2 s poll once the job was complete, while the store held a core).
+LOCAL_REREAD_SECONDS = 180.0
+#: A local re-read slower than this counts as failed; after MAX_FAILED_REREADS failed or slow ones
+#: in a row the wait stops: "rules not ready yet", and the next automatic sync backs off.
+SLOW_REREAD_SECONDS = 60.0
+MAX_FAILED_REREADS = 3
 CEILING_SECONDS = 6 * 3600.0
 #: A cheap store read slower than this means the store is busy or recovering: no new job then.
 BUSY_READ_SECONDS = 2.0
@@ -77,7 +85,7 @@ class _Progress:
     def __init__(self, cfg):
         self.cfg, self.job_id, self.usable, self.cursor = cfg, None, None, {}
         self.readiness_state, self.readiness_error, self.coverage = "pending", "", {}
-        self.next_compile = 0.0
+        self.next_compile, self.forced, self.failed_reads = 0.0, False, 0
 
     def record(self, status, phase, *, error="", result=None):
         result = self.coverage if result is None else result
@@ -104,6 +112,10 @@ def _matches_requested_scope(request, payload):
 
 class _NotStarted(Exception):
     """No new snapshot job is started; the message says why (module doc)."""
+
+
+class _RulesNotReady(Exception):
+    """The watched job's local rules could not be read promptly :data:`MAX_FAILED_REREADS` times in a row."""
 
 
 def _why_not_start(cfg) -> str:
@@ -219,14 +231,17 @@ def _observe(job, payload, progress, args):
             progress.cursor.clear()
         progress.coverage = result
     try:
-        _read_rules(progress, complete=bool(progress.coverage))
-        progress.readiness_error = ""
-        progress.readiness_state = ("ready" if progress.usable > 0 else
-                                    "empty" if progress.cursor.get("exhausted", True) else "pending")
+        if _read_rules(progress, complete=bool(progress.coverage)) is not False:   # no re-read: keep the last
+            progress.readiness_error = ""
+            progress.readiness_state = ("ready" if progress.usable > 0 else
+                                        "empty" if progress.cursor.get("exhausted", True) else "pending")
     except (DkgError, ruleset.RulesetRefreshUnavailable, ruleset.RulesetRefreshIncomplete) as exc:
         progress.usable = None
         progress.readiness_state = "unavailable"
         progress.readiness_error = getattr(exc, "code", "QUERY_UNAVAILABLE")
+    if progress.failed_reads >= MAX_FAILED_REREADS:
+        raise _RulesNotReady(f"{progress.failed_reads} local reads in a row failed or took over "
+                             f"{SLOW_REREAD_SECONDS:.0f} s ({progress.readiness_error or 'slow'})")
     if job["state"] != "complete":
         return None
     result = progress.coverage
@@ -244,21 +259,27 @@ def _observe(job, payload, progress, args):
     return 0 if complete and (progress.readiness_state == "ready" or not getattr(args, "require_rules", False)) else 2
 
 
-def _read_rules(progress, *, complete):
+def _read_rules(progress, *, complete) -> bool:
+    """Re-read the local rules for *progress* if one is due; True when it read (module doc)."""
     cfg = progress.cfg
     if reads_graph_directly(cfg):
         progress.usable = ruleset.ready_sample(cfg, cursor=progress.cursor)
         if complete:
             ruleset.refresh_direct_community(cfg)
-        return
-    # Never issue a full export every two-second progress poll. At the coverage
-    # barrier force a new generation, so a pre-completion cache is not proof.
-    if not complete and time.monotonic() < progress.next_compile:
-        return
-    progress.next_compile = time.monotonic() + 30.0
-    client = DkgClient.for_config(cfg)
-    compiled = ruleset.refresh(cfg, client, wait_for_lock=False, force_query=complete)
+        return True
+    # Never a full export on every poll. At the coverage barrier force ONE new generation per job,
+    # so a pre-completion cache is not proof; later re-reads are ordinary ones (LOCAL_REREAD_SECONDS).
+    force = complete and not progress.forced
+    if not force and time.monotonic() < progress.next_compile:
+        return False
+    started = time.monotonic()
+    progress.next_compile, progress.forced = started + LOCAL_REREAD_SECONDS, progress.forced or force
+    progress.failed_reads += 1   # a read that raises counts; a prompt one resets the count below
+    compiled = ruleset.refresh(cfg, DkgClient.for_config(cfg), wait_for_lock=False, force_query=force)
+    if time.monotonic() - started <= SLOW_REREAD_SECONDS:
+        progress.failed_reads = 0
     progress.usable = compiled.source_count("public")
+    return True
 
 
 class _Wait:
@@ -320,6 +341,14 @@ def _payload(cfg) -> dict:
     return {**payload, "sourcePolicy": settings.source_policy} if settings.source_policy else payload
 
 
+def _rules_not_ready(progress, args, why) -> int:
+    """Stop watching a job whose local rules can not be read promptly (BB-PENDING-9bce7b)."""
+    progress.record("partial", "rules-not-ready", error=f"rules not ready yet: {why}")
+    state.note_snapshot_job(f"rules not ready yet: {why}")   # the next automatic sync backs off
+    print(f"Rules not ready yet: {why}. The next sync tries again after a back-off.")
+    return _job_ended(2 if getattr(args, "require_rules", False) else 0)
+
+
 def run(client, cfg, args):
     payload = _payload(cfg)
     wait = _Wait(max(1.0, float(getattr(args, "timeout", 3600) or 3600)))
@@ -355,6 +384,8 @@ def run(client, cfg, args):
         print(f"No DKG snapshot job started: {why}.")
         ruleset.refresh_if_due(cfg)   # BB-PENDING-6688ab: the dashboard waits for the rules' next refresh
         return 0
+    except _RulesNotReady as why:
+        return _rules_not_ready(progress, args, why)
     except DkgError as exc:
         # Detailed peer/endpoint errors stay in the DKG log; the node's own reason for a failed job is kept.
         progress.record("failed", "snapshot-recovery-unavailable", error=str(exc))

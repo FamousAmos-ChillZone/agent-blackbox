@@ -288,3 +288,28 @@ def test_a_sync_that_starts_no_job_still_refreshes_the_rules_when_they_are_due(t
     refreshed.clear()
     _run(_compiled(tmp_path, url))
     assert refreshed == [], "rules not yet due were refreshed again"
+
+
+def test_a_wait_rereads_rarely_forces_once_and_stops_after_repeated_failed_reads(tmp_path, local_server, monkeypatch, capsys):
+    """On 1.9.2b one automatic `sync --wait` re-read the whole verified graph for 18 minutes (every
+    30 s while the job ran, every 2 s poll once it was complete) while the store held a core."""
+    url, calls, _state = local_server
+    _reasons(monkeypatch, _Scope(changed=["urn:a"]), home=tmp_path)
+    reads = []
+
+    def refresh(*_a, **k):
+        reads.append(bool(k.get("force_query")))
+        raise core.ruleset.RulesetRefreshIncomplete("store busy")
+    monkeypatch.setattr(core.ruleset, "refresh", refresh)
+    monkeypatch.setattr(core, "LOCAL_REREAD_SECONDS", 0.05, raising=False)
+    monkeypatch.setattr(core, "STALL_SECONDS", 1.0)   # the base kept going for its 600 s stall limit
+    configured = _compiled(tmp_path, url)
+    assert _run(configured, timeout=3) == 2
+    assert reads.count(True) == 1, "the coverage barrier's forced refresh ran more than once"
+    assert len(reads) <= 3, f"{len(reads)} re-reads of a store that kept failing"
+    recorded = core.state.read_for_graph(configured.context_graph_id)
+    assert "rules not ready yet" in recorded["error"]
+    assert "Rules not ready yet" in capsys.readouterr().out
+    _state.pop("request", None)
+    _run(configured)
+    assert _posts(calls) == 1, "the next automatic sync started a job right away"
