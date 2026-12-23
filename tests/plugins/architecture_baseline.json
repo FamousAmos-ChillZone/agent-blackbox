@@ -13,7 +13,7 @@
     "cli.py::setup_cli": 44,
     "community/report_cli/report_command.py::cmd_report": 28,
     "curate/catalog_import.py::_entry_to_threat": 114,
-    "sync/meter/graph_health.py::_blackbox_sync_health": 110,
+    "sync/meter/graph_health.py::_blackbox_sync_health": 108,
     "dashboard/agents_routes/profiles.py::_profile_activity_state": 61,
     "sync/meter/activity.py::_sync_activity": 271,
     "dashboard/server.py::create_app": 73,

@@ -90,9 +90,7 @@ def _blackbox_sync_health(
         "ready_percent": _BLACKBOX_READY_PERCENT,
         "overdue_after_seconds": int(overdue_after),
         "stalled_after_seconds": int(_BLACKBOX_STALLED_SYNC_SEC),
-        "last_success_at": (
-            transfer.get("updated_at") if transfer_status == "done" else None
-        ),
+        "last_success_at": sync_state.finished_at(transfer),   # the last finished sync's, kept across a later failure
     }
 
     if not node_reachable:

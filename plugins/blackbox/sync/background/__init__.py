@@ -144,8 +144,9 @@ def _seconds(value: Any) -> Optional[float]:
 
 @dataclass(frozen=True)
 class GraphStatus:
-    """The local threat graph's *state* (synced, syncing, behind, unavailable or unknown: only a finished sync is
-    synced), its verified and community rule counts, and when the last finished sync ended (None when none has)."""
+    """The local threat graph's *state* (synced, syncing, behind, unavailable or unknown: the LATEST run's; only a
+    finished sync is synced), its verified and community rule counts, and when the last finished sync ended
+    (``sync.state.finished_at``: kept while a later run fails or still runs; None when none has finished)."""
 
     state: str
     verified_rules: int
@@ -157,7 +158,7 @@ def threat_status(cfg: Any, ruleset_mod: Any) -> GraphStatus:
     """The local threat graph's state (module doc) and its rule counts (engine SDK I1: a typed record)."""
     record = state.read_for_graph(cfg.context_graph_id)
     status = str(record.get("status") or "")
-    synced_at = _seconds(record.get("updated_at")) if status == "done" else None
+    synced_at = _seconds(state.finished_at(record))   # the last FINISHED sync's, kept across a later failure
     counts = ruleset_sync_counts(ruleset_mod.peek(cfg))
     return GraphStatus(state="syncing" if LOCK.locked() else _STATES.get(status, "unknown"),
                        verified_rules=int(counts["public"]), community_rules=int(counts["community"]), last_sync=synced_at)
