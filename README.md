@@ -926,11 +926,11 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,012 Python files, 151,076 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,013 Python files, 151,119 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 210 | 30,455 | `████████████████████` |
+| `shields/` | 211 | 30,478 | `████████████████████` |
 | `kernel/` | 135 | 17,466 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
@@ -938,14 +938,14 @@ plugins/blackbox/
 | `community/` | 72 | 10,805 | `███████` |
 | `dashboard/` | 67 | 8,762 | `██████` |
 | `ruleset/` | 46 | 8,410 | `██████` |
-| `engine/` | 38 | 5,864 | `████` |
+| `engine/` | 38 | 5,865 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `sdk/` | 32 | 4,344 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
 | `audit/` | 14 | 2,246 | `█` |
-| `approvals/` | 12 | 1,719 | `█` |
+| `approvals/` | 12 | 1,738 | `█` |
 | `notify/` | 12 | 1,614 | `█` |
 | `desktop/` | 4 | 886 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -1141,7 +1141,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 210 files · 30,455 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 211 files · 30,478 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1270,6 +1270,7 @@ Click a module to open its file list.
 | `helper_link.py` | The plugin's side of the system protection helper's authentication (helper/PLAN.md) |
 | `json_records.py` | How every shield record becomes plain JSON (moved out of ``contract.py`` unchanged) |
 | `local_only.py` | Which source a shield finding carries so it never leaves the machine |
+| `modes.py` | How the shields' registry reads one shield's mode (split from the package entry by the size alarm) |
 | `network/__init__.py` | Network Shield — the second shield: this machine's network watched and guarded, and AI agents |
 | `network/addresses.py` | Which addresses a threat list may act on here: the publicly routable ones |
 | `network/api.py` | Network Shield's API — the core: what the shield decides, detects and is told |
@@ -1940,7 +1941,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 12 files · 1,719 lines</summary>
+<summary><b><code>approvals/</code></b> · 12 files · 1,738 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2008,7 +2009,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 38 files · 5,864 lines</summary>
+<summary><b><code>engine/</code></b> · 38 files · 5,865 lines</summary>
 
 | File | What it does |
 |---|---|

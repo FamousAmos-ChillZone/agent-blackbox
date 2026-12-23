@@ -129,7 +129,8 @@ def shield_settings(shield_id: str) -> Optional[models.ShieldSettingsForm]:
         fields=tuple(models.read_record(models.ShieldSettingField, field) for field in fields),
         values=tuple(models.ShieldSettingValues(key=key, values=tuple(str(value) for value in mode[key]))
                      for key in keys if key != "enabled" and isinstance(mode.get(key), (list, tuple))),
-        problems=tuple(str(problem) for problem in mode.get("problems") or ()),
+        problems=tuple(str(problem) for problem in mode.get("problems") or ())
+        + (("its saved settings could not be read: it runs as off until they can be",) if mode.get("unreadable") else ()),
         unreadable=tuple(models.ShieldSettingUnread(option=str(row.get("option") or ""), text=str(row.get("text") or ""),
                                                     shown=str(row.get("shown") or row.get("text") or ""),
                                                     why=str(row.get("why") or ""))
