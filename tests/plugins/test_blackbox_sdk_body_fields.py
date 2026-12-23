@@ -157,11 +157,15 @@ PY_CALLS: dict[str, Callable[[Any, dict], Any]] = {
 
 
 def _sent(call: Callable[[Any, dict], Any], fields: dict) -> list[Any]:
+    """The bodies *call* sent. An error AFTER a body was sent is the empty answer not decoding (ignored); an error
+    before any was sent means the method can not be called with these fields (a parameter it does not take): that is
+    the finding, said as the method says it."""
     connection = _Recording()
     try:
         call(connection, fields)
-    except Exception:   # the empty answer may not decode: only what was sent matters here
-        pass
+    except Exception as failed:
+        if not connection.bodies:
+            pytest.fail(f"the method can not send every field: {type(failed).__name__}: {failed}")
     return connection.bodies
 
 
@@ -251,7 +255,10 @@ def test_the_typescript_client_sends_every_field_of_the_request_record():
         const c = {{ options: {{ timeoutMs: 5000 }},
                      request: async (method, path, options = {{}}) => {{ bodies.push(options.body ?? null);
                        return {{ status: 200, body: {{}}, requestId: "r" }}; }} }};
-        try {{ await call(c, samples[operation]); }} catch {{ /* the empty answer may not decode */ }}
+        try {{ await call(c, samples[operation]); }} catch (failed) {{
+          // after a body was sent: the empty answer not decoding (ignored); before: the method could not send it
+          if (!bodies.length) bodies.push({{ "could not send": String(failed) }});
+        }}
         sent[operation] = bodies;
       }}
       console.log(JSON.stringify(sent));
