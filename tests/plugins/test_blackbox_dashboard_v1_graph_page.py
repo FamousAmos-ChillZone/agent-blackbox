@@ -251,3 +251,47 @@ def test_a_direct_graph_read_that_fails_is_unavailable_never_an_empty_page(with_
     monkeypatch.setattr(ruleset, "graph_page", down)
     answer = _browse(with_graph, tier="public")
     assert answer.status_code == 503 and answer.json()["error"]["code"] == "graph_unavailable"
+
+
+# ---------------------------------------------- review of eng/graph-page-v1-gideon (F1, F7)
+
+def test_a_failing_tier_progress_read_leaves_the_rest_of_the_owners_status(v1, monkeypatch):
+    """F7: any error from the node probe or graph_progress failed the owner's whole status read; now that part reads
+    as could-not-tell (null) and the meter and the counts stand."""
+    def broken(*_a, **_k):
+        raise RuntimeError("an unexpected answer")
+    monkeypatch.setattr(load_blackbox("sync.meter"), "graph_progress", broken)
+    answer = _status(v1, owner=True)
+    assert answer.status_code == 200, answer.text
+    status = answer.json()
+    assert status["sync_progress"] is None and status["community_version"] is None
+    assert status["downloaded_assets"] == 281 and "state" in status
+
+
+def test_a_failing_meter_reading_leaves_the_rest_of_the_owners_status(v1, monkeypatch):
+    def broken(*_a, **_k):
+        raise RuntimeError("an unexpected answer")
+    monkeypatch.setattr(v1.reader, "reading", broken)
+    answer = _status(v1, owner=True)
+    assert answer.status_code == 200, answer.text
+    assert answer.json()["downloaded_assets"] is None and "verified_rules" in answer.json()
+
+
+def test_the_readers_build_their_client_when_they_read_never_when_they_are_made(monkeypatch):
+    """F1: the default client factory was bound once at import, so a reader made before the kernel's client changed
+    (a test's fake, a reconfigured client class) kept the old one."""
+    dkg_client = load_blackbox("kernel.dkg_client")
+    counts = load_blackbox("sync.meter").DownloadCountReader(start=lambda work: work())
+    community = load_blackbox("community")
+    membership = community.MembershipStatusCache()
+    reports = community.ReportsReader(reachable=lambda cfg: True)
+    asked = []
+    monkeypatch.setattr(dkg_client.DkgClient, "for_config", classmethod(lambda cls, cfg: asked.append(cfg) or object()))
+    monkeypatch.setattr(load_blackbox("ruleset"), "verified_download_totals", lambda client, graph, timeout=None: None)
+    monkeypatch.setattr(community, "read_membership_status", lambda client, graph: None)
+    from types import SimpleNamespace
+    cfg = SimpleNamespace(context_graph_id="0x" + "a" * 40 + "/g")
+    counts.reading(cfg, reachable=True)
+    membership.read(cfg)
+    reports._client()(cfg)
+    assert len(asked) == 3, f"{len(asked)} of 3 readers asked the kernel's client at the read"
