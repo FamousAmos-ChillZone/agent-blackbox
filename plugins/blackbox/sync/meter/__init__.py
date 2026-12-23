@@ -51,7 +51,7 @@ from ..progress import read_recovery_backlog
 from . import activity, graph_health, sync_labels, sync_timing
 from .download_counts import CountReading, DownloadCountReader
 from .graph_health import SYNC_PROBE_KEY, SYNC_PROBE_TTL_SECONDS, graph_progress, node_reads, use_node_reads
-from .progress import STALL_SECONDS, WATCH, SyncProgress, SyncProgressWatch, sync_phase
+from .progress import STALL_SECONDS, WATCH, SyncProgress, SyncProgressWatch, live_over_older_read, sync_phase
 
 
 @dataclass(frozen=True)
@@ -88,7 +88,8 @@ class SyncMeter:
     #: mark, ``text`` the full sentence (the hover) — see :func:`lookup_status`.
     lookups: dict[str, str] = field(default_factory=dict)
     #: The step the sync is on, for the "sit tight" line (:func:`.progress.sync_phase`): finding |
-    #: queued | downloading | compiling | synced | stalled | "" (nothing to say), and its sentence.
+    #: queued | downloading | compiling | live (checks answered live; the compile count is an older
+    #: full read's, :func:`.progress.live_over_older_read`) | synced | stalled | "" (nothing to say).
     phase: str = ""
     phase_text: str = ""
     #: Epoch seconds: when the sync was first seen running, and when its counts last moved
@@ -99,6 +100,8 @@ class SyncMeter:
     #: sentence when it is missing or stale ("" when fresh) — see :class:`.download_counts.CountReading`.
     counts_read_at: Optional[float] = None
     counts_note: str = ""
+    #: Epoch seconds the compile record was written (``ruleset.verified_progress``'s ``at``), None: no record.
+    compiled_read_at: Optional[float] = None
 
 
 def _percent(part: int, whole: int) -> float:
@@ -241,20 +244,22 @@ def verified_graph_still_arriving(cfg: Any) -> bool:
 
 def read_sync_meter(cfg: Any, *, node_reachable: bool, verified_rules: int,
                     anchor: Optional[GraphSizeAnchor] = None,
-                    counts: Optional[DownloadCountReader] = None) -> SyncMeter:
+                    counts: Optional[DownloadCountReader] = None, ready: Optional[bool] = None) -> SyncMeter:
     """Take one reading for *cfg*'s verified graph (``cfg.context_graph_id``).
 
     Pass the process's *anchor* so the graph size holds steady between the
     node's reconcile passes, and its *counts* reader so the downloaded count
     comes from the background read (instant). Without *counts* the count is
-    read inline once (a one-off reading: a CLI or a test).
+    read inline once (a one-off reading: a CLI or a test). *ready*: the node lists the graph ready for the count's
+    store query (the dashboard's ``GraphReadiness``, BB-124); None = *node_reachable*.
     """
     graph_id = cfg.context_graph_id
     reader = counts if counts is not None else DownloadCountReader(start=lambda work: work())
-    count: CountReading = reader.reading(cfg, reachable=node_reachable)
+    count: CountReading = reader.reading(cfg, reachable=node_reachable if ready is None else ready)
     downloaded = count.totals
     backlog = read_recovery_backlog(cfg.dkg_home, graph_id)
-    compiled = (ruleset.verified_progress(graph_id) or {}).get("assets_compiled")
+    done = ruleset.verified_progress(graph_id) or {}
+    compiled, read_at = done.get("assets_compiled"), done.get("at")
     at_pass = None
     pending = backlog.pending if backlog else None
     if backlog is not None and backlog.head is not None and downloaded is not None:
@@ -279,15 +284,22 @@ def read_sync_meter(cfg: Any, *, node_reachable: bool, verified_rules: int,
         node_answering=node_reachable,
         counts_fresh=count.fresh,
     )
-    meter = replace(meter, counts_read_at=count.read_at, counts_note=count.note)
+    meter = replace(meter, counts_read_at=count.read_at, counts_note=count.note,
+                    compiled_read_at=float(read_at) if isinstance(read_at, (int, float)) else None)
+    return _with_lookups(meter, cfg, node_reachable)
+
+
+def _with_lookups(meter: SyncMeter, cfg: Any, node_reachable: bool) -> SyncMeter:
+    """*meter* with where verified answers come from now (:func:`lookup_status`); its compile percentage
+    dropped when that count is an older full read's under live lookups (never a % of a newer total)."""
     if node_reachable:
         meter.lookups.update(lookup_status(getattr(ruleset.peek(cfg), "verified_scope", None), ruleset.live.HEALTH.read(),
-                                           loading=ruleset.live.first_load.still_loading(graph_id)))
+                                           loading=ruleset.live.first_load.still_loading(cfg.context_graph_id)))
     else:   # the last lookup's ✓ says nothing about a node that is not answering now (LES-011)
         meter.lookups.update({"state": "unknown", "label": "Node not answering",
                               "text": "The local DKG node is not answering, so it is unknown whether verified checks "
                                       "can be answered; the line updates when the node is back."})
-    return meter
+    return replace(meter, percent_compiled=None) if live_over_older_read(meter) else meter
 
 
 
@@ -317,14 +329,16 @@ class MeterReader:
         self.counts = counts or DownloadCountReader()
 
     def reading(self, load_config: Callable[[], Any], node_reachable: Callable[[Any], bool],
-                verified_rules: Callable[[Any], int]) -> SyncMeter:
+                verified_rules: Callable[[Any], int], graph_ready: Optional[Callable[[Any], bool]] = None) -> SyncMeter:
         """The current reading: the cached one, or a new one from *load_config* (the settings), *node_reachable* (a
-        cached liveness probe that never blocks) and *verified_rules* (cfg → the compiled verified-rule count)."""
+        cached liveness probe that never blocks) and *verified_rules* (cfg → the compiled verified-rule count). The
+        count's store query is sent only while *graph_ready* (the dashboard's ``GraphReadiness``, BB-124; default
+        *node_reachable*)."""
         with self._lock:
             if self._cached is None or time.monotonic() - self._at >= CACHE_SECONDS:
                 cfg = load_config()
                 meter = read_sync_meter(cfg, node_reachable=node_reachable(cfg), verified_rules=verified_rules(cfg),
-                                        anchor=self._anchor, counts=self.counts)
+                                        anchor=self._anchor, counts=self.counts, ready=(graph_ready or node_reachable)(cfg))
                 progress = WATCH.observe(meter)
                 phase, phase_text = sync_phase(meter, progress.stalled)
                 self._cached = replace(meter, phase=phase, phase_text=phase_text, running_since=progress.running_since,
@@ -371,6 +385,7 @@ __all__ = [
     "build_sync_meter",
     "graph_health",
     "graph_progress",
+    "live_over_older_read",
     "lookup_status",
     "node_reads",
     "read_sync_meter",

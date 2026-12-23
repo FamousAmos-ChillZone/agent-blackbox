@@ -23,7 +23,7 @@ from .. import engine, sync
 from . import (v1_routes, activity_routes, agents_routes, background, graph_routes, graph_status, page_routes, settings_routes, agent_coverage_routes, agent_hooks_routes, approval_routes, community_routes, docs_routes, frame_guard, guard_routes, lifecycle, model_connect_routes,
                notify_routes, playground_routes, protection_routes, security_routes, session_gate, shields_routes, sync_meter, verified_listing_routes)
 from .assistant import runner as assistant_runner
-from ..kernel.node_probe import NodeReadCache, RepeatGate
+from ..kernel.node_probe import EmptyReadWitness, GraphReadiness, NodeReadCache, RepeatGate
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +65,7 @@ def create_app(*, manage_blackbox: bool = False):
     # seconds under load, and the debounce absorbs one check that still misses.
     _liveness = _wiring.liveness
     _node_reachable = _wiring.node_reachable
+    _graph_ready = GraphReadiness(_node_reachable).ready   # BB-124: the store's heavy polls wait for a graph listed ready
     _node_read_log = RepeatGate()
     _node_reads = NodeReadCache(default_ttl=_SWR_TTL, slow_seconds=_SLOW_NODE_READ_SEC, log_gate=_node_read_log)
     _swr, _swr_store = _node_reads.get, _node_reads.store
@@ -72,7 +73,8 @@ def create_app(*, manage_blackbox: bool = False):
 
     # THE community read behind every dashboard statistic (R0d), stale-while-revalidate (community.ReportsReader):
     # registered as the process's, so v1's threats.community reads the same one.
-    _reports = community.ReportsReader(client_for=_wiring.graph_client, reachable=_node_reachable)
+    _reports = community.ReportsReader(client_for=_wiring.graph_client, reachable=_node_reachable, ready=_graph_ready,
+                                       witness=EmptyReadWitness(lambda cfg: sync.node_starting(cfg)))   # BB-126
     community.use_reports_reader(_reports)
     _community_read, _verified_reports = _reports.read, _reports.reports
 
@@ -93,7 +95,7 @@ def create_app(*, manage_blackbox: bool = False):
     graph_routes.register(app, graph_sources)   # /api/sync, /api/graph, /api/threat (I3)
 
     community_endpoints = community_routes.register_community_routes(app, community_read=_community_read, node_reachable=_node_reachable)
-    sync_meter.register_sync_meter_routes(app, load_config=_wiring.config, node_reachable=_node_reachable, verified_rules=lambda cfg: sync.graph_source_count(ruleset.peek(cfg), "public"))
+    sync_meter.register_sync_meter_routes(app, load_config=_wiring.config, node_reachable=_node_reachable, graph_ready=_graph_ready, verified_rules=lambda cfg: sync.graph_source_count(ruleset.peek(cfg), "public"))
     for routes in _ROUTE_PACKAGES:   # /api/shields* and each shield page; /docs and /api/docs
         routes.register(app, _swr)
 

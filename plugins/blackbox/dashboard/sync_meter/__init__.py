@@ -29,6 +29,7 @@ SyncMeter = meter.SyncMeter
 SyncProgress = meter.SyncProgress
 SyncProgressWatch = meter.SyncProgressWatch
 build_sync_meter = meter.build_sync_meter
+live_over_older_read = meter.live_over_older_read
 lookup_status = meter.lookup_status
 read_sync_meter = meter.read_sync_meter
 sync_phase = meter.sync_phase
@@ -40,14 +41,15 @@ CACHE_SECONDS = meter.CACHE_SECONDS
 def register_sync_meter_routes(app: Any, *, load_config: Callable[[], Any],
                                node_reachable: Callable[[Any], bool],
                                verified_rules: Callable[[Any], int],
-                               count_reader: Optional[DownloadCountReader] = None) -> Callable[[], dict[str, Any]]:
+                               count_reader: Optional[DownloadCountReader] = None,
+                               graph_ready: Optional[Callable[[Any], bool]] = None) -> Callable[[], dict[str, Any]]:
     """Add ``GET /api/verified-sync`` to *app* (a FastAPI app); returns the handler.
 
     The reading is the process's meter (``sync.meter.MeterReader``, registered here as the process's own with
     ``use_reader`` so the engine reads the same one): it feeds ``WATCH`` and carries the sync's phase.
     *node_reachable* is the server's cached liveness probe (never blocks); *verified_rules* maps cfg → the compiled
     verified-rule count; *count_reader* (default: a new background ``DownloadCountReader``) holds the node's
-    downloaded count. Readings are cached for ``CACHE_SECONDS`` behind one lock, so concurrent polls trigger one node
+    downloaded count, read only while *graph_ready* (default *node_reachable*, BB-124). Readings are cached for ``CACHE_SECONDS`` behind one lock, so concurrent polls trigger one node
     query, not one each.
     """
     reader = meter.MeterReader(counts=count_reader)
@@ -55,7 +57,7 @@ def register_sync_meter_routes(app: Any, *, load_config: Callable[[], Any],
 
     @app.get("/api/verified-sync")
     def verified_sync() -> dict[str, Any]:
-        return asdict(reader.reading(load_config, node_reachable, verified_rules))
+        return asdict(reader.reading(load_config, node_reachable, verified_rules, graph_ready))
 
     _READER.handler = verified_sync
     return verified_sync
@@ -96,6 +98,23 @@ def first_sync_state() -> str:
     return meter.WATCH.first_sync()
 
 
-__all__ = ["STALL_SECONDS", "WATCH", "CountReading", "DownloadCountReader", "GraphSizeAnchor", "SyncMeter", "SyncProgress", "SyncProgressWatch",
-           "build_sync_meter", "current_state", "first_sync_state", "lookup_alarm", "lookup_status", "read_sync_meter", "register_sync_meter_routes", "sync_phase",
-           "verified_graph_still_arriving"]
+__all__ = [
+    "STALL_SECONDS",
+    "WATCH",
+    "CountReading",
+    "DownloadCountReader",
+    "GraphSizeAnchor",
+    "SyncMeter",
+    "SyncProgress",
+    "SyncProgressWatch",
+    "build_sync_meter",
+    "current_state",
+    "first_sync_state",
+    "live_over_older_read",
+    "lookup_alarm",
+    "lookup_status",
+    "read_sync_meter",
+    "register_sync_meter_routes",
+    "sync_phase",
+    "verified_graph_still_arriving",
+]

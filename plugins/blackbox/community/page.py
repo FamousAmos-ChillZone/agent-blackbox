@@ -24,7 +24,8 @@ import time
 from typing import Any, Callable, Optional
 
 from ..kernel.dkg_client import DkgClient
-from ..kernel.node_probe import NodeReadCache, RepeatGate
+from ..kernel import heavy_job
+from ..kernel.node_probe import COMMUNITY_READ_TTL_SECONDS, NOT_ASKED, NodeReadCache, RepeatGate
 
 logger = logging.getLogger(__name__)
 
@@ -111,30 +112,37 @@ class ReportsReader:
 
     Usage::
 
-        reader = ReportsReader(client_for=wiring.graph_client, reachable=wiring.node_reachable)   # or client_for None
+        reader = ReportsReader(client_for=wiring.graph_client, reachable=wiring.node_reachable,   # or client_for None
+                               ready=graph_ready, witness=EmptyReadWitness(node_starting))   # BB-124, BB-126
         read = reader.read(cfg)            # a CommunityRead, or None
         reports = reader.reports(cfg)      # its verified reports ([] before the first read)
     """
 
-    def __init__(self, *, client_for: Optional[Callable[[Any], Any]] = None, reachable: Callable[[Any], bool]) -> None:
+    def __init__(self, *, client_for: Optional[Callable[[Any], Any]] = None, reachable: Callable[[Any], bool],
+                 ready: Optional[Callable[[Any], bool]] = None, witness: Any = None) -> None:
         """*client_for* builds the client for a config's node; None: the kernel's ``DkgClient.for_config``, looked up at
-        each read. *reachable* is a cached liveness probe that never blocks."""
+        each read. *reachable* is a cached liveness probe that never blocks. *ready* says the node has listed the graph
+        ready for its store's heavy reads (``kernel.node_probe.GraphReadiness``, BB-124; *reachable* when None), and
+        *witness* whether a read with no reports is believed (``kernel.node_probe.EmptyReadWitness``, BB-126; None:
+        always). The caller builds both: the witness asks whether the node is starting, which this package may not."""
         self._client_for, self._reachable = client_for, reachable
+        self._ready, self._witness = ready or reachable, witness
         self._reads = NodeReadCache(default_ttl=REPORTS_TTL_SECONDS, slow_seconds=SLOW_READ_SECONDS, log_gate=RepeatGate())
 
     def read(self, cfg: Any) -> Any:
         """The community read for *cfg*, or None (no graph, a node not answering, or no read yet)."""
         def _load() -> Any:
-            if not getattr(cfg, "context_graph_id", "") or not self._reachable(cfg):
-                return None   # keep the cached value; retry next poll
+            if heavy_job.running() or not getattr(cfg, "context_graph_id", "") or not self._ready(cfg):
+                return NOT_ASKED   # keep the cached value: a snapshot job (BB-120) or a graph not listed ready yet (BB-124)
             from .. import community   # the package's entry, read at the call
             try:
                 read = community.read_verified_reports(self._client()(cfg), cfg)
-                return read if read.available else None  # unavailable: keep cached
+                believed = self._witness is None or self._witness.believed(read, cfg)
+                return read if read.available and believed else None  # could not tell: keep cached
             except Exception as exc:  # health: allow BLE001 -- fail open: a failed read keeps the cached one, as the dashboard's did
                 logger.debug("blackbox: community read failed: %s", exc)
                 return None
-        return self._reads.get("community:verified", _load, None)
+        return self._reads.get("community:verified", _load, None, ttl=COMMUNITY_READ_TTL_SECONDS)
 
     def _client(self) -> Callable[[Any], Any]:
         """The client factory this read uses now (looked up at the read, never bound when the reader was made)."""

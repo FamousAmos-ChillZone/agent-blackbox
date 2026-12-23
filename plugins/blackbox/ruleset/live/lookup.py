@@ -15,7 +15,7 @@ Safety:
 * a row counts only when its graph is in the scope, its subject is not
   suppressed and its identifier not revoked;
 * a store that no longer holds the assets verified before gives ``COULD_NOT_TELL``, never "clean"
-  (:func:`.asset_integrity.missing_from_store`);
+  (:func:`.presence.missing_from_store`);
 * a store that failed or timed out gives ``COULD_NOT_TELL`` — hits found
   before the failure are still hits, but the absence of a hit proves nothing;
 * every outcome is recorded in :data:`.health.HEALTH`, so a degraded store is
@@ -39,7 +39,8 @@ from ...kernel.sparql_text import sparql_string_literal as literal
 from ...kernel.store import StoreClient, current_store_url, explain_failure
 from .. import row_adapters
 from ..partitions import rows_from_triples, superseded
-from .asset_integrity import WITNESSES, changed_reason, gone_from, gone_reason, missing_from_store, present_sparql
+from .asset_integrity import WITNESSES, changed_reason, present_sparql
+from .presence import gone_from, gone_reason, missing_from_store
 from .health import HEALTH, LookupHealth
 from .scope import VerifiedScope
 
@@ -154,7 +155,8 @@ class VerifiedLookup:
              fallback_items: Optional[Sequence[Any]] = None) -> LookupAnswer:
         if not items:
             return LookupAnswer({}, CLEAN)
-        distrusted = changed_reason(self.scope.changed_assets) if self.scope.changed_assets else self.scope.listing_problem
+        distrusted = (changed_reason(self.scope.changed_assets, self.scope.asset_facts) if self.scope.changed_assets
+                      else self.scope.listing_problem)
         skipped = None if not self.scope.ready else self._while_degraded()   # not-ready is its own answer, recorded as before
         if skipped is not None:
             answer = skipped                                   # the breaker: the store did not answer; not asked, not recorded
