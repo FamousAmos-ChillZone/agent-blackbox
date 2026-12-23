@@ -119,11 +119,20 @@ class Namespace {
     constructor(c) {
         this.c = c;
     }
+    /** One read. WHY the longer timeout: a read that waits (a long-poll: `wait` seconds in its query) is answered only once
+     * something changes or the wait is up, so its own timeout is that wait plus the client's (as the event stream's read
+     * is), for every such read at once. */
+    read(target, values) {
+        const wait = Number(values.wait ?? 0);
+        const own = this.c.options?.timeoutMs;
+        const timeoutMs = wait > 0 && own !== undefined ? wait * 1000 + own : undefined;
+        return this.c.request(target.method, target.path, { query: query(values), ...(timeoutMs ? { timeoutMs } : {}) });
+    }
     async fetchOne(target, values = {}) {
-        return decoded(target, (await this.c.request(target.method, target.path, { query: query(values) })).body);
+        return decoded(target, (await this.read(target, values)).body);
     }
     async fetchPage(target, values = {}) {
-        return page(await this.c.request(target.method, target.path, { query: query(values) }), target, (cursor) => this.fetchPage(target, { ...values, cursor }));
+        return page(await this.read(target, values), target, (cursor) => this.fetchPage(target, { ...values, cursor }));
     }
     async post(target, body) {
         return decoded(target, (await this.c.request(target.method, target.path, { body })).body);
@@ -168,7 +177,8 @@ export class AgentPermissions extends Namespace {
 export class Permissions extends AgentPermissions {
     /** Tightening applies at once; loosening resolves to a held change. */
     set(capability, mode, options = {}) {
-        return this.change(op("permissions.set"), { capability, mode, agents: options.agents ?? [], project: options.project ?? null }, true);
+        return this.change(op("permissions.set"), { capability, mode, agents: options.agents ?? [], project: options.project ?? null,
+            ...(options.ports?.length ? { ports: options.ports } : {}) }, true);
     }
     /** Answer with one of the ask's `answers` (`always` still answers, as an older client's); `project` keeps an
      * `agent` or `all` allow to the ask's `project_choice`. Every allow waits for the person; deny applies at once. */
@@ -195,7 +205,9 @@ export class Permissions extends AgentPermissions {
         return this.change(op("permissions.folders_clear"), rule);
     }
     /** Accept a place this machine could not close to agents as open (that waits for the person). */
-    acceptOpenPlace(path) { return this.change(op("permissions.open_place_accept"), { path }); }
+    acceptOpenPlace(place) {
+        return this.change(op("permissions.open_place_accept"), typeof place === "string" ? { path: place } : place);
+    }
     clearOpenPlace(place) {
         return this.change(op("permissions.open_place_clear"), place);
     }

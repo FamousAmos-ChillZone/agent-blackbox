@@ -27,8 +27,11 @@ class Permissions(AgentPermissions):
     """Every agent's permissions: tightening applies at once, loosening waits for the person."""
 
     def set(self, capability: str, mode: str, *, agents: tuple[str, ...] = (),
-            project: Optional[str] = None) -> Change[Page[models.Permission]]:
-        body = {"capability": capability, "mode": mode, "agents": list(agents), "project": project}
+            project: Optional[str] = None, ports: tuple[int, ...] = ()) -> Change[Page[models.Permission]]:
+        """*ports*: the ports a ``local-ports`` permission opens (none: every one it covers)."""
+        body: dict = {"capability": capability, "mode": mode, "agents": list(agents), "project": project}
+        if ports:
+            body["ports"] = list(ports)
         return self._change(_op("permissions.set"), body, models.Permission, many=True)
 
     def answer(self, ask_id: str, answer: str, *, project: bool = False) -> Change[models.Ask]:
@@ -67,9 +70,11 @@ class Permissions(AgentPermissions):
         body = {"path": path, "agent": agent, "project": project, "row": row}
         return self._change(_op("permissions.folders_clear"), body, models.PermissionCatalogue)
 
-    def accept_open_place(self, path: str) -> Change[models.PermissionCatalogue]:
-        """Accept a place this machine could not close to agents as open (that waits for the person)."""
-        return self._change(_op("permissions.open_place_accept"), {"path": path}, models.PermissionCatalogue)
+    def accept_open_place(self, path: str = "", *, row: str = "") -> Change[models.PermissionCatalogue]:
+        """Accept a place this machine could not close to agents as open, by its *path* or an unreadable stored *row*
+        (that waits for the person)."""
+        return self._change(_op("permissions.open_place_accept"), {"path": path, "row": row},
+                            models.PermissionCatalogue)
 
     def clear_open_place(self, path: str = "", *, row: str = "") -> Change[models.PermissionCatalogue]:
         return self._change(_op("permissions.open_place_clear"), {"path": path, "row": row},
