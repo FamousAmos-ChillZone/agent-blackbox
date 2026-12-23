@@ -20,7 +20,7 @@ import secrets
 from dataclasses import dataclass
 from typing import Any, Optional
 
-from ... import audit, engine
+from ... import agent_hooks, audit, engine
 from ..session_gate import asker_of
 
 OWNER, AGENT, UNIDENTIFIED = engine.contract.OWNER, engine.contract.AGENT, engine.contract.UNIDENTIFIED
@@ -44,7 +44,7 @@ class Caller:
     signer: str = ""
     #: The whole process lookup this caller was decided from (None: none was made), for a check that needs more of it
     #: than the scope — the companion app's (``approval_routes.companion_caller``).
-    asker: Optional[Any] = None
+    asker: Optional[agent_hooks.Asker] = None
 
 
 def record_high(*, agent: str, pid: int) -> None:
