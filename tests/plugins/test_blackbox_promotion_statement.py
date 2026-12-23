@@ -11,6 +11,7 @@ read from the node's record of its author's seal.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -192,3 +193,11 @@ def test_the_sealed_names_query_asks_for_kept_seals_of_the_copies_assets_only(re
     assert statement.sealed_names_sparql(VM_GRAPH, [], 16) == ""
     assert statement.sealed_names_sparql('0xabc/vm"> bad', [_copy(report)], 16) == ""
 
+
+
+def test_a_copy_number_that_is_not_ascii_digits_is_never_written_into_the_query(report):
+    """Review of 8737fc45fd: str.isdigit() also accepts "²" and other non-ASCII digits, which would be
+    written into an xsd:integer literal no store reads as a number."""
+    odd = replace(_copy(report), number="\u00b2")
+    assert statement.sealed_names_sparql(VM_GRAPH, [odd], 16) == ""
+    assert "\u00b2" not in statement.sealed_names_sparql(VM_GRAPH, [odd, _copy(report)], 16)

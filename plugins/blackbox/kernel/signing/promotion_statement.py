@@ -325,7 +325,7 @@ def sealed_names_sparql(graph: str, copies: Iterable[ReportCopy], limit: int) ->
     of them the wanted record could be cut off. :func:`sealed_name` keeps only a row whose number is
     the copy's, so no answer it accepts is lost."""
     prefix = _data_prefix(graph)
-    pairs = sorted({(copy.number, _lifecycle_start(graph, copy)) for copy in copies if copy.number.isdigit()})
+    pairs = sorted({(copy.number, _lifecycle_start(graph, copy)) for copy in copies if copy.number.isascii() and copy.number.isdigit()})
     if not prefix or not pairs:
         return ""
     values = " ".join(f'("{number}"^^<{_XSD_INTEGER}> {sparql_text.sparql_string_literal(start)})' for number, start in pairs)
