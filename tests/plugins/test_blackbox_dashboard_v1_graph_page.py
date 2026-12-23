@@ -296,3 +296,43 @@ def test_the_readers_build_their_client_when_they_read_never_when_they_are_made(
     membership.read(cfg)
     reports._client()(cfg)
     assert len(asked) == 3, f"{len(asked)} of 3 readers asked the kernel's client at the read"
+
+
+def test_the_dashboard_and_v1_probe_the_node_through_one_cache(tmp_path, monkeypatch):
+    """Review F5: v1 kept a second cache for the same node probe, so the node was probed twice per TTL. Every probe
+    read, the dashboard's status card's and v1's, goes through ONE cache object."""
+    node_probe = load_blackbox("kernel.node_probe")
+    served = []
+    real_get = node_probe.NodeReadCache.get
+
+    def recording(self, key, producer, default, ttl=None):
+        if key == "graph-sync-status":
+            served.append(id(self))
+        return real_get(self, key, producer, default, ttl)
+    monkeypatch.setattr(node_probe.NodeReadCache, "get", recording)   # before the app binds its cache's get
+    found = build_v1(tmp_path, monkeypatch)
+    found.reader = _Reader()
+    monkeypatch.setattr(load_blackbox("sync.meter"), "shared_reader", lambda: found.reader)
+    monkeypatch.setattr(load_blackbox("sync.meter"), "graph_progress", lambda *a, **k: _progress())
+    dashboard_client(found.app, base_url="http://127.0.0.1").get("/api/graph-status")
+    _status(found, owner=True)
+    assert len(served) == 2 and len(set(served)) == 1, f"{len(served)} probe reads through {len(set(served))} caches"
+
+
+def test_the_graph_is_asked_whether_it_still_arrives_only_when_no_transfer_runs(v1, monkeypatch):
+    """Review F6: the move made the dashboard's status read ask ``verified_graph_still_arriving`` before every reading;
+    the dashboard's code asked it only when no authoritative transfer was running."""
+    from types import SimpleNamespace
+    config = load_blackbox("kernel.config")
+    graph = config.BlackboxConfig(context_graph_id="0x" + "a" * 40 + "/g", dkg_home=str(v1.home))
+    monkeypatch.setattr(v1.app.state.wiring, "config", lambda: graph)
+    monkeypatch.setattr(load_blackbox("ruleset"), "peek",
+                        lambda cfg=None: SimpleNamespace(community={}, synced_at=None, counts=dict,
+                                                         source_count=lambda source: 0, community_fingerprint=""))
+    load_blackbox("sync.state").write("running", context_graph_id=graph.context_graph_id, phase="snapshot")
+    asked = []
+    monkeypatch.setattr(load_blackbox("dashboard.sync_meter"), "verified_graph_still_arriving",
+                        lambda cfg: asked.append(1) or False)
+    answer = dashboard_client(v1.app, base_url="http://127.0.0.1").get("/api/graph-status")
+    assert answer.status_code == 200, answer.text
+    assert asked == [], "asked while a transfer runs"
