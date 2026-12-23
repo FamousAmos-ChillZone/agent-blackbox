@@ -211,6 +211,7 @@ NOW = datetime(2026, 12, 22, 12, tzinfo=UTC).timestamp()
     (float("inf"), "281 of 2,815 assets, from an older full read"),
     (1e20, "281 of 2,815 assets, from an older full read"),
     (-5.0, "281 of 2,815 assets, from an older full read"),
+    (True, "281 of 2,815 assets, from an older full read"),   # a bool is an int to Python, never a date
 ])
 def test_an_older_full_reads_date_says_its_year_flags_the_future_and_never_raises(read_at, words):
     assert ruleset.verified_older_full_read(281, 2815, read_at, lookups_live=True, now=NOW) == words
