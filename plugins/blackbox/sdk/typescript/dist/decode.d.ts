@@ -86,6 +86,7 @@ export declare function decodeNamedRule(body: unknown): m.NamedRule;
 export declare function decodeScopeAgent(body: unknown): m.ScopeAgent;
 export declare function decodePermissionCatalogue(body: unknown): m.PermissionCatalogue;
 export declare function decodePermissionClear(body: unknown): m.PermissionClear;
+export declare function decodeFolderSet(body: unknown): m.FolderSet;
 export declare function decodeFolderClear(body: unknown): m.FolderClear;
 export declare function decodeOpenPlaceChange(body: unknown): m.OpenPlaceChange;
 export declare function decodeAgentStop(body: unknown): m.AgentStop;

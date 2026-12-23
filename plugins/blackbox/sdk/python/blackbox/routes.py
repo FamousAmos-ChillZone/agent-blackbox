@@ -42,6 +42,7 @@ ROUTES: tuple[Route, ...] = (
     Route('POST', '/api/v1/permissions', 'permissions.set', ('owner',), 'Permission', many=True, changes=True, may_hold=True),
     Route('GET', '/api/v1/permissions/catalogue', 'permissions.catalogue', ('owner',), 'PermissionCatalogue', many=False, changes=False, may_hold=False),
     Route('POST', '/api/v1/permissions/clear', 'permissions.clear', ('owner',), 'PermissionCatalogue', many=False, changes=True, may_hold=True),
+    Route('POST', '/api/v1/permissions/folders', 'permissions.folders_set', ('owner',), 'PermissionCatalogue', many=False, changes=True, may_hold=True),
     Route('POST', '/api/v1/permissions/folders/clear', 'permissions.folders_clear', ('owner',), 'PermissionCatalogue', many=False, changes=True, may_hold=True),
     Route('POST', '/api/v1/permissions/open-places', 'permissions.open_place_accept', ('owner',), 'PermissionCatalogue', many=False, changes=True, may_hold=True),
     Route('POST', '/api/v1/permissions/open-places/clear', 'permissions.open_place_clear', ('owner',), 'PermissionCatalogue', many=False, changes=True, may_hold=True),

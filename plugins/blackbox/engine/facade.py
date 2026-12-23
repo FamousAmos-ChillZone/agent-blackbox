@@ -354,6 +354,12 @@ class Engine:
                                                               project=change.project, target=change.target)
         return self._card_change("permission-clear", body)
 
+    def folder_set(self, change: models.FolderSet) -> Outcome:
+        """Keep a folder from agents in one scope: File Shield's ``folder-set``, judged as its route is (a widening,
+        none -> read, is held). Answers the card for every agent."""
+        body = {"path": change.path, "access": change.access, **_given(agent=change.agent, project=change.project)}
+        return self._card_change("folder-set", body)
+
     def folder_clear(self, change: models.FolderClear) -> Outcome:
         body = {"row": change.row} if change.row else _given(path=change.path, agent=change.agent, project=change.project)
         return self._card_change("folder-clear", body)

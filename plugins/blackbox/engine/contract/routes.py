@@ -200,6 +200,10 @@ ROUTES: tuple[Route, ...] = (
     Route("POST", "/api/v1/permissions/clear", "permissions.clear", "permissions",
           "Remove one rule (removing a block or an ask waits for the person); answers the card.", _OWNER,
           "PermissionCatalogue", "PermissionClear", changes=True, may_hold=True),
+    Route("POST", "/api/v1/permissions/folders", "permissions.folders_set", "permissions",
+          "Keep a folder from agents (no access, or read only) for an agent and/or a project: a new rule or a narrowing "
+          "applies at once, a widening waits for the person; answers the card.", _OWNER, "PermissionCatalogue",
+          "FolderSet", changes=True, may_hold=True),
     Route("POST", "/api/v1/permissions/folders/clear", "permissions.folders_clear", "permissions",
           "Remove one folder rule (that waits for the person); answers the card.", _OWNER, "PermissionCatalogue",
           "FolderClear", changes=True, may_hold=True),

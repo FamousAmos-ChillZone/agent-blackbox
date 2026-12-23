@@ -130,6 +130,11 @@ const ASK_FIELDS: readonly Field[] = [
   ["answers", () => [], decodeAskChoice],
   ["default", () => ""],
   ["project_choice", () => ""],
+  ["name", () => ""],
+  ["cost", () => ""],
+  ["agent_name", () => ""],
+  ["project", () => ""],
+  ["text", () => ""],
 ];
 
 export function decodeAsk(body: unknown): m.Ask {
@@ -203,6 +208,7 @@ const PERMISSIONCHANGE_FIELDS: readonly Field[] = [
   ["mode", null],
   ["agents", () => []],
   ["project", () => null],
+  ["ports", () => []],
 ];
 
 export function decodePermissionChange(body: unknown): m.PermissionChange {
@@ -1083,6 +1089,7 @@ const CATALOGUEPERMISSION_FIELDS: readonly Field[] = [
   ["applies_line", () => ""],
   ["controllable", () => true],
   ["note", () => ""],
+  ["ports", () => false],
 ];
 
 export function decodeCataloguePermission(body: unknown): m.CataloguePermission {
@@ -1142,6 +1149,7 @@ const RESTARTNEEDED_FIELDS: readonly Field[] = [
   ["agent", () => ""],
   ["name", () => ""],
   ["note", () => ""],
+  ["pid", () => null],
 ];
 
 export function decodeRestartNeeded(body: unknown): m.RestartNeeded {
@@ -1186,6 +1194,7 @@ const PERMISSIONCATALOGUE_FIELDS: readonly Field[] = [
   ["never", () => [], decodeNamedRule],
   ["not_controllable", () => [], decodeNamedRule],
   ["scope_agents", () => [], decodeScopeAgent],
+  ["hooks_only_note", () => ""],
 ];
 
 export function decodePermissionCatalogue(body: unknown): m.PermissionCatalogue {
@@ -1202,6 +1211,17 @@ const PERMISSIONCLEAR_FIELDS: readonly Field[] = [
 
 export function decodePermissionClear(body: unknown): m.PermissionClear {
   return decodeWith(body, "PermissionClear", PERMISSIONCLEAR_FIELDS) as unknown as m.PermissionClear;
+}
+
+const FOLDERSET_FIELDS: readonly Field[] = [
+  ["path", null],
+  ["access", null],
+  ["agent", () => ""],
+  ["project", () => ""],
+];
+
+export function decodeFolderSet(body: unknown): m.FolderSet {
+  return decodeWith(body, "FolderSet", FOLDERSET_FIELDS) as unknown as m.FolderSet;
 }
 
 const FOLDERCLEAR_FIELDS: readonly Field[] = [
@@ -1736,6 +1756,7 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   ScopeAgent: decodeScopeAgent,
   PermissionCatalogue: decodePermissionCatalogue,
   PermissionClear: decodePermissionClear,
+  FolderSet: decodeFolderSet,
   FolderClear: decodeFolderClear,
   OpenPlaceChange: decodeOpenPlaceChange,
   AgentStop: decodeAgentStop,

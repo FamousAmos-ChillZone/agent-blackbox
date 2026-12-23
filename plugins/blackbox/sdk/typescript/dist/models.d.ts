@@ -61,7 +61,7 @@ export interface AskChoice {
     choice: "once" | "agent" | "all" | "deny";
     label?: string;
 }
-/** An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none). */
+/** An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none). The OWNER's alone ("" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in and File Shield's sentence for the person (``text``: "Codex in ~/shop wants to use Docker.", the host or item asked for quoted and capped). */
 export interface Ask {
     id: string;
     agent: string;
@@ -73,6 +73,11 @@ export interface Ask {
     answers?: readonly AskChoice[];
     default?: string;
     project_choice?: string;
+    name?: string;
+    cost?: string;
+    agent_name?: string;
+    project?: string;
+    text?: string;
 }
 /** What an agent asks for: one capability, what it is for, and why. */
 export interface AskRequest {
@@ -112,12 +117,13 @@ export interface Permission {
     agent?: string | null;
     project?: string | null;
 }
-/** Set one capability for some agents: tightening applies at once, loosening waits for the person. */
+/** Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports`` (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added is a loosening. */
 export interface PermissionChange {
     capability: string;
     mode: "allow" | "ask" | "block";
     agents?: readonly string[];
     project?: string | null;
+    ports?: readonly number[];
 }
 /** One row of a shield's card: an icon and a state (``ok``, ``warn``, ``off`` …), its words, a second line, a logo (a path on this engine, "" when none). */
 export interface ShieldRow {
@@ -723,7 +729,7 @@ export interface AskHeldBack {
     until?: number;
     text?: string;
 }
-/** One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` "now" or "after restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``. */
+/** One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` "now" or "after restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``. ``ports``: it takes a list of ports (``local-ports``: the localhost ports still reachable while it is blocked, set with ``PermissionChange.ports``). */
 export interface CataloguePermission {
     id: string;
     name: string;
@@ -738,6 +744,7 @@ export interface CataloguePermission {
     applies_line?: string;
     controllable?: boolean;
     note?: string;
+    ports?: boolean;
 }
 /** One rule for an agent and/or a project ("" = every one); ``target`` and ``ports`` narrow some permissions. */
 export interface PermissionRule {
@@ -771,12 +778,13 @@ export interface OpenPlace {
     path_shown?: string;
     refused?: boolean;
 }
-/** A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones. */
+/** A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones. ``pid``: its process, when the agent tracker knows it (None when not). */
 export interface RestartNeeded {
     instance: string;
     agent?: string;
     name?: string;
     note?: string;
+    pid?: number | null;
 }
 /** One entry of a list no setting relaxes (always on, never allowed, not controllable, refused in every mode); ``permission``: the permission that lets an agent outside the sandbox through, when there is one. */
 export interface NamedRule {
@@ -790,7 +798,7 @@ export interface ScopeAgent {
     name?: string;
     sandboxed?: boolean;
 }
-/** The permissions card for one scope (``scope_words``: "every agent", or the agent and/or project it shows). */
+/** The permissions card for one scope (``scope_words``: "every agent", or the agent and/or project it shows). ``hooks_only_note``: what applies to an agent outside the sandbox (only its hooks), as File Shield words it. */
 export interface PermissionCatalogue {
     scope_agent?: string;
     scope_project?: string;
@@ -809,6 +817,7 @@ export interface PermissionCatalogue {
     never?: readonly NamedRule[];
     not_controllable?: readonly NamedRule[];
     scope_agents?: readonly ScopeAgent[];
+    hooks_only_note?: string;
 }
 /** Remove one rule — named by its words, or a stored row that can not be read by its ``row`` id. Removing a rule that blocks or asks is a loosening: it waits for the person. */
 export interface PermissionClear {
@@ -817,6 +826,13 @@ export interface PermissionClear {
     project?: string;
     target?: string;
     row?: string;
+}
+/** Keep a folder from agents in one scope (``agent`` and/or ``project``; "" = every one): ``none`` (no read, no write) or ``read`` (read only). A new rule and a narrowing (read -> none) apply at once; a widening (none -> read) waits for the person. */
+export interface FolderSet {
+    path: string;
+    access: "none" | "read";
+    agent?: string;
+    project?: string;
 }
 /** Remove one folder rule — by its path and scope, or a stored row that can not be read by its ``row`` id. */
 export interface FolderClear {

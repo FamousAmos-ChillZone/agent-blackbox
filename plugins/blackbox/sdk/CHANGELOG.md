@@ -18,6 +18,12 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- The sandbox permissions' last fields and write: `POST /api/v1/permissions/folders` (`permissions.folders_set`,
+  a `FolderSet` {path, access none|read, agent, project}: a new rule or a narrowing applies at once, a widening
+  waits for the person; answers the card); `PermissionChange.ports` (local-ports: the ports still reachable while
+  it is blocked; one added is a loosening); `CataloguePermission.ports` (whether it takes ports),
+  `PermissionCatalogue.hooks_only_note`, `RestartNeeded.pid`; and on `Ask` the owner's `name`, `cost`,
+  `agent_name`, `project` and `text` ("" for an agent's own ask). Every one the owner's.
 - Notifications for a companion app that shows them: `bb.notifications.feed(since=, limit=, wait=)` (the notices
   nobody has shown yet, each with its time as `at`), `lease(holder, seconds)` (this app shows them for up to 120 s; the
   plugin's own notifier is silent meanwhile; 0 gives it up), `mark_delivered(seq)` (the cursor only moves forward),

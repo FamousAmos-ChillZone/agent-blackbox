@@ -65,6 +65,21 @@ Remove one folder rule (that waits for the person); answers the card.
 |---|---|---|---|---|
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
+## `permissions.folders_set`
+
+`POST /api/v1/permissions/folders`
+
+Keep a folder from agents (no access, or read only) for an agent and/or a project: a new rule or a narrowing applies at once, a widening waits for the person; answers the card.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [FolderSet](records.md#folderset)
+- **Answers:** [PermissionCatalogue](records.md#permissioncatalogue)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `permissions.held_back`
 
 `GET /api/v1/asks/held-back`

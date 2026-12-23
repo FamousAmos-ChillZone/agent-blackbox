@@ -51,6 +51,8 @@ def set_permission(change: models.PermissionChange) -> Outcome:
         payload["agents"] = list(change.agents)
     if change.project:
         payload["project"] = change.project
+    if change.ports:
+        payload["ports"] = list(change.ports)   # the shield's section validator bounds them (local-ports only)
 
     def apply() -> tuple[models.Permission, ...]:
         shields.set_permission(payload)
@@ -59,12 +61,17 @@ def set_permission(change: models.PermissionChange) -> Outcome:
     return through_approvals(PERMISSION_SET_ROUTE, payload, apply)
 
 
-def _ask(row: shields.front.OpenAsk, state: str = "waiting") -> models.Ask:
+def _ask(row: shields.front.OpenAsk, state: str = "waiting", *, owner: bool = True) -> models.Ask:
+    """*row* as the public ask. WHY *owner*: the old ``permission-requests`` read is the owner's (it needs the session
+    token), so its ``name``, ``cost``, ``agent_name``, ``project`` and ``text`` are left "" for an agent reading or
+    opening its own ask."""
+    mine = {"name": row.name, "cost": row.cost, "agent_name": row.agent_name, "project": row.project,
+            "text": row.text} if owner else {}
     return models.Ask(id=row.id, agent=row.agent, capability=row.permission, what=row.what, state=state,
                       asked_at=row.created, detail=row.text, project_choice=row.project_choice,
                       default=_OFFERED.get(row.default, ""),
                       answers=tuple(models.AskChoice(choice=_OFFERED[choice], label=label)
-                                    for choice, label in row.answers if choice in _OFFERED))
+                                    for choice, label in row.answers if choice in _OFFERED), **mine)
 
 
 def _open_rows() -> tuple[shields.front.OpenAsk, ...]:
@@ -74,7 +81,7 @@ def _open_rows() -> tuple[shields.front.OpenAsk, ...]:
 
 def asks(agent: Optional[str] = None, instance: str = "") -> tuple[models.Ask, ...]:
     """The open asks; an *agent*: only its own INSTANCE's (security review U1), none when its instance can not be told."""
-    return tuple(_ask(row) for row in _open_rows()
+    return tuple(_ask(row, owner=agent is None) for row in _open_rows()
                  if agent is None or (bool(instance) and row.agent == agent and row.instance == instance))
 
 
@@ -85,7 +92,7 @@ def ask(request: models.AskRequest, *, agent: str, pid: int, instance: str = "")
     row = shields.request_permission(request.capability, agent=agent, what=request.what, pid=pid, instance=instance)
     if row is None:
         raise NotAsked(request.capability)
-    return _ask(row)
+    return _ask(row, owner=False)
 
 
 def answer_ask(ask_id: str, answer: models.AskAnswer) -> Optional[Outcome]:

@@ -857,9 +857,12 @@
         "type": "object"
       },
       "Ask": {
-        "description": "An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to (\"\" when none).",
+        "description": "An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to (\"\" when none). The OWNER's alone (\"\" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in and File Shield's sentence for the person (``text``: \"Codex in ~/shop wants to use Docker.\", the host or item asked for quoted and capped).",
         "properties": {
           "agent": {
+            "type": "string"
+          },
+          "agent_name": {
             "type": "string"
           },
           "answers": {
@@ -874,6 +877,9 @@
           "capability": {
             "type": "string"
           },
+          "cost": {
+            "type": "string"
+          },
           "default": {
             "type": "string"
           },
@@ -881,6 +887,12 @@
             "type": "string"
           },
           "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project": {
             "type": "string"
           },
           "project_choice": {
@@ -893,6 +905,9 @@
               "denied",
               "expired"
             ],
+            "type": "string"
+          },
+          "text": {
             "type": "string"
           },
           "what": {
@@ -1064,7 +1079,7 @@
         "type": "object"
       },
       "CataloguePermission": {
-        "description": "One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` \"now\" or \"after restart\", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``.",
+        "description": "One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` \"now\" or \"after restart\", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``. ``ports``: it takes a list of ports (``local-ports``: the localhost ports still reachable while it is blocked, set with ``PermissionChange.ports``).",
         "properties": {
           "applies": {
             "enum": [
@@ -1112,6 +1127,9 @@
           },
           "note": {
             "type": "string"
+          },
+          "ports": {
+            "type": "boolean"
           },
           "set_here": {
             "type": "boolean"
@@ -1652,6 +1670,32 @@
             "type": "string"
           },
           "project_shown": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "access"
+        ],
+        "type": "object"
+      },
+      "FolderSet": {
+        "description": "Keep a folder from agents in one scope (``agent`` and/or ``project``; \"\" = every one): ``none`` (no read, no write) or ``read`` (read only). A new rule and a narrowing (read -> none) apply at once; a widening (none -> read) waits for the person.",
+        "properties": {
+          "access": {
+            "enum": [
+              "none",
+              "read"
+            ],
+            "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "project": {
             "type": "string"
           }
         },
@@ -2324,7 +2368,7 @@
         "type": "object"
       },
       "PermissionCatalogue": {
-        "description": "The permissions card for one scope (``scope_words``: \"every agent\", or the agent and/or project it shows).",
+        "description": "The permissions card for one scope (``scope_words``: \"every agent\", or the agent and/or project it shows). ``hooks_only_note``: what applies to an agent outside the sandbox (only its hooks), as File Shield words it.",
         "properties": {
           "always_blocked": {
             "items": {
@@ -2343,6 +2387,9 @@
               "$ref": "#/components/schemas/FolderRule"
             },
             "type": "array"
+          },
+          "hooks_only_note": {
+            "type": "string"
           },
           "loosening_note": {
             "type": "string"
@@ -2417,7 +2464,7 @@
         "type": "object"
       },
       "PermissionChange": {
-        "description": "Set one capability for some agents: tightening applies at once, loosening waits for the person.",
+        "description": "Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports`` (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added is a loosening.",
         "properties": {
           "agents": {
             "items": {
@@ -2435,6 +2482,12 @@
               "block"
             ],
             "type": "string"
+          },
+          "ports": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
           },
           "project": {
             "anyOf": [
@@ -2691,7 +2744,7 @@
         "type": "object"
       },
       "RestartNeeded": {
-        "description": "A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones.",
+        "description": "A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones. ``pid``: its process, when the agent tracker knows it (None when not).",
         "properties": {
           "agent": {
             "type": "string"
@@ -2704,6 +2757,16 @@
           },
           "note": {
             "type": "string"
+          },
+          "pid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -6961,6 +7024,78 @@
           }
         ],
         "summary": "Remove one rule (removing a block or an ask waits for the person); answers the card.",
+        "tags": [
+          "permissions"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/permissions/folders": {
+      "post": {
+        "operationId": "permissions.folders_set",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionCatalogue"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Keep a folder from agents (no access, or read only) for an agent and/or a project: a new rule or a narrowing applies at once, a widening waits for the person; answers the card.",
         "tags": [
           "permissions"
         ],

@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from typing import Any, Mapping
+from typing import Any, Mapping, Optional
 
 from . import models
 
@@ -138,12 +138,19 @@ def _named(rows: Any) -> tuple[models.NamedRule, ...]:
                  for row in rows or ())
 
 
+def _pid(row: Mapping[str, Any]) -> Optional[int]:
+    """The agent's process the tracker named, or None (a pid that is not a positive whole number is no process)."""
+    pid = row.get("pid")
+    return pid if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0 else None
+
+
 def _catalogue_permission(row: Mapping[str, Any]) -> models.CataloguePermission:
     return models.CataloguePermission(
         id=_text(row, "id"), name=_text(row, "name"), unlocks=_text(row, "unlocks"), when_blocked=_text(row, "when_blocked"),
         cost=_text(row, "cost"), default=_text(row, "default"), modes=tuple(map(str, row.get("modes") or ())),
         mode=_text(row, "mode"), set_here=bool(row.get("set_here")), applies=_text(row, "applies"),
-        applies_line=_text(row, "applies_line"), controllable=bool(row.get("controllable", True)), note=_text(row, "note"))
+        applies_line=_text(row, "applies_line"), controllable=bool(row.get("controllable", True)), note=_text(row, "note"),
+        ports=bool(row.get("ports")))
 
 
 def catalogue_record(view: Mapping[str, Any]) -> models.PermissionCatalogue:
@@ -169,12 +176,13 @@ def catalogue_record(view: Mapping[str, Any]) -> models.PermissionCatalogue:
         not_closed=tuple(models.OpenPlace(path=_text(row, "path"), path_shown=_shown(row, "path"),
                                           refused=bool(row.get("refused"))) for row in view.get("not_closed") or ()),
         restart_needed=tuple(models.RestartNeeded(instance=_text(row, "instance"), agent=_text(row, "agent"),
-                                                  name=_text(row, "name"), note=_text(row, "note"))
-                             for row in view.get("restart_needed") or ()),   # never its pid
+                                                  name=_text(row, "name"), note=_text(row, "note"), pid=_pid(row))
+                             for row in view.get("restart_needed") or ()),
         always_on=_named(view.get("always_on")), always_blocked=_named(view.get("always_blocked")),
         never=_named(view.get("never")), not_controllable=_named(view.get("not_controllable")),
         scope_agents=tuple(models.ScopeAgent(id=_text(row, "id"), name=_text(row, "name"),
-                                             sandboxed=bool(row.get("sandboxed"))) for row in view.get("scope_agents") or ()))
+                                             sandboxed=bool(row.get("sandboxed"))) for row in view.get("scope_agents") or ()),
+        hooks_only_note=_text(view, "hooks_only_note"))
 
 
 

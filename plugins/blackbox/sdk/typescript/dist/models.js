@@ -19,6 +19,7 @@ export const ROUTES = [
     { method: "POST", path: "/api/v1/permissions", operation: "permissions.set", scopes: ["owner"], changes: true, mayHold: true, response: "Permission" },
     { method: "GET", path: "/api/v1/permissions/catalogue", operation: "permissions.catalogue", scopes: ["owner"], changes: false, mayHold: false, response: "PermissionCatalogue" },
     { method: "POST", path: "/api/v1/permissions/clear", operation: "permissions.clear", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
+    { method: "POST", path: "/api/v1/permissions/folders", operation: "permissions.folders_set", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
     { method: "POST", path: "/api/v1/permissions/folders/clear", operation: "permissions.folders_clear", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
     { method: "POST", path: "/api/v1/permissions/open-places", operation: "permissions.open_place_accept", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
     { method: "POST", path: "/api/v1/permissions/open-places/clear", operation: "permissions.open_place_clear", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },

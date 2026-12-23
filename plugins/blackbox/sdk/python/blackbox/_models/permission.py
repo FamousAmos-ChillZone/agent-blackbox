@@ -7,7 +7,7 @@ Do not edit: change the records and regenerate. Import them from ``blackbox.mode
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import ClassVar, Mapping
+from typing import ClassVar, Mapping, Optional
 
 from .._record import _Record
 
@@ -26,7 +26,7 @@ class AskHeldBack(_Record):
 
 @dataclass(frozen=True)
 class CataloguePermission(_Record):
-    """One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` "now" or "after restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``."""
+    """One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` "now" or "after restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``. ``ports``: it takes a list of ports (``local-ports``: the localhost ports still reachable while it is blocked, set with ``PermissionChange.ports``)."""
 
     id: str = ""
     name: str = ""
@@ -41,6 +41,7 @@ class CataloguePermission(_Record):
     applies_line: str = ''
     controllable: bool = True
     note: str = ''
+    ports: bool = False
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -89,12 +90,13 @@ class OpenPlace(_Record):
 
 @dataclass(frozen=True)
 class RestartNeeded(_Record):
-    """A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones."""
+    """A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones. ``pid``: its process, when the agent tracker knows it (None when not)."""
 
     instance: str = ""
     agent: str = ''
     name: str = ''
     note: str = ''
+    pid: Optional[int] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -117,7 +119,7 @@ class ScopeAgent(_Record):
 
 @dataclass(frozen=True)
 class PermissionCatalogue(_Record):
-    """The permissions card for one scope (``scope_words``: "every agent", or the agent and/or project it shows)."""
+    """The permissions card for one scope (``scope_words``: "every agent", or the agent and/or project it shows). ``hooks_only_note``: what applies to an agent outside the sandbox (only its hooks), as File Shield words it."""
 
     _NESTED: ClassVar[dict[str, type]] = {"permissions": CataloguePermission, "rules": PermissionRule, "folders": FolderRule, "unread": UnreadRule, "open_places": OpenPlace, "not_closed": OpenPlace, "restart_needed": RestartNeeded, "always_on": NamedRule, "always_blocked": NamedRule, "never": NamedRule, "not_controllable": NamedRule, "scope_agents": ScopeAgent}
 
@@ -138,6 +140,7 @@ class PermissionCatalogue(_Record):
     never: tuple[NamedRule, ...] = ()
     not_controllable: tuple[NamedRule, ...] = ()
     scope_agents: tuple[ScopeAgent, ...] = ()
+    hooks_only_note: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -149,6 +152,16 @@ class PermissionClear(_Record):
     project: str = ''
     target: str = ''
     row: str = ''
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class FolderSet(_Record):
+    """Keep a folder from agents in one scope (``agent`` and/or ``project``; "" = every one): ``none`` (no read, no write) or ``read`` (read only). A new rule and a narrowing (read -> none) apply at once; a widening (none -> read) waits for the person."""
+
+    path: str = ""
+    access: str = ""
+    agent: str = ''
+    project: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -177,4 +190,4 @@ class AgentStop(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["AgentStop", "AskHeldBack", "CataloguePermission", "FolderClear", "FolderRule", "NamedRule", "OpenPlace", "OpenPlaceChange", "PermissionCatalogue", "PermissionClear", "PermissionRule", "RestartNeeded", "ScopeAgent", "UnreadRule"]
+__all__ = ["AgentStop", "AskHeldBack", "CataloguePermission", "FolderClear", "FolderRule", "FolderSet", "NamedRule", "OpenPlace", "OpenPlaceChange", "PermissionCatalogue", "PermissionClear", "PermissionRule", "RestartNeeded", "ScopeAgent", "UnreadRule"]

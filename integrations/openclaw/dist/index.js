@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:a006035af4d7350f3bf53c3a6a14a57b9c1949e9203de241dfa0b113cc2d2aea */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:e413d49486fc7f9ac87554174eb34fe03af9809d791b0bcd094a6d31921987a6 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4096,7 +4096,12 @@ var ASK_FIELDS = [
   ["detail", () => ""],
   ["answers", () => [], decodeAskChoice],
   ["default", () => ""],
-  ["project_choice", () => ""]
+  ["project_choice", () => ""],
+  ["name", () => ""],
+  ["cost", () => ""],
+  ["agent_name", () => ""],
+  ["project", () => ""],
+  ["text", () => ""]
 ];
 function decodeAsk(body) {
   return decodeWith(body, "Ask", ASK_FIELDS);
@@ -4155,7 +4160,8 @@ var PERMISSIONCHANGE_FIELDS = [
   ["capability", null],
   ["mode", null],
   ["agents", () => []],
-  ["project", () => null]
+  ["project", () => null],
+  ["ports", () => []]
 ];
 function decodePermissionChange(body) {
   return decodeWith(body, "PermissionChange", PERMISSIONCHANGE_FIELDS);
@@ -4906,7 +4912,8 @@ var CATALOGUEPERMISSION_FIELDS = [
   ["applies", () => "now"],
   ["applies_line", () => ""],
   ["controllable", () => true],
-  ["note", () => ""]
+  ["note", () => ""],
+  ["ports", () => false]
 ];
 function decodeCataloguePermission(body) {
   return decodeWith(body, "CataloguePermission", CATALOGUEPERMISSION_FIELDS);
@@ -4955,7 +4962,8 @@ var RESTARTNEEDED_FIELDS = [
   ["instance", null],
   ["agent", () => ""],
   ["name", () => ""],
-  ["note", () => ""]
+  ["note", () => ""],
+  ["pid", () => null]
 ];
 function decodeRestartNeeded(body) {
   return decodeWith(body, "RestartNeeded", RESTARTNEEDED_FIELDS);
@@ -4993,7 +5001,8 @@ var PERMISSIONCATALOGUE_FIELDS = [
   ["always_blocked", () => [], decodeNamedRule],
   ["never", () => [], decodeNamedRule],
   ["not_controllable", () => [], decodeNamedRule],
-  ["scope_agents", () => [], decodeScopeAgent]
+  ["scope_agents", () => [], decodeScopeAgent],
+  ["hooks_only_note", () => ""]
 ];
 function decodePermissionCatalogue(body) {
   return decodeWith(body, "PermissionCatalogue", PERMISSIONCATALOGUE_FIELDS);
@@ -5007,6 +5016,15 @@ var PERMISSIONCLEAR_FIELDS = [
 ];
 function decodePermissionClear(body) {
   return decodeWith(body, "PermissionClear", PERMISSIONCLEAR_FIELDS);
+}
+var FOLDERSET_FIELDS = [
+  ["path", null],
+  ["access", null],
+  ["agent", () => ""],
+  ["project", () => ""]
+];
+function decodeFolderSet(body) {
+  return decodeWith(body, "FolderSet", FOLDERSET_FIELDS);
 }
 var FOLDERCLEAR_FIELDS = [
   ["path", () => ""],
@@ -5457,6 +5475,7 @@ var DECODERS2 = {
   ScopeAgent: decodeScopeAgent,
   PermissionCatalogue: decodePermissionCatalogue,
   PermissionClear: decodePermissionClear,
+  FolderSet: decodeFolderSet,
   FolderClear: decodeFolderClear,
   OpenPlaceChange: decodeOpenPlaceChange,
   AgentStop: decodeAgentStop,
@@ -5518,6 +5537,7 @@ var ROUTES = [
   { method: "POST", path: "/api/v1/permissions", operation: "permissions.set", scopes: ["owner"], changes: true, mayHold: true, response: "Permission" },
   { method: "GET", path: "/api/v1/permissions/catalogue", operation: "permissions.catalogue", scopes: ["owner"], changes: false, mayHold: false, response: "PermissionCatalogue" },
   { method: "POST", path: "/api/v1/permissions/clear", operation: "permissions.clear", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
+  { method: "POST", path: "/api/v1/permissions/folders", operation: "permissions.folders_set", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
   { method: "POST", path: "/api/v1/permissions/folders/clear", operation: "permissions.folders_clear", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
   { method: "POST", path: "/api/v1/permissions/open-places", operation: "permissions.open_place_accept", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
   { method: "POST", path: "/api/v1/permissions/open-places/clear", operation: "permissions.open_place_clear", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },

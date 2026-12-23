@@ -334,19 +334,24 @@ A companion app's signed answer to a held change (the proof is made with its pai
 
 ## Ask
 
-An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none).
+An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none). The OWNER's alone ("" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in and File Shield's sentence for the person (``text``: "Codex in ~/shop wants to use Docker.", the host or item asked for quoted and capped).
 
 | Field | Type | Always there |
 |---|---|---|
 | `agent` | text | yes |
+| `agent_name` | text | no |
 | `answers` | list of [AskChoice](records.md#askchoice) | no |
 | `asked_at` | number | no |
 | `capability` | text | yes |
+| `cost` | text | no |
 | `default` | text | no |
 | `detail` | text | no |
 | `id` | text | yes |
+| `name` | text | no |
+| `project` | text | no |
 | `project_choice` | text | no |
 | `state` | `waiting` \| `allowed` \| `denied` \| `expired` | no |
+| `text` | text | no |
 | `what` | text | no |
 
 ## AskAnswer
@@ -434,7 +439,7 @@ The automatic block of addresses that fail to log in: on or off, after how many 
 
 ## CataloguePermission
 
-One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` "now" or "after restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``.
+One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` "now" or "after restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``. ``ports``: it takes a list of ports (``local-ports``: the localhost ports still reachable while it is blocked, set with ``PermissionChange.ports``).
 
 | Field | Type | Always there |
 |---|---|---|
@@ -448,6 +453,7 @@ One permission as the card sets it: what it unlocks, what the agent meets while 
 | `modes` | list of text | no |
 | `name` | text | yes |
 | `note` | text | no |
+| `ports` | true or false | no |
 | `set_here` | true or false | no |
 | `unlocks` | text | no |
 | `when_blocked` | text | no |
@@ -653,6 +659,17 @@ A folder kept from agents in one scope: ``none`` (no read, no write) or ``read``
 | `path_shown` | text | no |
 | `project` | text | no |
 | `project_shown` | text | no |
+
+## FolderSet
+
+Keep a folder from agents in one scope (``agent`` and/or ``project``; "" = every one): ``none`` (no read, no write) or ``read`` (read only). A new rule and a narrowing (read -> none) apply at once; a widening (none -> read) waits for the person.
+
+| Field | Type | Always there |
+|---|---|---|
+| `access` | `none` \| `read` | yes |
+| `agent` | text | no |
+| `path` | text | yes |
+| `project` | text | no |
 
 ## Freeze
 
@@ -930,13 +947,14 @@ One capability's setting for an agent (or every agent) and a project (or every p
 
 ## PermissionCatalogue
 
-The permissions card for one scope (``scope_words``: "every agent", or the agent and/or project it shows).
+The permissions card for one scope (``scope_words``: "every agent", or the agent and/or project it shows). ``hooks_only_note``: what applies to an agent outside the sandbox (only its hooks), as File Shield words it.
 
 | Field | Type | Always there |
 |---|---|---|
 | `always_blocked` | list of [NamedRule](records.md#namedrule) | no |
 | `always_on` | list of [NamedRule](records.md#namedrule) | no |
 | `folders` | list of [FolderRule](records.md#folderrule) | no |
+| `hooks_only_note` | text | no |
 | `loosening_note` | text | no |
 | `never` | list of [NamedRule](records.md#namedrule) | no |
 | `not_closed` | list of [OpenPlace](records.md#openplace) | no |
@@ -954,13 +972,14 @@ The permissions card for one scope (``scope_words``: "every agent", or the agent
 
 ## PermissionChange
 
-Set one capability for some agents: tightening applies at once, loosening waits for the person.
+Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports`` (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added is a loosening.
 
 | Field | Type | Always there |
 |---|---|---|
 | `agents` | list of text | no |
 | `capability` | text | yes |
 | `mode` | `allow` \| `ask` \| `block` | yes |
+| `ports` | list of whole number | no |
 | `project` | text or null | no |
 
 ## PermissionClear
@@ -1074,7 +1093,7 @@ Lock or unlock remote access, and/or switch the automatic block on or off (unloc
 
 ## RestartNeeded
 
-A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones.
+A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones. ``pid``: its process, when the agent tracker knows it (None when not).
 
 | Field | Type | Always there |
 |---|---|---|
@@ -1082,6 +1101,7 @@ A running agent that still has its old sandbox permissions: stopping it lets it 
 | `instance` | text | yes |
 | `name` | text | no |
 | `note` | text | no |
+| `pid` | whole number or null | no |
 
 ## SandboxAgent
 

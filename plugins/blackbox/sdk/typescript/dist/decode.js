@@ -112,6 +112,11 @@ const ASK_FIELDS = [
     ["answers", () => [], decodeAskChoice],
     ["default", () => ""],
     ["project_choice", () => ""],
+    ["name", () => ""],
+    ["cost", () => ""],
+    ["agent_name", () => ""],
+    ["project", () => ""],
+    ["text", () => ""],
 ];
 export function decodeAsk(body) {
     return decodeWith(body, "Ask", ASK_FIELDS);
@@ -171,6 +176,7 @@ const PERMISSIONCHANGE_FIELDS = [
     ["mode", null],
     ["agents", () => []],
     ["project", () => null],
+    ["ports", () => []],
 ];
 export function decodePermissionChange(body) {
     return decodeWith(body, "PermissionChange", PERMISSIONCHANGE_FIELDS);
@@ -921,6 +927,7 @@ const CATALOGUEPERMISSION_FIELDS = [
     ["applies_line", () => ""],
     ["controllable", () => true],
     ["note", () => ""],
+    ["ports", () => false],
 ];
 export function decodeCataloguePermission(body) {
     return decodeWith(body, "CataloguePermission", CATALOGUEPERMISSION_FIELDS);
@@ -970,6 +977,7 @@ const RESTARTNEEDED_FIELDS = [
     ["agent", () => ""],
     ["name", () => ""],
     ["note", () => ""],
+    ["pid", () => null],
 ];
 export function decodeRestartNeeded(body) {
     return decodeWith(body, "RestartNeeded", RESTARTNEEDED_FIELDS);
@@ -1008,6 +1016,7 @@ const PERMISSIONCATALOGUE_FIELDS = [
     ["never", () => [], decodeNamedRule],
     ["not_controllable", () => [], decodeNamedRule],
     ["scope_agents", () => [], decodeScopeAgent],
+    ["hooks_only_note", () => ""],
 ];
 export function decodePermissionCatalogue(body) {
     return decodeWith(body, "PermissionCatalogue", PERMISSIONCATALOGUE_FIELDS);
@@ -1021,6 +1030,15 @@ const PERMISSIONCLEAR_FIELDS = [
 ];
 export function decodePermissionClear(body) {
     return decodeWith(body, "PermissionClear", PERMISSIONCLEAR_FIELDS);
+}
+const FOLDERSET_FIELDS = [
+    ["path", null],
+    ["access", null],
+    ["agent", () => ""],
+    ["project", () => ""],
+];
+export function decodeFolderSet(body) {
+    return decodeWith(body, "FolderSet", FOLDERSET_FIELDS);
 }
 const FOLDERCLEAR_FIELDS = [
     ["path", () => ""],
@@ -1472,6 +1490,7 @@ export const DECODERS = {
     ScopeAgent: decodeScopeAgent,
     PermissionCatalogue: decodePermissionCatalogue,
     PermissionClear: decodePermissionClear,
+    FolderSet: decodeFolderSet,
     FolderClear: decodeFolderClear,
     OpenPlaceChange: decodeOpenPlaceChange,
     AgentStop: decodeAgentStop,

@@ -8,11 +8,11 @@ notifier's state and a test notification's outcome.
 * ``DeliveredMark`` / ``DeliveredCursor`` — the feed is shown up to a ``seq`` (the cursor never moves back).
 * ``NotifierState`` — the plugin's own notifier on this machine; ``NotificationTest`` (with ``NotificationDelivery``)
   — what became of one test notification.
-* ``NotificationPolicyChange`` — a change of the notification policy (``SettingsChange.notifications``): each field
-  left out stays as it is.
+* ``NotificationPolicy`` — the notification policy, whole (``Settings.notifications``); ``NotificationPolicyChange`` —
+  a change of it (``SettingsChange.notifications``): each field left out stays as it is.
 
 Every one is the OWNER's: a notice names the person's agents and projects. Standard library only and no import of
-``records`` (``records`` imports this module for ``SettingsChange``), so a field with fixed values names them in its
+``records`` (``records`` imports this module for ``Settings`` and ``SettingsChange``), so a field with fixed values names them in its
 doc, not with ``one_of``. Registered in ``models.MODELS`` by the package entry.
 """
 

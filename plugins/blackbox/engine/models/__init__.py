@@ -90,6 +90,7 @@ from .permission_records import (
     CataloguePermission,
     FolderClear,
     FolderRule,
+    FolderSet,
     NamedRule,
     OpenPlace,
     OpenPlaceChange,
@@ -172,7 +173,7 @@ MODELS.update({model.__name__: model for model in (   # the File Shield page's r
 MODELS.update({model.__name__: model for model in (   # the permissions card's records (A2 F2)
     AskHeldBack,
     CataloguePermission, PermissionRule, FolderRule, UnreadRule, OpenPlace, RestartNeeded, NamedRule, ScopeAgent,
-    PermissionCatalogue, PermissionClear, FolderClear, OpenPlaceChange, AgentStop)})
+    PermissionCatalogue, PermissionClear, FolderSet, FolderClear, OpenPlaceChange, AgentStop)})
 MODELS.update({model.__name__: model for model in (   # the Network Shield page's records (A4, §20)
     DiskUse, SystemStatus, AppConnection, AppTraffic, NetworkTraffic, PublicList, BruteForce, AutoBlock, BlockedAddress, FailedLogin, RemoteAccess, RemoteLock, SshSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval, SshKeyRemovalRequested, ListSizeAcceptance, RemoteSettingsChange, AddressUnblock, Freeze, Unfreeze)})
 MODELS.update({model.__name__: model for model in (   # a shield's settings form (the companion-app gaps)
@@ -235,6 +236,7 @@ __all__ = [
     "FindingConversation",
     "FolderClear",
     "FolderRule",
+    "FolderSet",
     "Freeze",
     "FreezeStatus",
     "Health",

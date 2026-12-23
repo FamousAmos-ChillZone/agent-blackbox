@@ -107,6 +107,7 @@ ROUTES = {
     "/api/v1/shields/network-shield/remote/unblock": (V1, "unblocking an address: always held for the person"),
     "/api/v1/agents/protect-all": (V1, "protecting every agent, now and later: applies at once (stricter)"),
     "/api/v1/permissions/clear": (V1, "removing a rule: held when it blocked or asked (the judge's permission-clear)"),
+    "/api/v1/permissions/folders": (V1, "setting a folder rule: a widening (none -> read) is held (the judge's folder-set)"),
     "/api/v1/permissions/folders/clear": (V1, "removing a folder rule: held for the person"),
     "/api/v1/permissions/open-places": (V1, "accepting a place this machine can not close as open: held"),
     "/api/v1/permissions/open-places/clear": (V1, "closing an accepted place again: applies at once (stricter)"),

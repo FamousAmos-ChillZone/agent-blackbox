@@ -148,7 +148,10 @@ class AskChoice:
 class Ask:
     """An agent asked for a permission it does not have; the person answers it. ``detail`` is text the
     person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to
-    suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none)."""
+    suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none).
+    The OWNER's alone ("" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it
+    can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in and File Shield's sentence for
+    the person (``text``: "Codex in ~/shop wants to use Docker.", the host or item asked for quoted and capped)."""
 
     id: str
     agent: str
@@ -160,6 +163,11 @@ class Ask:
     answers: tuple[AskChoice, ...] = ()
     default: str = ""
     project_choice: str = ""
+    name: str = ""
+    cost: str = ""
+    agent_name: str = ""
+    project: str = ""
+    text: str = ""
 
 
 @dataclass(frozen=True)
@@ -228,12 +236,15 @@ class Permission:
 
 @dataclass(frozen=True)
 class PermissionChange:
-    """Set one capability for some agents: tightening applies at once, loosening waits for the person."""
+    """Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports``
+    (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added
+    is a loosening."""
 
     capability: str
     mode: str = one_of("allow", "ask", "block")
     agents: tuple[str, ...] = ()
     project: Optional[str] = None
+    ports: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
