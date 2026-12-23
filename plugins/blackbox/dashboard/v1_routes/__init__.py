@@ -21,6 +21,7 @@ No ``from __future__ import annotations``: FastAPI reads the endpoint's ``Reques
 """
 
 import json
+import logging
 import os
 import secrets
 import time
@@ -64,6 +65,7 @@ BODY_CAPS = {"check.run": handlers.MAX_BODY_BYTES}
 #: The operations served now (the rest of the contract answers 501 until its part lands).
 SERVED = frozenset(HANDLERS) | DELEGATED
 RECORD_FILE = "engine.json"
+logger = logging.getLogger(__name__)
 
 
 def publish(app: Any, port: int) -> None:
@@ -84,45 +86,58 @@ def body_cap(operation: str) -> int:
 
 
 def _endpoint(route: Any):
+    """The endpoint of *route*: :func:`_answer`, and any error it raises answered 500 ``internal`` in the envelope.
+    WHY: an uncaught error became Starlette's plain-text 500, and every client (the page's ``v1_client.js`` too)
+    parses a v1 answer as JSON (the review of the v1 routes, finding D). The reason is logged, never answered."""
     from fastapi import Request
-    from starlette.concurrency import run_in_threadpool
 
     async def endpoint(request: Request) -> Any:
-        state = request.app.state
-        if route.operation in DELEGATED:
-            # The read-only view's key reaches no delegated handler its row does not open to the view (each proves
-            # its own sender, and none is the view's): refused as on every route not listing the view (DEC-332).
-            refusal = scope.presents_viewer_key(request, state.change_token) and scope.admit(route, scope.Caller(scope.VIEWER))
-            if refusal:
-                return answers.error(request, *refusal)
-            delegate = getattr(state, "v1_delegates", {}).get(route.operation)
-            if delegate is None:
-                return answers.error(request, 501, "internal", f"the engine does not serve {route.operation} yet")
-            return await delegate(request)
-        # WHY a worker thread: the process lookup reads the process table (on Linux every /proc/*/fd); on the event
-        # loop one slow lookup stopped every other request (the review of the v1 routes, finding C)
-        caller = await run_in_threadpool(scope.resolve, request, state.change_token)
-        refusal = scope.admit(route, caller)
-        if refusal:
-            return answers.error(request, *refusal)
-        handler = HANDLERS.get(route.operation)
-        if handler is None:
-            return answers.error(request, 501, "internal", f"the engine does not serve {route.operation} yet")
-        body, more = b"", False
-        if request.method == "POST":   # WHY after admit: a refused caller's body is never read (the review, finding B)
-            body, more = await read_bounded(request.receive, body_cap(route.operation))
-        if more:
-            return answers.error(request, 413, "too_large", f"this route reads at most {body_cap(route.operation)} bytes")
-        call = handlers.Call(request=request, caller=caller, front=state.engine, change_token=state.change_token,
-                             instance_id=state.engine_instance, ident=unquote(request.path_params.get("id", "")),
-                             query=dict(request.query_params), body=body,
-                             started=getattr(state, "engine_started", 0.0))
-        key = request.headers.get(idempotency.KEY_HEADER) if route.changes else None
-        if key is None:
-            return await run_in_threadpool(handler, call)
-        return await _once(request, route, caller, key, body, lambda: handler(call))
+        try:
+            return await _answer(route, request)
+        except Exception:
+            logger.exception("blackbox: v1 %s failed", route.operation)
+            return answers.error(request, 500, "internal", f"the engine could not answer {route.operation}; "
+                                 "the reason is in its log")
 
     return endpoint
+
+
+async def _answer(route: Any, request: Any) -> Any:
+    """*request* to *route* answered (module doc): a delegate's answer, a refusal, or the handler's record."""
+    from starlette.concurrency import run_in_threadpool
+    state = request.app.state
+    if route.operation in DELEGATED:
+        # The read-only view's key reaches no delegated handler its row does not open to the view (each proves
+        # its own sender, and none is the view's): refused as on every route not listing the view (DEC-332).
+        refusal = scope.presents_viewer_key(request, state.change_token) and scope.admit(route, scope.Caller(scope.VIEWER))
+        if refusal:
+            return answers.error(request, *refusal)
+        delegate = getattr(state, "v1_delegates", {}).get(route.operation)
+        if delegate is None:
+            return answers.error(request, 501, "internal", f"the engine does not serve {route.operation} yet")
+        return await delegate(request)
+    # WHY a worker thread: the process lookup reads the process table (on Linux every /proc/*/fd); on the event
+    # loop one slow lookup stopped every other request (the review of the v1 routes, finding C)
+    caller = await run_in_threadpool(scope.resolve, request, state.change_token)
+    refusal = scope.admit(route, caller)
+    if refusal:
+        return answers.error(request, *refusal)
+    handler = HANDLERS.get(route.operation)
+    if handler is None:
+        return answers.error(request, 501, "internal", f"the engine does not serve {route.operation} yet")
+    body, more = b"", False
+    if request.method == "POST":   # WHY after admit: a refused caller's body is never read (the review, finding B)
+        body, more = await read_bounded(request.receive, body_cap(route.operation))
+    if more:
+        return answers.error(request, 413, "too_large", f"this route reads at most {body_cap(route.operation)} bytes")
+    call = handlers.Call(request=request, caller=caller, front=state.engine, change_token=state.change_token,
+                         instance_id=state.engine_instance, ident=unquote(request.path_params.get("id", "")),
+                         query=dict(request.query_params), body=body,
+                         started=getattr(state, "engine_started", 0.0))
+    key = request.headers.get(idempotency.KEY_HEADER) if route.changes else None
+    if key is None:
+        return await run_in_threadpool(handler, call)
+    return await _once(request, route, caller, key, body, lambda: handler(call))
 
 
 #: The routes whose ``{id}`` is an agent instance's id, which holds a ``/`` for a sub-agent (``<agent>:<16 hex>/<12 hex>``).
@@ -171,7 +186,7 @@ async def _once(request: Any, route: Any, caller: Any, key: str, body: bytes, ap
         response = await run_in_threadpool(apply)
     except BaseException:
         idempotency.BOOK.settle(claim, 500, None)   # never kept: the same key may be sent again
-        raise
+        raise   # answered 500 internal in the envelope by the endpoint (_endpoint), as every other error
     idempotency.BOOK.settle(claim, response.status_code, getattr(response, "body", None))
     return response
 
