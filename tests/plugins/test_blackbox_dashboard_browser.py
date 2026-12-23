@@ -286,8 +286,6 @@ def test_settings_reopened_after_engage_shows_it_and_save_keeps_it(served, tmp_p
 READ_ONLY = Path(__file__).with_name("dashboard_read_only_view.mjs")
 
 
-@pytest.mark.xfail(strict=True, reason="BB-PENDING-0e121d: v1 has no read path for the read-only view yet, so the "
-                                       "shield cards it draws from v1 are not drawn there (no Engage button)")
 def test_a_read_only_view_says_changes_are_off_instead_of_network_error(served, tmp_path):
     """2026-10-15: through the demo's read-only view (it refuses /api/session) Save said "Network
     error. Settings not saved." and Engage could stay stuck on "Engaging…". Since security review AS1 the view reads

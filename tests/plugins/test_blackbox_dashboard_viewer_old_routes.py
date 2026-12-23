@@ -28,7 +28,7 @@ from tests.waiting import wait_until
 #: The old GETs the read-only view may read (the reviewed list; widening it is a reviewed change to this test).
 LISTED = {
     # the page's static files: the shell, its scripts, brand assets, fonts, the vendored graph bundle, help pages
-    "/", "/assets/{name}", "/fonts/{name}", "/vendor/{name}", "/browser-pair.js", "/v1-client.js", "/sdk/core/{name}",
+    "/", "/assets/{name}", "/fonts/{name}", "/vendor/{name}", "/browser-pair.js", "/v1-client.js", "/sdk/core/{name:path}",
     "/docs/errors/{code}", "/shields.js", "/playground.js", "/model-connect.js", "/agent-coverage.js",
     "/agent-instances.js", "/agent-pages.js", "/agent-profiles.js", "/approvals.js", "/notifications.js",
     "/notify-allow.js", "/protection.js", "/security.js", "/permission-card.js", "/permission-card-v1.js",
@@ -84,6 +84,18 @@ def test_every_old_get_answers_the_viewer_key_only_where_it_is_listed(v1):
         elif answer.status_code != 403 or answer.json().get("error") != "read_only_view":
             wrong.append((template, answer.status_code, answer.text[:120]))
     assert not wrong, wrong
+
+
+@pytest.mark.browser_pairing
+def test_the_view_loads_the_sdk_core_and_the_files_it_imports_from_generated(v1):
+    """The shared core imports its generated records from ``/sdk/core/generated/``: the view reads them too, and
+    still only the names the core's route lists."""
+    headers = {"X-Blackbox-Token": _viewer_key(v1)}
+    as_plain_program(v1)
+    v1.client.cookies.clear()
+    for path in ("/sdk/core/core.js", "/sdk/core/generated/models.js", "/sdk/core/generated/decode.js"):
+        assert v1.client.get(path, headers=headers).status_code == 200, path
+    assert v1.client.get("/sdk/core/generated/../client.js", headers=headers).status_code == 404
 
 
 @pytest.mark.browser_pairing

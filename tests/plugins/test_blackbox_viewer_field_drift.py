@@ -173,6 +173,7 @@ TABLES: dict[str, dict[str, Treatment | ReducedBy]] = {
     "ShieldStatus": {
         "id": KEPT, "name": KEPT, "enabled": KEPT, "blocking": KEPT, "tagline": KEPT, "beta": KEPT, "claims": KEPT,
         "options": EMPTIED, "problems": PLACE_FREE_EACH, "sections": ReducedBy("ShieldSection"),
+        "page": KEPT,   # the shield's own dashboard path ("/shields/<id>"), the same for every person
     },
     "ShieldSection": {"title": KEPT, "help": KEPT, "rows": ReducedBy("ShieldRow")},
     "ShieldRow": {"icon": KEPT, "state": KEPT, "text": PLACE_FREE, "sub": PLACE_FREE, "logo": KEPT},

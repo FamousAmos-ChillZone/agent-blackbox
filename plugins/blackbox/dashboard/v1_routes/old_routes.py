@@ -47,7 +47,10 @@ class OldRead:
 
     def __post_init__(self) -> None:
         parts = re.split(r"(\{[^}]+\})", self.template)
-        regex = "".join("[^/]+" if part.startswith("{") else re.escape(part) for part in parts)
+        # A ``{name:path}`` placeholder fills several segments, as its route takes them (``/sdk/core/generated/…``);
+        # the route itself still serves only the exact names it lists.
+        regex = "".join(("[^/]+(?:/[^/]+)*" if part.endswith(":path}") else "[^/]+") if part.startswith("{")
+                        else re.escape(part) for part in parts)
         object.__setattr__(self, "pattern", re.compile(regex))
 
 
@@ -63,7 +66,7 @@ VIEWER_OLD_READS = (
     OldRead("/vendor/{name}"),                     # the vendored graph-drawing bundle (an allowlist)
     OldRead("/browser-pair.js"),                   # the pairing card every page loads first (no token in it)
     OldRead("/v1-client.js"),                      # the page's v1 client (the view's screens read v1 through it)
-    OldRead("/sdk/core/{name}"),                   # the shared SDK core the v1 client loads (an allowlist)
+    OldRead("/sdk/core/{name:path}"),              # the shared SDK core the v1 client loads (an allowlist)
     OldRead("/docs/errors/{code}"),                # the v1 error codes' help pages (read_only_view's among them)
     OldRead("/shields.js"),                        # the shields' cards and banners code
     OldRead("/playground.js"),                     # the Playground's code (its reads are not listed)
