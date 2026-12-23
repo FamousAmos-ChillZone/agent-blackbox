@@ -51,6 +51,7 @@ TIMED_OUT = 124
 #: constant, never read from a file or built from a value at run time (review CR1); its values come after it as words.
 ROOT_SCRIPT = (
     'set -eu\n'
+    'unset PKEXEC_UID\n'
     'PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH\n'
     'umask 077\n'
     'src="$1"; want="$2"; verb="$3"; shift 3\n'
