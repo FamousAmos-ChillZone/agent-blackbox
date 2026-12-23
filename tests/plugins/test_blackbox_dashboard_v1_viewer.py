@@ -301,6 +301,10 @@ def test_a_shield_events_identifier_and_its_named_facts_reach_the_view_only_as_o
     item, = answer.json()["items"]
     assert re.fullmatch(r"local:[0-9a-f]{16}", item["identifier"])
     assert {"label": "List", "value": "Verified threat graph", "mono": False} in item["facts"]   # our own words stay
+    # the event's id is an unkeyed hash of its time, command, session and fact values, and its time is shown: a guest
+    # could test guesses against it, so the view reads it opaque too (it has no one-event read to need the real one)
+    owner_id = load_blackbox("shields").event_id("network-shield", event)
+    assert item["event_id"] != owner_id and re.fullmatch(r"local:[0-9a-f]{16}", item["event_id"])
 
 
 def test_an_instances_id_parent_and_sub_agents_are_opaque_and_still_match_within_one_answer(v1):
