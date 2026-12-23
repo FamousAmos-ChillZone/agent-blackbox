@@ -21,24 +21,17 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 
+from .choices import one_of
 from .shield_records import (
     FreezeStatus, ShieldOption, ShieldRow, ShieldSection, ShieldStatus, SshAccessStatus, SshControl, SshKey, SshLogin,
     SshNote, SshOrganisation, SshUnreadable,
 )
 
-#: The field metadata key that names a field's allowed values.
-CHOICES = "choices"
 SEVERITIES = ("info", "low", "medium", "high", "critical")   # kernel.constants.SEVERITY_ORDER
 TIERS = ("verified", "community", "heuristic", "custom", "local")
 #: A finding's rule source, the detector's own word (``Finding.source``).
 SOURCES = ("public", "community", "heuristic", "custom", "llm", "secret", "engine", "helper")
 MODES = ("audit", "block")
-
-
-def one_of(*values: str, default: object = None):
-    """A field whose value is one of *values* (``default`` when the field may be left out)."""
-    metadata = {CHOICES: tuple(values)}
-    return field(metadata=metadata) if default is None else field(default=default, metadata=metadata)
 
 
 @dataclass(frozen=True)
