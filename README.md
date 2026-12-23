@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,093 Python files, 162,227 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,094 Python files, 162,277 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,13 +936,13 @@ plugins/blackbox/
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,792 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
-| `engine/` | 66 | 9,426 | `██████` |
+| `engine/` | 66 | 9,429 | `██████` |
 | `ruleset/` | 48 | 8,925 | `██████` |
-| `dashboard/` | 68 | 8,240 | `█████` |
+| `dashboard/` | 68 | 8,229 | `█████` |
 | `sdk/` | 60 | 7,401 | `█████` |
 | `sync/` | 41 | 7,108 | `█████` |
 | `setup/` | 22 | 3,025 | `██` |
-| `guard/` | 19 | 2,711 | `██` |
+| `guard/` | 20 | 2,769 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
 | `audit/` | 15 | 2,364 | `██` |
 | `approvals/` | 13 | 1,856 | `█` |
@@ -963,7 +963,7 @@ plugins/blackbox/
 Click a module to open its file list.
 
 <details>
-<summary><b><code>guard/</code></b> · 19 files · 2,711 lines · The hooks. Every tool call and model request passes here first.</summary>
+<summary><b><code>guard/</code></b> · 20 files · 2,769 lines · The hooks. Every tool call and model request passes here first.</summary>
 
 | File | What it does |
 |---|---|
@@ -980,6 +980,7 @@ Click a module to open its file list.
 | `injection_sites.py` | The site a verified prompt injection was found on, as its own finding |
 | `judgement/__init__.py` | Every check one call goes through before it runs, in one list (read by ``guard.hooks._judge``) |
 | `judgement/failure.py` | What happens when a judgement did not finish: the call is refused, or Blackbox is broken and the person is told |
+| `judgement/for_caller.py` | Judging one tool call for a caller that is NOT the acting agent's own hook (``/api/guard/verdict`` |
 | `report_queue.py` | Report follow-up runs after the hook has answered, one finding set at a time |
 | `reporting.py` | What happens to findings once detection fires: filter, record, share |
 | `semantic_review.py` | Profile-bound, capacity-bounded semantic advisory work |
@@ -1514,7 +1515,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 68 files · 8,240 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 68 files · 8,229 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -2031,7 +2032,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,426 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,429 lines</summary>
 
 | File | What it does |
 |---|---|

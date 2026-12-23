@@ -114,7 +114,8 @@ def _check(call: Call) -> Any:
     if label.refusal:   # a malformed label names the field; a refused caller is no field's fault
         return answers.error(call.request, *label.refusal, param="agent" if label.refusal[1] == "invalid_request" else "")
     try:
-        return answers.ok(call.front.check(request, agent=label.agent, owner_view=caller.scope == OWNER))
+        return answers.ok(call.front.check(request, agent=label.agent, owner_view=caller.scope == OWNER,
+                                           own_cwd=caller.asker.cwd if caller.asker else ""))
     except Exception:   # Blackbox itself is broken: answer 503, the asker's fail-open policy decides (design §4.8)
         logger.exception("blackbox: the engine could not judge a v1 check")
         return answers.error(call.request, 503, "engine_unavailable", "the engine could not judge this call")
