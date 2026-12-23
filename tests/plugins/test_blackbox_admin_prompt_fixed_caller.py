@@ -8,7 +8,10 @@ who builds the command. The guard below fails when:
 * ``setup/elevate`` takes a handle on it (``f = admin_prompt.run_fixed``) instead of calling it;
 * a call there is not ``run_fixed(["/bin/sh", "-c", SCRIPT, ...], prompt)`` where ``SCRIPT`` is a string literal or a
   module constant bound once to a string literal and never bound again: the root script is never built from a
-  request, a file, the environment or a parameter. The words after it (``$1``: the helper's path) are elevate's.
+  request, a file, the environment or a parameter. The words after it (``$1``: the helper's path) are elevate's;
+* anything names macOS's ``_through_dialog`` (the step that runs a checked command as root through the dialog, with
+  no checks of its own) other than a call from ``run_as_admin`` or ``run_fixed`` in its own module: a new caller
+  there would skip both runners' refusals.
 """
 
 from __future__ import annotations
@@ -27,16 +30,16 @@ CALLER = ("setup/elevate.py", "setup/elevate/")
 SHELL = "/bin/sh"
 
 
-def _references(tree: ast.AST) -> list[ast.AST]:
-    """Every node that names run_fixed: a name, an attribute, an import, or the string itself (``getattr``)."""
-    return [node for node in ast.walk(tree) if _names_it(node)]
+def _references(tree: ast.AST, name: str = NAME) -> list[ast.AST]:
+    """Every node that names *name*: a name, an attribute, an import, or the string itself (``getattr``)."""
+    return [node for node in ast.walk(tree) if _names_it(node, name)]
 
 
-def _names_it(node: ast.AST) -> bool:
+def _names_it(node: ast.AST, name: str) -> bool:
     if isinstance(node, (ast.Import, ast.ImportFrom)):
-        return any(alias.name.rsplit(".", 1)[-1] == NAME for alias in node.names)
-    return ((isinstance(node, ast.Name) and node.id == NAME) or (isinstance(node, ast.Attribute) and node.attr == NAME)
-            or (isinstance(node, ast.Constant) and node.value == NAME))
+        return any(alias.name.rsplit(".", 1)[-1] == name for alias in node.names)
+    return ((isinstance(node, ast.Name) and node.id == name) or (isinstance(node, ast.Attribute) and node.attr == name)
+            or (isinstance(node, ast.Constant) and node.value == name))
 
 
 def _module_strings(tree: ast.Module) -> dict[str, str]:
@@ -101,6 +104,27 @@ def violations(relative: str, source: str) -> list[str]:
     return problems
 
 
+#: The dialog step, its module, and the only functions there that may call it (after their own refusals).
+DIALOG = "_through_dialog"
+DIALOG_HOME = "kernel/admin_prompt/platform/macos.py"
+DIALOG_CALLERS = frozenset({"run_as_admin", "run_fixed"})
+
+
+def dialog_violations(relative: str, source: str) -> list[str]:
+    """What names the dialog step in the plugin file *relative* holding *source* other than a call from one of
+    :data:`DIALOG_CALLERS` in :data:`DIALOG_HOME`."""
+    tree = ast.parse(source)
+    found = _references(tree, DIALOG)
+    if relative != DIALOG_HOME:
+        return [f"{relative}:{node.lineno} names {DIALOG}: only run_as_admin and run_fixed may call it" for node in found]
+    allowed = set()
+    for function in tree.body:
+        if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)) and function.name in DIALOG_CALLERS:
+            allowed |= {id(node.func) for node in ast.walk(function) if isinstance(node, ast.Call)}
+    return [f"{relative}:{node.lineno} names {DIALOG} outside a call from run_as_admin or run_fixed"
+            for node in found if id(node) not in allowed]
+
+
 GOOD_ELEVATE = '''
 from ..kernel import admin_prompt
 
@@ -116,8 +140,49 @@ def elevate(helper: str, prompt: str):
 def test_the_real_plugin_keeps_the_choke_point():
     found = []
     for path in sorted(PLUGIN.rglob("*.py")):
-        found += violations(path.relative_to(PLUGIN).as_posix(), path.read_text(encoding="utf-8"))
+        relative, source = path.relative_to(PLUGIN).as_posix(), path.read_text(encoding="utf-8")
+        found += violations(relative, source) + dialog_violations(relative, source)
     assert found == []
+
+
+def test_the_dialog_step_is_reached_from_the_real_runners():
+    """The guard's allow list names the real callers (a rename would leave it guarding nothing)."""
+    source = (PLUGIN / DIALOG_HOME).read_text(encoding="utf-8")
+    tree = ast.parse(source)
+    callers = {function.name for function in tree.body if isinstance(function, ast.FunctionDef)
+               and any(isinstance(node, ast.Call) and _names_it(node.func, DIALOG) for node in ast.walk(function))}
+    assert callers == DIALOG_CALLERS
+
+
+GOOD_RUNNERS = """
+def _through_dialog(argv, prompt):
+    return 0, ""
+
+
+def run_as_admin(argv, prompt, folder=None):
+    return _through_dialog(argv, prompt)
+
+
+def run_fixed(argv, prompt):
+    return _through_dialog(argv, prompt)
+"""
+
+
+def test_the_two_runners_calling_the_dialog_step_pass():
+    assert dialog_violations(DIALOG_HOME, GOOD_RUNNERS) == []
+
+
+@pytest.mark.parametrize("relative, source", [
+    (DIALOG_HOME, GOOD_RUNNERS + "\n\ndef run_quietly(argv):\n    return _through_dialog(argv, 'x')\n"),
+    (DIALOG_HOME, GOOD_RUNNERS + "\n\nRUN = _through_dialog\n"),
+    (DIALOG_HOME, GOOD_RUNNERS.replace("    return _through_dialog(argv, prompt)\n", "    step = _through_dialog\n    return step(argv, prompt)\n", 1)),
+    (DIALOG_HOME, GOOD_RUNNERS + "\n\nclass Runner:\n    def run_fixed(self, argv):\n        return _through_dialog(argv, 'x')\n"),
+    ("kernel/admin_prompt/platform/linux.py", "from .macos import _through_dialog\n"),
+    ("kernel/admin_prompt/__init__.py", "from .platform import HERE\nstep = getattr(HERE, '_through_dialog', None)\n"),
+    ("setup/elevate.py", "from ..kernel.admin_prompt.platform import macos\nmacos._through_dialog(['/bin/sh'], 'p')\n"),
+])
+def test_a_stand_in_caller_of_the_dialog_step_fails_the_guard(relative, source):
+    assert dialog_violations(relative, source)
 
 
 def test_elevate_calling_it_with_a_constant_root_script_passes():
