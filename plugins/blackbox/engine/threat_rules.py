@@ -11,10 +11,16 @@ graph backend ``ruleset.graph_lookup`` (a read that fails raises :class:`LookupE
 rule"), else ``ruleset.rule_detail`` — the compiled rule, then the node's point lookup of its subject when the node
 answers. :func:`to_rule` maps that answer onto the record: graph text is untrusted, so each text loses its control
 characters and is capped, each list is capped, and the rule's ``pattern`` (and its source text) has no field.
+
+The community tier's entry for the same identifier (``ruleset.peek(cfg).community``, what the old community detail
+reads) becomes the record's ``community`` facts (:func:`standing`), and a rule only the community lists is read as a
+community rule (the desktop Graph page's rule panel, DEC-298). Report text is other people's: the same stripping and
+caps apply, and a report's pattern has no field either.
 """
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Any, Mapping, Optional
 
 from . import models
@@ -25,6 +31,8 @@ MAX_RULE_ID_CHARS = 2048
 MAX_FACT_CHARS, MAX_DESCRIPTION_CHARS, MAX_LINK_CHARS = 300, 4000, 2048
 #: The most references and sources one rule carries.
 MAX_REFERENCES, MAX_SOURCES = 50, 20
+#: The longest community stage word and stage reason kept.
+MAX_STAGE_CHARS, MAX_STAGE_REASON_CHARS = 32, 300
 
 #: Each short fact of the record and the keys it is read from: the node's (``ruleset.one_rule.DETAIL_FIELDS``)
 #: first, then the compiled rule's own spelling.
@@ -44,6 +52,9 @@ _FACTS: dict[str, tuple[str, ...]] = {
     "danger_shape": ("danger_shape", "dangerShape"),
     "contributor": ("contributor",),
     "modified": ("modified",),
+    "name": ("name",),
+    "severity": ("severity",),
+    "advisory_id": ("advisory_id", "advisoryId"),
 }
 
 
@@ -54,17 +65,40 @@ def rule(wiring: Any, identifier: str) -> Optional[models.ThreatRule]:
     from ..kernel import config, constants
     from ..kernel.dkg_client import DkgError
     cfg = wiring.config()
+    compiled = ruleset.peek(cfg)
+    community = (getattr(compiled, "community", None) or {}).get(identifier)
     if config.reads_graph_directly(cfg):
         try:
             found = ruleset.graph_lookup(cfg, identifier)
         except DkgError as exc:
             raise LookupError(str(exc) or "the threat graph could not be asked") from exc
-        return None if found is None else to_rule(identifier, found)
-    # Skip the point lookup on a node that is not answering, so a rule read never hangs on a dead node.
-    detail = ruleset.rule_detail(ruleset.peek(cfg), lambda: wiring.graph_client(cfg) if wiring.node_reachable(cfg) else None,
-                                 identifier, "public", view=constants.VIEW_VERIFIABLE_MEMORY,
-                                 where=lambda _client: (cfg.context_graph_id, None))
-    return to_rule(identifier, detail) if detail.get("found") else None
+    else:
+        # Skip the point lookup on a node that is not answering, so a rule read never hangs on a dead node.
+        detail = ruleset.rule_detail(compiled, lambda: wiring.graph_client(cfg) if wiring.node_reachable(cfg) else None,
+                                     identifier, "public", view=constants.VIEW_VERIFIABLE_MEMORY,
+                                     where=lambda _client: (cfg.context_graph_id, None))
+        found = detail if detail.get("found") else None
+    if found is not None:
+        return replace(to_rule(identifier, found), community=standing(community))
+    if isinstance(community, Mapping):
+        return replace(to_rule(identifier, community), tier="community", community=standing(community))
+    return None
+
+
+def standing(entry: object) -> Optional[models.CommunityStanding]:
+    """The community tier's *entry* (``ruleset``'s community rule: ``stage``, ``stageReason``, ``enforcement``,
+    ``reporterCount``, ``firstSeen``, ``lastSeen``) as the record's community facts; None for no entry."""
+    if not isinstance(entry, Mapping):
+        return None
+    def seen(key: str) -> Optional[float]:
+        value = entry.get(key)
+        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0 else None
+    reporters = entry.get("reporterCount")
+    return models.CommunityStanding(
+        stage=_text(entry.get("stage"), MAX_STAGE_CHARS), stage_reason=_text(entry.get("stageReason"), MAX_STAGE_REASON_CHARS),
+        enforcement=_text(entry.get("enforcement"), MAX_STAGE_CHARS),
+        reporters=reporters if isinstance(reporters, int) and not isinstance(reporters, bool) and reporters > 0 else 0,
+        first_seen=seen("firstSeen"), last_seen=seen("lastSeen"))
 
 
 def _text(value: object, cap: int) -> str:
@@ -96,4 +130,4 @@ def to_rule(identifier: str, found: Mapping[str, Any]) -> models.ThreatRule:
         **{name: _fact(found, keys) for name, keys in _FACTS.items()})
 
 
-__all__ = ["MAX_RULE_ID_CHARS", "rule", "to_rule"]
+__all__ = ["MAX_RULE_ID_CHARS", "rule", "standing", "to_rule"]

@@ -463,6 +463,19 @@ An action to judge: the tool and its arguments as the agent would run it. ``args
 | `cwd` | text | no |
 | `tool` | text | yes |
 
+## CommunityStanding
+
+What the community tier says of one identifier: its ``stage`` (Blackbox's closed word: how far the reports went) and ``stage_reason``, its ``enforcement`` (community rules only flag), how many ``reporters`` it has, and when THIS node first and last saw a report (``first_seen``, ``last_seen``: epoch seconds; None when unknown). The words come from reports other people sent: control characters are stripped and each is capped.
+
+| Field | Type | Always there |
+|---|---|---|
+| `enforcement` | text | no |
+| `first_seen` | number or null | no |
+| `last_seen` | number or null | no |
+| `reporters` | whole number | no |
+| `stage` | text | no |
+| `stage_reason` | text | no |
+
 ## ConnectedAgent
 
 One card of the agents screen's Connected agents strip (the owner's): the agent's ``kind``, its ``folder`` and a ``label`` ("" for a local agent with no protected folder), whether it is ``active`` now, how many ``findings`` it has, whether it is ``local``, and whether it is the Hermes home Blackbox runs in (``blackbox_host``) or the one the dashboard manages. Never the node's wallet address or community counts.
@@ -1402,12 +1415,14 @@ What the threat graph says about one value (a domain, an address, a package).
 
 ## ThreatRule
 
-One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is "".
+One rule of the threat graph, by its ``identifier``: a ``verified`` rule, or a ``community`` one when only the community tier lists it. ``name`` and ``severity`` are the graph's; ``advisory_id`` an advisory it names. ``community`` is what the community tier says of the same identifier (None when it does not list it). ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is "".
 
 | Field | Type | Always there |
 |---|---|---|
+| `advisory_id` | text | no |
 | `arg_shape` | text | no |
 | `category` | text | no |
+| `community` | [CommunityStanding](records.md#communitystanding) or null | no |
 | `contributor` | text | no |
 | `danger_shape` | text | no |
 | `description` | text | no |
@@ -1418,14 +1433,16 @@ One rule of the verified threat graph, by its ``identifier``. ``category`` is th
 | `ioc_type` | text | no |
 | `kind` | text | no |
 | `modified` | text | no |
+| `name` | text | no |
 | `owasp` | text | no |
 | `package` | text | no |
 | `references` | list of text | no |
+| `severity` | text | no |
 | `skill` | text | no |
 | `skill_version` | text | no |
 | `source_id` | text | no |
 | `sources` | list of text | no |
-| `tier` | `verified` | no |
+| `tier` | `verified` \| `community` | no |
 | `tool` | text | no |
 | `version` | text | no |
 

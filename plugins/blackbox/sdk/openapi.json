@@ -1157,6 +1157,44 @@
         ],
         "type": "object"
       },
+      "CommunityStanding": {
+        "description": "What the community tier says of one identifier: its ``stage`` (Blackbox's closed word: how far the reports went) and ``stage_reason``, its ``enforcement`` (community rules only flag), how many ``reporters`` it has, and when THIS node first and last saw a report (``first_seen``, ``last_seen``: epoch seconds; None when unknown). The words come from reports other people sent: control characters are stripped and each is capped.",
+        "properties": {
+          "enforcement": {
+            "type": "string"
+          },
+          "first_seen": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "last_seen": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reporters": {
+            "type": "integer"
+          },
+          "stage": {
+            "type": "string"
+          },
+          "stage_reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "ConnectedAgent": {
         "description": "One card of the agents screen's Connected agents strip (the owner's): the agent's ``kind``, its ``folder`` and a ``label`` (\"\" for a local agent with no protected folder), whether it is ``active`` now, how many ``findings`` it has, whether it is ``local``, and whether it is the Hermes home Blackbox runs in (``blackbox_host``) or the one the dashboard manages. Never the node's wallet address or community counts.",
         "properties": {
@@ -3511,13 +3549,26 @@
         "type": "object"
       },
       "ThreatRule": {
-        "description": "One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is \"\".",
+        "description": "One rule of the threat graph, by its ``identifier``: a ``verified`` rule, or a ``community`` one when only the community tier lists it. ``name`` and ``severity`` are the graph's; ``advisory_id`` an advisory it names. ``community`` is what the community tier says of the same identifier (None when it does not list it). ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is \"\".",
         "properties": {
+          "advisory_id": {
+            "type": "string"
+          },
           "arg_shape": {
             "type": "string"
           },
           "category": {
             "type": "string"
+          },
+          "community": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CommunityStanding"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "contributor": {
             "type": "string"
@@ -3549,6 +3600,9 @@
           "modified": {
             "type": "string"
           },
+          "name": {
+            "type": "string"
+          },
           "owasp": {
             "type": "string"
           },
@@ -3560,6 +3614,9 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "severity": {
+            "type": "string"
           },
           "skill": {
             "type": "string"
@@ -3578,7 +3635,8 @@
           },
           "tier": {
             "enum": [
-              "verified"
+              "verified",
+              "community"
             ],
             "type": "string"
           },

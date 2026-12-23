@@ -2,6 +2,8 @@
 
 ``threats.rule`` serves it: the findings screen's "From the threat graph" section (DEC-324).
 
+* ``CommunityStanding`` — what the community tier says of the same identifier: its stage, why, its enforcement,
+  how many reporters, when this node first and last saw a report (the desktop Graph page's rule panel, DEC-298).
 * ``ThreatRule`` — what the verified threat graph says about one rule: its kind and description, the facts of its
   category (a package's version, an indicator's type, a skill's danger shape) and where it came from. Never the rule's
   ``pattern`` (an injection rule's regex: it would teach an agent what to write around) or its graph subject.
@@ -13,13 +15,31 @@ only, like ``records``; registered in ``models.MODELS`` by the package entry.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional
 
 from .records import one_of
 
 
 @dataclass(frozen=True)
+class CommunityStanding:
+    """What the community tier says of one identifier: its ``stage`` (Blackbox's closed word: how far the reports
+    went) and ``stage_reason``, its ``enforcement`` (community rules only flag), how many ``reporters`` it has, and
+    when THIS node first and last saw a report (``first_seen``, ``last_seen``: epoch seconds; None when unknown). The
+    words come from reports other people sent: control characters are stripped and each is capped."""
+
+    stage: str = ""
+    stage_reason: str = ""
+    enforcement: str = ""
+    reporters: int = 0
+    first_seen: Optional[float] = None
+    last_seen: Optional[float] = None
+
+
+@dataclass(frozen=True)
 class ThreatRule:
-    """One rule of the verified threat graph, by its ``identifier``. ``category`` is the identifier's kind of rule
+    """One rule of the threat graph, by its ``identifier``: a ``verified`` rule, or a ``community`` one when only the
+    community tier lists it. ``name`` and ``severity`` are the graph's; ``advisory_id`` an advisory it names.
+    ``community`` is what the community tier says of the same identifier (None when it does not list it). ``category`` is the identifier's kind of rule
     (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the
     threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and
     ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access
@@ -29,7 +49,7 @@ class ThreatRule:
     changed the rule. A field the graph does not fill is ""."""
 
     identifier: str
-    tier: str = one_of("verified", default="verified")
+    tier: str = one_of("verified", "community", default="verified")
     category: str = ""
     kind: str = ""
     description: str = ""
@@ -50,6 +70,10 @@ class ThreatRule:
     sources: tuple[str, ...] = ()
     contributor: str = ""
     modified: str = ""
+    name: str = ""
+    severity: str = ""
+    advisory_id: str = ""
+    community: Optional[CommunityStanding] = None
 
 
-__all__ = ["ThreatRule"]
+__all__ = ["CommunityStanding", "ThreatRule"]

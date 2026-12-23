@@ -832,6 +832,19 @@ export function decodeWatchSuggestion(body: unknown): m.WatchSuggestion {
   return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS) as unknown as m.WatchSuggestion;
 }
 
+const COMMUNITYSTANDING_FIELDS: readonly Field[] = [
+  ["stage", () => ""],
+  ["stage_reason", () => ""],
+  ["enforcement", () => ""],
+  ["reporters", () => 0],
+  ["first_seen", () => null],
+  ["last_seen", () => null],
+];
+
+export function decodeCommunityStanding(body: unknown): m.CommunityStanding {
+  return decodeWith(body, "CommunityStanding", COMMUNITYSTANDING_FIELDS) as unknown as m.CommunityStanding;
+}
+
 const THREATRULE_FIELDS: readonly Field[] = [
   ["identifier", null],
   ["tier", () => "verified"],
@@ -855,6 +868,10 @@ const THREATRULE_FIELDS: readonly Field[] = [
   ["sources", () => []],
   ["contributor", () => ""],
   ["modified", () => ""],
+  ["name", () => ""],
+  ["severity", () => ""],
+  ["advisory_id", () => ""],
+  ["community", () => null, decodeCommunityStanding],
 ];
 
 export function decodeThreatRule(body: unknown): m.ThreatRule {
@@ -1582,6 +1599,7 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,
   WatchSuggestion: decodeWatchSuggestion,
+  CommunityStanding: decodeCommunityStanding,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,
   ShieldEventStep: decodeShieldEventStep,

@@ -704,6 +704,17 @@ const WATCHSUGGESTION_FIELDS = [
 export function decodeWatchSuggestion(body) {
     return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS);
 }
+const COMMUNITYSTANDING_FIELDS = [
+    ["stage", () => ""],
+    ["stage_reason", () => ""],
+    ["enforcement", () => ""],
+    ["reporters", () => 0],
+    ["first_seen", () => null],
+    ["last_seen", () => null],
+];
+export function decodeCommunityStanding(body) {
+    return decodeWith(body, "CommunityStanding", COMMUNITYSTANDING_FIELDS);
+}
 const THREATRULE_FIELDS = [
     ["identifier", null],
     ["tier", () => "verified"],
@@ -727,6 +738,10 @@ const THREATRULE_FIELDS = [
     ["sources", () => []],
     ["contributor", () => ""],
     ["modified", () => ""],
+    ["name", () => ""],
+    ["severity", () => ""],
+    ["advisory_id", () => ""],
+    ["community", () => null, decodeCommunityStanding],
 ];
 export function decodeThreatRule(body) {
     return decodeWith(body, "ThreatRule", THREATRULE_FIELDS);
@@ -1338,6 +1353,7 @@ export const DECODERS = {
     FindingConversation: decodeFindingConversation,
     KeptPrompt: decodeKeptPrompt,
     WatchSuggestion: decodeWatchSuggestion,
+    CommunityStanding: decodeCommunityStanding,
     ThreatRule: decodeThreatRule,
     ShieldEventFact: decodeShieldEventFact,
     ShieldEventStep: decodeShieldEventStep,

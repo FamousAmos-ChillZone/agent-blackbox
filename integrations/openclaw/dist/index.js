@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:65ef7df56d1a03c3931329ee34f200a3bf533d0608dba34ad916ca8493fde059 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:3515edbcd254eaa011d080fed78096f5717d1d0816fceaee5da821c3cb1b4c53 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -1389,9 +1389,6 @@ var ReportSigner = class {
     this.environment = environment;
     this.graph = graph;
   }
-  privateKey;
-  environment;
-  graph;
   sign(statementType, payload) {
     return signEnvelope(this.privateKey, { statementType, environment: this.environment, graph: this.graph }, payload);
   }
@@ -4690,6 +4687,17 @@ var WATCHSUGGESTION_FIELDS = [
 function decodeWatchSuggestion(body) {
   return decodeWith(body, "WatchSuggestion", WATCHSUGGESTION_FIELDS);
 }
+var COMMUNITYSTANDING_FIELDS = [
+  ["stage", () => ""],
+  ["stage_reason", () => ""],
+  ["enforcement", () => ""],
+  ["reporters", () => 0],
+  ["first_seen", () => null],
+  ["last_seen", () => null]
+];
+function decodeCommunityStanding(body) {
+  return decodeWith(body, "CommunityStanding", COMMUNITYSTANDING_FIELDS);
+}
 var THREATRULE_FIELDS = [
   ["identifier", null],
   ["tier", () => "verified"],
@@ -4712,7 +4720,11 @@ var THREATRULE_FIELDS = [
   ["danger_shape", () => ""],
   ["sources", () => []],
   ["contributor", () => ""],
-  ["modified", () => ""]
+  ["modified", () => ""],
+  ["name", () => ""],
+  ["severity", () => ""],
+  ["advisory_id", () => ""],
+  ["community", () => null, decodeCommunityStanding]
 ];
 function decodeThreatRule(body) {
   return decodeWith(body, "ThreatRule", THREATRULE_FIELDS);
@@ -5323,6 +5335,7 @@ var DECODERS2 = {
   FindingConversation: decodeFindingConversation,
   KeptPrompt: decodeKeptPrompt,
   WatchSuggestion: decodeWatchSuggestion,
+  CommunityStanding: decodeCommunityStanding,
   ThreatRule: decodeThreatRule,
   ShieldEventFact: decodeShieldEventFact,
   ShieldEventStep: decodeShieldEventStep,
