@@ -157,7 +157,7 @@ class StubBuilder:
                 item = returns[len("Iterator["):-1] if returns.startswith("Iterator[") else "Any"
                 lines.append(f"    def {signature} -> AsyncIterator[{item}]: ...")
             else:
-                lines.append(f"    async def {signature} -> {returns}: ...")
+                lines.append(f"    async def {signature} -> {_async_answer(returns)}: ...")
         return lines
 
     def _wrapped_return(self, member: Callable[..., Any]) -> str:
@@ -206,7 +206,31 @@ class StubBuilder:
             entry = self.classes[kind]
             body += ["", "", f"class {entry.name}{f'({entry.base})' if entry.base else ''}:", f'    """{entry.doc}"""', ""]
             body += entry.members or ["    ..."]
-        return "\n".join([GENERATED, "", self.imports.text(), *body, tail]) + "\n"
+        return "\n".join([GENERATED, "", self.imports.text(), ASYNC_CHANGE, *body, tail]) + "\n"
+
+
+def _async_answer(returns: str) -> str:
+    """What awaiting a call answers: a change's result is the async client's own (``AsyncChange``: its wait is
+    awaited), everything else as the synchronous method answers."""
+    return "AsyncChange" + returns[len("Change"):] if returns == "Change" or returns.startswith("Change[") else returns
+
+
+#: The async client's own change result (``aio.AsyncChange``), as the stub types it.
+ASYNC_CHANGE = '''
+
+_Record = TypeVar("_Record")
+
+
+class AsyncChange(Generic[_Record]):
+    """A change's result from the async client: as :class:`blackbox.Change`, its ``wait`` awaited."""
+
+    @property
+    def applied(self) -> bool: ...
+    @property
+    def value(self) -> Optional[_Record]: ...
+    @property
+    def approval(self) -> Optional[models.Approval]: ...
+    async def wait(self, timeout: float = ..., poll_every: float = ...) -> AsyncChange[_Record]: ...'''
 
 
 def _connect_overloads(builder: StubBuilder) -> str:
@@ -226,7 +250,7 @@ def _connect_overloads(builder: StubBuilder) -> str:
         "@overload",
         f"async def connect_async(*, as_agent: bool = ..., {rest}) -> AsyncAgentClient: ...",
         "", "",
-        '__all__ = ["AsyncAgent", "AsyncAgentClient", "AsyncClient", "connect_async"]',
+        '__all__ = ["AsyncAgent", "AsyncAgentClient", "AsyncChange", "AsyncClient", "connect_async"]',
     ])
 
 
@@ -236,6 +260,9 @@ def build() -> str:
         sys.path.insert(0, str(HERE))
     from blackbox import agent, aio, client
     builder = StubBuilder()
+    for name, line in (("Generic", "from typing import Generic"), ("TypeVar", "from typing import TypeVar"),
+                       ("models", "from . import models"), ("Optional", "from typing import Optional")):
+        builder.imports.lines[name] = line
     agent_client, owner_client = client.AgentClient(None), client.Client(None)
     plain = aio._PLAIN
     builder.wrapper("AsyncAgent", "", agent.Agent, agent.Agent(None, "stub"), aio.AsyncAgent.PLAIN,

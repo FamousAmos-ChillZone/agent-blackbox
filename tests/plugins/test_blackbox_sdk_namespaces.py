@@ -255,6 +255,29 @@ def test_an_event_stream_iterates_in_asyncio_without_blocking_the_loop(fake):
     assert seen == ["f-1", "f-2"] and ticks == [1, 1]
 
 
+def test_the_async_clients_held_change_waits_without_blocking_the_loop(fake):
+    """A held change's ``wait()`` from the async client is awaited, and the loop's other tasks run while the person
+    decides: here the person's yes comes from a task on the same loop, so a wait that held the loop would never see
+    it and would come back still held."""
+    fake.hold_changes = True
+
+    async def run():
+        bb = await blackbox.connect_async(home=fake.home)
+        change = await bb.settings.update(mode="audit")
+        assert not change.applied and change.approval.state == "waiting"
+        waited = asyncio.create_task(change.wait(timeout=3, poll_every=0.05))
+        ticks = 0
+        while not waited.done():
+            ticks += 1
+            if ticks == 50:   # the person says yes, from this loop
+                await asyncio.to_thread(fake.approve, change.approval.id)
+            await asyncio.sleep(0)   # only yields
+        return await waited, ticks
+
+    done, ticks = asyncio.run(run())
+    assert done.applied and done.value.mode == "audit" and ticks > 50
+
+
 def test_a_subscription_keeps_a_gap_it_does_not_listen_to(fake):
     """LES-226: a gap is never dropped: a finding subscriber keeps it in ``gaps`` (and warns)."""
     fake.max_events = 1

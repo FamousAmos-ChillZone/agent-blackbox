@@ -92,20 +92,34 @@ class Change(Generic[Record]):
         """Wait for the person: resend the same change once they said yes and return it applied;
         :class:`errors.ApprovalDenied` / :class:`errors.ApprovalExpired` when they said no or it ran
         out; this held change again when *timeout* passes first."""
-        if self.applied or self.approval is None or self._ask is None or self._resend is None:
+        if not self.waits:
             return self
         deadline, pause = time.monotonic() + timeout, threading.Event()
         while True:
-            state = self._ask(self.approval.id).state
-            if state == "approved":
-                return self._resend()
-            if state == "denied":
-                raise errors.ApprovalDenied(f"the person refused: {self.approval.summary}")
-            if state == "expired":
-                raise errors.ApprovalExpired(f"nobody answered in time: {self.approval.summary}")
+            done = self._next()
+            if done is not None:
+                return done
             if time.monotonic() >= deadline:
                 return self
             pause.wait(poll_every)
+
+    @property
+    def waits(self) -> bool:
+        """Whether there is a person's answer to wait for (held, and this client can ask and resend)."""
+        return not self.applied and None not in (self.approval, self._ask, self._resend)
+
+    def _next(self) -> Optional[Change[Record]]:
+        """One ask (the async client's wait runs it in a worker thread): the change resent and applied once the person
+        said yes, ApprovalDenied / ApprovalExpired when they said no or it ran out, None while it still waits."""
+        assert self.approval is not None and self._ask is not None and self._resend is not None
+        state = self._ask(self.approval.id).state
+        if state == "approved":
+            return self._resend()
+        if state == "denied":
+            raise errors.ApprovalDenied(f"the person refused: {self.approval.summary}")
+        if state == "expired":
+            raise errors.ApprovalExpired(f"nobody answered in time: {self.approval.summary}")
+        return None
 
 
 class PageNotFollowable(RuntimeError):

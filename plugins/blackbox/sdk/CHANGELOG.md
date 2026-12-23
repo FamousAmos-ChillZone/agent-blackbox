@@ -18,6 +18,9 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- The async client's held change is awaited: a change answered by `connect_async()`'s client is an `AsyncChange`
+  (`applied`, `value`, `approval` as a `Change`'s), and `await change.wait()` asks in a worker thread and pauses on
+  the event loop, so the loop runs on while the person decides. The synchronous `Change.wait()` is unchanged.
 - The async client is typed: `blackbox/aio.pyi`, generated from the synchronous client
   (`build_async_stub.py`, checked by a test), types every awaitable with its real answer, each namespace as its own
   class (`AsyncFindings`, `AsyncShields` …), and `connect_async`'s overloads as `connect`'s:
