@@ -165,7 +165,15 @@ if (fixture.index) {
 document.readyState = "interactive";
 (documentListeners.DOMContentLoaded || []).forEach((handler) => handler());
 // Real timers: the v1 client derives its bearer with crypto.subtle, which settles on Node's own queue.
-const settle = async () => { for (let i = 0; i < 40; i++) await new Promise((resolve) => setTimeout(resolve, 1)); };
+// Settled once 40 ticks in a row asked nothing new (at most 2,000): WHY not a fixed 40 — on a loaded machine a chain
+// of requests (a held change, its confirmation, the same change again) can outlast it.
+const settle = async () => {
+  for (let i = 0, quiet = 0, seen = fetched.length; i < 2000 && quiet < 40; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    quiet = fetched.length === seen ? quiet + 1 : 0;
+    seen = fetched.length;
+  }
+};
 await settle();
 for (const click of fixture.clicks || []) {   // [text of a button] — e.g. "Show more"
   const button = body.find((node) => node.tagName === "BUTTON" && node.ownText === click && !node.hidden);
