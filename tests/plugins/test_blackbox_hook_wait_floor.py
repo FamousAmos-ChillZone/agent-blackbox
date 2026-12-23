@@ -1,0 +1,86 @@
+"""The least hook wait Blackbox accepts covers the runner's WHOLE budget, and a Blackbox hook
+whose wait was set below it is put back, whatever "Protect new agents automatically" says.
+
+An agent that stops waiting for a hook RUNS the call. The runner answers within
+``agent_hooks.protect.judge_here.BUDGET_SECONDS`` (6.5 s: the dashboard, then its own judgement), and
+its interpreter's start and exit come on top. The least wait accepted was 3 s, so a Blackbox hook
+set to wait 3 to 6.5 s was reported as fine while a local verdict (the dashboard down) could
+never reach the agent: a fail-open window. And only the opt-in sweep rewrote a cut-off hook,
+while the hook watch fingerprints the commands, not the wait: an agent that lowered its own
+hook's wait in its config was neither put back nor said.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+
+import pytest
+
+from plugins.blackbox import agent_hooks, audit
+from plugins.blackbox.agent_hooks.protect import config_edit, hook_watch, judge_here
+from plugins.blackbox.kernel import agent_hosts as hosts
+
+RUNNER = "/Users/admin/.hermes/blackbox/agent-hooks/python /Users/admin/.hermes/blackbox/agent-hooks/runner.py"
+#: The agents whose hooks live in a config Blackbox adds to (``config_edit``), each with a pre-tool event.
+CONFIG_AGENTS = ("claude-code", "codex", "gemini-cli", "devin", "cursor")
+
+
+def _pre_tool(host) -> str:
+    return next(name for name, kind in host.events.items() if kind == "pre_tool")
+
+
+def _set_wait(host, home, seconds: float) -> None:
+    """Every Blackbox entry in *host*'s config waits *seconds* (written in the agent's own unit)."""
+    path = host.config_path(home)
+    data = json.loads(path.read_text(encoding="utf-8"))
+    raw = math.ceil(seconds * host.hook_timeout.per_second)
+    for _event, _group, hook in config_edit._our_hooks(data):
+        hook[host.hook_timeout.key] = raw
+    path.write_text(json.dumps(data), encoding="utf-8")
+
+
+@pytest.mark.parametrize("agent", CONFIG_AGENTS)
+def test_a_wait_inside_the_runners_budget_is_reported_as_cut_off(tmp_path, agent):
+    host = hosts.BY_ID[agent]
+    event = _pre_tool(host)
+    assert config_edit.install(host, tmp_path, {event: f"{RUNNER} {agent} pre_tool u"}).ok
+    assert config_edit.invalid_entries(host, tmp_path) == []
+    _set_wait(host, tmp_path, judge_here.BUDGET_SECONDS + 0.5)
+    [reason] = config_edit.invalid_entries(host, tmp_path)
+    assert "before Blackbox can answer" in reason
+
+
+def test_the_wait_blackbox_writes_is_not_cut_off_by_its_own_floor(tmp_path):
+    for agent in CONFIG_AGENTS:
+        host = hosts.BY_ID[agent]
+        assert config_edit.install(host, tmp_path / agent, {_pre_tool(host): f"{RUNNER} {agent} pre_tool u"}).ok
+        assert config_edit.invalid_entries(host, tmp_path / agent) == [], agent
+
+
+@pytest.fixture
+def protected(tmp_path, monkeypatch):
+    real = tmp_path.resolve()
+    (real / ".hermes" / "blackbox").mkdir(parents=True)
+    (real / ".hermes" / "config.yaml").write_text("plugins:\n  enabled:\n    - blackbox\n", encoding="utf-8")
+    (real / ".claude").mkdir()
+    monkeypatch.setenv("HOME", str(real))
+    monkeypatch.setenv("HERMES_HOME", str(real / ".hermes"))
+    monkeypatch.delenv("BLACKBOX_HOME", raising=False)
+    monkeypatch.setattr(agent_hooks, "load_blackbox_config", lambda: type("C", (), {"auto_attach": False, "dashboard_port": 9700})())
+    assert agent_hooks.set_protection("claude-code", True)["ok"]
+    agent_hooks.keep_hooks()   # the watch's baseline
+    return real
+
+
+def test_the_hook_watch_puts_back_a_wait_lowered_below_the_floor_and_says_so(protected):
+    claude = hosts.BY_ID["claude-code"]
+    _set_wait(claude, protected, judge_here.BUDGET_SECONDS - 1.5)   # what an agent could write into its own config
+    done = agent_hooks.keep_hooks()
+    assert [row["kind"] for row in done] == ["claude-code"] and done[0]["restored"], done
+    assert config_edit.invalid_entries(claude, protected) == []
+    data = json.loads(claude.config_path(protected).read_text(encoding="utf-8"))
+    assert {hook["timeout"] for _e, _g, hook in config_edit._our_hooks(data)} <= {hosts.HOOK_WAIT_SECONDS}
+    said = [row for row in audit.read_findings(limit=50) if row.get("identifier") == hook_watch.HOOK_CHANGED_ID]
+    assert len(said) == 1 and said[0]["severity"] == "high"
+    assert agent_hooks.keep_hooks() == [], "a repaired hook is not said again"
