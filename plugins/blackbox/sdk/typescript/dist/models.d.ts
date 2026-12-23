@@ -325,6 +325,10 @@ export interface Settings {
     category_labels?: Record<string, string>;
     protected_paths?: readonly string[];
     default_protected_paths?: readonly string[];
+    discover?: boolean;
+    osv_lookup?: boolean;
+    community_sandbox?: boolean;
+    report_min_severity?: "info" | "low" | "medium" | "high" | "critical";
 }
 /** The settings to change; a field left out stays as it is. Lowering protection waits for the person. */
 export interface SettingsChange {
@@ -337,6 +341,10 @@ export interface SettingsChange {
     history_days?: number | null;
     categories?: readonly CategoryChange[];
     protected_paths?: readonly string[] | null;
+    discover?: boolean | null;
+    osv_lookup?: boolean | null;
+    community_sandbox?: boolean | null;
+    report_min_severity?: string | null;
 }
 /** An agent on this machine: whether it is installed and whether Blackbox protects it. */
 export interface Agent {

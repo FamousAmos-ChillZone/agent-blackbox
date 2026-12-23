@@ -70,6 +70,12 @@ class Settings:
     #: The file paths File Access protection guards (patterns, e.g. ``~/.ssh/*``), and what a reset restores (read only).
     protected_paths: tuple[str, ...] = ()
     default_protected_paths: tuple[str, ...] = ()
+    discover: bool = True   # discovering new threats (turning it off waits for the person)
+    osv_lookup: bool = True   # checking packages against the vulnerability database (off waits for the person)
+    #: Community sharing's own options (they share nothing by themselves: sharing is the person's, DEC-275): sandbox
+    #: mode (shares go to the graph's sandbox lane, which no rule reads) and the lowest severity a share is made from.
+    community_sandbox: bool = False
+    report_min_severity: str = one_of(*SEVERITIES, default="high")
 
 
 @dataclass(frozen=True)
@@ -88,6 +94,10 @@ class SettingsChange:
     #: The WHOLE list of protected paths (at most 100): it replaces the saved one. Removing any entry waits for the person;
     #: only adding applies at once.
     protected_paths: Optional[tuple[str, ...]] = None
+    discover: Optional[bool] = None   # off waits for the person
+    osv_lookup: Optional[bool] = None   # off waits for the person
+    community_sandbox: Optional[bool] = None
+    report_min_severity: Optional[str] = None   # one of the severities (info … critical): the settings writer checks it
 
 
 __all__ = ["CategoryChange", "CategorySetting", "NotificationPolicy", "Settings", "SettingsChange"]

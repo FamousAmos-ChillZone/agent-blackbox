@@ -58,6 +58,10 @@ class Settings(_Record):
     category_labels: Mapping[str, str] = field(default_factory=dict)
     protected_paths: tuple[str, ...] = ()
     default_protected_paths: tuple[str, ...] = ()
+    discover: bool = True
+    osv_lookup: bool = True
+    community_sandbox: bool = False
+    report_min_severity: str = 'high'
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -75,6 +79,10 @@ class SettingsChange(_Record):
     history_days: Optional[int] = None
     categories: tuple[CategoryChange, ...] = ()
     protected_paths: Optional[tuple[str, ...]] = None
+    discover: Optional[bool] = None
+    osv_lookup: Optional[bool] = None
+    community_sandbox: Optional[bool] = None
+    report_min_severity: Optional[str] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 

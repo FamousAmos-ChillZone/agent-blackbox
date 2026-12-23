@@ -1120,14 +1120,18 @@ The protection settings a client may read and set (sharing consent is not one: o
 | `block_severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no |
 | `categories` | list of [CategorySetting](records.md#categorysetting) | no |
 | `category_labels` | map of text to text | no |
+| `community_sandbox` | true or false | no |
 | `conversation_text` | `off` \| `this-dashboard` \| `on` | no |
 | `conversation_text_until` | number or null | no |
 | `default_protected_paths` | list of text | no |
+| `discover` | true or false | no |
 | `history_days` | whole number | no |
 | `mode` | `audit` \| `block` | yes |
 | `notifications` | [NotificationPolicy](records.md#notificationpolicy) | no |
+| `osv_lookup` | true or false | no |
 | `protected_paths` | list of text | no |
 | `record_prompt_text` | true or false | no |
+| `report_min_severity` | `info` \| `low` \| `medium` \| `high` \| `critical` | no |
 
 ## SettingsChange
 
@@ -1138,12 +1142,16 @@ The settings to change; a field left out stays as it is. Lowering protection wai
 | `auto_attach` | true or false or null | no |
 | `block_severity` | text or null | no |
 | `categories` | list of [CategoryChange](records.md#categorychange) | no |
+| `community_sandbox` | true or false or null | no |
 | `conversation_text` | text or null | no |
+| `discover` | true or false or null | no |
 | `history_days` | whole number or null | no |
 | `mode` | text or null | no |
 | `notifications` | [NotificationPolicy](records.md#notificationpolicy) or null | no |
+| `osv_lookup` | true or false or null | no |
 | `protected_paths` | list of text or null | no |
 | `record_prompt_text` | true or false or null | no |
+| `report_min_severity` | text or null | no |
 
 ## ShieldEvent
 

@@ -1,5 +1,5 @@
 """The protection settings the companion app's Settings screen changes through v1, owner only (engine SDK): the
-detection categories and the protected paths.
+detection categories, the protected paths, the two lookups and community sharing's own options.
 
 The Settings screen reads ``GET /api/settings`` and saves through ``POST /api/settings``; v1 had only the mode, the
 block severity and the notifications. Contracts of ``settings.get`` / ``settings.update``, through the real app and the
@@ -12,6 +12,8 @@ real approvals judge:
 - the read carries the protected paths and the defaults a reset restores (read only); a change sends the WHOLE list,
   which replaces the saved one: a list that only adds applies at once, one that drops any entry (an empty list
   included) waits for the person; more than 100 entries are refused;
+- ``discover`` and ``osv_lookup`` switched off wait for the person, on apply at once; ``community_sandbox`` and
+  ``report_min_severity`` apply at once both ways (the judge weighs neither, so v1 invents no hold);
 - an agent, and any program without the owner key, can neither read nor change them.
 Red on 7efaf40396 (the move of the settings records): the read had no ``categories``.
 """
@@ -160,6 +162,42 @@ def test_too_many_paths_or_the_read_only_defaults_are_refused_and_nothing_applie
     assert _settings(v1)["protected_paths"] == now
 
 
+
+def test_the_read_carries_the_lookups_and_the_sharing_options_as_the_dashboard_reads_them(v1):
+    _saved(discover=False, community_sandbox=True, report_min_severity="medium")
+    view, dashboard = _settings(v1), load_blackbox("kernel.settings").read_settings()
+    for name in ("discover", "osv_lookup", "community_sandbox", "report_min_severity"):
+        assert view[name] == dashboard[name], name
+    assert (view["discover"], view["osv_lookup"], view["community_sandbox"], view["report_min_severity"]) == (
+        False, True, True, "medium")
+
+
+@pytest.mark.parametrize(("name", "words"), [("discover", "Stop discovering new threats"),
+                                             ("osv_lookup", "Stop checking packages against the vulnerability database")])
+def test_a_lookup_switched_off_waits_for_the_person_and_on_applies_at_once(v1, name, words):
+    approvals = load_blackbox("approvals")
+    held = _set(v1, **{name: False})
+    assert held.status_code == 428 and words in held.json()["approval"]["reasons"]
+    assert _settings(v1)[name] is True
+    assert approvals.STORE.approve_confirmed(held.json()["approval"]["id"])
+    assert _set(v1, **{name: False}).json()[name] is False
+    on = _set(v1, **{name: True})
+    assert on.status_code == 200 and on.json()[name] is True
+
+
+def test_sandbox_mode_and_the_share_floor_apply_at_once_both_ways_as_on_the_dashboard(v1):
+    """The judge weighs neither (they change what this machine shares, never what it checks): nothing is invented."""
+    for change in ({"community_sandbox": True}, {"community_sandbox": False}, {"report_min_severity": "critical"},
+                   {"report_min_severity": "low"}):
+        answer = _set(v1, **change)
+        assert answer.status_code == 200, (change, answer.text)
+        ((name, value),) = change.items()
+        assert answer.json()[name] == value == _settings(v1)[name]
+    wrong = _set(v1, report_min_severity="loud")
+    assert wrong.status_code == 400 and _settings(v1)["report_min_severity"] == "low"
+    assert _set(v1, discover="no").json()["error"]["param"] == "discover"
+
+
 _SETTINGS = {"mode": "block", "categories": [{"key": "ioc", "enabled": False, "min_severity": "high"}],
              "category_labels": {"ioc": "Malicious indicators"}}
 
@@ -211,3 +249,14 @@ def test_the_python_client_sends_the_whole_protected_paths_list():
     assert (read.protected_paths, read.default_protected_paths) == (("~/.ssh/*",), ("~/.ssh/*", "*.pem"))
     namespaces.Settings(stub).update(protected_paths=[])
     assert stub.asked[-1] == ("POST", "/api/v1/settings", {"protected_paths": []})   # an empty list is a list, sent
+
+
+def test_the_python_client_sends_the_lookups_and_the_sharing_options():
+    from blackbox import namespaces
+    stub = _Stub({**_SETTINGS, "discover": False, "osv_lookup": True, "community_sandbox": True,
+                  "report_min_severity": "low"})
+    read = namespaces.Settings(stub).get()
+    assert (read.discover, read.osv_lookup, read.community_sandbox, read.report_min_severity) == (False, True, True, "low")
+    namespaces.Settings(stub).update(discover=False, community_sandbox=True, report_min_severity="low")
+    assert stub.asked[-1] == ("POST", "/api/v1/settings",
+                              {"discover": False, "community_sandbox": True, "report_min_severity": "low"})

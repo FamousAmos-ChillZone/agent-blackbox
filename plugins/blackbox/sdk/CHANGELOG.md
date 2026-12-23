@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- The lookups and community sharing's own options in the settings (owner only): `Settings.discover`,
+  `Settings.osv_lookup`, `Settings.community_sandbox` and `Settings.report_min_severity`, each also in
+  `settings.update`. Switching `discover` or `osv_lookup` off waits for the person; sandbox mode and the share floor
+  apply at once either way (they change what is shared, never what is checked; sharing itself stays the person's).
 - The protected file paths in the settings (owner only): `Settings.protected_paths` and
   `Settings.default_protected_paths` (what a reset restores; read only). `settings.update` takes `protected_paths`, the
   WHOLE list (at most 100), which replaces the saved one: a list that only adds applies at once, one that drops any

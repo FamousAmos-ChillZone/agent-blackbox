@@ -1,13 +1,17 @@
 """The protection settings the companion app's Settings screen reads and changes through v1 beyond the mode, the block
 severity and the notifications (``engine.configuration`` holds those): each detection category's policy and its
-screen name, and the protected file paths (with the defaults a reset restores, read only).
+screen name, the protected file paths (with the defaults a reset restores, read only), the two lookups (``discover``,
+``osv_lookup``) and community sharing's own options (``community_sandbox``, ``report_min_severity``; sharing itself is
+never one, DEC-275).
 
 Every value is read from the dashboard's own settings view (``kernel.settings.read_settings``, what
 ``GET /api/settings`` serves), and every change is a part of the same ``/api/settings`` payload the dashboard's Save
 sends, so the kernel's validators check it and ``approvals.weakening`` judges it — never a second copy of either.
 Turning a category off or raising the severity it flags from waits for the person (the judge's ``_categories``), and
 so does a protected-paths list that drops any saved entry (it REPLACES the list: there is no partial edit, so what it
-removes is exactly what the saved list holds and it does not).
+removes is exactly what the saved list holds and it does not), and either lookup switched off (the judge's
+``PROTECTING_SWITCHES``). Sandbox mode and the share floor are not weighed by the judge (they change only what this
+machine shares, never what it checks), so they apply at once, as on the dashboard.
 
 Usage::
 
@@ -25,6 +29,9 @@ from typing import Any, Mapping
 from .. import models
 from ...kernel.config import DETECTION_CATEGORIES
 
+#: The settings named the same in a SettingsChange and in the dashboard's Save, each sent as it is.
+SWITCHES = ("discover", "osv_lookup", "community_sandbox", "report_min_severity")
+
 
 def read(view: Mapping[str, Any]) -> dict[str, Any]:
     """The fields of ``models.Settings`` this module owns, from the settings view *view*."""
@@ -33,7 +40,14 @@ def read(view: Mapping[str, Any]) -> dict[str, Any]:
     return {"categories": tuple(_category(key, saved.get(key)) for key in DETECTION_CATEGORIES),
             "category_labels": {str(key): str(label) for key, label in labels.items()},
             "protected_paths": _texts(view.get("protected_paths")),
-            "default_protected_paths": _texts(view.get("default_protected_paths"))}
+            "default_protected_paths": _texts(view.get("default_protected_paths")),
+            **{name: view.get(name) is not False for name in ("discover", "osv_lookup")},
+            "community_sandbox": view.get("community_sandbox") is True,
+            "report_min_severity": _severity(view.get("report_min_severity"), "high")}
+
+
+def _severity(value: Any, default: str) -> str:
+    return value if value in models.choices(models.CategorySetting, "min_severity") else default
 
 
 def _texts(values: Any) -> tuple[str, ...]:
@@ -42,10 +56,8 @@ def _texts(values: Any) -> tuple[str, ...]:
 
 def _category(key: str, policy: Any) -> models.CategorySetting:
     policy = policy if isinstance(policy, Mapping) else {}
-    floor = str(policy.get("min_severity") or "info")
     return models.CategorySetting(key=key, enabled=policy.get("enabled") is not False,
-                                  min_severity=floor if floor in models.choices(models.CategorySetting, "min_severity")
-                                  else "info")
+                                  min_severity=_severity(policy.get("min_severity"), "info"))
 
 
 def payload(change: models.SettingsChange) -> dict[str, Any]:
@@ -53,6 +65,7 @@ def payload(change: models.SettingsChange) -> dict[str, Any]:
     out: dict[str, Any] = {"categories": _categories(change.categories)} if change.categories else {}
     if change.protected_paths is not None:   # the kernel's own check: a list of at most MAX_PROTECTED_PATHS, trimmed
         out["protected_paths"] = list(change.protected_paths)
+    out.update({name: getattr(change, name) for name in SWITCHES if getattr(change, name) is not None})
     return out
 
 
@@ -73,4 +86,4 @@ def _categories(changes: tuple[models.CategoryChange, ...]) -> dict[str, dict[st
     return out
 
 
-__all__ = ["payload", "read"]
+__all__ = ["SWITCHES", "payload", "read"]

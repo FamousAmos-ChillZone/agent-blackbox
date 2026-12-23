@@ -428,6 +428,10 @@ const SETTINGS_FIELDS = [
     ["category_labels", () => { }],
     ["protected_paths", () => []],
     ["default_protected_paths", () => []],
+    ["discover", () => true],
+    ["osv_lookup", () => true],
+    ["community_sandbox", () => false],
+    ["report_min_severity", () => "high"],
 ];
 export function decodeSettings(body) {
     return decodeWith(body, "Settings", SETTINGS_FIELDS);
@@ -442,6 +446,10 @@ const SETTINGSCHANGE_FIELDS = [
     ["history_days", () => null],
     ["categories", () => [], decodeCategoryChange],
     ["protected_paths", () => null],
+    ["discover", () => null],
+    ["osv_lookup", () => null],
+    ["community_sandbox", () => null],
+    ["report_min_severity", () => null],
 ];
 export function decodeSettingsChange(body) {
     return decodeWith(body, "SettingsChange", SETTINGSCHANGE_FIELDS);

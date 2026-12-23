@@ -2759,6 +2759,9 @@
             },
             "type": "object"
           },
+          "community_sandbox": {
+            "type": "boolean"
+          },
           "conversation_text": {
             "enum": [
               "off",
@@ -2783,6 +2786,9 @@
             },
             "type": "array"
           },
+          "discover": {
+            "type": "boolean"
+          },
           "history_days": {
             "type": "integer"
           },
@@ -2796,6 +2802,9 @@
           "notifications": {
             "$ref": "#/components/schemas/NotificationPolicy"
           },
+          "osv_lookup": {
+            "type": "boolean"
+          },
           "protected_paths": {
             "items": {
               "type": "string"
@@ -2804,6 +2813,16 @@
           },
           "record_prompt_text": {
             "type": "boolean"
+          },
+          "report_min_severity": {
+            "enum": [
+              "info",
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "type": "string"
           }
         },
         "required": [
@@ -2840,10 +2859,30 @@
             },
             "type": "array"
           },
+          "community_sandbox": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "conversation_text": {
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "discover": {
+            "anyOf": [
+              {
+                "type": "boolean"
               },
               {
                 "type": "null"
@@ -2880,6 +2919,16 @@
               }
             ]
           },
+          "osv_lookup": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "protected_paths": {
             "anyOf": [
               {
@@ -2897,6 +2946,16 @@
             "anyOf": [
               {
                 "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "report_min_severity": {
+            "anyOf": [
+              {
+                "type": "string"
               },
               {
                 "type": "null"
