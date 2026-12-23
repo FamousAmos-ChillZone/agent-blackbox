@@ -13,10 +13,11 @@
 import type * as m from "./models.ts";
 import { type Answer } from "./wire.ts";
 export declare const POLL_MS = 500;
-/** Where one call goes: the route's method, and its path with the id filled in. */
+/** Where one call goes: the route's method, its path with the id filled in, and the record it answers with. */
 export interface Target {
     method: string;
     path: string;
+    response: string;
 }
 /** The method and path of `operation` (the generated `ROUTES`), its `{id}` filled with `id` as one encoded segment.
  * An operation the table does not have, an id missing, or one given to a route without one, throws. */

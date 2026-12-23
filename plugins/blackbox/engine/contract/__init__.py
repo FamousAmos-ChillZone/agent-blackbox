@@ -26,7 +26,7 @@ from .client_source import (
 )
 from .openapi import API_VERSION, openapi_document, openapi_text
 from .routes import AGENT, IDEMPOTENCY_KEY, IDEMPOTENCY_KEY_FORM, OWNER, RAW, ROUTES, UNIDENTIFIED, Param, Route
-from .typescript_source import typescript_models_text
+from .typescript_source import typescript_decoders_text, typescript_models_text
 
 #: Where the generated files are committed (``plugins/blackbox/sdk/``).
 SDK_FOLDER = Path(__file__).resolve().parents[2] / "sdk"
@@ -37,6 +37,7 @@ PYTHON_RECORD_FILE = SDK_FOLDER / "python" / "blackbox" / "_record.py"
 PYTHON_CLIENT_FOLDER = SDK_FOLDER / "python" / "blackbox"
 PYTHON_ROUTES_FILE = SDK_FOLDER / "python" / "blackbox" / "routes.py"
 TYPESCRIPT_MODELS_FILE = SDK_FOLDER / "typescript" / "src" / "models.ts"
+TYPESCRIPT_DECODERS_FILE = SDK_FOLDER / "typescript" / "src" / "decode.ts"
 
 
 def write_generated() -> list[Path]:
@@ -50,10 +51,12 @@ def write_generated() -> list[Path]:
         path.write_text(text, encoding="utf-8")
     PYTHON_ROUTES_FILE.write_text(python_routes_text(), encoding="utf-8")
     TYPESCRIPT_MODELS_FILE.write_text(typescript_models_text(), encoding="utf-8")
-    return [SPEC_FILE, PYTHON_MODELS_FILE, PYTHON_RECORD_FILE, *parts, PYTHON_ROUTES_FILE, TYPESCRIPT_MODELS_FILE]
+    TYPESCRIPT_DECODERS_FILE.write_text(typescript_decoders_text(), encoding="utf-8")
+    return [SPEC_FILE, PYTHON_MODELS_FILE, PYTHON_RECORD_FILE, *parts, PYTHON_ROUTES_FILE, TYPESCRIPT_MODELS_FILE,
+            TYPESCRIPT_DECODERS_FILE]
 
 
 __all__ = [
-    "AGENT", "API_VERSION", "IDEMPOTENCY_KEY", "IDEMPOTENCY_KEY_FORM", "OWNER", "PYTHON_CLIENT_FOLDER", "PYTHON_MODELS_FILE", "PYTHON_RECORD_FILE", "PYTHON_ROUTES_FILE", "RAW", "ROUTES", "SPEC_FILE", "TYPESCRIPT_MODELS_FILE", "UNIDENTIFIED", "Param", "Route",
-    "openapi_document", "openapi_text", "python_model_parts", "python_models_text", "python_record_text", "python_routes_text", "typescript_models_text", "write_generated",
+    "AGENT", "API_VERSION", "IDEMPOTENCY_KEY", "IDEMPOTENCY_KEY_FORM", "OWNER", "PYTHON_CLIENT_FOLDER", "PYTHON_MODELS_FILE", "PYTHON_RECORD_FILE", "PYTHON_ROUTES_FILE", "RAW", "ROUTES", "SPEC_FILE", "TYPESCRIPT_DECODERS_FILE", "TYPESCRIPT_MODELS_FILE", "UNIDENTIFIED", "Param", "Route",
+    "openapi_document", "openapi_text", "python_model_parts", "python_models_text", "python_record_text", "python_routes_text", "typescript_decoders_text", "typescript_models_text", "write_generated",
 ]

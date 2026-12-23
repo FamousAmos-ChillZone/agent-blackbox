@@ -12,6 +12,7 @@
  */
 import { ApprovalDenied, ApprovalExpired, BY_CODE, EngineError } from "./errors.js";
 import { ROUTES } from "./models.js";
+import { DECODERS, decodeApproval } from "./decode.js";
 import { HELD } from "./wire.js";
 export const POLL_MS = 500;
 /** Each v1 operation's route by its id: the generated `ROUTES` is the one place a method and path are written (S1). */
@@ -24,7 +25,16 @@ export function op(operation, id) {
         throw new Error(`no v1 operation ${operation}`);
     if (route.path.includes("{id}") !== (id !== undefined))
         throw new Error(`${operation} ${id === undefined ? "needs" : "takes no"} id`);
-    return { method: route.method, path: id === undefined ? route.path : route.path.replace("{id}", encodeURIComponent(String(id))) };
+    return { method: route.method, path: id === undefined ? route.path : route.path.replace("{id}", encodeURIComponent(String(id))),
+        response: route.response };
+}
+/** *body* decoded as the record *target* answers with (`decode.ts`): defaults filled, nested records decoded, a newer
+ * engine's extra fields kept, a missing required field an `EngineError` (S2: the answer is decoded, never cast). */
+function decoded(target, body) {
+    const decode = DECODERS[target.response];
+    if (!decode)
+        throw new EngineError(`no decoder for ${target.response}`);
+    return decode(body);
 }
 /** This page holds a cursor the page itself can not follow; the message says what to do instead (for events:
  * `bb.events.stream()`, or `read({ cursor: page.nextCursor })`). A use of the client, not an engine failure. */
@@ -99,9 +109,10 @@ function query(values) {
     return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== undefined)
         .map(([key, value]) => [key, String(value)]));
 }
-function page(answer, fetch) {
+function page(answer, target, fetch) {
     const body = (answer.body ?? {});
-    return makePage(body.items ?? [], body.next_cursor ?? null, typeof body.total === "number" && Number.isInteger(body.total) ? body.total : null, fetch);
+    const items = (Array.isArray(body.items) ? body.items : []).map((item) => decoded(target, item));
+    return makePage(items, body.next_cursor ?? null, typeof body.total === "number" && Number.isInteger(body.total) ? body.total : null, fetch);
 }
 class Namespace {
     c;
@@ -109,21 +120,21 @@ class Namespace {
         this.c = c;
     }
     async fetchOne(target, values = {}) {
-        return (await this.c.request(target.method, target.path, { query: query(values) })).body;
+        return decoded(target, (await this.c.request(target.method, target.path, { query: query(values) })).body);
     }
     async fetchPage(target, values = {}) {
-        return page(await this.c.request(target.method, target.path, { query: query(values) }), (cursor) => this.fetchPage(target, { ...values, cursor }));
+        return page(await this.c.request(target.method, target.path, { query: query(values) }), target, (cursor) => this.fetchPage(target, { ...values, cursor }));
     }
     async post(target, body) {
-        return (await this.c.request(target.method, target.path, { body })).body;
+        return decoded(target, (await this.c.request(target.method, target.path, { body })).body);
     }
     async change(target, body, many = false) {
         const answer = await this.c.request(target.method, target.path, { body });
         if (answer.status === HELD) {
-            const approval = answer.body.approval;
+            const approval = decodeApproval(answer.body?.approval);
             return new Change(false, null, approval, (id) => this.fetchOne(op("approvals.get", id)), () => this.change(target, body, many));
         }
-        return new Change(true, (many ? page(answer) : answer.body), null, undefined, undefined, answer.replayed === true);
+        return new Change(true, (many ? page(answer, target) : decoded(target, answer.body)), null, undefined, undefined, answer.replayed === true);
     }
 }
 export class Findings extends Namespace {

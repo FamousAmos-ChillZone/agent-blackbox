@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:7ea825f23c02cc9dbcde634d45b502f998a77092087bb3aca4020a7d54f1ae8f */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:a43b3411592332b257247c0bce9c4b7bf51cfa6770bb62ef2c52dad579cc663c */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -1684,7 +1684,7 @@ function buildReportQuads(input) {
   const reporter = input.reporter.trim().toLowerCase();
   const { day, literal: dayLit } = dayLiteral(input.ts);
   const values = Object.fromEntries(record.evidence);
-  const fields = (EVIDENCE_FIELDS[record.category] ?? []).filter(([name]) => name in values).map(([name, pred]) => [name, pred, values[name]]);
+  const fields2 = (EVIDENCE_FIELDS[record.category] ?? []).filter(([name]) => name in values).map(([name, pred]) => [name, pred, values[name]]);
   const out = [
     q(subj, RDF_TYPE, iri(BLACKBOX_REPORT_TYPE_IRI)),
     q(subj, BLACKBOX_REPORTS_THREAT_PRED, iri(threat)),
@@ -1694,7 +1694,7 @@ function buildReportQuads(input) {
     q(subj, BLACKBOX_SEVERITY_PRED, literal(record.severity)),
     q(subj, SCHEMA_DATE_MODIFIED, dayLit)
   ];
-  for (const [, pred, value] of fields) out.push(q(subj, pred, literal(value)));
+  for (const [, pred, value] of fields2) out.push(q(subj, pred, literal(value)));
   if (input.signer) {
     const payload = {
       subject: subj,
@@ -1705,7 +1705,7 @@ function buildReportQuads(input) {
       framework: record.framework,
       day
     };
-    for (const [name, , value] of fields) payload[name] = value;
+    for (const [name, , value] of fields2) payload[name] = value;
     out.push(q(subj, BLACKBOX_SIGNED_STATEMENT_PRED, literal(input.signer.sign(REPORT_STATEMENT, payload))));
   }
   return out;
@@ -3165,8 +3165,8 @@ function allSeedPhraseSpans(text2) {
   if (!text2 || !words) return [];
   const spans = seedPhraseSpans(text2, words);
   for (const match of [...text2.matchAll(BASE64_RE)].slice(0, MAX_ENCODED)) {
-    const decoded = decodedText(match[0]);
-    if (decoded && seedPhraseSpans(decoded, words).length) spans.push([match.index ?? 0, (match.index ?? 0) + match[0].length]);
+    const decoded2 = decodedText(match[0]);
+    if (decoded2 && seedPhraseSpans(decoded2, words).length) spans.push([match.index ?? 0, (match.index ?? 0) + match[0].length]);
   }
   const merged2 = [];
   for (const [start, end] of spans.sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
@@ -3986,88 +3986,1589 @@ function readOwnerKey(home) {
   }
 }
 
+// ../../plugins/blackbox/sdk/typescript/dist/decode.js
+function fields(body) {
+  return body !== null && typeof body === "object" && !Array.isArray(body) ? body : {};
+}
+function need(d, name, record) {
+  if (!(name in d))
+    throw new EngineError(`the engine's ${record} has no ${name}`);
+  return d[name];
+}
+function nested(value, decode) {
+  if (Array.isArray(value))
+    return value.map(decode);
+  return value !== null && typeof value === "object" ? decode(value) : value;
+}
+function decodeHealth(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "state": need(d, "state", "Health"),
+    "api": "api" in d ? d["api"] : "",
+    "engine_version": "engine_version" in d ? d["engine_version"] : "",
+    "home": "home" in d ? d["home"] : "",
+    "instance_id": "instance_id" in d ? d["instance_id"] : "",
+    "proof": "proof" in d ? d["proof"] : null
+  };
+}
+function decodeFinding(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "Finding"),
+    "category": need(d, "category", "Finding"),
+    "severity": need(d, "severity", "Finding"),
+    "title": "title" in d ? d["title"] : "",
+    "tier": "tier" in d ? d["tier"] : "custom",
+    "confirmed": "confirmed" in d ? d["confirmed"] : false,
+    "tool": "tool" in d ? d["tool"] : "",
+    "kind": "kind" in d ? d["kind"] : null,
+    "rule": "rule" in d ? d["rule"] : "",
+    "advice": "advice" in d ? d["advice"] : "",
+    "at": "at" in d ? d["at"] : null,
+    "agent": "agent" in d ? d["agent"] : "",
+    "project": "project" in d ? d["project"] : "",
+    "matched": "matched" in d ? d["matched"] : "",
+    "evidence": "evidence" in d ? d["evidence"] : "",
+    "fields": "fields" in d ? d["fields"] : {},
+    "key": "key" in d ? d["key"] : "",
+    "blocking": "blocking" in d ? d["blocking"] : false,
+    "rank": "rank" in d ? d["rank"] : 0,
+    "event": "event" in d ? d["event"] : "",
+    "decision": "decision" in d ? d["decision"] : "",
+    "found_in": "found_in" in d ? d["found_in"] : "",
+    "session": "session" in d ? d["session"] : "",
+    "folder": "folder" in d ? d["folder"] : "",
+    "after_install": "after_install" in d ? d["after_install"] : false,
+    "occurrence": "occurrence" in d ? d["occurrence"] : "",
+    "source": "source" in d ? d["source"] : "heuristic",
+    "host_agent": "host_agent" in d ? d["host_agent"] : ""
+  };
+}
+function decodeVerdict(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "decision": need(d, "decision", "Verdict"),
+    "checked": "checked" in d ? d["checked"] : true,
+    "reason": "reason" in d ? d["reason"] : "",
+    "message": "message" in d ? d["message"] : "",
+    "findings": "findings" in d ? nested(d["findings"], decodeFinding) : [],
+    "overridden": "overridden" in d ? d["overridden"] : false,
+    "ask_id": "ask_id" in d ? d["ask_id"] : null,
+    "doc_url": "doc_url" in d ? d["doc_url"] : ""
+  };
+}
+function decodeCheckRequest(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "tool": need(d, "tool", "CheckRequest"),
+    "args": "args" in d ? d["args"] : {},
+    "cwd": "cwd" in d ? d["cwd"] : "",
+    "agent": "agent" in d ? d["agent"] : null
+  };
+}
+function decodeAskChoice(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "choice": need(d, "choice", "AskChoice"),
+    "label": "label" in d ? d["label"] : ""
+  };
+}
+function decodeAsk(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "Ask"),
+    "agent": need(d, "agent", "Ask"),
+    "capability": need(d, "capability", "Ask"),
+    "what": "what" in d ? d["what"] : "",
+    "state": "state" in d ? d["state"] : "waiting",
+    "asked_at": "asked_at" in d ? d["asked_at"] : 0,
+    "detail": "detail" in d ? d["detail"] : "",
+    "answers": "answers" in d ? nested(d["answers"], decodeAskChoice) : [],
+    "default": "default" in d ? d["default"] : "",
+    "project_choice": "project_choice" in d ? d["project_choice"] : ""
+  };
+}
+function decodeAskRequest(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "capability": need(d, "capability", "AskRequest"),
+    "what": "what" in d ? d["what"] : "",
+    "reason": "reason" in d ? d["reason"] : ""
+  };
+}
+function decodeAskAnswer(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "answer": need(d, "answer", "AskAnswer"),
+    "project": "project" in d ? d["project"] : false
+  };
+}
+function decodeApproval(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "Approval"),
+    "summary": "summary" in d ? d["summary"] : "",
+    "state": "state" in d ? d["state"] : "waiting",
+    "expires_at": "expires_at" in d ? d["expires_at"] : 0,
+    "reasons": "reasons" in d ? d["reasons"] : [],
+    "route": "route" in d ? d["route"] : "",
+    "body_sha256": "body_sha256" in d ? d["body_sha256"] : ""
+  };
+}
+function decodeApprovalAnswer(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "approve": need(d, "approve", "ApprovalAnswer"),
+    "proof": need(d, "proof", "ApprovalAnswer")
+  };
+}
+function decodeApprovalChallenge(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "nonce": need(d, "nonce", "ApprovalChallenge"),
+    "folder": need(d, "folder", "ApprovalChallenge")
+  };
+}
+function decodePermission(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "capability": need(d, "capability", "Permission"),
+    "mode": need(d, "mode", "Permission"),
+    "agent": "agent" in d ? d["agent"] : null,
+    "project": "project" in d ? d["project"] : null
+  };
+}
+function decodePermissionChange(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "capability": need(d, "capability", "PermissionChange"),
+    "mode": need(d, "mode", "PermissionChange"),
+    "agents": "agents" in d ? d["agents"] : [],
+    "project": "project" in d ? d["project"] : null
+  };
+}
+function decodeShieldRow(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "icon": "icon" in d ? d["icon"] : "",
+    "state": "state" in d ? d["state"] : "",
+    "text": "text" in d ? d["text"] : "",
+    "sub": "sub" in d ? d["sub"] : "",
+    "logo": "logo" in d ? d["logo"] : ""
+  };
+}
+function decodeShieldSection(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "title": "title" in d ? d["title"] : "",
+    "help": "help" in d ? d["help"] : "",
+    "rows": "rows" in d ? nested(d["rows"], decodeShieldRow) : []
+  };
+}
+function decodeShieldOption(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "name": need(d, "name", "ShieldOption"),
+    "values": "values" in d ? d["values"] : []
+  };
+}
+function decodeShieldStatus(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "ShieldStatus"),
+    "name": "name" in d ? d["name"] : "",
+    "enabled": "enabled" in d ? d["enabled"] : false,
+    "blocking": "blocking" in d ? d["blocking"] : false,
+    "tagline": "tagline" in d ? d["tagline"] : "",
+    "beta": "beta" in d ? d["beta"] : false,
+    "claims": "claims" in d ? d["claims"] : [],
+    "options": "options" in d ? nested(d["options"], decodeShieldOption) : [],
+    "problems": "problems" in d ? d["problems"] : [],
+    "sections": "sections" in d ? nested(d["sections"], decodeShieldSection) : [],
+    "page": "page" in d ? d["page"] : ""
+  };
+}
+function decodeSshKey(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "user": need(d, "user", "SshKey"),
+    "fingerprint": need(d, "fingerprint", "SshKey"),
+    "key_type": "key_type" in d ? d["key_type"] : "",
+    "comment": "comment" in d ? d["comment"] : "",
+    "approved": "approved" in d ? d["approved"] : false,
+    "cert_authority": "cert_authority" in d ? d["cert_authority"] : false
+  };
+}
+function decodeSshLogin(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "direction": "direction" in d ? d["direction"] : "in",
+    "remote_ip": "remote_ip" in d ? d["remote_ip"] : "",
+    "user": "user" in d ? d["user"] : "",
+    "program": "program" in d ? d["program"] : "",
+    "method": "method" in d ? d["method"] : "",
+    "approved": "approved" in d ? d["approved"] : null
+  };
+}
+function decodeSshUnreadable(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "shown": need(d, "shown", "SshUnreadable"),
+    "why": "why" in d ? d["why"] : "",
+    "text": "text" in d ? d["text"] : ""
+  };
+}
+function decodeSshNote(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "at": need(d, "at", "SshNote"),
+    "text": "text" in d ? d["text"] : "",
+    "kind": "kind" in d ? d["kind"] : ""
+  };
+}
+function decodeSshControl(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "supported": "supported" in d ? d["supported"] : false,
+    "error": "error" in d ? d["error"] : "",
+    "in_effect": "in_effect" in d ? d["in_effect"] : null,
+    "fresh": "fresh" in d ? d["fresh"] : false
+  };
+}
+function decodeSshOrganisation(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "name": need(d, "name", "SshOrganisation"),
+    "level": "level" in d ? d["level"] : null
+  };
+}
+function decodeFreezeStatus(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "frozen": "frozen" in d ? d["frozen"] : false,
+    "since": "since" in d ? d["since"] : null,
+    "reason": "reason" in d ? d["reason"] : "",
+    "level": "level" in d ? d["level"] : "",
+    "organisation": "organisation" in d ? d["organisation"] : "",
+    "in_effect": "in_effect" in d ? d["in_effect"] : false
+  };
+}
+function decodeSshAccessStatus(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "enabled": "enabled" in d ? d["enabled"] : false,
+    "sessions": "sessions" in d ? d["sessions"] : 0,
+    "keys_waiting": "keys_waiting" in d ? d["keys_waiting"] : 0,
+    "level": "level" in d ? d["level"] : "",
+    "effective_level": "effective_level" in d ? d["effective_level"] : "",
+    "levels": "levels" in d ? d["levels"] : [],
+    "organisation": "organisation" in d ? nested(d["organisation"], decodeSshOrganisation) : null,
+    "refused": "refused" in d ? d["refused"] : "",
+    "control": "control" in d ? nested(d["control"], decodeSshControl) : decodeSshControl({}),
+    "keys_complete": "keys_complete" in d ? d["keys_complete"] : true,
+    "keys_reason": "keys_reason" in d ? d["keys_reason"] : "",
+    "keys": "keys" in d ? nested(d["keys"], decodeSshKey) : [],
+    "own_approvals": "own_approvals" in d ? d["own_approvals"] : [],
+    "unreadable": "unreadable" in d ? nested(d["unreadable"], decodeSshUnreadable) : [],
+    "logins": "logins" in d ? nested(d["logins"], decodeSshLogin) : [],
+    "recent": "recent" in d ? nested(d["recent"], decodeSshNote) : [],
+    "freeze": "freeze" in d ? nested(d["freeze"], decodeFreezeStatus) : null
+  };
+}
+function decodeProtectionState(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "stopped": "stopped" in d ? d["stopped"] : false,
+    "since": "since" in d ? d["since"] : null
+  };
+}
+function decodeProtectionChange(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "stopped": need(d, "stopped", "ProtectionChange")
+  };
+}
+function decodeListingAccepted(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "accepted": "accepted" in d ? d["accepted"] : 0,
+    "still_listed": "still_listed" in d ? d["still_listed"] : 0
+  };
+}
+function decodeThreatStatus(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "state": need(d, "state", "ThreatStatus"),
+    "verified_rules": "verified_rules" in d ? d["verified_rules"] : 0,
+    "community_rules": "community_rules" in d ? d["community_rules"] : 0,
+    "last_sync": "last_sync" in d ? d["last_sync"] : null
+  };
+}
+function decodeThreatMatch(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "value": need(d, "value", "ThreatMatch"),
+    "found": "found" in d ? d["found"] : false,
+    "tier": "tier" in d ? d["tier"] : null,
+    "category": "category" in d ? d["category"] : null,
+    "severity": "severity" in d ? d["severity"] : null,
+    "title": "title" in d ? d["title"] : null
+  };
+}
+function decodeNotificationPolicy(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "enabled": "enabled" in d ? d["enabled"] : true,
+    "security": "security" in d ? d["security"] : true,
+    "lifecycle": "lifecycle" in d ? d["lifecycle"] : false,
+    "digest": "digest" in d ? d["digest"] : false
+  };
+}
+function decodeSettings(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "mode": need(d, "mode", "Settings"),
+    "block_severity": "block_severity" in d ? d["block_severity"] : "critical",
+    "notifications": "notifications" in d ? nested(d["notifications"], decodeNotificationPolicy) : decodeNotificationPolicy({}),
+    "conversation_text": "conversation_text" in d ? d["conversation_text"] : "off",
+    "conversation_text_until": "conversation_text_until" in d ? d["conversation_text_until"] : null,
+    "auto_attach": "auto_attach" in d ? d["auto_attach"] : null,
+    "record_prompt_text": "record_prompt_text" in d ? d["record_prompt_text"] : false,
+    "history_days": "history_days" in d ? d["history_days"] : 30
+  };
+}
+function decodeSettingsChange(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "mode": "mode" in d ? d["mode"] : null,
+    "block_severity": "block_severity" in d ? d["block_severity"] : null,
+    "notifications": "notifications" in d ? nested(d["notifications"], decodeNotificationPolicy) : null,
+    "conversation_text": "conversation_text" in d ? d["conversation_text"] : null,
+    "auto_attach": "auto_attach" in d ? d["auto_attach"] : null,
+    "record_prompt_text": "record_prompt_text" in d ? d["record_prompt_text"] : null,
+    "history_days": "history_days" in d ? d["history_days"] : null
+  };
+}
+function decodeEvent(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "cursor": need(d, "cursor", "Event"),
+    "kind": need(d, "kind", "Event"),
+    "at": "at" in d ? d["at"] : 0,
+    "ref": "ref" in d ? d["ref"] : "",
+    "summary": "summary" in d ? d["summary"] : "",
+    "gap_from": "gap_from" in d ? d["gap_from"] : null,
+    "gap_to": "gap_to" in d ? d["gap_to"] : null
+  };
+}
+function decodeJob(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "Job"),
+    "kind": "kind" in d ? d["kind"] : "",
+    "state": "state" in d ? d["state"] : "running",
+    "started_at": "started_at" in d ? d["started_at"] : 0,
+    "finished_at": "finished_at" in d ? d["finished_at"] : null,
+    "error_code": "error_code" in d ? d["error_code"] : null,
+    "progress": "progress" in d ? d["progress"] : null,
+    "message": "message" in d ? d["message"] : ""
+  };
+}
+function decodeHookAnswer(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "decision": "decision" in d ? d["decision"] : "",
+    "message": "message" in d ? d["message"] : "",
+    "note": "note" in d ? d["note"] : "",
+    "recorded": "recorded" in d ? d["recorded"] : false
+  };
+}
+function decodeErrorBody(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "code": need(d, "code", "ErrorBody"),
+    "message": "message" in d ? d["message"] : "",
+    "doc_url": "doc_url" in d ? d["doc_url"] : "",
+    "request_id": "request_id" in d ? d["request_id"] : "",
+    "retryable": "retryable" in d ? d["retryable"] : false,
+    "details": "details" in d ? d["details"] : {},
+    "param": "param" in d ? d["param"] : ""
+  };
+}
+function decodeAgent(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "Agent"),
+    "name": "name" in d ? d["name"] : "",
+    "installed": "installed" in d ? d["installed"] : false,
+    "protected": "protected" in d ? d["protected"] : false,
+    "custom": "custom" in d ? d["custom"] : false,
+    "kind": "kind" in d ? d["kind"] : "",
+    "folder": "folder" in d ? d["folder"] : "",
+    "reason": "reason" in d ? d["reason"] : ""
+  };
+}
+function decodeAgentProtection(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "on": need(d, "on", "AgentProtection")
+  };
+}
+function decodeAgentAction(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "at": need(d, "at", "AgentAction"),
+    "kind": "kind" in d ? d["kind"] : "",
+    "tool": "tool" in d ? d["tool"] : "",
+    "what": "what" in d ? d["what"] : "",
+    "verdict": "verdict" in d ? d["verdict"] : "",
+    "reason": "reason" in d ? d["reason"] : "",
+    "late": "late" in d ? d["late"] : false,
+    "entry_id": "entry_id" in d ? d["entry_id"] : ""
+  };
+}
+function decodeAgentInstance(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "AgentInstance"),
+    "agent": need(d, "agent", "AgentInstance"),
+    "kind": need(d, "kind", "AgentInstance"),
+    "status": need(d, "status", "AgentInstance"),
+    "started": "started" in d ? d["started"] : 0,
+    "last": "last" in d ? d["last"] : 0,
+    "ended": "ended" in d ? d["ended"] : null,
+    "end_reason": "end_reason" in d ? d["end_reason"] : "",
+    "parent": "parent" in d ? d["parent"] : "",
+    "sub_agents": "sub_agents" in d ? d["sub_agents"] : [],
+    "project": "project" in d ? d["project"] : "",
+    "task": "task" in d ? d["task"] : "",
+    "model": "model" in d ? d["model"] : "",
+    "launch": "launch" in d ? d["launch"] : "",
+    "protection": "protection" in d ? d["protection"] : "hooks",
+    "protection_label": "protection_label" in d ? d["protection_label"] : "",
+    "waiting_for": "waiting_for" in d ? d["waiting_for"] : "",
+    "checked": "checked" in d ? d["checked"] : 0,
+    "refused": "refused" in d ? d["refused"] : 0,
+    "flagged": "flagged" in d ? d["flagged"] : 0,
+    "too_late": "too_late" in d ? d["too_late"] : 0,
+    "last_action": "last_action" in d ? d["last_action"] : "",
+    "root_note": "root_note" in d ? d["root_note"] : "",
+    "type": "type" in d ? d["type"] : "",
+    "prompts": "prompts" in d ? d["prompts"] : 0,
+    "latest_action": "latest_action" in d ? nested(d["latest_action"], decodeAgentAction) : null,
+    "cwd": "cwd" in d ? d["cwd"] : "",
+    "profile": "profile" in d ? d["profile"] : "",
+    "agent_name": "agent_name" in d ? d["agent_name"] : ""
+  };
+}
+function decodeAgentCoverage(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "agent": need(d, "agent", "AgentCoverage"),
+    "name": "name" in d ? d["name"] : "",
+    "state": "state" in d ? d["state"] : "",
+    "detail": "detail" in d ? d["detail"] : "",
+    "last_event": "last_event" in d ? d["last_event"] : null,
+    "events": "events" in d ? d["events"] : 0,
+    "unprotected_runs": "unprotected_runs" in d ? d["unprotected_runs"] : 0
+  };
+}
+function decodeAgentProblem(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "kind": need(d, "kind", "AgentProblem"),
+    "file": "file" in d ? d["file"] : "",
+    "detail": "detail" in d ? d["detail"] : "",
+    "fixable": "fixable" in d ? d["fixable"] : false
+  };
+}
+function decodeAgentProfile(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "agent": need(d, "agent", "AgentProfile"),
+    "home": need(d, "home", "AgentProfile"),
+    "config": "config" in d ? d["config"] : "",
+    "default": "default" in d ? d["default"] : true,
+    "hooked": "hooked" in d ? d["hooked"] : false,
+    "problems": "problems" in d ? nested(d["problems"], decodeAgentProblem) : []
+  };
+}
+function decodeAgentProcess(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "pid": need(d, "pid", "AgentProcess"),
+    "found": "found" in d ? d["found"] : false,
+    "agent": "agent" in d ? d["agent"] : "",
+    "instance": "instance" in d ? d["instance"] : "",
+    "sub_agent": "sub_agent" in d ? d["sub_agent"] : "",
+    "agent_pid": "agent_pid" in d ? d["agent_pid"] : 0,
+    "folder": "folder" in d ? d["folder"] : "",
+    "path": "path" in d ? d["path"] : "",
+    "signer_kind": "signer_kind" in d ? d["signer_kind"] : "",
+    "signer": "signer" in d ? d["signer"] : "",
+    "team": "team" in d ? d["team"] : "",
+    "verified": "verified" in d ? d["verified"] : null,
+    "notarised": "notarised" in d ? d["notarised"] : false,
+    "sandboxed": "sandboxed" in d ? d["sandboxed"] : null,
+    "app_sandbox": "app_sandbox" in d ? d["app_sandbox"] : null
+  };
+}
+function decodeAgentFacet(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "AgentFacet"),
+    "name": "name" in d ? d["name"] : ""
+  };
+}
+function decodeAgentHistoryFacets(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "agents": "agents" in d ? nested(d["agents"], decodeAgentFacet) : [],
+    "projects": "projects" in d ? d["projects"] : []
+  };
+}
+function decodeAgentInstructionFile(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "path": need(d, "path", "AgentInstructionFile"),
+    "scope": "scope" in d ? d["scope"] : "",
+    "size": "size" in d ? d["size"] : 0,
+    "modified": "modified" in d ? d["modified"] : 0,
+    "text": "text" in d ? d["text"] : "",
+    "truncated": "truncated" in d ? d["truncated"] : false
+  };
+}
+function decodeAgentScopeSettings(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "path": need(d, "path", "AgentScopeSettings"),
+    "scope": "scope" in d ? d["scope"] : "",
+    "permission_mode": "permission_mode" in d ? d["permission_mode"] : "",
+    "allowed": "allowed" in d ? d["allowed"] : [],
+    "denied": "denied" in d ? d["denied"] : [],
+    "env_names": "env_names" in d ? d["env_names"] : [],
+    "model": "model" in d ? d["model"] : "",
+    "blackbox_hooks": "blackbox_hooks" in d ? d["blackbox_hooks"] : 0,
+    "other_hooks": "other_hooks" in d ? d["other_hooks"] : 0,
+    "hooks_off": "hooks_off" in d ? d["hooks_off"] : false,
+    "skips_prompts": "skips_prompts" in d ? d["skips_prompts"] : [],
+    "unloadable": "unloadable" in d ? d["unloadable"] : []
+  };
+}
+function decodeAgentMcpServer(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "name": need(d, "name", "AgentMcpServer"),
+    "source": "source" in d ? d["source"] : "",
+    "launch": "launch" in d ? d["launch"] : ""
+  };
+}
+function decodeAgentProfileDetail(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "agent": need(d, "agent", "AgentProfileDetail"),
+    "name": "name" in d ? d["name"] : "",
+    "home": "home" in d ? d["home"] : "",
+    "project": "project" in d ? d["project"] : "",
+    "program": "program" in d ? d["program"] : "",
+    "version": "version" in d ? d["version"] : "",
+    "signature": "signature" in d ? d["signature"] : "",
+    "signer_kind": "signer_kind" in d ? d["signer_kind"] : "",
+    "signer": "signer" in d ? d["signer"] : "",
+    "team": "team" in d ? d["team"] : "",
+    "verified": "verified" in d ? d["verified"] : null,
+    "notarised": "notarised" in d ? d["notarised"] : false,
+    "signature_pending": "signature_pending" in d ? d["signature_pending"] : false,
+    "sessions_path": "sessions_path" in d ? d["sessions_path"] : "",
+    "sessions_exist": "sessions_exist" in d ? d["sessions_exist"] : false,
+    "running_flags": "running_flags" in d ? d["running_flags"] : [],
+    "instructions": "instructions" in d ? nested(d["instructions"], decodeAgentInstructionFile) : [],
+    "settings": "settings" in d ? nested(d["settings"], decodeAgentScopeSettings) : [],
+    "mcp_servers": "mcp_servers" in d ? nested(d["mcp_servers"], decodeAgentMcpServer) : [],
+    "definitions": "definitions" in d ? d["definitions"] : [],
+    "risks": "risks" in d ? d["risks"] : []
+  };
+}
+function decodeAttachedAgent(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "kind": need(d, "kind", "AttachedAgent"),
+    "target": "target" in d ? d["target"] : "",
+    "label": "label" in d ? d["label"] : "",
+    "seq": "seq" in d ? d["seq"] : 0,
+    "at": "at" in d ? d["at"] : 0
+  };
+}
+function decodeAgentAttachCoverage(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "auto_attach": "auto_attach" in d ? d["auto_attach"] : null,
+    "unprotected": "unprotected" in d ? nested(d["unprotected"], decodeAttachedAgent) : [],
+    "recent": "recent" in d ? nested(d["recent"], decodeAttachedAgent) : []
+  };
+}
+function decodeAgentProtectAll(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "protected": "protected" in d ? d["protected"] : 0,
+    "errors": "errors" in d ? d["errors"] : []
+  };
+}
+function decodeConnectedAgent(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "kind": need(d, "kind", "ConnectedAgent"),
+    "folder": "folder" in d ? d["folder"] : "",
+    "label": "label" in d ? d["label"] : "",
+    "active": "active" in d ? d["active"] : false,
+    "findings": "findings" in d ? d["findings"] : 0,
+    "local": "local" in d ? d["local"] : false,
+    "blackbox_host": "blackbox_host" in d ? d["blackbox_host"] : false,
+    "dashboard_managed": "dashboard_managed" in d ? d["dashboard_managed"] : false
+  };
+}
+function decodeAgentUnprotectedRun(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "pid": need(d, "pid", "AgentUnprotectedRun"),
+    "agent": need(d, "agent", "AgentUnprotectedRun"),
+    "name": "name" in d ? d["name"] : "",
+    "launch": "launch" in d ? d["launch"] : "",
+    "profile": "profile" in d ? d["profile"] : "",
+    "started": "started" in d ? d["started"] : 0,
+    "folder": "folder" in d ? d["folder"] : "",
+    "reason": "reason" in d ? d["reason"] : ""
+  };
+}
+function decodeConversationTurn(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "role": "role" in d ? d["role"] : "user",
+    "text": "text" in d ? d["text"] : ""
+  };
+}
+function decodeFindingConversation(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "finding": "finding" in d ? nested(d["finding"], decodeFinding) : decodeFinding({}),
+    "included": "included" in d ? d["included"] : false,
+    "conversation": "conversation" in d ? nested(d["conversation"], decodeConversationTurn) : [],
+    "tool_input": "tool_input" in d ? d["tool_input"] : "",
+    "tool_result": "tool_result" in d ? d["tool_result"] : "",
+    "truncated": "truncated" in d ? d["truncated"] : false
+  };
+}
+function decodeKeptPrompt(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "instance": need(d, "instance", "KeptPrompt"),
+    "entry": need(d, "entry", "KeptPrompt"),
+    "at": "at" in d ? d["at"] : 0,
+    "text": "text" in d ? d["text"] : ""
+  };
+}
+function decodeWatchSuggestion(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "suggested": "suggested" in d ? d["suggested"] : false,
+    "kind": "kind" in d ? d["kind"] : "",
+    "value": "value" in d ? d["value"] : "",
+    "note": "note" in d ? d["note"] : ""
+  };
+}
+function decodeThreatRule(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "identifier": need(d, "identifier", "ThreatRule"),
+    "tier": "tier" in d ? d["tier"] : "verified",
+    "category": "category" in d ? d["category"] : "",
+    "kind": "kind" in d ? d["kind"] : "",
+    "description": "description" in d ? d["description"] : "",
+    "references": "references" in d ? d["references"] : [],
+    "ecosystem": "ecosystem" in d ? d["ecosystem"] : "",
+    "package": "package" in d ? d["package"] : "",
+    "version": "version" in d ? d["version"] : "",
+    "fixed_version": "fixed_version" in d ? d["fixed_version"] : "",
+    "owasp": "owasp" in d ? d["owasp"] : "",
+    "tool": "tool" in d ? d["tool"] : "",
+    "arg_shape": "arg_shape" in d ? d["arg_shape"] : "",
+    "file_category": "file_category" in d ? d["file_category"] : "",
+    "ioc_type": "ioc_type" in d ? d["ioc_type"] : "",
+    "source_id": "source_id" in d ? d["source_id"] : "",
+    "skill": "skill" in d ? d["skill"] : "",
+    "skill_version": "skill_version" in d ? d["skill_version"] : "",
+    "danger_shape": "danger_shape" in d ? d["danger_shape"] : "",
+    "sources": "sources" in d ? d["sources"] : [],
+    "contributor": "contributor" in d ? d["contributor"] : "",
+    "modified": "modified" in d ? d["modified"] : ""
+  };
+}
+function decodeShieldEventFact(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "label": need(d, "label", "ShieldEventFact"),
+    "value": "value" in d ? d["value"] : "",
+    "mono": "mono" in d ? d["mono"] : false
+  };
+}
+function decodeShieldEventStep(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "type": need(d, "type", "ShieldEventStep"),
+    "at": "at" in d ? d["at"] : 0,
+    "tool": "tool" in d ? d["tool"] : "",
+    "label": "label" in d ? d["label"] : "",
+    "result": "result" in d ? d["result"] : "",
+    "threats": "threats" in d ? d["threats"] : [],
+    "threat_titles": "threat_titles" in d ? d["threat_titles"] : [],
+    "this": "this" in d ? d["this"] : false
+  };
+}
+function decodeShieldEventSession(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": "id" in d ? d["id"] : "",
+    "agent": "agent" in d ? d["agent"] : "",
+    "model": "model" in d ? d["model"] : "",
+    "start": "start" in d ? d["start"] : "",
+    "end": "end" in d ? d["end"] : "",
+    "status": "status" in d ? d["status"] : "",
+    "steps": "steps" in d ? d["steps"] : 0
+  };
+}
+function decodeShieldEvent(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "at": need(d, "at", "ShieldEvent"),
+    "identifier": need(d, "identifier", "ShieldEvent"),
+    "title": "title" in d ? d["title"] : "",
+    "severity": "severity" in d ? d["severity"] : "",
+    "outcome": "outcome" in d ? d["outcome"] : "",
+    "tool": "tool" in d ? d["tool"] : "",
+    "command": "command" in d ? d["command"] : "",
+    "asked": "asked" in d ? d["asked"] : "",
+    "logo": "logo" in d ? d["logo"] : "",
+    "story": "story" in d ? d["story"] : "",
+    "session": "session" in d ? nested(d["session"], decodeShieldEventSession) : decodeShieldEventSession({}),
+    "what_to_do": "what_to_do" in d ? d["what_to_do"] : [],
+    "facts": "facts" in d ? nested(d["facts"], decodeShieldEventFact) : [],
+    "timeline": "timeline" in d ? nested(d["timeline"], decodeShieldEventStep) : [],
+    "event_id": "event_id" in d ? d["event_id"] : ""
+  };
+}
+function decodeProtectedItem(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "item": need(d, "item", "ProtectedItem"),
+    "kind": need(d, "kind", "ProtectedItem"),
+    "exists": "exists" in d ? d["exists"] : false,
+    "hits": "hits" in d ? d["hits"] : 0,
+    "built_in": "built_in" in d ? d["built_in"] : false,
+    "enforced": "enforced" in d ? d["enforced"] : false
+  };
+}
+function decodeFileRefusal(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "at": need(d, "at", "FileRefusal"),
+    "kind": need(d, "kind", "FileRefusal"),
+    "item": need(d, "item", "FileRefusal"),
+    "path": need(d, "path", "FileRefusal"),
+    "route": "route" in d ? d["route"] : "",
+    "agent": "agent" in d ? d["agent"] : "",
+    "tool": "tool" in d ? d["tool"] : "",
+    "decision": "decision" in d ? d["decision"] : "",
+    "instance": "instance" in d ? d["instance"] : "",
+    "sub_agent": "sub_agent" in d ? d["sub_agent"] : ""
+  };
+}
+function decodeFileChange(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "cursor": need(d, "cursor", "FileChange"),
+    "at": need(d, "at", "FileChange"),
+    "path": need(d, "path", "FileChange"),
+    "kind": need(d, "kind", "FileChange"),
+    "item": need(d, "item", "FileChange"),
+    "scope": need(d, "scope", "FileChange"),
+    "program": "program" in d ? d["program"] : ""
+  };
+}
+function decodeSandboxLayer(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "layer": need(d, "layer", "SandboxLayer"),
+    "enforced": need(d, "enforced", "SandboxLayer"),
+    "note": "note" in d ? d["note"] : ""
+  };
+}
+function decodeSandboxLaunch(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "launch": need(d, "launch", "SandboxLaunch"),
+    "covered": "covered" in d ? d["covered"] : false,
+    "how": "how" in d ? d["how"] : ""
+  };
+}
+function decodeSandboxAgent(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "SandboxAgent"),
+    "name": need(d, "name", "SandboxAgent"),
+    "commands": "commands" in d ? d["commands"] : [],
+    "sandboxed": "sandboxed" in d ? d["sandboxed"] : false,
+    "launcher": "launcher" in d ? d["launcher"] : false,
+    "protection": "protection" in d ? d["protection"] : "hooks",
+    "protection_note": "protection_note" in d ? d["protection_note"] : ""
+  };
+}
+function decodeSandboxApp(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "SandboxApp"),
+    "name": need(d, "name", "SandboxApp"),
+    "installed": "installed" in d ? d["installed"] : false,
+    "note": "note" in d ? d["note"] : ""
+  };
+}
+function decodeSandboxStatus(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "unavailable": "unavailable" in d ? d["unavailable"] : "",
+    "layers": "layers" in d ? nested(d["layers"], decodeSandboxLayer) : [],
+    "profile": "profile" in d ? d["profile"] : "",
+    "on_path": "on_path" in d ? d["on_path"] : false,
+    "restart_note": "restart_note" in d ? d["restart_note"] : "",
+    "agents": "agents" in d ? nested(d["agents"], decodeSandboxAgent) : [],
+    "coverage": "coverage" in d ? nested(d["coverage"], decodeSandboxLaunch) : [],
+    "apps": "apps" in d ? nested(d["apps"], decodeSandboxApp) : []
+  };
+}
+function decodeProtectRequest(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "path": need(d, "path", "ProtectRequest")
+  };
+}
+function decodeOpenInSandbox(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "app": need(d, "app", "OpenInSandbox")
+  };
+}
+function decodeSandboxOpened(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "message": "message" in d ? d["message"] : ""
+  };
+}
+function decodeAskHeldBack(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "agent": "agent" in d ? d["agent"] : "",
+    "instance": "instance" in d ? d["instance"] : "",
+    "capability": "capability" in d ? d["capability"] : "",
+    "asked": "asked" in d ? d["asked"] : 0,
+    "until": "until" in d ? d["until"] : 0,
+    "text": "text" in d ? d["text"] : ""
+  };
+}
+function decodeCataloguePermission(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "CataloguePermission"),
+    "name": need(d, "name", "CataloguePermission"),
+    "unlocks": "unlocks" in d ? d["unlocks"] : "",
+    "when_blocked": "when_blocked" in d ? d["when_blocked"] : "",
+    "cost": "cost" in d ? d["cost"] : "",
+    "default": "default" in d ? d["default"] : "block",
+    "modes": "modes" in d ? d["modes"] : [],
+    "mode": "mode" in d ? d["mode"] : "block",
+    "set_here": "set_here" in d ? d["set_here"] : false,
+    "applies": "applies" in d ? d["applies"] : "now",
+    "applies_line": "applies_line" in d ? d["applies_line"] : "",
+    "controllable": "controllable" in d ? d["controllable"] : true,
+    "note": "note" in d ? d["note"] : ""
+  };
+}
+function decodePermissionRule(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "permission": need(d, "permission", "PermissionRule"),
+    "mode": need(d, "mode", "PermissionRule"),
+    "agent": "agent" in d ? d["agent"] : "",
+    "project": "project" in d ? d["project"] : "",
+    "project_shown": "project_shown" in d ? d["project_shown"] : "",
+    "target": "target" in d ? d["target"] : "",
+    "ports": "ports" in d ? d["ports"] : []
+  };
+}
+function decodeFolderRule(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "path": need(d, "path", "FolderRule"),
+    "access": need(d, "access", "FolderRule"),
+    "agent": "agent" in d ? d["agent"] : "",
+    "project": "project" in d ? d["project"] : "",
+    "path_shown": "path_shown" in d ? d["path_shown"] : "",
+    "project_shown": "project_shown" in d ? d["project_shown"] : ""
+  };
+}
+function decodeUnreadRule(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "UnreadRule"),
+    "list": need(d, "list", "UnreadRule"),
+    "text": "text" in d ? d["text"] : "",
+    "why": "why" in d ? d["why"] : ""
+  };
+}
+function decodeOpenPlace(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "path": need(d, "path", "OpenPlace"),
+    "path_shown": "path_shown" in d ? d["path_shown"] : "",
+    "refused": "refused" in d ? d["refused"] : false
+  };
+}
+function decodeRestartNeeded(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "instance": need(d, "instance", "RestartNeeded"),
+    "agent": "agent" in d ? d["agent"] : "",
+    "name": "name" in d ? d["name"] : "",
+    "note": "note" in d ? d["note"] : ""
+  };
+}
+function decodeNamedRule(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "name": need(d, "name", "NamedRule"),
+    "why": "why" in d ? d["why"] : "",
+    "permission": "permission" in d ? d["permission"] : ""
+  };
+}
+function decodeScopeAgent(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "ScopeAgent"),
+    "name": "name" in d ? d["name"] : "",
+    "sandboxed": "sandboxed" in d ? d["sandboxed"] : false
+  };
+}
+function decodePermissionCatalogue(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "scope_agent": "scope_agent" in d ? d["scope_agent"] : "",
+    "scope_project": "scope_project" in d ? d["scope_project"] : "",
+    "scope_words": "scope_words" in d ? d["scope_words"] : "",
+    "sandbox_unavailable": "sandbox_unavailable" in d ? d["sandbox_unavailable"] : "",
+    "loosening_note": "loosening_note" in d ? d["loosening_note"] : "",
+    "permissions": "permissions" in d ? nested(d["permissions"], decodeCataloguePermission) : [],
+    "rules": "rules" in d ? nested(d["rules"], decodePermissionRule) : [],
+    "folders": "folders" in d ? nested(d["folders"], decodeFolderRule) : [],
+    "unread": "unread" in d ? nested(d["unread"], decodeUnreadRule) : [],
+    "open_places": "open_places" in d ? nested(d["open_places"], decodeOpenPlace) : [],
+    "not_closed": "not_closed" in d ? nested(d["not_closed"], decodeOpenPlace) : [],
+    "restart_needed": "restart_needed" in d ? nested(d["restart_needed"], decodeRestartNeeded) : [],
+    "always_on": "always_on" in d ? nested(d["always_on"], decodeNamedRule) : [],
+    "always_blocked": "always_blocked" in d ? nested(d["always_blocked"], decodeNamedRule) : [],
+    "never": "never" in d ? nested(d["never"], decodeNamedRule) : [],
+    "not_controllable": "not_controllable" in d ? nested(d["not_controllable"], decodeNamedRule) : [],
+    "scope_agents": "scope_agents" in d ? nested(d["scope_agents"], decodeScopeAgent) : []
+  };
+}
+function decodePermissionClear(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "permission": "permission" in d ? d["permission"] : "",
+    "agent": "agent" in d ? d["agent"] : "",
+    "project": "project" in d ? d["project"] : "",
+    "target": "target" in d ? d["target"] : "",
+    "row": "row" in d ? d["row"] : ""
+  };
+}
+function decodeFolderClear(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "path": "path" in d ? d["path"] : "",
+    "agent": "agent" in d ? d["agent"] : "",
+    "project": "project" in d ? d["project"] : "",
+    "row": "row" in d ? d["row"] : ""
+  };
+}
+function decodeOpenPlaceChange(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "path": "path" in d ? d["path"] : "",
+    "row": "row" in d ? d["row"] : ""
+  };
+}
+function decodeAgentStop(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "instance": need(d, "instance", "AgentStop")
+  };
+}
+function decodeDiskUse(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "mount": need(d, "mount", "DiskUse"),
+    "percent": "percent" in d ? d["percent"] : 0
+  };
+}
+function decodeSystemStatus(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "taken_at": "taken_at" in d ? d["taken_at"] : 0,
+    "cpu_percent": "cpu_percent" in d ? d["cpu_percent"] : 0,
+    "memory_percent": "memory_percent" in d ? d["memory_percent"] : 0,
+    "disks": "disks" in d ? nested(d["disks"], decodeDiskUse) : [],
+    "uptime_seconds": "uptime_seconds" in d ? d["uptime_seconds"] : 0
+  };
+}
+function decodeAppConnection(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "remote_ip": need(d, "remote_ip", "AppConnection"),
+    "remote_port": "remote_port" in d ? d["remote_port"] : 0,
+    "direction": "direction" in d ? d["direction"] : "out",
+    "local": "local" in d ? d["local"] : false,
+    "threat": "threat" in d ? d["threat"] : ""
+  };
+}
+function decodeAppTraffic(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "name": need(d, "name", "AppTraffic"),
+    "agent": "agent" in d ? d["agent"] : "",
+    "connections": "connections" in d ? nested(d["connections"], decodeAppConnection) : []
+  };
+}
+function decodeNetworkTraffic(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "taken_at": "taken_at" in d ? d["taken_at"] : 0,
+    "available": "available" in d ? d["available"] : true,
+    "reason": "reason" in d ? d["reason"] : "",
+    "rate_in": "rate_in" in d ? d["rate_in"] : 0,
+    "rate_out": "rate_out" in d ? d["rate_out"] : 0,
+    "local_rate_in": "local_rate_in" in d ? d["local_rate_in"] : 0,
+    "local_rate_out": "local_rate_out" in d ? d["local_rate_out"] : 0,
+    "apps": "apps" in d ? nested(d["apps"], decodeAppTraffic) : []
+  };
+}
+function decodePublicList(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "PublicList"),
+    "name": "name" in d ? d["name"] : "",
+    "names": "names" in d ? d["names"] : 0,
+    "problem": "problem" in d ? d["problem"] : "",
+    "refused": "refused" in d ? d["refused"] : false,
+    "copy_date": "copy_date" in d ? d["copy_date"] : ""
+  };
+}
+function decodeBruteForce(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "enabled": "enabled" in d ? d["enabled"] : false,
+    "failures": "failures" in d ? d["failures"] : 0,
+    "window_minutes": "window_minutes" in d ? d["window_minutes"] : 0,
+    "block_minutes": "block_minutes" in d ? d["block_minutes"] : 0
+  };
+}
+function decodeAutoBlock(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "in_force": "in_force" in d ? d["in_force"] : false,
+    "because": "because" in d ? d["because"] : ""
+  };
+}
+function decodeBlockedAddress(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "ip": need(d, "ip", "BlockedAddress"),
+    "reason": "reason" in d ? d["reason"] : "",
+    "until": "until" in d ? d["until"] : 0
+  };
+}
+function decodeFailedLogin(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "ip": need(d, "ip", "FailedLogin"),
+    "count": "count" in d ? d["count"] : 0,
+    "users": "users" in d ? d["users"] : [],
+    "last": "last" in d ? d["last"] : 0
+  };
+}
+function decodeRemoteAccess(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "watching": "watching" in d ? d["watching"] : false,
+    "lock": "lock" in d ? d["lock"] : false,
+    "brute_force": "brute_force" in d ? nested(d["brute_force"], decodeBruteForce) : decodeBruteForce({}),
+    "auto_block": "auto_block" in d ? nested(d["auto_block"], decodeAutoBlock) : decodeAutoBlock({}),
+    "blocked": "blocked" in d ? nested(d["blocked"], decodeBlockedAddress) : [],
+    "failed_logins": "failed_logins" in d ? nested(d["failed_logins"], decodeFailedLogin) : []
+  };
+}
+function decodeRemoteLock(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "lock": "lock" in d ? d["lock"] : false,
+    "brute_force": "brute_force" in d ? nested(d["brute_force"], decodeBruteForce) : decodeBruteForce({}),
+    "blocked": "blocked" in d ? nested(d["blocked"], decodeBlockedAddress) : []
+  };
+}
+function decodeSshSettingsChange(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "level": "level" in d ? d["level"] : null,
+    "remove_unreadable": "remove_unreadable" in d ? d["remove_unreadable"] : []
+  };
+}
+function decodeSshKeyApproval(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "fingerprint": need(d, "fingerprint", "SshKeyApproval"),
+    "users": "users" in d ? d["users"] : []
+  };
+}
+function decodeSshKeyChoice(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "fingerprint": need(d, "fingerprint", "SshKeyChoice")
+  };
+}
+function decodeSshKeyRemoval(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "user": need(d, "user", "SshKeyRemoval"),
+    "fingerprint": need(d, "fingerprint", "SshKeyRemoval")
+  };
+}
+function decodeSshKeyRemovalRequested(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "requested": "requested" in d ? d["requested"] : true
+  };
+}
+function decodeListSizeAcceptance(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "list": need(d, "list", "ListSizeAcceptance")
+  };
+}
+function decodeRemoteSettingsChange(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "lock": "lock" in d ? d["lock"] : null,
+    "brute_force_enabled": "brute_force_enabled" in d ? d["brute_force_enabled"] : null
+  };
+}
+function decodeAddressUnblock(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "ip": need(d, "ip", "AddressUnblock")
+  };
+}
+function decodeFreeze(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "reason": "reason" in d ? d["reason"] : "",
+    "auto_release_seconds": "auto_release_seconds" in d ? d["auto_release_seconds"] : 0
+  };
+}
+function decodeUnfreeze(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "by": "by" in d ? d["by"] : "local",
+    "release_code": "release_code" in d ? d["release_code"] : "",
+    "signature_hex": "signature_hex" in d ? d["signature_hex"] : "",
+    "command_id": "command_id" in d ? d["command_id"] : "",
+    "expires_at": "expires_at" in d ? d["expires_at"] : 0,
+    "machine_id": "machine_id" in d ? d["machine_id"] : ""
+  };
+}
+function decodeShieldSettingOption(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "ShieldSettingOption"),
+    "name": "name" in d ? d["name"] : "",
+    "status": "status" in d ? d["status"] : "",
+    "logo": "logo" in d ? d["logo"] : "",
+    "note": "note" in d ? d["note"] : ""
+  };
+}
+function decodeShieldSettingField(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "key": need(d, "key", "ShieldSettingField"),
+    "kind": need(d, "kind", "ShieldSettingField"),
+    "label": "label" in d ? d["label"] : "",
+    "help": "help" in d ? d["help"] : "",
+    "options": "options" in d ? nested(d["options"], decodeShieldSettingOption) : [],
+    "pattern": "pattern" in d ? d["pattern"] : "",
+    "guards_key_places": "guards_key_places" in d ? d["guards_key_places"] : false
+  };
+}
+function decodeShieldSettingValues(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "key": need(d, "key", "ShieldSettingValues"),
+    "values": "values" in d ? d["values"] : []
+  };
+}
+function decodeShieldSettingUnread(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "option": need(d, "option", "ShieldSettingUnread"),
+    "text": "text" in d ? d["text"] : "",
+    "shown": "shown" in d ? d["shown"] : "",
+    "why": "why" in d ? d["why"] : ""
+  };
+}
+function decodeShieldSettingsForm(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "id": need(d, "id", "ShieldSettingsForm"),
+    "enabled": "enabled" in d ? d["enabled"] : false,
+    "fields": "fields" in d ? nested(d["fields"], decodeShieldSettingField) : [],
+    "values": "values" in d ? nested(d["values"], decodeShieldSettingValues) : [],
+    "problems": "problems" in d ? d["problems"] : [],
+    "unreadable": "unreadable" in d ? nested(d["unreadable"], decodeShieldSettingUnread) : []
+  };
+}
+function decodeShieldSettingsChange(body) {
+  const d = fields(body);
+  return {
+    ...d,
+    "enabled": "enabled" in d ? d["enabled"] : null,
+    "values": "values" in d ? nested(d["values"], decodeShieldSettingValues) : [],
+    "remove_unreadable": "remove_unreadable" in d ? nested(d["remove_unreadable"], decodeShieldSettingValues) : []
+  };
+}
+var DECODERS2 = {
+  Health: decodeHealth,
+  Finding: decodeFinding,
+  Verdict: decodeVerdict,
+  CheckRequest: decodeCheckRequest,
+  AskChoice: decodeAskChoice,
+  Ask: decodeAsk,
+  AskRequest: decodeAskRequest,
+  AskAnswer: decodeAskAnswer,
+  Approval: decodeApproval,
+  ApprovalAnswer: decodeApprovalAnswer,
+  ApprovalChallenge: decodeApprovalChallenge,
+  Permission: decodePermission,
+  PermissionChange: decodePermissionChange,
+  ShieldRow: decodeShieldRow,
+  ShieldSection: decodeShieldSection,
+  ShieldOption: decodeShieldOption,
+  ShieldStatus: decodeShieldStatus,
+  SshKey: decodeSshKey,
+  SshLogin: decodeSshLogin,
+  SshUnreadable: decodeSshUnreadable,
+  SshNote: decodeSshNote,
+  SshControl: decodeSshControl,
+  SshOrganisation: decodeSshOrganisation,
+  FreezeStatus: decodeFreezeStatus,
+  SshAccessStatus: decodeSshAccessStatus,
+  ProtectionState: decodeProtectionState,
+  ProtectionChange: decodeProtectionChange,
+  ListingAccepted: decodeListingAccepted,
+  ThreatStatus: decodeThreatStatus,
+  ThreatMatch: decodeThreatMatch,
+  NotificationPolicy: decodeNotificationPolicy,
+  Settings: decodeSettings,
+  SettingsChange: decodeSettingsChange,
+  Event: decodeEvent,
+  Job: decodeJob,
+  HookAnswer: decodeHookAnswer,
+  ErrorBody: decodeErrorBody,
+  Agent: decodeAgent,
+  AgentProtection: decodeAgentProtection,
+  AgentAction: decodeAgentAction,
+  AgentInstance: decodeAgentInstance,
+  AgentCoverage: decodeAgentCoverage,
+  AgentProblem: decodeAgentProblem,
+  AgentProfile: decodeAgentProfile,
+  AgentProcess: decodeAgentProcess,
+  AgentFacet: decodeAgentFacet,
+  AgentHistoryFacets: decodeAgentHistoryFacets,
+  AgentInstructionFile: decodeAgentInstructionFile,
+  AgentScopeSettings: decodeAgentScopeSettings,
+  AgentMcpServer: decodeAgentMcpServer,
+  AgentProfileDetail: decodeAgentProfileDetail,
+  AttachedAgent: decodeAttachedAgent,
+  AgentAttachCoverage: decodeAgentAttachCoverage,
+  AgentProtectAll: decodeAgentProtectAll,
+  ConnectedAgent: decodeConnectedAgent,
+  AgentUnprotectedRun: decodeAgentUnprotectedRun,
+  ConversationTurn: decodeConversationTurn,
+  FindingConversation: decodeFindingConversation,
+  KeptPrompt: decodeKeptPrompt,
+  WatchSuggestion: decodeWatchSuggestion,
+  ThreatRule: decodeThreatRule,
+  ShieldEventFact: decodeShieldEventFact,
+  ShieldEventStep: decodeShieldEventStep,
+  ShieldEventSession: decodeShieldEventSession,
+  ShieldEvent: decodeShieldEvent,
+  ProtectedItem: decodeProtectedItem,
+  FileRefusal: decodeFileRefusal,
+  FileChange: decodeFileChange,
+  SandboxLayer: decodeSandboxLayer,
+  SandboxLaunch: decodeSandboxLaunch,
+  SandboxAgent: decodeSandboxAgent,
+  SandboxApp: decodeSandboxApp,
+  SandboxStatus: decodeSandboxStatus,
+  ProtectRequest: decodeProtectRequest,
+  OpenInSandbox: decodeOpenInSandbox,
+  SandboxOpened: decodeSandboxOpened,
+  AskHeldBack: decodeAskHeldBack,
+  CataloguePermission: decodeCataloguePermission,
+  PermissionRule: decodePermissionRule,
+  FolderRule: decodeFolderRule,
+  UnreadRule: decodeUnreadRule,
+  OpenPlace: decodeOpenPlace,
+  RestartNeeded: decodeRestartNeeded,
+  NamedRule: decodeNamedRule,
+  ScopeAgent: decodeScopeAgent,
+  PermissionCatalogue: decodePermissionCatalogue,
+  PermissionClear: decodePermissionClear,
+  FolderClear: decodeFolderClear,
+  OpenPlaceChange: decodeOpenPlaceChange,
+  AgentStop: decodeAgentStop,
+  DiskUse: decodeDiskUse,
+  SystemStatus: decodeSystemStatus,
+  AppConnection: decodeAppConnection,
+  AppTraffic: decodeAppTraffic,
+  NetworkTraffic: decodeNetworkTraffic,
+  PublicList: decodePublicList,
+  BruteForce: decodeBruteForce,
+  AutoBlock: decodeAutoBlock,
+  BlockedAddress: decodeBlockedAddress,
+  FailedLogin: decodeFailedLogin,
+  RemoteAccess: decodeRemoteAccess,
+  RemoteLock: decodeRemoteLock,
+  SshSettingsChange: decodeSshSettingsChange,
+  SshKeyApproval: decodeSshKeyApproval,
+  SshKeyChoice: decodeSshKeyChoice,
+  SshKeyRemoval: decodeSshKeyRemoval,
+  SshKeyRemovalRequested: decodeSshKeyRemovalRequested,
+  ListSizeAcceptance: decodeListSizeAcceptance,
+  RemoteSettingsChange: decodeRemoteSettingsChange,
+  AddressUnblock: decodeAddressUnblock,
+  Freeze: decodeFreeze,
+  Unfreeze: decodeUnfreeze,
+  ShieldSettingOption: decodeShieldSettingOption,
+  ShieldSettingField: decodeShieldSettingField,
+  ShieldSettingValues: decodeShieldSettingValues,
+  ShieldSettingUnread: decodeShieldSettingUnread,
+  ShieldSettingsForm: decodeShieldSettingsForm,
+  ShieldSettingsChange: decodeShieldSettingsChange
+};
+
 // ../../plugins/blackbox/sdk/typescript/dist/models.js
 var ROUTES = [
-  { method: "GET", path: "/api/v1/health", operation: "health.get", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/check", operation: "check.run", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/findings", operation: "findings.recent", scopes: ["owner", "agent"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/findings/{id}", operation: "findings.get", scopes: ["owner", "agent"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/findings/occurrences/{id}", operation: "findings.occurrence", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/findings/occurrences/{id}/watch", operation: "findings.watch", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/events", operation: "events.read", scopes: ["owner", "agent"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/approvals", operation: "approvals.waiting", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/approvals/{id}", operation: "approvals.get", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/approvals/{id}/answer", operation: "approvals.answer", scopes: ["owner"], changes: true, mayHold: false },
-  { method: "POST", path: "/api/v1/approvals/{id}/challenge", operation: "approvals.challenge", scopes: ["owner"], changes: true, mayHold: false },
-  { method: "POST", path: "/api/v1/approvals/{id}/confirm", operation: "approvals.confirm", scopes: ["owner"], changes: true, mayHold: false },
-  { method: "GET", path: "/api/v1/permissions", operation: "permissions.list", scopes: ["owner", "agent"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/permissions", operation: "permissions.set", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "GET", path: "/api/v1/permissions/catalogue", operation: "permissions.catalogue", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/permissions/clear", operation: "permissions.clear", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "POST", path: "/api/v1/permissions/folders/clear", operation: "permissions.folders_clear", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "POST", path: "/api/v1/permissions/open-places", operation: "permissions.open_place_accept", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "POST", path: "/api/v1/permissions/open-places/clear", operation: "permissions.open_place_clear", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "POST", path: "/api/v1/permissions/restart-needed/stop", operation: "permissions.stop_for_restart", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "GET", path: "/api/v1/asks/held-back", operation: "permissions.held_back", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/asks", operation: "permissions.requests", scopes: ["owner", "agent"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/asks", operation: "permissions.request", scopes: ["agent"], changes: true, mayHold: false },
-  { method: "POST", path: "/api/v1/asks/{id}/answer", operation: "permissions.answer", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "GET", path: "/api/v1/agents", operation: "agents.list", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/agents/instances", operation: "agents.instances", scopes: ["owner", "agent"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/agents/history/facets", operation: "agents.history_facets", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/agents/instances/{id}", operation: "agents.instance", scopes: ["owner", "agent"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/agents/instances/{id}/prompts", operation: "agents.kept_prompt", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/agents/instances/{id}/actions", operation: "agents.instance_actions", scopes: ["owner", "agent"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/agents/profiles", operation: "agents.profiles", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/agents/profiles/detail", operation: "agents.profile", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/agents/processes/{id}", operation: "agents.process", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/agents/coverage", operation: "agents.coverage", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/agents/unprotected", operation: "agents.unprotected", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "POST", path: "/api/v1/agents/{id}/forget", operation: "agents.forget", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "GET", path: "/api/v1/agents/connected", operation: "agents.connected", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/agents/attach-coverage", operation: "agents.attach_coverage", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/agents/protect-all", operation: "agents.protect_all", scopes: ["owner"], changes: true, mayHold: false },
-  { method: "POST", path: "/api/v1/agents/rescan", operation: "agents.rescan", scopes: ["owner"], changes: true, mayHold: false },
-  { method: "GET", path: "/api/v1/shields", operation: "shields.list", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/shields/{id}", operation: "shields.get", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/shields/{id}/events", operation: "shields.events", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/shields/{id}/event", operation: "shields.event", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/shields/network-shield/ssh", operation: "shields.network.ssh", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/shields/network-shield/freeze", operation: "shields.network.freeze", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/shields/network-shield/system", operation: "shields.network.system", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/shields/network-shield/traffic", operation: "shields.network.traffic", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/shields/network-shield/ssh/settings", operation: "shields.network.ssh_settings", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "POST", path: "/api/v1/shields/network-shield/ssh/keys/approve", operation: "shields.network.approve_key", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "POST", path: "/api/v1/shields/network-shield/ssh/keys/unapprove", operation: "shields.network.unapprove_key", scopes: ["owner"], changes: true, mayHold: false },
-  { method: "POST", path: "/api/v1/shields/network-shield/ssh/keys/remove", operation: "shields.network.remove_key", scopes: ["owner"], changes: true, mayHold: false },
-  { method: "POST", path: "/api/v1/shields/network-shield/freeze", operation: "shields.network.freeze_machine", scopes: ["owner"], changes: true, mayHold: false },
-  { method: "POST", path: "/api/v1/shields/network-shield/freeze/lift", operation: "shields.network.unfreeze", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "GET", path: "/api/v1/shields/network-shield/lists", operation: "shields.network.lists", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/shields/network-shield/lists/accept-size", operation: "shields.network.accept_list_size", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "GET", path: "/api/v1/shields/network-shield/remote", operation: "shields.network.remote", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/shields/network-shield/remote/settings", operation: "shields.network.remote_settings", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "POST", path: "/api/v1/shields/network-shield/remote/unblock", operation: "shields.network.unblock", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "GET", path: "/api/v1/shields/file-shield/protected", operation: "shields.files.protected", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/shields/file-shield/protected", operation: "shields.files.protect", scopes: ["owner"], changes: true, mayHold: false },
-  { method: "POST", path: "/api/v1/shields/file-shield/protected/remove", operation: "shields.files.unprotect", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "GET", path: "/api/v1/shields/file-shield/refusals", operation: "shields.files.refusals", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/shields/file-shield/changes", operation: "shields.files.changes", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/shields/file-shield/sandbox", operation: "shields.files.sandbox", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/shields/file-shield/sandbox/open", operation: "shields.files.open", scopes: ["owner"], changes: true, mayHold: false },
-  { method: "GET", path: "/api/v1/threats", operation: "threats.status", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/threats/lookup", operation: "threats.lookup", scopes: ["owner", "agent"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/threats/rules/{id}", operation: "threats.rule", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/threats/sync", operation: "threats.sync", scopes: ["owner"], changes: true, mayHold: false },
-  { method: "GET", path: "/api/v1/jobs/{id}", operation: "jobs.get", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/hooks/event", operation: "hooks.event", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/protection", operation: "protection.get", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/protection", operation: "protection.set", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "POST", path: "/api/v1/threats/accept-listing", operation: "threats.accept_listing", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "GET", path: "/api/v1/settings", operation: "settings.get", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "GET", path: "/api/v1/shields/{id}/settings", operation: "shields.settings", scopes: ["owner"], changes: false, mayHold: false },
-  { method: "POST", path: "/api/v1/shields/{id}/settings", operation: "shields.update_settings", scopes: ["owner"], changes: true, mayHold: true },
-  { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true }
+  { method: "GET", path: "/api/v1/health", operation: "health.get", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false, response: "Health" },
+  { method: "POST", path: "/api/v1/check", operation: "check.run", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false, response: "Verdict" },
+  { method: "GET", path: "/api/v1/findings", operation: "findings.recent", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Finding" },
+  { method: "GET", path: "/api/v1/findings/{id}", operation: "findings.get", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Finding" },
+  { method: "GET", path: "/api/v1/findings/occurrences/{id}", operation: "findings.occurrence", scopes: ["owner"], changes: false, mayHold: false, response: "FindingConversation" },
+  { method: "GET", path: "/api/v1/findings/occurrences/{id}/watch", operation: "findings.watch", scopes: ["owner"], changes: false, mayHold: false, response: "WatchSuggestion" },
+  { method: "GET", path: "/api/v1/events", operation: "events.read", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Event" },
+  { method: "GET", path: "/api/v1/approvals", operation: "approvals.waiting", scopes: ["owner"], changes: false, mayHold: false, response: "Approval" },
+  { method: "GET", path: "/api/v1/approvals/{id}", operation: "approvals.get", scopes: ["owner"], changes: false, mayHold: false, response: "Approval" },
+  { method: "POST", path: "/api/v1/approvals/{id}/answer", operation: "approvals.answer", scopes: ["owner"], changes: true, mayHold: false, response: "Approval" },
+  { method: "POST", path: "/api/v1/approvals/{id}/challenge", operation: "approvals.challenge", scopes: ["owner"], changes: true, mayHold: false, response: "ApprovalChallenge" },
+  { method: "POST", path: "/api/v1/approvals/{id}/confirm", operation: "approvals.confirm", scopes: ["owner"], changes: true, mayHold: false, response: "Approval" },
+  { method: "GET", path: "/api/v1/permissions", operation: "permissions.list", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Permission" },
+  { method: "POST", path: "/api/v1/permissions", operation: "permissions.set", scopes: ["owner"], changes: true, mayHold: true, response: "Permission" },
+  { method: "GET", path: "/api/v1/permissions/catalogue", operation: "permissions.catalogue", scopes: ["owner"], changes: false, mayHold: false, response: "PermissionCatalogue" },
+  { method: "POST", path: "/api/v1/permissions/clear", operation: "permissions.clear", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
+  { method: "POST", path: "/api/v1/permissions/folders/clear", operation: "permissions.folders_clear", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
+  { method: "POST", path: "/api/v1/permissions/open-places", operation: "permissions.open_place_accept", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
+  { method: "POST", path: "/api/v1/permissions/open-places/clear", operation: "permissions.open_place_clear", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
+  { method: "POST", path: "/api/v1/permissions/restart-needed/stop", operation: "permissions.stop_for_restart", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
+  { method: "GET", path: "/api/v1/asks/held-back", operation: "permissions.held_back", scopes: ["owner"], changes: false, mayHold: false, response: "AskHeldBack" },
+  { method: "GET", path: "/api/v1/asks", operation: "permissions.requests", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Ask" },
+  { method: "POST", path: "/api/v1/asks", operation: "permissions.request", scopes: ["agent"], changes: true, mayHold: false, response: "Ask" },
+  { method: "POST", path: "/api/v1/asks/{id}/answer", operation: "permissions.answer", scopes: ["owner"], changes: true, mayHold: true, response: "Ask" },
+  { method: "GET", path: "/api/v1/agents", operation: "agents.list", scopes: ["owner"], changes: false, mayHold: false, response: "Agent" },
+  { method: "GET", path: "/api/v1/agents/instances", operation: "agents.instances", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "AgentInstance" },
+  { method: "GET", path: "/api/v1/agents/history/facets", operation: "agents.history_facets", scopes: ["owner"], changes: false, mayHold: false, response: "AgentHistoryFacets" },
+  { method: "GET", path: "/api/v1/agents/instances/{id}", operation: "agents.instance", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "AgentInstance" },
+  { method: "GET", path: "/api/v1/agents/instances/{id}/prompts", operation: "agents.kept_prompt", scopes: ["owner"], changes: false, mayHold: false, response: "KeptPrompt" },
+  { method: "GET", path: "/api/v1/agents/instances/{id}/actions", operation: "agents.instance_actions", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "AgentAction" },
+  { method: "GET", path: "/api/v1/agents/profiles", operation: "agents.profiles", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProfile" },
+  { method: "GET", path: "/api/v1/agents/profiles/detail", operation: "agents.profile", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProfileDetail" },
+  { method: "GET", path: "/api/v1/agents/processes/{id}", operation: "agents.process", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProcess" },
+  { method: "GET", path: "/api/v1/agents/coverage", operation: "agents.coverage", scopes: ["owner"], changes: false, mayHold: false, response: "AgentCoverage" },
+  { method: "GET", path: "/api/v1/agents/unprotected", operation: "agents.unprotected", scopes: ["owner"], changes: false, mayHold: false, response: "AgentUnprotectedRun" },
+  { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true, response: "Agent" },
+  { method: "POST", path: "/api/v1/agents/{id}/forget", operation: "agents.forget", scopes: ["owner"], changes: true, mayHold: true, response: "Agent" },
+  { method: "GET", path: "/api/v1/agents/connected", operation: "agents.connected", scopes: ["owner"], changes: false, mayHold: false, response: "ConnectedAgent" },
+  { method: "GET", path: "/api/v1/agents/attach-coverage", operation: "agents.attach_coverage", scopes: ["owner"], changes: false, mayHold: false, response: "AgentAttachCoverage" },
+  { method: "POST", path: "/api/v1/agents/protect-all", operation: "agents.protect_all", scopes: ["owner"], changes: true, mayHold: false, response: "AgentProtectAll" },
+  { method: "POST", path: "/api/v1/agents/rescan", operation: "agents.rescan", scopes: ["owner"], changes: true, mayHold: false, response: "Job" },
+  { method: "GET", path: "/api/v1/shields", operation: "shields.list", scopes: ["owner"], changes: false, mayHold: false, response: "ShieldStatus" },
+  { method: "GET", path: "/api/v1/shields/{id}", operation: "shields.get", scopes: ["owner"], changes: false, mayHold: false, response: "ShieldStatus" },
+  { method: "GET", path: "/api/v1/shields/{id}/events", operation: "shields.events", scopes: ["owner"], changes: false, mayHold: false, response: "ShieldEvent" },
+  { method: "GET", path: "/api/v1/shields/{id}/event", operation: "shields.event", scopes: ["owner"], changes: false, mayHold: false, response: "ShieldEvent" },
+  { method: "GET", path: "/api/v1/shields/network-shield/ssh", operation: "shields.network.ssh", scopes: ["owner"], changes: false, mayHold: false, response: "SshAccessStatus" },
+  { method: "GET", path: "/api/v1/shields/network-shield/freeze", operation: "shields.network.freeze", scopes: ["owner"], changes: false, mayHold: false, response: "FreezeStatus" },
+  { method: "GET", path: "/api/v1/shields/network-shield/system", operation: "shields.network.system", scopes: ["owner"], changes: false, mayHold: false, response: "SystemStatus" },
+  { method: "GET", path: "/api/v1/shields/network-shield/traffic", operation: "shields.network.traffic", scopes: ["owner"], changes: false, mayHold: false, response: "NetworkTraffic" },
+  { method: "POST", path: "/api/v1/shields/network-shield/ssh/settings", operation: "shields.network.ssh_settings", scopes: ["owner"], changes: true, mayHold: true, response: "SshAccessStatus" },
+  { method: "POST", path: "/api/v1/shields/network-shield/ssh/keys/approve", operation: "shields.network.approve_key", scopes: ["owner"], changes: true, mayHold: true, response: "SshAccessStatus" },
+  { method: "POST", path: "/api/v1/shields/network-shield/ssh/keys/unapprove", operation: "shields.network.unapprove_key", scopes: ["owner"], changes: true, mayHold: false, response: "SshAccessStatus" },
+  { method: "POST", path: "/api/v1/shields/network-shield/ssh/keys/remove", operation: "shields.network.remove_key", scopes: ["owner"], changes: true, mayHold: false, response: "SshKeyRemovalRequested" },
+  { method: "POST", path: "/api/v1/shields/network-shield/freeze", operation: "shields.network.freeze_machine", scopes: ["owner"], changes: true, mayHold: false, response: "FreezeStatus" },
+  { method: "POST", path: "/api/v1/shields/network-shield/freeze/lift", operation: "shields.network.unfreeze", scopes: ["owner"], changes: true, mayHold: true, response: "FreezeStatus" },
+  { method: "GET", path: "/api/v1/shields/network-shield/lists", operation: "shields.network.lists", scopes: ["owner"], changes: false, mayHold: false, response: "PublicList" },
+  { method: "POST", path: "/api/v1/shields/network-shield/lists/accept-size", operation: "shields.network.accept_list_size", scopes: ["owner"], changes: true, mayHold: true, response: "PublicList" },
+  { method: "GET", path: "/api/v1/shields/network-shield/remote", operation: "shields.network.remote", scopes: ["owner"], changes: false, mayHold: false, response: "RemoteAccess" },
+  { method: "POST", path: "/api/v1/shields/network-shield/remote/settings", operation: "shields.network.remote_settings", scopes: ["owner"], changes: true, mayHold: true, response: "RemoteLock" },
+  { method: "POST", path: "/api/v1/shields/network-shield/remote/unblock", operation: "shields.network.unblock", scopes: ["owner"], changes: true, mayHold: true, response: "RemoteLock" },
+  { method: "GET", path: "/api/v1/shields/file-shield/protected", operation: "shields.files.protected", scopes: ["owner"], changes: false, mayHold: false, response: "ProtectedItem" },
+  { method: "POST", path: "/api/v1/shields/file-shield/protected", operation: "shields.files.protect", scopes: ["owner"], changes: true, mayHold: false, response: "ProtectedItem" },
+  { method: "POST", path: "/api/v1/shields/file-shield/protected/remove", operation: "shields.files.unprotect", scopes: ["owner"], changes: true, mayHold: true, response: "ProtectedItem" },
+  { method: "GET", path: "/api/v1/shields/file-shield/refusals", operation: "shields.files.refusals", scopes: ["owner"], changes: false, mayHold: false, response: "FileRefusal" },
+  { method: "GET", path: "/api/v1/shields/file-shield/changes", operation: "shields.files.changes", scopes: ["owner"], changes: false, mayHold: false, response: "FileChange" },
+  { method: "GET", path: "/api/v1/shields/file-shield/sandbox", operation: "shields.files.sandbox", scopes: ["owner"], changes: false, mayHold: false, response: "SandboxStatus" },
+  { method: "POST", path: "/api/v1/shields/file-shield/sandbox/open", operation: "shields.files.open", scopes: ["owner"], changes: true, mayHold: false, response: "SandboxOpened" },
+  { method: "GET", path: "/api/v1/threats", operation: "threats.status", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false, response: "ThreatStatus" },
+  { method: "GET", path: "/api/v1/threats/lookup", operation: "threats.lookup", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "ThreatMatch" },
+  { method: "GET", path: "/api/v1/threats/rules/{id}", operation: "threats.rule", scopes: ["owner"], changes: false, mayHold: false, response: "ThreatRule" },
+  { method: "POST", path: "/api/v1/threats/sync", operation: "threats.sync", scopes: ["owner"], changes: true, mayHold: false, response: "Job" },
+  { method: "GET", path: "/api/v1/jobs/{id}", operation: "jobs.get", scopes: ["owner"], changes: false, mayHold: false, response: "Job" },
+  { method: "POST", path: "/api/v1/hooks/event", operation: "hooks.event", scopes: ["owner", "agent", "unidentified"], changes: false, mayHold: false, response: "HookAnswer" },
+  { method: "GET", path: "/api/v1/protection", operation: "protection.get", scopes: ["owner"], changes: false, mayHold: false, response: "ProtectionState" },
+  { method: "POST", path: "/api/v1/protection", operation: "protection.set", scopes: ["owner"], changes: true, mayHold: true, response: "ProtectionState" },
+  { method: "POST", path: "/api/v1/threats/accept-listing", operation: "threats.accept_listing", scopes: ["owner"], changes: true, mayHold: true, response: "ListingAccepted" },
+  { method: "GET", path: "/api/v1/settings", operation: "settings.get", scopes: ["owner"], changes: false, mayHold: false, response: "Settings" },
+  { method: "GET", path: "/api/v1/shields/{id}/settings", operation: "shields.settings", scopes: ["owner"], changes: false, mayHold: false, response: "ShieldSettingsForm" },
+  { method: "POST", path: "/api/v1/shields/{id}/settings", operation: "shields.update_settings", scopes: ["owner"], changes: true, mayHold: true, response: "ShieldSettingsForm" },
+  { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true, response: "Settings" }
 ];
 
 // ../../plugins/blackbox/sdk/typescript/dist/wire.js
@@ -4082,7 +5583,17 @@ function op(operation, id) {
     throw new Error(`no v1 operation ${operation}`);
   if (route.path.includes("{id}") !== (id !== void 0))
     throw new Error(`${operation} ${id === void 0 ? "needs" : "takes no"} id`);
-  return { method: route.method, path: id === void 0 ? route.path : route.path.replace("{id}", encodeURIComponent(String(id))) };
+  return {
+    method: route.method,
+    path: id === void 0 ? route.path : route.path.replace("{id}", encodeURIComponent(String(id))),
+    response: route.response
+  };
+}
+function decoded(target, body) {
+  const decode = DECODERS2[target.response];
+  if (!decode)
+    throw new EngineError(`no decoder for ${target.response}`);
+  return decode(body);
 }
 var PageNotFollowable = class extends Error {
   name = "PageNotFollowable";
@@ -4151,9 +5662,10 @@ var Change = class {
 function query(values) {
   return Object.fromEntries(Object.entries(values).filter(([, value]) => value !== null && value !== void 0).map(([key, value]) => [key, String(value)]));
 }
-function page(answer, fetch2) {
+function page(answer, target, fetch2) {
   const body = answer.body ?? {};
-  return makePage(body.items ?? [], body.next_cursor ?? null, typeof body.total === "number" && Number.isInteger(body.total) ? body.total : null, fetch2);
+  const items = (Array.isArray(body.items) ? body.items : []).map((item) => decoded(target, item));
+  return makePage(items, body.next_cursor ?? null, typeof body.total === "number" && Number.isInteger(body.total) ? body.total : null, fetch2);
 }
 var Namespace = class {
   c;
@@ -4161,21 +5673,21 @@ var Namespace = class {
     this.c = c;
   }
   async fetchOne(target, values = {}) {
-    return (await this.c.request(target.method, target.path, { query: query(values) })).body;
+    return decoded(target, (await this.c.request(target.method, target.path, { query: query(values) })).body);
   }
   async fetchPage(target, values = {}) {
-    return page(await this.c.request(target.method, target.path, { query: query(values) }), (cursor) => this.fetchPage(target, { ...values, cursor }));
+    return page(await this.c.request(target.method, target.path, { query: query(values) }), target, (cursor) => this.fetchPage(target, { ...values, cursor }));
   }
   async post(target, body) {
-    return (await this.c.request(target.method, target.path, { body })).body;
+    return decoded(target, (await this.c.request(target.method, target.path, { body })).body);
   }
   async change(target, body, many = false) {
     const answer = await this.c.request(target.method, target.path, { body });
     if (answer.status === HELD) {
-      const approval = answer.body.approval;
+      const approval = decodeApproval(answer.body?.approval);
       return new Change(false, null, approval, (id) => this.fetchOne(op("approvals.get", id)), () => this.change(target, body, many));
     }
-    return new Change(true, many ? page(answer) : answer.body, null, void 0, void 0, answer.replayed === true);
+    return new Change(true, many ? page(answer, target) : decoded(target, answer.body), null, void 0, void 0, answer.replayed === true);
   }
 };
 var Findings = class extends Namespace {
@@ -4581,7 +6093,8 @@ function query2(cursor, kinds, wait) {
 async function page2(c, cursor, kinds, wait) {
   const answer = await c.request("GET", PATH, { query: query2(cursor, kinds, wait), timeoutMs: wait * 1e3 + c.options.timeoutMs });
   const body = answer.body ?? {};
-  return makePage(body.items ?? [], body.next_cursor ?? null, null, void 0, FOLLOW_EVENTS);
+  const items = (Array.isArray(body.items) ? body.items : []).map(decodeEvent);
+  return makePage(items, body.next_cursor ?? null, null, void 0, FOLLOW_EVENTS);
 }
 var EventStream = class {
   c;
@@ -4888,6 +6401,13 @@ function older(a, b) {
   }
   return false;
 }
+function healthOf(body) {
+  try {
+    return decodeHealth(body);
+  } catch {
+    return null;
+  }
+}
 function unchecked(decision, reason) {
   return {
     decision,
@@ -4946,7 +6466,7 @@ var Link = class {
     let home = this.home;
     let expected;
     if (!home) {
-      const named = (await new Transport("127.0.0.1", this.port, this.options.timeoutMs).send("GET", HEALTH_PATH2)).body?.home;
+      const named = healthOf((await new Transport("127.0.0.1", this.port, this.options.timeoutMs).send("GET", HEALTH_PATH2)).body)?.home;
       if (!named)
         throw new EngineIdentityUnproven(`the program on port ${this.port} does not name an engine home`);
       home = named;
@@ -4967,7 +6487,7 @@ var Link = class {
       console.warn(`blackbox: ${NOT_SUPPORTED}`);
     }
     const owner = key ? { key, port: record.port, instanceId: record.instanceId } : null;
-    const health = (await transport.send("GET", HEALTH_PATH2, { owner })).body;
+    const health = healthOf((await transport.send("GET", HEALTH_PATH2, { owner })).body) ?? {};
     if (health?.api !== API || older(version(String(health.engine_version ?? "")), version(MIN_ENGINE_VERSION))) {
       throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); you have ${health?.engine_version || "an unknown version"}`, { baseUrl: transport.baseUrl });
     }
@@ -5037,7 +6557,7 @@ var AgentClient = class {
   /** The engine's coarse health; `state: "off"` when no engine answers (never throws for that). */
   async health() {
     try {
-      return (await this.sendOnce("GET", HEALTH_PATH2, {})).body;
+      return decodeHealth((await this.sendOnce("GET", HEALTH_PATH2, {})).body);
     } catch (error) {
       if (error instanceof EngineNotRunning)
         return { state: "off", api: API, home: this.home ?? "" };
@@ -5074,7 +6594,7 @@ var AgentClient = class {
     if (answer.status !== 200 || !verdict || typeof verdict !== "object" || typeof verdict.decision !== "string" || !DECISIONS.has(verdict.decision) || !Array.isArray(verdict.findings ?? [])) {
       return unchecked("block", "not_a_verdict");
     }
-    return { checked: true, reason: "", message: "", findings: [], overridden: false, ask_id: null, doc_url: "", ...verdict };
+    return decodeVerdict(verdict);
   }
   /** One v1 request with this client's credential, connecting first when needed. A 428 is returned, every
    * other failure thrown. Reads are retried (`options.readRetries`); changes never. */

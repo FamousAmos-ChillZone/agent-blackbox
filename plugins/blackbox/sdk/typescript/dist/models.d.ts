@@ -1018,5 +1018,7 @@ export interface Route {
     scopes: readonly string[];
     changes: boolean;
     mayHold: boolean;
+    /** The record it answers with (its decoder: `decode.ts`). */
+    response: string;
 }
 export declare const ROUTES: readonly Route[];

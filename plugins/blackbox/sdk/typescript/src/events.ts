@@ -14,6 +14,7 @@
  */
 
 import { EngineConnectionLost, EngineNotRunning, EngineTimeout } from "./errors.ts";
+import { decodeEvent } from "./decode.ts";
 import type * as m from "./models.ts";
 import { makePage, op, type Page, type Requester } from "./namespaces.ts";
 
@@ -43,8 +44,9 @@ function query(cursor: string | null | undefined, kinds: string[] | undefined, w
 
 async function page(c: Timed, cursor: string | null | undefined, kinds: string[] | undefined, wait: number): Promise<Page<m.Event>> {
   const answer = await c.request("GET", PATH, { query: query(cursor, kinds, wait), timeoutMs: wait * 1000 + c.options.timeoutMs });
-  const body = (answer.body ?? {}) as { items?: m.Event[]; next_cursor?: string | null };
-  return makePage(body.items ?? [], body.next_cursor ?? null, null, undefined, FOLLOW_EVENTS);   // events have no total
+  const body = (answer.body ?? {}) as { items?: unknown[]; next_cursor?: string | null };
+  const items = (Array.isArray(body.items) ? body.items : []).map(decodeEvent);   // decoded, never cast (S2)
+  return makePage(items, body.next_cursor ?? null, null, undefined, FOLLOW_EVENTS);   // events have no total
 }
 
 /** An endless, resumable async iterable of events. */

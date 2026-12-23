@@ -20,7 +20,7 @@ from typing import Any
 DIST = Path(__file__).resolve().parents[2] / "sdk" / "typescript" / "dist"
 PAGE_MODULE = Path(__file__).resolve().parents[1] / "static" / "v1_client.js"
 #: ``dist/core.js`` and every file it imports (``@umanitek/blackbox/core``).
-CORE_FILES = ("core.js", "errors.js", "events.js", "models.js", "namespaces.js", "wire.js")
+CORE_FILES = ("core.js", "decode.js", "errors.js", "events.js", "models.js", "namespaces.js", "wire.js")
 NO_CACHE = {"Cache-Control": "no-cache"}
 
 

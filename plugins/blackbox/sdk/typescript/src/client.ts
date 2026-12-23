@@ -22,6 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as discovery from "./discovery.ts";
 import { Events } from "./events.ts";
+import { decodeHealth, decodeVerdict } from "./decode.ts";
 import type * as m from "./models.ts";
 import * as ns from "./namespaces.ts";
 import { Transport, type Answer, type OwnerProof } from "./transport.ts";
@@ -92,6 +93,12 @@ function older(a: number[], b: number[]): boolean {
   return false;
 }
 
+/** A health answer decoded, or null when it is not one: while the engine is still being identified, a program that
+ * answers anything else names no home and proves nothing (EngineIdentityUnproven follows), never a decode error. */
+function healthOf(body: unknown): m.Health | null {
+  try { return decodeHealth(body); } catch { return null; }
+}
+
 function unchecked(decision: "allow" | "block", reason: string): m.Verdict {
   return { decision, checked: false, reason, findings: [], overridden: false, ask_id: null, doc_url: "",
            message: "Blackbox could not judge this call" + (decision === "block" ? ": refused" : "") };
@@ -137,7 +144,7 @@ class Link {
     let home = this.home;
     let expected: number | undefined;
     if (!home) {
-      const named = ((await new Transport("127.0.0.1", this.port, this.options.timeoutMs).send("GET", HEALTH_PATH)).body as m.Health)?.home;
+      const named = healthOf((await new Transport("127.0.0.1", this.port, this.options.timeoutMs).send("GET", HEALTH_PATH)).body)?.home;
       if (!named) throw new EngineIdentityUnproven(`the program on port ${this.port} does not name an engine home`);
       home = named; expected = this.port;
       // J14: an owner believes only the expected home; any program can set up a home and a key of its own.
@@ -157,7 +164,7 @@ class Link {
       console.warn(`blackbox: ${discovery.NOT_SUPPORTED}`);
     }
     const owner = key ? { key, port: record.port, instanceId: record.instanceId } : null;
-    const health = (await transport.send("GET", HEALTH_PATH, { owner })).body as m.Health;   // proven first when owner
+    const health = healthOf((await transport.send("GET", HEALTH_PATH, { owner })).body) ?? ({} as m.Health);   // proven first when owner
     if (health?.api !== API || older(version(String(health.engine_version ?? "")), version(MIN_ENGINE_VERSION))) {
       throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); you have ${health?.engine_version || "an unknown version"}`, { baseUrl: transport.baseUrl });
     }
@@ -209,7 +216,7 @@ export class AgentClient implements ns.Requester {
 
   /** The engine's coarse health; `state: "off"` when no engine answers (never throws for that). */
   async health(): Promise<m.Health> {
-    try { return (await this.sendOnce("GET", HEALTH_PATH, {})).body as m.Health; }
+    try { return decodeHealth((await this.sendOnce("GET", HEALTH_PATH, {})).body); }
     catch (error) {
       if (error instanceof EngineNotRunning) return { state: "off", api: API, home: this.home ?? "" } as m.Health;
       throw error;
@@ -246,7 +253,7 @@ export class AgentClient implements ns.Requester {
         || !DECISIONS.has(verdict.decision) || !Array.isArray(verdict.findings ?? [])) {
       return unchecked("block", "not_a_verdict");
     }
-    return { checked: true, reason: "", message: "", findings: [], overridden: false, ask_id: null, doc_url: "", ...verdict } as m.Verdict;
+    return decodeVerdict(verdict);   // the generated decoder fills every default (S2), as the Python client does
   }
 
   /** One v1 request with this client's credential, connecting first when needed. A 428 is returned, every

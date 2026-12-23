@@ -14,6 +14,7 @@
 import { ApprovalDenied, ApprovalExpired, BY_CODE, EngineError } from "./errors.ts";
 import type * as m from "./models.ts";
 import { ROUTES } from "./models.ts";
+import { DECODERS, decodeApproval } from "./decode.ts";
 import { HELD, type Answer } from "./wire.ts";
 
 export const POLL_MS = 500;
@@ -21,8 +22,8 @@ export const POLL_MS = 500;
 /** Each v1 operation's route by its id: the generated `ROUTES` is the one place a method and path are written (S1). */
 const BY_OPERATION = new Map(ROUTES.map((route) => [route.operation, route]));
 
-/** Where one call goes: the route's method, and its path with the id filled in. */
-export interface Target { method: string; path: string }
+/** Where one call goes: the route's method, its path with the id filled in, and the record it answers with. */
+export interface Target { method: string; path: string; response: string }
 
 /** The method and path of `operation` (the generated `ROUTES`), its `{id}` filled with `id` as one encoded segment.
  * An operation the table does not have, an id missing, or one given to a route without one, throws. */
@@ -30,7 +31,16 @@ export function op(operation: string, id?: string | number): Target {
   const route = BY_OPERATION.get(operation);
   if (!route) throw new Error(`no v1 operation ${operation}`);
   if (route.path.includes("{id}") !== (id !== undefined)) throw new Error(`${operation} ${id === undefined ? "needs" : "takes no"} id`);
-  return { method: route.method, path: id === undefined ? route.path : route.path.replace("{id}", encodeURIComponent(String(id))) };
+  return { method: route.method, path: id === undefined ? route.path : route.path.replace("{id}", encodeURIComponent(String(id))),
+           response: route.response };
+}
+
+/** *body* decoded as the record *target* answers with (`decode.ts`): defaults filled, nested records decoded, a newer
+ * engine's extra fields kept, a missing required field an `EngineError` (S2: the answer is decoded, never cast). */
+function decoded<T>(target: Target, body: unknown): T {
+  const decode = DECODERS[target.response];
+  if (!decode) throw new EngineError(`no decoder for ${target.response}`);
+  return decode(body) as T;
 }
 
 /** What a namespace needs from its client. */
@@ -114,9 +124,10 @@ function query(values: Record<string, string | number | null | undefined>): Reco
     .map(([key, value]) => [key, String(value)]));
 }
 
-function page<T>(answer: Answer, fetch?: (cursor: string) => Promise<Page<T>>): Page<T> {
-  const body = (answer.body ?? {}) as { items?: T[]; next_cursor?: string | null; total?: unknown };
-  return makePage(body.items ?? [], body.next_cursor ?? null,
+function page<T>(answer: Answer, target: Target, fetch?: (cursor: string) => Promise<Page<T>>): Page<T> {
+  const body = (answer.body ?? {}) as { items?: unknown[]; next_cursor?: string | null; total?: unknown };
+  const items = (Array.isArray(body.items) ? body.items : []).map((item) => decoded<T>(target, item));
+  return makePage(items, body.next_cursor ?? null,
                   typeof body.total === "number" && Number.isInteger(body.total) ? body.total : null, fetch);
 }
 
@@ -124,27 +135,28 @@ class Namespace {
   constructor(protected readonly c: Requester) {}
 
   protected async fetchOne<T>(target: Target, values: Record<string, string | number | null | undefined> = {}): Promise<T> {
-    return (await this.c.request(target.method, target.path, { query: query(values) })).body as T;
+    return decoded<T>(target, (await this.c.request(target.method, target.path, { query: query(values) })).body);
   }
 
   protected async fetchPage<T>(target: Target, values: Record<string, string | number | null | undefined> = {}): Promise<Page<T>> {
-    return page<T>(await this.c.request(target.method, target.path, { query: query(values) }),
+    return page<T>(await this.c.request(target.method, target.path, { query: query(values) }), target,
                    (cursor) => this.fetchPage<T>(target, { ...values, cursor }));
   }
 
   protected async post<T>(target: Target, body: unknown): Promise<T> {
-    return (await this.c.request(target.method, target.path, { body })).body as T;
+    return decoded<T>(target, (await this.c.request(target.method, target.path, { body })).body);
   }
 
   protected async change<T>(target: Target, body: unknown, many = false): Promise<Change<T>> {
     const answer = await this.c.request(target.method, target.path, { body });
     if (answer.status === HELD) {
-      const approval = (answer.body as { approval: m.Approval }).approval;
+      const approval = decodeApproval((answer.body as { approval?: unknown } | null)?.approval);
       return new Change<T>(false, null, approval,
         (id) => this.fetchOne<m.Approval>(op("approvals.get", id)),
         () => this.change<T>(target, body, many));
     }
-    return new Change<T>(true, (many ? page(answer) : answer.body) as T, null, undefined, undefined, answer.replayed === true);
+    return new Change<T>(true, (many ? page(answer, target) : decoded(target, answer.body)) as T, null, undefined, undefined,
+                         answer.replayed === true);
   }
 }
 

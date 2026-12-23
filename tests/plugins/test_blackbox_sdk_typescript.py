@@ -66,3 +66,38 @@ def test_every_typescript_call_takes_its_method_and_path_from_the_generated_rout
     shown = json.loads(subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True,
                                       text=True, timeout=RUN_SECONDS, check=True).stdout)
     assert shown["routes"] > 70 and shown["wrong"] == [] and shown["refused"] == 3
+
+
+def test_the_committed_typescript_decoders_are_what_the_source_generates():
+    committed = (TS / "src" / "decode.ts").read_text(encoding="utf-8")
+    assert committed == contract.typescript_decoders_text(), "run: python -m plugins.blackbox.engine.contract"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_the_typescript_client_decodes_an_answer_as_the_python_client_does():
+    """The code-quality review, S2: an answer is decoded, never cast. A missing default is filled as the record's own
+    default, nested records are decoded, a newer engine's extra field is kept, and a missing required field throws
+    EngineError, never an object that only claims the type. Checked against the Python client's from_json."""
+    import sys
+    sdk_python = str(TS.parent / "python")
+    if sdk_python not in sys.path:
+        sys.path.insert(0, sdk_python)
+    from blackbox import models as py_models
+    decode = json.dumps((TS / "dist" / "decode.js").as_uri())
+    errors_js = json.dumps((TS / "dist" / "errors.js").as_uri())
+    answer = {"decision": "block", "findings": [{"id": "f1", "category": "dependency", "severity": "high"}],
+              "newer_field": 7}
+    script = f"""
+      const d = await import({decode}); const {{ EngineError }} = await import({errors_js});
+      const verdict = d.decodeVerdict({json.dumps(answer)});
+      let threw = "";
+      try {{ d.decodeFinding({{ id: "f1" }}); }} catch (error) {{ threw = error instanceof EngineError ? "EngineError" : "other"; }}
+      console.log(JSON.stringify({{ verdict, threw }}));"""
+    shown = json.loads(subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True,
+                                      text=True, timeout=RUN_SECONDS, check=True).stdout)
+    python = py_models.Verdict.from_json(answer)
+    verdict = shown["verdict"]
+    assert verdict["checked"] is python.checked and verdict["ask_id"] is None and verdict["reason"] == python.reason
+    assert verdict["findings"][0]["tier"] == python.findings[0].tier and verdict["findings"][0]["blocking"] is False
+    assert verdict["newer_field"] == 7 and python.extra == {"newer_field": 7}
+    assert shown["threw"] == "EngineError"
