@@ -1253,12 +1253,14 @@ SSH access as Network Shield sees it. *enabled*: the helper reports SSH control 
 
 | Field | Type | Always there |
 |---|---|---|
+| `approved` | list of [SshApproval](records.md#sshapproval) | no |
 | `control` | [SshControl](records.md#sshcontrol) | no |
 | `effective_level` | text | no |
 | `enabled` | true or false | no |
 | `freeze` | [FreezeStatus](records.md#freezestatus) or null | no |
 | `keys` | list of [SshKey](records.md#sshkey) | no |
 | `keys_complete` | true or false | no |
+| `keys_read_at` | number or null | no |
 | `keys_reason` | text | no |
 | `keys_waiting` | whole number | no |
 | `level` | text | no |
@@ -1270,6 +1272,18 @@ SSH access as Network Shield sees it. *enabled*: the helper reports SSH control 
 | `refused` | text | no |
 | `sessions` | whole number | no |
 | `unreadable` | list of [SshUnreadable](records.md#sshunreadable) | no |
+
+## SshApproval
+
+One approval in force: the SHA256 fingerprint it lets in, whether it is a ``key`` or a certificate ``authority``, the users it may log in as (none: any), its label, and who gave it (``origin``: ``local``, the person here, or ``organisation``, which the person can not remove). Never the key's public text.
+
+| Field | Type | Always there |
+|---|---|---|
+| `fingerprint` | text | yes |
+| `kind` | `key` \| `authority` | no |
+| `label` | text | no |
+| `origin` | `local` \| `organisation` | no |
+| `users` | list of text | no |
 
 ## SshControl
 
@@ -1284,24 +1298,26 @@ Whether the system protection helper enforces SSH access here: ``supported`` on 
 
 ## SshKey
 
-One key that can log in to this machine: whose authorized-keys file it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key).
+One key that can log in to this machine: whose authorized-keys file it is in (``file``: that file's path, for the owner's screens), its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key). Never the key's public text.
 
 | Field | Type | Always there |
 |---|---|---|
 | `approved` | true or false | no |
 | `cert_authority` | true or false | no |
 | `comment` | text | no |
+| `file` | text | no |
 | `fingerprint` | text | yes |
 | `key_type` | text | no |
 | `user` | text | yes |
 
 ## SshKeyApproval
 
-Approve the key with this fingerprint for these users (that waits for the person).
+Approve the key with this fingerprint for these users, with a label the person gives it (that waits for the person; "" lets the shield label it with the key's comment).
 
 | Field | Type | Always there |
 |---|---|---|
 | `fingerprint` | text | yes |
+| `label` | text | no |
 | `users` | list of text | no |
 
 ## SshKeyChoice
@@ -1331,15 +1347,20 @@ A removal was handed to the system protection helper (read SSH access again to s
 
 ## SshLogin
 
-One SSH session now: ``in`` to this machine or ``out`` from it, the remote address, the user, the program, how it logged in, and whether its key is approved (None when it can not be told).
+One SSH session now: ``in`` to this machine or ``out`` from it, the remote address and port, this machine's port, the user, the program and its process (``pid``), when it started (unix seconds), how it logged in, the key it used (its SHA256 fingerprint, "" when none or not known), and whether that key is approved (None when it can not be told).
 
 | Field | Type | Always there |
 |---|---|---|
 | `approved` | true or false or null | no |
 | `direction` | text | no |
+| `fingerprint` | text | no |
+| `local_port` | whole number | no |
 | `method` | text | no |
+| `pid` | whole number | no |
 | `program` | text | no |
 | `remote_ip` | text | no |
+| `remote_port` | whole number | no |
+| `started` | number | no |
 | `user` | text | no |
 
 ## SshNote
@@ -1354,11 +1375,12 @@ One recent SSH access event: when, what (one line), and its kind.
 
 ## SshOrganisation
 
-The organisation that manages this machine's SSH access, and the level it sets (None: it sets none).
+The organisation that manages this machine's SSH access, the level it sets (None: it sets none), and whether it lets the person add approvals of their own (``local_entries_allowed``).
 
 | Field | Type | Always there |
 |---|---|---|
 | `level` | text or null | no |
+| `local_entries_allowed` | true or false | no |
 | `name` | text | yes |
 
 ## SshSettingsChange

@@ -22,6 +22,7 @@ export declare function decodeSshUnreadable(body: unknown): m.SshUnreadable;
 export declare function decodeSshNote(body: unknown): m.SshNote;
 export declare function decodeSshControl(body: unknown): m.SshControl;
 export declare function decodeSshOrganisation(body: unknown): m.SshOrganisation;
+export declare function decodeSshApproval(body: unknown): m.SshApproval;
 export declare function decodeFreezeStatus(body: unknown): m.FreezeStatus;
 export declare function decodeSshAccessStatus(body: unknown): m.SshAccessStatus;
 export declare function decodeProtectionState(body: unknown): m.ProtectionState;

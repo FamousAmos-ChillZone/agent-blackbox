@@ -291,7 +291,11 @@ export class NetworkShield extends Namespace {
             ...(options.level !== undefined ? { level: options.level } : {}) });
     }
     /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
-    approveKey(fingerprint, users = []) { return this.change(op("shields.network.approve_key"), { fingerprint, users }); }
+    /** Let the key with this SHA256 fingerprint log in as `users`, under `label` ("" names it by the key's comment);
+     * that waits for the person. */
+    approveKey(fingerprint, users = [], label = "") {
+        return this.change(op("shields.network.approve_key"), { fingerprint, users, ...(label ? { label } : {}) });
+    }
     unapproveKey(fingerprint) { return this.change(op("shields.network.unapprove_key"), { fingerprint }); }
     /** Remove a key from `user`'s authorized-keys file (the system protection helper does it). */
     removeKey(user, fingerprint) { return this.change(op("shields.network.remove_key"), { user, fingerprint }); }

@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:b139724cec4367682328895ea78e22eb5af164e8785191f0630d188a801d3e47 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9d16f1c3a503c71c74b6d88a76a3ee5ed6ef2f0ad3650f9b0d77badb65f78cb1 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4204,7 +4204,8 @@ var SSHKEY_FIELDS = [
   ["key_type", () => ""],
   ["comment", () => ""],
   ["approved", () => false],
-  ["cert_authority", () => false]
+  ["cert_authority", () => false],
+  ["file", () => ""]
 ];
 function decodeSshKey(body) {
   return decodeWith(body, "SshKey", SSHKEY_FIELDS);
@@ -4215,7 +4216,12 @@ var SSHLOGIN_FIELDS = [
   ["user", () => ""],
   ["program", () => ""],
   ["method", () => ""],
-  ["approved", () => null]
+  ["approved", () => null],
+  ["remote_port", () => 0],
+  ["local_port", () => 0],
+  ["pid", () => 0],
+  ["started", () => 0],
+  ["fingerprint", () => ""]
 ];
 function decodeSshLogin(body) {
   return decodeWith(body, "SshLogin", SSHLOGIN_FIELDS);
@@ -4247,10 +4253,21 @@ function decodeSshControl(body) {
 }
 var SSHORGANISATION_FIELDS = [
   ["name", null],
-  ["level", () => null]
+  ["level", () => null],
+  ["local_entries_allowed", () => false]
 ];
 function decodeSshOrganisation(body) {
   return decodeWith(body, "SshOrganisation", SSHORGANISATION_FIELDS);
+}
+var SSHAPPROVAL_FIELDS = [
+  ["fingerprint", null],
+  ["kind", () => "key"],
+  ["users", () => []],
+  ["label", () => ""],
+  ["origin", () => "local"]
+];
+function decodeSshApproval(body) {
+  return decodeWith(body, "SshApproval", SSHAPPROVAL_FIELDS);
 }
 var FREEZESTATUS_FIELDS = [
   ["frozen", () => false],
@@ -4276,7 +4293,9 @@ var SSHACCESSSTATUS_FIELDS = [
   ["control", () => decodeSshControl({}), decodeSshControl],
   ["keys_complete", () => true],
   ["keys_reason", () => ""],
+  ["keys_read_at", () => null],
   ["keys", () => [], decodeSshKey],
+  ["approved", () => [], decodeSshApproval],
   ["own_approvals", () => []],
   ["unreadable", () => [], decodeSshUnreadable],
   ["logins", () => [], decodeSshLogin],
@@ -5143,7 +5162,8 @@ function decodeSshSettingsChange(body) {
 }
 var SSHKEYAPPROVAL_FIELDS = [
   ["fingerprint", null],
-  ["users", () => []]
+  ["users", () => []],
+  ["label", () => ""]
 ];
 function decodeSshKeyApproval(body) {
   return decodeWith(body, "SshKeyApproval", SSHKEYAPPROVAL_FIELDS);
@@ -5288,6 +5308,7 @@ var DECODERS2 = {
   SshNote: decodeSshNote,
   SshControl: decodeSshControl,
   SshOrganisation: decodeSshOrganisation,
+  SshApproval: decodeSshApproval,
   FreezeStatus: decodeFreezeStatus,
   SshAccessStatus: decodeSshAccessStatus,
   ProtectionState: decodeProtectionState,
@@ -5816,8 +5837,10 @@ var NetworkShield = class extends Namespace {
     });
   }
   /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
-  approveKey(fingerprint, users = []) {
-    return this.change(op("shields.network.approve_key"), { fingerprint, users });
+  /** Let the key with this SHA256 fingerprint log in as `users`, under `label` ("" names it by the key's comment);
+   * that waits for the person. */
+  approveKey(fingerprint, users = [], label = "") {
+    return this.change(op("shields.network.approve_key"), { fingerprint, users, ...label ? { label } : {} });
   }
   unapproveKey(fingerprint) {
     return this.change(op("shields.network.unapprove_key"), { fingerprint });

@@ -152,7 +152,7 @@ export interface ShieldStatus {
     sections?: readonly ShieldSection[];
     page?: string;
 }
-/** One key that can log in to this machine: whose authorized-keys file it is in, its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key). */
+/** One key that can log in to this machine: whose authorized-keys file it is in (``file``: that file's path, for the owner's screens), its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key). Never the key's public text. */
 export interface SshKey {
     user: string;
     fingerprint: string;
@@ -160,8 +160,9 @@ export interface SshKey {
     comment?: string;
     approved?: boolean;
     cert_authority?: boolean;
+    file?: string;
 }
-/** One SSH session now: ``in`` to this machine or ``out`` from it, the remote address, the user, the program, how it logged in, and whether its key is approved (None when it can not be told). */
+/** One SSH session now: ``in`` to this machine or ``out`` from it, the remote address and port, this machine's port, the user, the program and its process (``pid``), when it started (unix seconds), how it logged in, the key it used (its SHA256 fingerprint, "" when none or not known), and whether that key is approved (None when it can not be told). */
 export interface SshLogin {
     direction?: string;
     remote_ip?: string;
@@ -169,6 +170,11 @@ export interface SshLogin {
     program?: string;
     method?: string;
     approved?: boolean | null;
+    remote_port?: number;
+    local_port?: number;
+    pid?: number;
+    started?: number;
+    fingerprint?: string;
 }
 /** One stored approval that is not in force (it can not be read): how it is shown, why, and its stored ``text`` — what a removal names. */
 export interface SshUnreadable {
@@ -189,10 +195,19 @@ export interface SshControl {
     in_effect?: boolean | null;
     fresh?: boolean;
 }
-/** The organisation that manages this machine's SSH access, and the level it sets (None: it sets none). */
+/** The organisation that manages this machine's SSH access, the level it sets (None: it sets none), and whether it lets the person add approvals of their own (``local_entries_allowed``). */
 export interface SshOrganisation {
     name: string;
     level?: string | null;
+    local_entries_allowed?: boolean;
+}
+/** One approval in force: the SHA256 fingerprint it lets in, whether it is a ``key`` or a certificate ``authority``, the users it may log in as (none: any), its label, and who gave it (``origin``: ``local``, the person here, or ``organisation``, which the person can not remove). Never the key's public text. */
+export interface SshApproval {
+    fingerprint: string;
+    kind?: "key" | "authority";
+    users?: readonly string[];
+    label?: string;
+    origin?: "local" | "organisation";
 }
 /** Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), whether it is ``in_effect`` now, and when it lifts by itself (``auto_release_at``, unix seconds; None when it does not). The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``). */
 export interface FreezeStatus {
@@ -217,7 +232,9 @@ export interface SshAccessStatus {
     control?: SshControl;
     keys_complete?: boolean;
     keys_reason?: string;
+    keys_read_at?: number | null;
     keys?: readonly SshKey[];
+    approved?: readonly SshApproval[];
     own_approvals?: readonly string[];
     unreadable?: readonly SshUnreadable[];
     logins?: readonly SshLogin[];
@@ -922,10 +939,11 @@ export interface SshSettingsChange {
     level?: string | null;
     remove_unreadable?: readonly string[];
 }
-/** Approve the key with this fingerprint for these users (that waits for the person). */
+/** Approve the key with this fingerprint for these users, with a label the person gives it (that waits for the person; "" lets the shield label it with the key's comment). */
 export interface SshKeyApproval {
     fingerprint: string;
     users?: readonly string[];
+    label?: string;
 }
 /** One key, by its SHA256 fingerprint (an unapproval applies at once). */
 export interface SshKeyChoice {

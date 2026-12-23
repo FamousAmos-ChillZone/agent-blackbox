@@ -70,12 +70,12 @@ less waits for the person, and comes back as a held change (see
 |---|---|---|
 | `bb.shields.network.system()` | `bb.shields.network.system()` | the machine now: CPU, memory, disks and uptime |
 | `bb.shields.network.traffic()` | `bb.shields.network.traffic()` | which programs talk to the internet now, and how fast |
-| `bb.shields.network.ssh()` | `bb.shields.network.ssh()` | SSH access, as Network Shield sees it: the level, the keys, the sessions |
+| `bb.shields.network.ssh()` | `bb.shields.network.ssh()` | SSH access, as Network Shield sees it: the level, the keys (each with its file) and when they were read, the approvals in force (`approved`), the sessions (ports, process, start, key) |
 | `bb.shields.network.freeze()` | `bb.shields.network.freeze()` | whether this machine is frozen, and when it lifts by itself (`auto_release_at`) |
 | `bb.shields.network.lists()` | `bb.shields.network.lists()` | the public blocklists Network Shield reads |
 | `bb.shields.network.remote()` | `bb.shields.network.remote()` | remote access: its lock (and `lock_active`: in force now), the automatic block, blocked addresses, failed logins |
 | `bb.shields.network.ssh_settings(level=…)` | `bb.shields.network.sshSettings({ level })` | set SSH access's level; lowering it waits for the person |
-| `bb.shields.network.approve_key(fingerprint)` | `bb.shields.network.approveKey(fingerprint)` | let a key log in over SSH; this waits for the person |
+| `bb.shields.network.approve_key(fingerprint, users, label=…)` | `bb.shields.network.approveKey(fingerprint, users, label)` | let a key log in over SSH, under a label; this waits for the person |
 | `bb.shields.network.unapprove_key(fingerprint)` | `bb.shields.network.unapproveKey(fingerprint)` | take back the person's own approval of a key |
 | `bb.shields.network.remove_key(user, fingerprint)` | `bb.shields.network.removeKey(user, fingerprint)` | remove a key from one user's authorized-keys file |
 | `bb.shields.network.freeze_machine(reason)` | `bb.shields.network.freezeMachine({ reason })` | freeze this machine now; this applies at once |

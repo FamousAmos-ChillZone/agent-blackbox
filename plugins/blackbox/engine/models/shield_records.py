@@ -8,6 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
+from .choices import one_of
+
 
 @dataclass(frozen=True)
 class ShieldRow:
@@ -60,8 +62,9 @@ class ShieldStatus:
 
 @dataclass(frozen=True)
 class SshKey:
-    """One key that can log in to this machine: whose authorized-keys file it is in, its comment and type, its SHA256
-    fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key)."""
+    """One key that can log in to this machine: whose authorized-keys file it is in (``file``: that file's path, for the
+    owner's screens), its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a
+    certificate authority (approved by its public key). Never the key's public text."""
 
     user: str
     fingerprint: str
@@ -69,12 +72,15 @@ class SshKey:
     comment: str = ""
     approved: bool = False
     cert_authority: bool = False
+    file: str = ""
 
 
 @dataclass(frozen=True)
 class SshLogin:
-    """One SSH session now: ``in`` to this machine or ``out`` from it, the remote address, the user, the program, how
-    it logged in, and whether its key is approved (None when it can not be told)."""
+    """One SSH session now: ``in`` to this machine or ``out`` from it, the remote address and port, this machine's port,
+    the user, the program and its process (``pid``), when it started (unix seconds), how it logged in, the key it used
+    (its SHA256 fingerprint, "" when none or not known), and whether that key is approved (None when it can not be
+    told)."""
 
     direction: str = "in"
     remote_ip: str = ""
@@ -82,6 +88,11 @@ class SshLogin:
     program: str = ""
     method: str = ""
     approved: Optional[bool] = None
+    remote_port: int = 0
+    local_port: int = 0
+    pid: int = 0
+    started: float = 0.0
+    fingerprint: str = ""
 
 
 @dataclass(frozen=True)
@@ -116,10 +127,25 @@ class SshControl:
 
 @dataclass(frozen=True)
 class SshOrganisation:
-    """The organisation that manages this machine's SSH access, and the level it sets (None: it sets none)."""
+    """The organisation that manages this machine's SSH access, the level it sets (None: it sets none), and whether it
+    lets the person add approvals of their own (``local_entries_allowed``)."""
 
     name: str
     level: Optional[str] = None
+    local_entries_allowed: bool = False
+
+
+@dataclass(frozen=True)
+class SshApproval:
+    """One approval in force: the SHA256 fingerprint it lets in, whether it is a ``key`` or a certificate ``authority``,
+    the users it may log in as (none: any), its label, and who gave it (``origin``: ``local``, the person here, or
+    ``organisation``, which the person can not remove). Never the key's public text."""
+
+    fingerprint: str
+    kind: str = one_of("key", "authority", default="key")
+    users: tuple[str, ...] = ()
+    label: str = ""
+    origin: str = one_of("local", "organisation", default="local")
 
 
 @dataclass(frozen=True)
@@ -142,7 +168,9 @@ class SshAccessStatus:
     control: SshControl = field(default_factory=SshControl)
     keys_complete: bool = True
     keys_reason: str = ""
+    keys_read_at: Optional[float] = None
     keys: tuple[SshKey, ...] = ()
+    approved: tuple[SshApproval, ...] = ()
     own_approvals: tuple[str, ...] = ()
     unreadable: tuple[SshUnreadable, ...] = ()
     logins: tuple[SshLogin, ...] = ()
@@ -230,4 +258,4 @@ class ShieldEvent:
     event_id: str = ""
 
 __all__ = ["FreezeStatus", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection",
-           "ShieldStatus", "SshAccessStatus", "SshControl", "SshKey", "SshLogin", "SshNote", "SshOrganisation", "SshUnreadable"]
+           "ShieldStatus", "SshAccessStatus", "SshApproval", "SshControl", "SshKey", "SshLogin", "SshNote", "SshOrganisation", "SshUnreadable"]

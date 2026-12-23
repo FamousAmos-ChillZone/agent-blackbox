@@ -92,24 +92,35 @@ def ssh_record(view: Mapping[str, Any]) -> models.SshAccessStatus:
     control, inventory, org = _map(view.get("control")), _map(view.get("inventory")), view.get("organisation")
     keys = tuple(models.SshKey(user=str(key.get("user") or ""), fingerprint=str(key.get("fingerprint") or ""),
                                key_type=str(key.get("key_type") or ""), comment=str(key.get("comment") or ""),
-                               approved=bool(key.get("approved")), cert_authority=bool(key.get("cert_authority")))
+                               approved=bool(key.get("approved")), cert_authority=bool(key.get("cert_authority")),
+                               file=str(key.get("file") or ""))
                  for key in map(_map, _list(inventory.get("keys"))))
     logins = tuple(models.SshLogin(direction="out" if row.get("direction") == "out" else "in",
                                    remote_ip=str(row.get("remote_ip") or ""), user=str(row.get("user") or ""),
                                    program=str(row.get("program") or ""), method=str(row.get("method") or ""),
-                                   approved=_approved(row.get("approved")))
+                                   approved=_approved(row.get("approved")), remote_port=int(row.get("remote_port") or 0),
+                                   local_port=int(row.get("local_port") or 0), pid=int(row.get("pid") or 0),
+                                   started=float(row.get("started") or 0), fingerprint=str(row.get("fingerprint") or ""))
                    for row in map(_map, _list(view.get("sessions"))))
+    approved = tuple(models.SshApproval(fingerprint=str(row.get("fingerprint") or ""),
+                                        kind="authority" if row.get("kind") == "authority" else "key",
+                                        users=tuple(str(user) for user in _list(row.get("users"))),
+                                        label=str(row.get("label") or ""),
+                                        origin="organisation" if row.get("origin") == "organisation" else "local")
+                     for row in map(_map, _list(view.get("approved"))))   # never the key's public text
     return models.SshAccessStatus(
         enabled=bool(control.get("fresh")), sessions=sum(1 for login in logins if login.direction == "in"),
         keys_waiting=sum(1 for key in keys if not key.approved),
         level=str(view.get("level") or ""), effective_level=str(view.get("effective_level") or ""),
         levels=tuple(str(level) for level in _list(view.get("levels"))),
-        organisation=models.SshOrganisation(name=str(_map(org).get("name") or ""),
-                                            level=_map(org).get("level") or None) if isinstance(org, Mapping) else None,
+        organisation=models.SshOrganisation(name=str(_map(org).get("name") or ""), level=_map(org).get("level") or None,
+                                            local_entries_allowed=bool(_map(org).get("local_entries_allowed")))
+        if isinstance(org, Mapping) else None,
         refused=str(view.get("refused") or ""),
         control=models.SshControl(supported=bool(control.get("supported")), error=str(control.get("error") or ""),
                                   in_effect=_approved(control.get("in_effect")), fresh=bool(control.get("fresh"))),
-        keys_complete=bool(inventory.get("complete", True)), keys_reason=str(inventory.get("reason") or ""), keys=keys,
+        keys_complete=bool(inventory.get("complete", True)), keys_reason=str(inventory.get("reason") or ""),
+        keys_read_at=float(inventory.get("read_at") or 0) or None, keys=keys, approved=approved,
         own_approvals=tuple(str(entry.get("fingerprint") or "") for entry in map(_map, _list(view.get("local")))),
         unreadable=tuple(models.SshUnreadable(shown=str(row.get("shown") or ""), why=str(row.get("why") or ""),
                                               text=str(row.get("text") or ""))
@@ -195,8 +206,8 @@ def ssh_settings(change: models.SshSettingsChange) -> Outcome:
 
 
 def approve_key(change: models.SshKeyApproval) -> Outcome:
-    return _write("ssh-key-approve", {"fingerprint": change.fingerprint, "users": list(change.users)},
-                  lambda view: ssh_record(_map(view)))
+    body = {"fingerprint": change.fingerprint, "users": list(change.users), **({"label": change.label} if change.label else {})}
+    return _write("ssh-key-approve", body, lambda view: ssh_record(_map(view)))
 
 
 def unapprove_key(change: models.SshKeyChoice) -> Outcome:
