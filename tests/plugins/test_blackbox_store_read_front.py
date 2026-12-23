@@ -141,6 +141,31 @@ def test_a_request_naming_another_host_is_refused(stand_in, front):
     assert status == 403 and stand_in.requests == []
 
 
+def test_a_stopped_front_is_not_serving_while_its_thread_is_still_ending(stand_in, monkeypatch):
+    """BB-139: ``serving()`` is False once ``stop()`` returns, even while the serve thread has not yet ended.
+
+    The thread is held alive past the end of its serve loop, as a slow thread exit would be. Read as "the thread is
+    alive", ``serving()`` said yes with nothing listening, so ``run()`` skipped a restart beat and a reader in that
+    window was refused."""
+    from plugins.blackbox.sync.read_front import server as front_server
+    ending = threading.Event()
+    serve = front_server._BoundedServer.serve_forever
+
+    def serve_then_linger(self, *args, **kwargs):
+        serve(self, *args, **kwargs)
+        ending.wait(5)                                       # the thread outlives its listener for a moment
+
+    monkeypatch.setattr(front_server._BoundedServer, "serve_forever", serve_then_linger)
+    relay = read_front.ReadFront(0, upstream=lambda: stand_in.url)
+    relay.start()
+    try:
+        assert relay.serving()
+        relay.stop()
+        assert not relay.serving(), "a front with its listener closed said it was serving"
+    finally:
+        ending.set()
+
+
 def test_the_front_starts_again_when_its_listener_stops(stand_in):
     relay = read_front.ReadFront(0, upstream=lambda: stand_in.url)
     stopping = threading.Event()
