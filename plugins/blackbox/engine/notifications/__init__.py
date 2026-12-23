@@ -5,25 +5,38 @@ feed both deliverers read, the delivery lease, the delivered cursor, the notifie
 Usage::
 
     engine.notifications.feed(since=None, limit=100, wait=0)         # -> models.NotificationFeed
-    engine.notifications.lease(models.LeaseRequest(holder="companion", seconds=30))   # -> models.NotificationLease
-    engine.notifications.mark_delivered(models.DeliveredMark(seq=7))  # -> models.DeliveredCursor
+    engine.notifications.lease(models.LeaseRequest(holder="companion", seconds=30), by, companion)   # -> Outcome
+    engine.notifications.mark_delivered(models.DeliveredMark(seq=7), by, companion)                  # -> Outcome
     engine.notifications.notifier(); engine.notifications.allow(); engine.notifications.send_test()
 
-Each is exactly what the dashboard's ``/api/notifications/*`` route does (``notify``'s entry): the feed after the
+The dashboard's ``/api/notifications/*`` routes and v1 both answer through these (``notify``'s entry): the feed after the
 delivered cursor unless ``since`` is given, held up to :data:`MAX_WAIT_SECONDS` when nothing is new; a lease claim that
 takes the lease over from any holder, capped at ``notify``'s 120 s, 0 giving it up; a cursor that only moves forward; a
 test notification only on an installed Blackbox, through the notifier's own seam. A lease without a holder, or for
 seconds that are not a finite number, is refused (``models.BadRecord``, the handler's 400). The policy is read and
 changed with the settings (``configuration``), judged as the dashboard's Save.
+
+Who may silence Blackbox (security sweep item 6): while a lease runs the plugin's own notifier shows nothing, and a
+notice behind the cursor is never shown, so together they hide every security notice. *by* is the process that asks
+(``notify.Deliverer``; None when it can not be told apart from others) and *companion* answers whether it is the app the
+person paired. That app, and a process the person confirmed before, claim and mark at once; any other process's claim, or
+a mark that passes notices nobody has shown, is held for the person (``approvals.silencing``, an :class:`Outcome` with the
+approval), and None raises :class:`CallerUnverified`. Giving the lease up, and a mark that passes nothing unshown, apply
+at once for anybody: nothing is hidden by them.
 """
 
 from __future__ import annotations
 
 import math
 import time
-from typing import Any, Mapping, Optional
+from dataclasses import asdict
+from typing import TYPE_CHECKING, Any, Callable, Mapping, Optional
 
 from .. import models
+from ..changes import Outcome, through_approvals
+
+if TYPE_CHECKING:
+    from ... import notify
 
 #: The longest a feed read waits for a new notice (the old long-poll's bound).
 MAX_WAIT_SECONDS = 25.0
@@ -53,22 +66,71 @@ def feed(*, since: Optional[int] = None, limit: int = DEFAULT_LIMIT, wait: float
                                    notices=tuple(_notice(row) for row in notify.rows(max(after, 0), int(limit))))
 
 
-def lease(request: models.LeaseRequest) -> models.NotificationLease:
-    """*request.holder* shows the feed for *request.seconds* (``notify.claim``: capped, 0 gives it up)."""
+class CallerUnverified(PermissionError):
+    """The asking process can not be told apart from others, so the person could not confirm it (the handler's 403)."""
+
+    def __init__(self) -> None:
+        super().__init__("Blackbox could not tell which program asks, so it may not show or skip the notifications")
+
+
+#: Whether the asking process is the companion app the person paired. A call, not a value: it reads a code signature.
+IsCompanion = Callable[[], bool]
+
+
+def _may_show(by: notify.Deliverer, companion: IsCompanion) -> bool:
+    """True when the person already lets *by* show the notices; the paired app is remembered, so it is checked once."""
     from ... import notify
+    if not notify.deliverer_allowed(by):
+        if not companion():
+            return False
+        notify.allow_deliverer(by)
+    return True
+
+
+def lease(request: models.LeaseRequest, by: Optional[notify.Deliverer], companion: IsCompanion) -> Outcome:
+    """*request.holder* shows the feed for *request.seconds* (``notify.claim``: capped, 0 gives it up), held for the
+    person unless they let *by* before (module doc). The outcome's value is a ``models.NotificationLease``."""
+    from ... import approvals, notify
     holder = request.holder[:MAX_HOLDER_CHARS]
     if not holder:
         raise models.BadRecord("holder is required", param="holder")
     if not math.isfinite(request.seconds):
         raise models.BadRecord("seconds must be a finite number", param="seconds")
-    granted = notify.claim(holder, request.seconds)
-    return models.NotificationLease(holder=notify.holder(), seconds=float(granted),
-                                    until=time.time() + granted if granted else None, delivered=notify.delivered())
+
+    def claim() -> models.NotificationLease:
+        granted = notify.claim(holder, request.seconds)
+        return models.NotificationLease(holder=notify.holder(), seconds=float(granted),
+                                        until=time.time() + granted if granted else None, delivered=notify.delivered())
+
+    def confirmed_claim() -> models.NotificationLease:
+        notify.allow_deliverer(by)
+        return claim()
+
+    if request.seconds <= 0:
+        return Outcome(value=claim())
+    if by is None:
+        raise CallerUnverified()
+    if _may_show(by, companion):
+        return Outcome(value=claim())
+    return through_approvals(approvals.SHOW_NOTICES_ROUTE, asdict(by), confirmed_claim)
 
 
-def mark_delivered(mark: models.DeliveredMark) -> models.DeliveredCursor:
-    from ... import notify
-    return models.DeliveredCursor(delivered=notify.mark_delivered(mark.seq))
+def mark_delivered(mark: models.DeliveredMark, by: Optional[notify.Deliverer], companion: IsCompanion) -> Outcome:
+    """The feed is shown up to *mark.seq*, held for the person when that skips notices nobody has shown and they did not
+    let *by* show them (module doc). The outcome's value is a ``models.DeliveredCursor``."""
+    from ... import approvals, notify
+    seq = min(mark.seq, notify.top())   # what is there now: an approval never covers a notice raised after it was asked
+
+    def move() -> models.DeliveredCursor:
+        return models.DeliveredCursor(delivered=notify.mark_delivered(seq))
+
+    if not notify.unshown(seq):
+        return Outcome(value=move())
+    if by is None:
+        raise CallerUnverified()
+    if _may_show(by, companion):
+        return Outcome(value=move())
+    return through_approvals(approvals.SKIP_NOTICES_ROUTE, {**asdict(by), "seq": seq}, move)
 
 
 def _state(status: Any) -> models.NotifierState:
@@ -98,5 +160,5 @@ def send_test() -> models.NotificationTest:
                                    notifier=_state(notify.notifier_status()))
 
 
-__all__ = ["DEFAULT_LIMIT", "MAX_HOLDER_CHARS", "MAX_WAIT_SECONDS", "allow", "feed", "lease", "mark_delivered",
+__all__ = ["DEFAULT_LIMIT", "MAX_HOLDER_CHARS", "MAX_WAIT_SECONDS", "CallerUnverified", "allow", "feed", "lease", "mark_delivered",
            "notifier", "send_test"]

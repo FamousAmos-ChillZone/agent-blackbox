@@ -38,9 +38,9 @@ annotations at runtime, and ``Request`` is imported inside :func:`register`.
 
 import json
 from pathlib import Path
-from typing import Any, Awaitable, Callable
+from typing import Any, Awaitable, Callable, Optional
 
-from ... import approvals, attach, shields
+from ... import approvals, attach, notify, shields
 from ...approvals import Approvals
 from ..request_body import Receive, read_bounded
 
@@ -107,11 +107,20 @@ class Gate:
         elif decision.outcome == approvals.decision.APPLY:
             await self.app(scope, _replay(body, False), send)
         elif decision.outcome == approvals.decision.HELD and decision.held is not None:
-            message = ASK if self.store.paired() else not_paired()
-            await _json(send, HELD_STATUS, {"ok": False, "approval": decision.held.as_json(),
-                                            "errors": [message, *decision.reasons]})
+            await _json(send, HELD_STATUS, _held_body(self.store, decision.held))
         else:   # fail closed: a decision the gate does not know is never applied (owner review of I1)
             await _json(send, 500, {"ok": False, "errors": ["Blackbox could not decide this change, so it was not made."]})
+
+
+def _held_body(store: Approvals, held: approvals.Held) -> dict[str, Any]:
+    return {"ok": False, "approval": held.as_json(), "errors": [ASK if store.paired() else not_paired(), *held.reasons]}
+
+
+def held_answer(store: Approvals, request_id: str) -> dict[str, Any]:
+    """The gate's 428 body for the change *request_id*, for a route that holds one through the engine; without the
+    approval when it was answered or ran out in between (the caller sends its change again)."""
+    held = next((each for each in store.waiting() if each.id == request_id), None)
+    return _held_body(store, held) if held else {"ok": False, "errors": ["This change is no longer waiting: send it again."]}
 
 
 def _replay(body: bytes, more: bool, receive: Receive | None = None) -> Receive:
@@ -208,12 +217,29 @@ def companion_caller(asker: Any, store: Approvals) -> approvals.Caller:
     checked as no program at all, which a pinned system refuses (DEC-314)."""
     from ... import agent_hooks
     from ...kernel import code_signing
-    own = asker is not None and bool(asker.pid) and asker.read and not asker.agent and not asker.automated \
-        and not asker.scope and bool(asker.program)
-    if not own:
+    if not _persons_program(asker):
         return store.companion.caller(None)
     return store.companion.caller(code_signing.bundle_of(asker.program), asker.pid, asker.started,
                                   agent_hooks.process_started)
+
+
+def _persons_program(asker: Any) -> bool:
+    """True for a process that is known, that no agent started, and that runs neither automated nor in an agent's scope."""
+    return asker is not None and bool(asker.pid) and asker.read and not asker.agent and not asker.automated \
+        and not asker.scope and bool(asker.program)
+
+
+def deliverer(asker: Any) -> Optional[notify.Deliverer]:
+    """The process behind *asker* as the one that would show Blackbox's notices (``engine.notifications``), None when it
+    can not be told apart from others: not the person's own program, or no start time (its pid is used again later)."""
+    if not _persons_program(asker) or asker.started is None:
+        return None
+    return notify.Deliverer(asker.pid, float(asker.started), asker.program)
+
+
+def is_companion(asker: Any, store: Approvals) -> bool:
+    """True when *asker* is the companion app the person paired (it holds the pin): they confirmed it already."""
+    return companion_caller(asker, store).holds is True
 
 
 def _record_other_program(program: str, why: str) -> None:

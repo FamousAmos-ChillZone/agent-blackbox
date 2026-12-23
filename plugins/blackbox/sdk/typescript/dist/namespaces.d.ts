@@ -411,10 +411,13 @@ export declare class Notifications extends Namespace {
         waitSeconds?: number;
     }): Promise<m.NotificationFeed>;
     /** `holder` (this app's name) shows the notifications for `seconds` (at most 120; 0 gives the lease up): the plugin's
-     * own notifier is silent meanwhile. A later claim by another app takes the lease over. */
-    lease(holder: string, seconds: number): Promise<m.NotificationLease>;
-    /** The feed is shown up to `seq`; the cursor moves forward only, never past the feed's top. */
-    markDelivered(seq: number): Promise<m.DeliveredCursor>;
+     * own notifier is silent meanwhile. A later claim by another app takes the lease over. The first claim waits for the
+     * person (`Change.approval`) unless this is the companion app they paired; once they confirmed it, this process renews
+     * at once. While it waits, Blackbox goes on showing the notifications. */
+    lease(holder: string, seconds: number): Promise<Change<m.NotificationLease>>;
+    /** The feed is shown up to `seq`; the cursor moves forward only, never past the feed's top. From a program that may not
+     * show the notifications, passing one nobody has shown waits for the person. */
+    markDelivered(seq: number): Promise<Change<m.DeliveredCursor>>;
     notifier(): Promise<m.NotifierState>;
     /** Hand one harmless notification to the system now; `sent` only when the system took it. */
     test(): Promise<m.NotificationTest>;

@@ -98,11 +98,13 @@ NOTIFICATION_ROUTES: tuple[Route, ...] = (
                         kind="number"))),
     Route("POST", _NOTIFY + "lease", "notifications.lease", "notifications",
           "Show the notifications for some seconds (at most 120; renew before it runs out, 0 gives it up): the plugin's "
-          "own notifier is silent meanwhile, and a later claim takes the lease over.", _OWNER, "NotificationLease",
-          "LeaseRequest", changes=True),
+          "own notifier is silent meanwhile, and a later claim takes the lease over. The first claim of a program other "
+          "than the paired companion app waits for the person; its renewals, and giving the lease up, do not.", _OWNER,
+          "NotificationLease", "LeaseRequest", changes=True, may_hold=True),
     Route("POST", _NOTIFY + "delivered", "notifications.delivered", "notifications",
-          "The feed is shown up to seq: the delivered cursor moves forward only, never past the feed's top.", _OWNER,
-          "DeliveredCursor", "DeliveredMark", changes=True),
+          "The feed is shown up to seq: the delivered cursor moves forward only, never past the feed's top. Passing notices "
+          "nobody has shown waits for the person, unless the program is one they let show them.", _OWNER,
+          "DeliveredCursor", "DeliveredMark", changes=True, may_hold=True),
     Route("GET", _NOTIFY + "notifier", "notifications.notifier", "notifications",
           "The plugin's own notifier on this machine: what it is, whether the person allowed it, and the way to the "
           "system's notification settings.", _OWNER, "NotifierState"),

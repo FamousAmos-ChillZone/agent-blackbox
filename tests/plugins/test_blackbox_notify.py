@@ -20,7 +20,7 @@ import pytest
 from _dashboard_token import NO_TOKEN, dashboard_client
 
 from plugins.blackbox import approvals, notify, shields
-from plugins.blackbox.dashboard import server
+from plugins.blackbox.dashboard import approval_routes, server
 from plugins.blackbox.notify import deliver, feed, policy, sources, wording
 from plugins.blackbox.notify.model import Delivery, Notice
 
@@ -308,7 +308,10 @@ def _post(client, path, body):
     return client.post(path, json=body, headers={"X-Blackbox-Token": token})
 
 
-def test_the_routes_serve_the_feed_the_policy_and_the_lease():
+def test_the_routes_serve_the_feed_the_policy_and_the_lease(monkeypatch):
+    app = notify.Deliverer(5001, 1000.0, "/opt/companion/companion")
+    monkeypatch.setattr(approval_routes, "deliverer", lambda _asker: app)
+    monkeypatch.setattr(deliver, "_allowed", [app])   # the person confirmed it
     feed.publish(Notice(id="finding:x", ts=NOW, category="security", kind="stopped", level="critical", title="Blackbox stopped Codex", body="b"))
     with dashboard_client(server.create_app(), base_url="http://127.0.0.1:9700") as client:
         answer = client.get("/api/notifications/feed").json()

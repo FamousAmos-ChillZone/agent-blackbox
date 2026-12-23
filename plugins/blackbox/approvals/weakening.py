@@ -36,6 +36,7 @@ from typing import Any, Callable, Mapping, Optional
 
 from ..kernel.agent_hosts import product_name
 from ..kernel.display_safety import Worded, counted, named
+from . import silencing
 from ..kernel.settings import CATEGORY_LABELS
 from .held import PrivacyReason, meaning_of
 
@@ -334,6 +335,8 @@ JUDGES: dict[str, Judge] = {
     "/api/protection/stop": _protection_stop,
     "/api/verified/accept-listing": _accept_listing,
     CUSTOM_FORGET_ROUTE: _custom_forget,
+    silencing.SHOW_NOTICES_ROUTE: silencing.show_notices,
+    silencing.SKIP_NOTICES_ROUTE: silencing.skip_notices,
 }
 SHIELD_API = re.compile(r"/api/shields/([a-z0-9-]{1,48})/api/([a-z][a-z0-9-]{0,47})")
 

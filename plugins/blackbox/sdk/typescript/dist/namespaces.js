@@ -475,10 +475,13 @@ export class Notifications extends Namespace {
         return this.fetchOne(op("notifications.feed"), { since: options.since, limit: options.limit ?? 100, wait: options.waitSeconds || undefined });
     }
     /** `holder` (this app's name) shows the notifications for `seconds` (at most 120; 0 gives the lease up): the plugin's
-     * own notifier is silent meanwhile. A later claim by another app takes the lease over. */
-    lease(holder, seconds) { return this.post(op("notifications.lease"), { holder, seconds }); }
-    /** The feed is shown up to `seq`; the cursor moves forward only, never past the feed's top. */
-    markDelivered(seq) { return this.post(op("notifications.delivered"), { seq }); }
+     * own notifier is silent meanwhile. A later claim by another app takes the lease over. The first claim waits for the
+     * person (`Change.approval`) unless this is the companion app they paired; once they confirmed it, this process renews
+     * at once. While it waits, Blackbox goes on showing the notifications. */
+    lease(holder, seconds) { return this.change(op("notifications.lease"), { holder, seconds }); }
+    /** The feed is shown up to `seq`; the cursor moves forward only, never past the feed's top. From a program that may not
+     * show the notifications, passing one nobody has shown waits for the person. */
+    markDelivered(seq) { return this.change(op("notifications.delivered"), { seq }); }
     notifier() { return this.fetchOne(op("notifications.notifier")); }
     /** Hand one harmless notification to the system now; `sent` only when the system took it. */
     test() { return this.post(op("notifications.test"), {}); }
