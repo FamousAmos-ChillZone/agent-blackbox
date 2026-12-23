@@ -169,8 +169,18 @@ def test_the_table_stops_when_the_engine_has_no_next_page(v1, tmp_path):
     answers = _page_answers(v1, 500)
     drawn = _table(tmp_path, answers, setup=["findingsLoaded = FINDINGS_MAX"])
     asked = [path for path in drawn["fetched"] if path.startswith("/api/v1/findings")]
-    assert asked == ["/api/v1/findings?limit=200", "/api/v1/findings?limit=300&cursor=200"]
+    assert asked == ["/api/v1/findings?limit=200", "/api/v1/findings?limit=200&cursor=200"]   # a page holds 200 at most
     assert len(drawn["held"]) == 205 and drawn["shown"]["findings-shown"]["text"] == "Showing 205 of 205"
+
+
+def test_load_more_shows_ten_more_and_the_next_poll_keeps_them(v1, tmp_path):
+    """The person's "Load more" survives the 4 s poll: the poll reads as many rows as are shown, never back to 10."""
+    _record(*({"identifier": f"ioc:domain:l{n}.example", "title": f"threat {n}"} for n in range(25)))
+    answers = _page_answers(v1, 10) + _page_answers(v1, 20)
+    drawn = _table(tmp_path, answers, run=[["click", "Load more threats"], LOAD])
+    asked = [path for path in drawn["fetched"] if path.startswith("/api/v1/findings")]
+    assert asked[-2:] == ["/api/v1/findings?limit=20", "/api/v1/findings?limit=20"], asked
+    assert len(drawn["held"]) == 20 and drawn["shown"]["findings-shown"]["text"] == "Showing 20 of 25"
 
 
 def test_showing_n_of_m_counts_m_from_the_total(v1, tmp_path):
