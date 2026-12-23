@@ -310,13 +310,13 @@ def progress_fields(wiring: Any) -> dict[str, Any]:
 
 def community_record(wiring: Any) -> models.CommunityStats:
     """The community page's counts (``threats.community``): ``community.page_counts`` over the process's two reads
-    (``community.MEMBERSHIP_STATUS``, ``community.reports_reader()``), what the dashboard's ``/api/community-stats``
-    shows."""
+    (``community.MEMBERSHIP_STATUS``, ``community.reports_reader``: the dashboard's, or one *wiring* makes with the
+    same gates when no dashboard registered one), what the dashboard's ``/api/community-stats`` shows."""
     from ... import community, ruleset
     cfg = wiring.config()
     graph = str(getattr(cfg, "context_graph_id", "") or "")
     status = community.MEMBERSHIP_STATUS.read(cfg) if graph else None
-    counts = community.page_counts(cfg, ruleset.peek(cfg), community.reports_reader().reports(cfg) if graph else [], status)
+    counts = community.page_counts(cfg, ruleset.peek(cfg), community.reports_reader(wiring.reports_reader).reports(cfg) if graph else [], status)
     return models.CommunityStats(**{name: counts[name] for name in (
         "community_threats", "corroborated_2plus", "new_today", "contributing_agents", "join_text", "admission_text",
         "sharing_enabled")})

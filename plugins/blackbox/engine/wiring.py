@@ -16,6 +16,10 @@ apps in one process (tests) keep apart.
 * :meth:`Wiring.operator_health` — the operator's health items and the ruleset's age, read by the reader the app
   handed in (:meth:`Wiring.serve_health`: the dashboard's ``operator_health``, which holds the community read the
   engine may not import), so v1 serves the SAME items as ``GET /api/health``, never a second reader;
+* :meth:`Wiring.reports_reader` — a community read (``community.ReportsReader``) behind the node probe with the two
+  gates every community read keeps: the graph listed ready (``kernel.node_probe.GraphReadiness``, BB-124) and an
+  empty read believed only once witnessed (``kernel.node_probe.EmptyReadWitness``, BB-126). The dashboard registers
+  one; v1 makes one when none was (an engine run without the dashboard);
 * :meth:`Wiring.sharing_on` — whether community sharing is on as the dashboard's Settings toggle reads it (the switch
   AND a consent in force), by the reader the app handed in (:meth:`Wiring.serve_sharing`, beside the health reader):
   read only, for v1's settings read; the engine never turns sharing on or off (DEC-275).
@@ -39,7 +43,7 @@ from ..kernel import dkg_client
 from ..kernel.config import BlackboxConfig
 from ..kernel.dkg_client import DkgClient
 from ..kernel.health import HealthItem
-from ..kernel.node_probe import NodeLiveness
+from ..kernel.node_probe import EmptyReadWitness, GraphReadiness, NodeLiveness
 from . import models
 
 #: How long a liveness answer is reused, and how long one check may take (KI-335: /api/status can take a couple of
@@ -84,6 +88,16 @@ class Wiring:
     def node_reachable(self, cfg: Any = None) -> bool:
         """Whether the node answers: the cached answer now, re-asked off the request when it is older than its TTL."""
         return self._liveness.reachable(cfg if cfg is not None else self.config())
+
+    def reports_reader(self, ready: Optional[Callable[[Any], bool]] = None) -> Any:
+        """A new ``community.ReportsReader`` over this run's node client and probe, gated on *ready* (a
+        ``GraphReadiness(...).ready`` the caller shares with its other heavy polls; a new one over the probe when None)
+        and with its own empty-read witness (one per reader: it remembers the reads before). Register it with
+        ``community.use_reports_reader``, or hand this method to ``community.reports_reader``."""
+        from .. import community, ruleset, sync   # the community page's read, and its gates' inputs (module doc)
+        witness = EmptyReadWitness(lambda cfg: sync.node_starting(cfg), wait_seconds=ruleset.COMMUNITY_EMPTY_READ_WITNESS_SECONDS)
+        return community.ReportsReader(client_for=self.graph_client, reachable=self.node_reachable,
+                                       ready=ready or GraphReadiness(self.node_reachable).ready, witness=witness)
 
     def serve_health(self, reader: HealthReader) -> None:
         """Hand in the app's health reader (``dashboard.community_routes`` does, beside ``GET /api/health``)."""
