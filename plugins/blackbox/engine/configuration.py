@@ -37,7 +37,9 @@ NOTIFICATION_SWITCHES = ("enabled", "security", "lifecycle", "digest")
 
 class NotRead(Exception):
     """The saved settings could not be read: never a guessed mode. ``starting`` is true while they were simply not
-    read YET (the engine is starting); false when the saved mode itself can not be read."""
+    read YET (the engine is starting); false when a read was tried and failed (the config file can not be read or
+    parsed: the message names which, in plain words — the person must fix it, waiting will not help) or the saved mode
+    itself can not be read."""
 
     def __init__(self, message: str, *, starting: bool) -> None:
         super().__init__(message)
@@ -54,6 +56,10 @@ def settings(wiring: Optional[Wiring] = None) -> models.Settings:
     from ..kernel import settings as saved
     view = saved.read_settings()
     if view.get("starting"):
+        from ..kernel import config
+        unreadable = config.settings_unread_reason()
+        if unreadable:   # a read was tried and failed: the person must fix the file, waiting will not help
+            raise NotRead(f"the saved settings can not be used: {unreadable}", starting=False)
         raise NotRead("the settings are still being read", starting=True)
     if view.get("mode") not in models.choices(models.Settings, "mode"):
         raise NotRead("the saved mode can not be read", starting=False)

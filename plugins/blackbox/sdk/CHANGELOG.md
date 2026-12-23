@@ -51,7 +51,9 @@ each release.
 - An engine that is still starting says so: `engine_starting` (503, retryable, with a `Retry-After`), raised by
   both clients as `EngineStarting`, a kind of `EngineUnavailable`. The engine answers it while its saved settings
   are still being read (`settings.get`, `settings.update`) and when a health check asks for a signed proof before
-  the engine has taken its port; `engine_unavailable` now means only that the engine could not do what was asked.
+  the engine has taken its port (for at most a minute after the start); `engine_unavailable` now means only that
+  the engine could not do what was asked — a config file that can not be read or parsed, or a port never taken,
+  answers it with the problem named.
 - The overview (owner only): `GET /api/v1/overview` (`overview.get`; `bb.overview.get()` in both clients) answers an
   `Overview`: `today_checked` (the agent actions checked in the last 24 hours, counted exactly from the activity
   trail), `enforcer` (an `OverviewEnforcer`: `running` only while Network Shield's helper reports now, and its

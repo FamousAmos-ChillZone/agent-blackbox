@@ -7,6 +7,11 @@ Contracts:
 - while the server has not taken its port yet (the post-bind publish has not run), a health check that asks for a
   signed proof answers 503 ``engine_starting`` with a ``Retry-After`` — never a proof for no port, which a client
   reads as an engine that can not prove itself; a health check with no nonce still answers;
+- ``engine_starting`` means only "not finished starting, and nothing is wrong" (review of the first cut): a REAL
+  config.yaml that can not be parsed or read (mode 000) answers 503 ``engine_unavailable`` naming the problem in
+  plain words (never the file's content), so the person fixes it instead of waiting forever; and a proof asked
+  for after the start window (``handlers.START_WINDOW_SECONDS``) with the port still not taken answers
+  ``engine_unavailable`` naming that the engine never published its port — measured on an injected clock;
 - a real failure (the engine could not judge a call) stays ``engine_unavailable``;
 - the code is in the contract's list and its help page, and both clients raise ``EngineStarting``, an
   ``EngineUnavailable``, retryable, with the engine's wait.
@@ -16,6 +21,7 @@ Red on the branch before the code existed.
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -57,12 +63,65 @@ def test_a_mode_that_can_not_be_read_once_started_is_not_starting(v1, monkeypatc
     assert answer.status_code == 503 and answer.json()["error"]["code"] == "engine_unavailable"
 
 
+def _real_config(v1, tmp_path, monkeypatch, text: str, *, mode: int = 0o600) -> None:
+    """A REAL config.yaml in a fresh HERMES_HOME, and no read of the saved settings yet in this process."""
+    home = tmp_path / "hermes"
+    home.mkdir()
+    config = home / "config.yaml"
+    config.write_text(text, encoding="utf-8")
+    config.chmod(mode)
+    monkeypatch.setenv("HERMES_HOME", str(home))
+    load_blackbox("kernel.config_values.saved_entry").forget()
+
+
+def _unavailable_naming(answer, problem: str) -> str:
+    assert answer.status_code == 503, answer.text
+    error = answer.json()["error"]
+    assert error["code"] == "engine_unavailable" and "Retry-After" not in answer.headers
+    assert problem in error["message"]
+    return error["message"]
+
+
+def test_a_config_that_can_not_be_parsed_is_unavailable_and_says_so(v1, tmp_path, monkeypatch):
+    _real_config(v1, tmp_path, monkeypatch, "plugins: [entries\n  blackbox: {mode: block, secret-ish: s3cr3t-value\n")
+    message = _unavailable_naming(v1.client.get("/api/v1/settings", headers=_owner(v1)), "could not be parsed")
+    assert "s3cr3t" not in message and "entries" not in message   # never the file's content
+    refused = v1.client.post("/api/v1/settings", headers=_owner(v1), json={"mode": "block"})   # a save stays strict
+    assert refused.status_code in (400, 503) and refused.json()["error"]["code"] != "engine_starting", refused.text
+    assert "s3cr3t" not in refused.text
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads a mode-000 file")
+def test_a_config_that_can_not_be_read_is_unavailable_and_says_so(v1, tmp_path, monkeypatch):
+    _real_config(v1, tmp_path, monkeypatch, "plugins:\n  entries:\n    blackbox:\n      mode: block\n", mode=0o000)
+    try:
+        _unavailable_naming(v1.client.get("/api/v1/settings", headers=_owner(v1)), "permission denied")
+    finally:
+        (tmp_path / "hermes" / "config.yaml").chmod(0o600)
+
+
+def test_a_fresh_start_with_a_good_config_answers_its_mode(v1, tmp_path, monkeypatch):
+    _real_config(v1, tmp_path, monkeypatch, "plugins:\n  entries:\n    blackbox:\n      mode: block\n")
+    answer = v1.client.get("/api/v1/settings", headers=_owner(v1))
+    assert answer.status_code == 200 and answer.json()["mode"] == "block"
+
+
 def test_a_proof_before_the_port_is_taken_answers_engine_starting(v1):
     _starting(v1.client.get("/api/v1/health", params={"nonce": "n" * 32}))
     assert v1.client.get("/api/v1/health").status_code == 200   # no proof asked: the engine answers
     v1.routes.publish(v1.app, BOUND_PORT)
     signed = v1.client.get("/api/v1/health", params={"nonce": "n" * 32})
     assert signed.status_code == 200 and signed.json()["proof"]
+
+
+def test_a_port_never_published_in_the_start_window_is_unavailable(v1, monkeypatch):
+    handlers = v1.routes.handlers
+    started = v1.app.state.engine_started
+    monkeypatch.setattr(handlers, "monotonic", lambda: started + handlers.START_WINDOW_SECONDS)
+    _starting(v1.client.get("/api/v1/health", params={"nonce": "n" * 32}))   # the window's last moment: starting
+    monkeypatch.setattr(handlers, "monotonic", lambda: started + handlers.START_WINDOW_SECONDS + 1)
+    _unavailable_naming(v1.client.get("/api/v1/health", params={"nonce": "n" * 32}), "never published its port")
+    assert v1.client.get("/api/v1/health").status_code == 200   # no proof asked: it still answers
 
 
 def test_a_real_failure_stays_engine_unavailable(v1, monkeypatch):

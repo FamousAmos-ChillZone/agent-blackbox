@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Optional
 
@@ -22,6 +23,13 @@ logger = logging.getLogger(__name__)
 MAX_BODY_BYTES = 16 * 1024 * 1024
 #: The longest value a threat lookup takes (``ruleset.lookup_value`` reads no more).
 MAX_VALUE_CHARS = 2048
+#: How long after the app was built (``v1_routes.register``) a missing port still means "starting". WHY 60: a
+#: dashboard (re)start takes 5-15 s, longer on a 2-CPU machine while the node syncs, and the installer waits 60 s for
+#: it before calling it broken (``setup/blackbox-install.sh`` ``BLACKBOX_DASHBOARD_ANSWER_WAIT_SECONDS``, LES-011).
+#: Past it the post-bind publish (``v1_routes.publish``) failed or never ran, and waiting will not help.
+START_WINDOW_SECONDS = 60.0
+#: The clock the start window is measured on (tests replace it; never the wall clock, which can be set back).
+monotonic = time.monotonic
 
 
 @dataclass(frozen=True)
@@ -36,13 +44,19 @@ class Call:
     ident: str
     query: Mapping[str, str]
     body: bytes
+    #: When the app was built, on :data:`monotonic` (``app.state.engine_started``).
+    started: float = 0.0
 
 
 def _health(call: Call) -> Any:
     if call.query.get("nonce") and not call.front.port:
         # WHY: before the post-bind publish (v1_routes.publish) the engine has no bound port to sign for; a proof for
-        # port 0 reads to the client as an engine that can not prove itself. It is only starting: say so.
-        return answers.starting(call.request, "the engine has not taken its port yet")
+        # port 0 reads to the client as an engine that can not prove itself. Within the start window it is only
+        # starting; past it the publish failed, and "retry" would be answered forever.
+        if monotonic() - call.started <= START_WINDOW_SECONDS:
+            return answers.starting(call.request, "the engine has not taken its port yet")
+        return answers.error(call.request, 503, "engine_unavailable",
+                             f"the engine never published its port ({int(START_WINDOW_SECONDS)} s after it started)")
     health = call.front.health(instance_id=call.instance_id, key=call.change_token, nonce=call.query.get("nonce", ""))
     return answers.ok(health)
 

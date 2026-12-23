@@ -167,13 +167,14 @@ class BlackboxConfig:
 
 
 def _blackbox_entry() -> dict[str, Any]:
-    """Return the ``plugins.entries.blackbox`` mapping (:mod:`.config_values.saved_entry`: the last
-    good one while the file cannot be read; empty before any good read)."""
+    """The ``plugins.entries.blackbox`` mapping, as :func:`.config_values.saved_entry.read` answers it."""
     return saved_entry.read()
 
 
 #: What a status route says for the mode before the saved settings were ever read in this process.
 MODE_STARTING = "starting"
+#: Why the saved settings were never readable here, in plain words ("" once read, and while no read failed: starting).
+settings_unread_reason = saved_entry.unread_reason
 
 
 def settings_known() -> bool:
