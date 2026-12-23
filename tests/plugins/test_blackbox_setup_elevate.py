@@ -70,8 +70,20 @@ def _audit(monkeypatch) -> list[dict]:
     return rows
 
 
-def _run(action="install", dialog=None, parents=PERSON, env=None):
-    return elevate.run(action, dialog=dialog or Dialog(), parents=lambda: parents, env=env or {})
+def _run(action="install", dialog=None, parents=PERSON, env=None, say=None):
+    """elevate.run with the system's dialog (the kernel's run_fixed, which elevate calls directly: CR1) stood in."""
+    _PATCH["mp"].setattr(elevate.admin_prompt, "run_fixed", dialog or Dialog())
+    return elevate.run(action, parents=lambda: parents, env=env or {}, **({"say": say} if say else {}))
+
+
+_PATCH: dict = {}
+
+
+@pytest.fixture(autouse=True)
+def _patcher(monkeypatch):
+    _PATCH["mp"] = monkeypatch
+    yield
+    _PATCH.clear()
 
 
 def test_with_a_ticket_the_dialog_runs_the_installers_own_root_script_built_from_fixed_places(home, monkeypatch):
@@ -84,8 +96,8 @@ def test_with_a_ticket_the_dialog_runs_the_installers_own_root_script_built_from
     assert code == 0 and len(dialog.calls) == 1
     argv, prompt = dialog.calls[0]
     sha = root_ticket.release().sha256
-    assert argv[:2] == ["/bin/sh", "-c"] and argv[2] == elevate.root_script()
-    assert "mktemp -d /var/tmp/blackbox-helper-root" in argv[2]   # the installer's script, read from the installer
+    assert argv[:2] == ["/bin/sh", "-c"] and argv[2] == elevate.ROOT_SCRIPT   # a module constant (CR1)
+    assert "mktemp -d /var/tmp/blackbox-helper-root" in argv[2]
     assert argv[3:] == ["blackbox-netd", str(helper), sha, "install", "--key-for", str(system_helper.user_key_folder()),
                         "--owner", str(os.getuid())]
     assert release.version in prompt and sha[:12] in prompt
@@ -194,6 +206,7 @@ def test_one_dialog_at_a_time(home, monkeypatch):
         root_ticket.issue("install")
         inner = Dialog()
         seen.append(_run(dialog=inner))
+        _PATCH["mp"].setattr(elevate.admin_prompt, "run_fixed", nested)
         seen.append(inner.calls)
         return 0, "installed"
 
@@ -201,9 +214,35 @@ def test_one_dialog_at_a_time(home, monkeypatch):
     assert seen[0][0] != 0 and seen[1] == [] and "already" in seen[0][1]
 
 
-def test_the_root_script_is_the_installers_one_copy():
+def test_the_root_script_is_word_for_word_the_installers():
+    """Two copies by design (CR1: never read from a file at run time), kept equal here."""
     installer = (Path(elevate.__file__).resolve().parents[1] / "blackbox-install.sh").read_text(encoding="utf-8")
-    assert "helper_as_root_script() {\n    cat <<'ROOT'\n" + elevate.root_script() + "ROOT\n}" in installer
+    assert "helper_as_root_script() {\n    cat <<'ROOT'\n" + elevate.ROOT_SCRIPT + "ROOT\n}" in installer
+
+
+def test_a_system_with_no_dialog_asks_nothing(home, monkeypatch):
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    root_ticket.issue("install")
+    monkeypatch.setattr(elevate.admin_prompt, "run_fixed", None)
+    code, said = elevate.run("install", parents=lambda: PERSON, env={})
+    assert code == elevate.REFUSED and "no password dialog" in said
+
+
+@pytest.mark.parametrize("receipt, code, words", [("matches", 0, "installed"), (None, 124, "could not tell"),
+                                                  ("other", 124, "could not tell")])
+def test_a_window_nobody_answered_is_judged_by_the_helpers_real_state(home, monkeypatch, tmp_path, receipt, code, words):
+    """CR2: on exit 124 the root step may have run (a yes just before the window was closed): the receipt decides."""
+    _, release, folder = home
+    _helper(folder, release, monkeypatch)
+    root_ticket.issue("install")
+    place = tmp_path / "netd-installed"
+    if receipt:
+        place.write_text(f"sha256 {root_ticket.release().sha256 if receipt == 'matches' else '0' * 64}\nversion x\n",
+                         encoding="utf-8")
+    monkeypatch.setattr(elevate.system_helper, "RECEIPT", place)
+    got, said = _run(dialog=Dialog(answer=(124, "nobody answered")))
+    assert got == code and words in said
 
 
 def test_the_release_is_the_manifests_for_this_machine():
@@ -223,8 +262,7 @@ def test_just_before_the_dialog_it_says_which_helper_the_window_is_for(home, mon
     root_ticket.issue("install")
     order = []
     dialog = Dialog()
-    elevate.run("install", dialog=lambda argv, prompt: order.append("dialog") or dialog(argv, prompt),
-                parents=lambda: PERSON, env={}, say=order.append)
+    _run(dialog=lambda argv, prompt: order.append("dialog") or dialog(argv, prompt), say=order.append)
     helper = root_ticket.release()
     assert order[-1] == "dialog" and order[0] == (f"A password window opens now for the system protection helper "
                                                   f"v{helper.version} (checksum {helper.sha256[:12]}).")
