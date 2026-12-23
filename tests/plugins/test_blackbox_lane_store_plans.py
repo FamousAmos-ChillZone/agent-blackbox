@@ -1,0 +1,227 @@
+"""The store queries give the same rows on the node's own engine (Oxigraph 0.5.8) as on rdflib, and
+their cost grows linearly with the store (FIX-1157, LES-334; LES-182, LES-186).
+
+1.9.2c on the test VM: a compile lane held a store core for hours. Oxigraph 0.5.8 plans a
+``GRAPH ?g`` group of several patterns, or one with an OPTIONAL, joined with a page sub-select or a
+VALUES, as a join with no keys: a cross join whose cost grows with the square of the store. rdflib
+proves a query's answers, never its cost (LES-184), so these tests run every store query on
+pyoxigraph, the store's own planner:
+
+* the same rows on pyoxigraph and on rdflib, over one fixture store built from the queries' own
+  predicates and types (a new lane is covered with no list kept by hand);
+* the cost at N and 4N subjects: linear is about x4, a cross join x16; more than
+  :data:`GROWTH_BOUND` fails.
+
+Without pyoxigraph the module skips and says why; CI installs ``pyoxigraph==0.5.8`` beside rdflib.
+"""
+
+from __future__ import annotations
+
+import random
+import re
+import time
+
+import pytest
+
+pytest.importorskip("rdflib", reason="rdflib is the second engine the rows are compared on; CI installs it (blackbox-ci.yml)")
+ox = pytest.importorskip("pyoxigraph", reason="pyoxigraph==0.5.8 runs the node store's own planner; CI installs it beside rdflib")
+from rdflib import Dataset, Literal, URIRef
+from rdflib.namespace import XSD
+
+from plugins.blackbox.kernel.signing import promotion_statement as statement
+from plugins.blackbox.ruleset import graph_queries
+from plugins.blackbox.ruleset.live import asset_facts
+
+CG = "0x" + "a" * 40 + "/blackbox-threats"
+DATA = f"did:dkg:context-graph:{CG}"
+VM = f"{DATA}/_verifiable_memory/"
+META = f"{DATA}/_meta"
+AUTHOR = "0x" + "b" * 40
+RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
+DKG = "http://dkg.io/ontology/"
+ASSETS = 6
+#: x4 subjects may cost at most this many times as much (linear is about 4, a cross join 16).
+GROWTH_BOUND = 9.0
+#: Below this the larger run is too quick to tell a growth from noise, and passes.
+MEASURABLE_SECONDS = 0.05
+#: How an unbound variable is spelled in a compared row.
+UNBOUND = "<unbound>"
+SMALL, LARGE = 1000, 4000
+
+
+def _lanes(limit: int) -> dict[str, str]:
+    """Every compile lane, first page and after a cursor, by a readable name."""
+    out = {}
+    for after in ("", "urn:s:00010"):
+        for index, query in enumerate(graph_queries._verified_small_tier_lanes(limit, after, VM)):
+            out[f"lane{index}{'-after' if after else ''}-limit{limit}"] = query
+    return out
+
+
+def _asset_graph(n: int) -> str:
+    return f"{VM}{AUTHOR}/{n}"
+
+
+def _copies() -> list[statement.ReportCopy]:
+    return [statement.ReportCopy(subject=f"urn:guardian:report:{AUTHOR}:{n:016d}", text="", layer="_shared_memory",
+                                 sub_graph="reports", author=AUTHOR, number=str(n)) for n in range(1, 4)]
+
+
+def _store_queries() -> dict[str, str]:
+    queries = {**_lanes(2), **_lanes(500)}
+    queries["ual-and-day"] = asset_facts.meta_sparql([_asset_graph(n) for n in range(ASSETS)])
+    queries["sealed-names"] = statement.sealed_names_sparql(CG, _copies(), 64)
+    return queries
+
+
+def _vocabulary(queries) -> tuple[set[str], set[str]]:
+    """The predicates and types the lanes read, as full IRIs."""
+    prefixes, predicates, types = {}, set(), set()
+    for text in queries:
+        prefixes.update(re.findall(r"PREFIX (\w*): <([^>]+)>", text))
+    def iri(term: str) -> str:
+        if term.startswith("<"):
+            return term[1:-1]
+        prefix, local = term.split(":", 1)
+        return prefixes[prefix] + local
+    for text in queries:
+        predicates |= {iri(p) for p in re.findall(r"\?threat ((?:\w+:\w+)|<[^>]+>) \?\w+", text)}
+        types |= {iri(t) for t in re.findall(r"\?threat a ((?:\w+:\w+)|<[^>]+>)", text)}
+    return predicates - {RDF_TYPE}, types
+
+
+def _quads(subjects: int, *, seed: int = 7):
+    """(subject, predicate, object, graph) rows: every lane's types and predicates over *subjects*,
+    in several asset graphs, a graph outside the verified prefix and the default graph (graph None);
+    objects are ("iri", value), ("str", value) or ("int", value)."""
+    predicates, types = _vocabulary(_lanes(2).values())
+    rnd, graphs = random.Random(seed), [_asset_graph(n) for n in range(ASSETS)] + ["urn:other:graph"]
+    for n in range(subjects):
+        subject = f"urn:s:{n:05d}"
+        for graph in rnd.sample(graphs, rnd.choice([1, 1, 2])):
+            for kind in rnd.sample(sorted(types), rnd.choice([1, 2])):
+                yield subject, RDF_TYPE, ("iri", kind), graph
+            for predicate in sorted(predicates):
+                if rnd.random() < 0.45:
+                    value = rnd.choice(["skill", "injection", "ioc", "ioc"]) if predicate.endswith("canonicalType") else f"v{rnd.randint(0, 3)}"
+                    yield subject, predicate, ("str", value), graph
+        if rnd.random() < 0.1:
+            yield subject, RDF_TYPE, ("iri", sorted(types)[0]), None
+    yield from _meta_quads(subjects, rnd)
+
+
+def _meta_quads(subjects: int, rnd: random.Random):
+    """The ``_meta`` records the UAL-and-day read and the sealed-names read look up: one asset record
+    per asset graph (some with a day), and one lifecycle record per KA number, some sealed."""
+    for n in range(max(ASSETS, subjects)):
+        ka = f"urn:ka:{n}"
+        yield ka, f"{DKG}assertionGraph", ("iri", _asset_graph(n)), META
+        yield ka, f"{DKG}kaUal", ("str", f"did:dkg:base:8453/{AUTHOR}/{n}"), META
+        if n % 2:
+            yield ka, f"{DKG}publishedAt", ("str", "2026-12-01T00:00:00Z"), META
+        author = AUTHOR if n % 3 else "0x" + "c" * 40
+        lifecycle = f"urn:dkg:assertion:{CG}:reports:{author}:name-{n}"
+        yield lifecycle, f"{DKG}kaId", ("int", str(n % 7)), META
+        yield lifecycle, f"{DKG}assertionName", ("str", f"name-{n}"), META
+        yield lifecycle, f"{DKG}swmShareComplete", ("str", "true" if rnd.random() < 0.7 else "false"), META
+
+
+def _oxigraph(quads) -> ox.Store:
+    def term(obj):
+        kind, value = obj
+        if kind == "iri":
+            return ox.NamedNode(value)
+        return ox.Literal(value, datatype=ox.NamedNode(str(XSD.integer))) if kind == "int" else ox.Literal(value)
+    store = ox.Store()
+    store.bulk_extend(ox.Quad(ox.NamedNode(s), ox.NamedNode(p), term(o), ox.NamedNode(g) if g else ox.DefaultGraph())
+                      for s, p, o, g in quads)
+    return store
+
+
+def _rdflib(quads) -> Dataset:
+    dataset = Dataset()
+    for s, p, (kind, value), g in quads:
+        obj = URIRef(value) if kind == "iri" else Literal(value, datatype=XSD.integer) if kind == "int" else Literal(value)
+        (dataset.graph(URIRef(g)) if g else dataset.default_graph).add((URIRef(s), URIRef(p), obj))
+    return dataset
+
+
+def _ox_rows(store, query: str) -> list[tuple]:
+    answer = store.query(query)
+    names = [variable.value for variable in answer.variables]
+    return sorted(tuple((name, UNBOUND if solution[name] is None else solution[name].value) for name in names)
+                  for solution in answer)
+
+
+def _rdflib_rows(dataset, query: str) -> list[tuple]:
+    answer = dataset.query(query)
+    names = [str(variable) for variable in answer.vars]
+    return sorted(tuple((name, UNBOUND if row[name] is None else str(row[name])) for name in names) for row in answer)
+
+
+@pytest.fixture(scope="module")
+def stores():
+    quads = list(_quads(60))
+    return _oxigraph(quads), _rdflib(quads)
+
+
+@pytest.mark.parametrize("name", sorted(_store_queries()))
+def test_a_store_query_gives_the_same_rows_on_oxigraph_and_rdflib(stores, name):
+    query = _store_queries()[name]
+    oxigraph, dataset = stores
+    rows = _ox_rows(oxigraph, query)
+    assert rows == _rdflib_rows(dataset, query), f"{name}: Oxigraph and rdflib answer differently"
+    if not name.startswith("lane") or "-after" not in name:
+        assert rows, f"{name}: the fixture store holds what it reads, yet it read nothing"
+
+
+def _best_of(store, query: str, runs: int = 3) -> float:
+    took = []
+    for _ in range(runs):
+        started = time.perf_counter()
+        _ox_rows(store, query)
+        took.append(time.perf_counter() - started)
+    return min(took)
+
+
+@pytest.fixture(scope="module")
+def sized_stores():
+    return _oxigraph(_quads(SMALL, seed=11)), _oxigraph(_quads(LARGE, seed=11))
+
+
+_COSTED = [name for name in _store_queries() if "-after" not in name and "limit2" not in name]
+
+
+@pytest.mark.parametrize("name", sorted(_COSTED))
+def test_a_store_query_costs_linearly_in_the_store(sized_stores, name):
+    query = _store_queries()[name]
+    small, large = sized_stores
+    took_small, took_large = _best_of(small, query), _best_of(large, query)
+    if took_large < MEASURABLE_SECONDS:
+        return
+    growth = took_large / max(took_small, 1e-6)
+    assert growth <= GROWTH_BOUND, (f"{name}: x4 subjects took x{growth:.1f} ({took_small:.3f} s -> {took_large:.3f} s); "
+                                    "a GRAPH group joined without keys? (LES-334)")
+
+
+def _sealed_assets(count: int):
+    """One author's *count* sealed lifecycle records in ``_meta`` (a curator node holding many)."""
+    for n in range(count):
+        lifecycle = f"urn:dkg:assertion:{CG}:reports:{AUTHOR}:asset-{n:04d}"
+        yield lifecycle, f"{DKG}kaId", ("int", str(n)), META
+        yield lifecycle, f"{DKG}assertionName", ("str", f"asset-{n:04d}"), META
+        yield lifecycle, f"{DKG}swmShareComplete", ("str", "true"), META
+
+
+@pytest.mark.parametrize("engine", ["oxigraph", "rdflib"])
+def test_a_sealed_name_is_found_however_many_assets_its_author_sealed(engine):
+    """The curator publishes a member's shared report by the name its seal record carries. Read by
+    the record's beginning alone, the LIMIT filled with the author's OTHER sealed assets, so on a
+    node holding many the wanted record was cut off and the report could not be published as itself."""
+    quads = list(_sealed_assets(200))
+    copy = statement.ReportCopy(subject=f"urn:guardian:report:{AUTHOR}:{1:016d}", text="", layer="_shared_memory",
+                                sub_graph="reports", author=AUTHOR, number="150")
+    query = statement.sealed_names_sparql(CG, [copy], 16)
+    rows = _ox_rows(_oxigraph(quads), query) if engine == "oxigraph" else _rdflib_rows(_rdflib(quads), query)
+    names = [statement.sealed_name(CG, copy, dict(row)) for row in rows]
+    assert "asset-0150" in names, f"the sealed record of asset 150 was not read ({len(rows)} rows)"
