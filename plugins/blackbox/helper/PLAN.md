@@ -36,10 +36,11 @@ installer compares with the helper it carries to upgrade only one that differs.
   "\n" + ts + "\n" + nonce))` with the timestamp and nonce headers, the nonce the SAME one as the
   query's `nonce=` (one shared vector: key 32×0x07, path `/api/v1/helper/plans/network`, ts
   1700000000, nonce `00112233445566778899aabbccddeeff` → `9a739fd2…4d34fa7`). A v1 report carries no
-  `X-Blackbox-Token`: the signature proves the helper. ONLY a 404 from a v1 route (an engine from
-  before v1) sends the call to the old route — as before v1: an unsigned plan request, a report
+  `X-Blackbox-Token`: the signature proves the helper. ONLY a 404 from a v1 route, or an older
+  engine's 403 (an engine from before v1, whose session gate refuses a path it does not know), sends the
+  call to the old route — as before v1: an unsigned plan request, a report
   with the token `/api/session` answers — and the link asks the old routes for 10 minutes before it
-  tries v1 again (`V1_RETRY_AFTER`). A 401, 403 or 5xx from v1 never falls back.
+  tries v1 again (`V1_RETRY_AFTER`). A 401 or 5xx from v1 never falls back (`link/routes.rs` `means_no_v1`).
 * **Plugin side:** `plugins/blackbox/shields/helper_link.py` reads the key, signs the
   `enforcement` and `system-plan` answers (exact bytes, sent through `shields.RawAnswer`) and
   checks reports; the card says "not paired" when the helper is installed but this person has

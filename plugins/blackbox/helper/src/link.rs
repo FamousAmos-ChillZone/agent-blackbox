@@ -15,7 +15,7 @@
 //!   replayed to the plugin later (the plugin refuses an old time or a nonce it saw);
 //! * **routes**: callers name the old shield routes; the link asks each one's v1 route first
 //!   ([`V1_ROUTES`], a v1 plan request signed with [`sign_plan_request`]) and the old route only
-//!   after a v1 404 (an engine from before v1, `link/routes.rs`);
+//!   after a v1 404, or an older engine's 403 (an engine from before v1, `link/routes.rs`);
 //! * losing the plugin NEVER undoes anything: the caller keeps the last verified plan.
 //!
 //! No usable key — the file missing ("unkeyed") or there but wrong in any way ("broken",
@@ -186,7 +186,7 @@ pub struct Link {
     /// The exact bytes of the last plan this link accepted (verified when a key is installed):
     /// what the helper saves to re-apply at its next start ([`Link::take_body`]).
     last_body: Option<Vec<u8>>,
-    /// Whether the engine has the v1 routes (asked first; the old ones only after a 404).
+    /// Whether the engine has the v1 routes (asked first; the old ones only after a 404 or an older engine's 403).
     routes: Routes,
 }
 
@@ -241,8 +241,9 @@ impl Link {
             .unwrap_or_else(|| Fetched::Refused("the plan was refused: HTTP 404".into()))
     }
 
-    /// One plan GET of *path* with a fresh nonce, the request signed when *signed_request*. None on a
-    /// 404 (the caller decides whether to fall back), else what it came back as.
+    /// One plan GET of *path* with a fresh nonce, the request signed when *signed_request*. None when a signed (v1)
+    /// request is answered as by an engine without v1 (a 404, or an older engine's 403: `routes::means_no_v1`; the
+    /// caller falls back), else what it came back as.
     fn fetch_plan<T: DeserializeOwned>(&mut self, base: &str, path: &str, query: &str, signed_request: bool, timeout: Duration) -> Option<Fetched<T>> {
         let nonce = nonce();
         let separator = if query.is_empty() { "" } else { "&" };
