@@ -68,7 +68,7 @@ def _ask(row: shields.front.OpenAsk, state: str = "waiting", *, owner: bool = Tr
     opening its own ask."""
     mine = {"name": row.name, "cost": row.cost, "agent_name": row.agent_name, "project": row.project,
             "text": row.text} if owner else {}
-    return models.Ask(id=row.id, agent=row.agent, capability=row.permission, what=row.what, state=state,
+    return models.Ask(id=row.id, agent=row.agent, capability=row.permission, what=row.claim or row.what, state=state,
                       asked_at=row.created, detail=row.text, project_choice=row.project_choice,
                       default=_OFFERED.get(row.default, ""),
                       answers=tuple(models.AskChoice(choice=_OFFERED[choice], label=label)
@@ -86,11 +86,13 @@ def asks(agent: Optional[str] = None, instance: str = "") -> tuple[models.Ask, .
                  if agent is None or (bool(instance) and row.agent == agent and row.instance == instance))
 
 
-def ask(request: models.AskRequest, *, agent: str, pid: int, instance: str = "") -> models.Ask:
-    """Open *agent*'s ask (its process *pid* and its *instance* named from the connection, never from the request).
-    Raises :class:`NotAsked` when the capability is not on "ask" for it."""
+def ask(request: models.AskRequest, *, agent: str, pid: int, instance: str = "", folder: str = "") -> models.Ask:
+    """Open *agent*'s ask (its process *pid*, its *instance* and the *folder* it was started in named from the
+    connection, never from the request; the folder is the project the person reads). Raises :class:`NotAsked` when
+    the capability is not on "ask" for it."""
     from .. import shields
-    row = shields.request_permission(request.capability, agent=agent, what=request.what, pid=pid, instance=instance)
+    row = shields.request_permission(request.capability, agent=agent, what=request.what, pid=pid, instance=instance,
+                                     folder=folder)
     if row is None:
         raise NotAsked(request.capability)
     return _ask(row, owner=False)

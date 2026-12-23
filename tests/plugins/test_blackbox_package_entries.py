@@ -241,15 +241,16 @@ def test_an_agents_ask_goes_through_the_permission_stores_ask_and_answers_the_op
     shields = load_blackbox("shields")
     asked, open_rows = [], []
 
-    def ask(permission, agent, instance, folder, what, pid=0, even_on_allow=False):
-        asked.append((permission, agent, instance, folder, what, pid))
+    def ask(permission, agent, instance, folder, what, pid=0, even_on_allow=False, claim=""):
+        asked.append((permission, agent, instance, folder, what, pid, claim))
         open_rows.append({"id": "r-1", "agent": agent, "permission": permission, "instance": instance})
 
     monkeypatch.setattr(shields.front.permissions, "ask", ask)
     monkeypatch.setattr(shields.front, "permission_requests", lambda: {"requests": [
         {"id": "r-0", "agent": "claude-code", "permission": "network", "instance": ""}, *open_rows]})
     assert shields.request_permission("network", agent="codex", what="fetch the docs", pid=42).id == "r-1"
-    assert asked == [("network", "codex", "", "", "fetch the docs", 42)]
+    # The agent's text is its claim, never Blackbox's ``what`` (review, security 9).
+    assert asked == [("network", "codex", "", "", "", 42, "fetch the docs")]
     monkeypatch.setattr(shields.front.permissions, "ask", lambda *a, **k: False)
     assert shields.request_permission("docker", agent="codex", what="build") is None   # not on ask: nobody asked
 
