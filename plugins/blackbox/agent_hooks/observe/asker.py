@@ -59,6 +59,7 @@ class Asker:
     automated: str = ""   # the automation flag or injection variable its process tree runs with ("" = none)
     scope: str = ""       # the AI agent's sandbox scope it runs in (Linux), "" when none
     cwd: str = ""         # the asking process's own working folder ("" when not known): what it may name files under
+    started: Optional[float] = None   # when that process started, read in the same lookup that found it (None: unread)
 
     @property
     def browser(self) -> bool:
@@ -204,6 +205,9 @@ def who_asks(client_port: int, server_port: int) -> Asker:
     pid = platform.connection_owner(int(client_port), int(server_port)) if client_port and server_port else None
     if not pid:
         return Asker(0, "", "", "")
+    # WHY at once: a check that pins this process by its start time (the companion app's, AO3) must hold the start
+    # time of the process the connection named, not of whatever holds the pid a moment later.
+    started = _create_time(pid)
     chain = observe.ancestry(pid)
     agent = next((host.id for proc in (chain or {}).values() if (host := observe.classify(proc.command)) is not None), "")
     responsible = platform.responsible_pid(pid)
@@ -211,7 +215,7 @@ def who_asks(client_port: int, server_port: int) -> Asker:
     automated = automation_of([pid, responsible, *(chain or {})], commands)
     scope, scope_read = agent_scope_of([pid, responsible])
     return Asker(pid, platform.process_path(pid), signer_of(pid), agent, read=chain is not None and scope_read,
-                 automated=automated, scope=scope, cwd=platform.process_cwd(pid))
+                 automated=automated, scope=scope, cwd=platform.process_cwd(pid), started=started)
 
 
 def session_process(sender: Any, agent: str) -> tuple[int, Optional[float]]:

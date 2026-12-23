@@ -206,7 +206,7 @@ def _caller(request: Any, store: Approvals) -> approvals.Caller:
 def companion_caller(asker: Any, store: Approvals) -> approvals.Caller:
     """The ONE check of the process that pairs or answers as the companion app, for the pairing routes and v1's
     answer alike (the engine owner's review of S4 piece 4): *asker* (``agent_hooks.Asker``, None when no lookup was
-    made) is judged by its running code, by pid, pinned by its start time (AO1). A process an agent started, one
+    made) is judged by its running code, by pid, pinned by the start time its lookup read (AO1, AO3). A process an agent started, one
     whose parents could not be read, that runs automated or in an agent's scope, is never the companion app: it is
     checked as no program at all, which a pinned system refuses (DEC-314)."""
     from ... import agent_hooks
@@ -215,8 +215,8 @@ def companion_caller(asker: Any, store: Approvals) -> approvals.Caller:
         and not asker.scope and bool(asker.program)
     if not own:
         return store.companion.caller(None)
-    return store.companion.caller(code_signing.bundle_of(asker.program), asker.pid,
-                                  agent_hooks.process_started(asker.pid), agent_hooks.process_started)
+    return store.companion.caller(code_signing.bundle_of(asker.program), asker.pid, asker.started,
+                                  agent_hooks.process_started)
 
 
 def _record_other_program(program: str, why: str) -> None:

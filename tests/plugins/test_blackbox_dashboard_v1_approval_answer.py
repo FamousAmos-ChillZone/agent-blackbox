@@ -49,7 +49,7 @@ def v1(tmp_path, monkeypatch):
 
 
 def _from(v1, program):
-    v1.caller["asker"] = v1.asker(pid=4243, program=program, signer="", agent="", read=True)
+    v1.caller["asker"] = v1.asker(pid=4243, program=program, signer="", agent="", read=True, started=STARTED)
     return {"X-Blackbox-Token": v1.bearer}
 
 

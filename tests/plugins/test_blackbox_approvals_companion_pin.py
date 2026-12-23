@@ -284,3 +284,16 @@ def test_the_dashboard_checks_the_program_behind_the_connection_and_never_an_age
     monkeypatch.setattr(session_gate, "asker_of", lambda _request: Asker(**fields))
     monkeypatch.setattr(agent_hooks, "process_started", lambda pid: STARTED)
     assert approval_routes._caller(object(), Approvals(companion=pins)).program == program
+
+
+def test_the_shared_check_pins_the_start_time_the_lookup_read_not_a_later_one(monkeypatch, pins):
+    """The security review, AO3: the start time handed to the pin check is the asker's own, read with its pid."""
+    from plugins.blackbox import agent_hooks
+    from plugins.blackbox.agent_hooks import Asker
+    from plugins.blackbox.dashboard import approval_routes
+    seen = []
+    pins.caller = lambda program, pid=0, started=None, started_of=None: seen.append(started) or Caller(program, True)
+    monkeypatch.setattr(agent_hooks, "process_started", lambda pid: STARTED + 99)   # what a later read would say
+    asker = Asker(41, APP + "/Contents/MacOS/Companion", "", "", started=STARTED)
+    approval_routes.companion_caller(asker, Approvals(companion=pins))
+    assert seen == [STARTED]

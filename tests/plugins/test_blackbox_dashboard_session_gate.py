@@ -559,3 +559,13 @@ def test_a_paired_cookie_in_a_browser_no_agent_started_gets_the_token(bare_clien
     _paired_cookie(bare_client)
     _as(monkeypatch, _browser())
     assert bare_client.get("/api/session").json()["token"]
+
+
+def test_the_asker_records_its_processs_start_time_in_the_lookup_that_found_it(monkeypatch):
+    """The security review, AO3 (Low): a check that pins the asking process by its start time holds the start time read
+    as the connection's owner was found, never one read later, when the pid may hold another process."""
+    from plugins.blackbox.agent_hooks.observe import asker
+    reads = []
+    monkeypatch.setattr(asker, "_create_time", lambda pid: reads.append(pid) or 1_700_000_000.5)
+    found = _scenario(monkeypatch, {800: MAIN, 812: [CHROME, "--type=utility"]}, {})
+    assert found.started == 1_700_000_000.5 and reads[0] == 812
