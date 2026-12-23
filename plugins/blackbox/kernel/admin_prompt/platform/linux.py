@@ -283,8 +283,14 @@ def run_as_admin(argv: list[str], prompt: str, folder: str = "/") -> tuple[int, 
     program = program_of(argv[0])
     if not program:
         return REFUSED, f"{_not_the_systems(argv[0])}; {YOURSELF}."
+    return _through_pkexec(pkexec, program, argv[1:])
+
+
+def _through_pkexec(pkexec: str, program: str, args: list[str]) -> tuple[int, str]:
+    """Run the resolved *program* with *args* through *pkexec*, in ``/`` with a cleared environment and no input, the
+    dialog and the run timed apart (C6): ``(exit code, output)``. Every check is the caller's, done before this."""
     try:
-        child = _start([pkexec, *_in_root_folder(pkexec), program, *argv[1:]], env={"PATH": SYSTEM_PATH, "LANG": "C.UTF-8"}, cwd="/", stdin=subprocess.DEVNULL,
+        child = _start([pkexec, *_in_root_folder(pkexec), program, *args], env={"PATH": SYSTEM_PATH, "LANG": "C.UTF-8"}, cwd="/", stdin=subprocess.DEVNULL,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
     except OSError as error:
         return REFUSED, f"pkexec could not be started ({error.strerror}); nothing was run; {YOURSELF}."
