@@ -21,7 +21,7 @@ from typing import Any, Callable
 import pytest
 
 from plugins.blackbox.agent_hooks.protect.event_fields import own_prompt
-from plugins.blackbox.detection import shell_shapes
+from plugins.blackbox.detection import hidden_commands, shell_shapes
 from plugins.blackbox.detection.command_line import heredocs, parameters, quoted
 from plugins.blackbox.detection.paths import guard_commands, guard_patch, shell_words
 from plugins.blackbox.detection.script_files import shell_writes
@@ -163,6 +163,7 @@ CALLERS: dict[str, tuple[Callable[[str], Any], tuple[str, ...]]] = {
     "messages": (lambda text: list(heredocs.messages(text)), ("git commit -F - <<A\n", "git commit -F - ", "<<A ", "; git tag -F - <<A")),
     "written files": (lambda text: list(heredocs.written_files(text)), ("cat <<A\n", "cat ", "cat <<A > b ", "; cat <<A", "<<")),
     "code fed": (lambda text: list(heredocs.interpreted(text)), ("python3 <<A\n", "python3 ", "node <<A ", "A\n", "<<AAAA\n")),
+    "argv lists": (hidden_commands._argv_commands, ("spawn('\\ ',[/", "run([/", "spawn('a',[", "execv(p, [", "]", "spawn('a', ['b']")),
     "patches": (guard_patch.split, ("apply_patch <<A\n", "apply_patch ", "apply_patch *** Begin Patch\n", "\n*** End Patch", "*** Begin Patch\n")),
 }
 
@@ -214,6 +215,30 @@ def test_every_pattern_costs_what_its_text_is_long():
     assert len(measured) > 400   # the collector still finds them
     steep = [line for line in measured if line["factor"] > STEEPEST]
     assert not steep, "\n".join(f"{line['where']}: {line['factor']:.1f} times for 4 times {line['text']}" for line in steep)
+
+
+#: The longest program list :func:`hidden_commands._argv_commands` reads is 2000 characters, so a list that never
+#: closes costs its square only below that: measure both sizes under it.
+ARGV_SIZES = (480, 1920)
+
+
+def _cpu_seconds(run: Callable[[str], Any], text: str) -> float:
+    """The best of three CPU times of 40 runs: CPU time, not the wall clock, so a loaded machine does not count."""
+    best = float("inf")
+    for _ in range(3):
+        started = time.process_time()
+        for _ in range(40):
+            run(text)
+        best = min(best, time.process_time() - started)
+    return best
+
+
+@pytest.mark.parametrize("unit", ["run([/", "spawn('\\ ',[/"])
+def test_a_program_list_that_never_closes_is_read_once(unit):
+    """``spawn('x',[`` again and again read every following character for each start (14 times the cost for 4 times
+    the text): the list's end is looked up, never searched for again from each start."""
+    small, large = (_cpu_seconds(hidden_commands._argv_commands, unit * (size // len(unit))) for size in ARGV_SIZES)
+    assert large / small < STEEPEST, f"{large / small:.1f} times for 4 times {unit!r}"
 
 
 def test_every_function_that_builds_a_pattern_is_named_here():
