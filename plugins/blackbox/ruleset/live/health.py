@@ -126,9 +126,15 @@ class LookupHealth:
     def reload(self) -> LookupState:
         """Re-read the state every process shares (the file) into this process's view, and return it. A process that
         recorded "ok" keeps that view and so never sees a pause another process wrote: a reader that must see every
-        process's lookups (the dashboard's re-measure, BB-098) reloads first."""
+        process's lookups (the dashboard's re-measure, BB-098) reloads first.
+
+        Only a state the file proves (ok or degraded) replaces this process's view: a missing or unreadable file reads
+        as unknown, and taking that would end a pause this process saw, so it would say nothing is wrong until its
+        next failed lookup (fail open). Such a file keeps the view this process has."""
         with self._lock:
-            self._state = self._read_file()
+            shared = self._read_file()
+            if shared.state in (OK, DEGRADED) or self._state is None:
+                self._state = shared
             return self._state
 
     def read(self) -> LookupState:
