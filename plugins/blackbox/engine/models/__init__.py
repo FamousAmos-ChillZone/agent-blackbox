@@ -17,7 +17,7 @@ from .agent_records import (Agent, AgentAction, AgentAttachCoverage, AgentCovera
                             AgentHookSession, AgentHooksChanged, AgentInstance, AgentInstructionFile, AgentMcpServer,
                             AgentProblem, AgentProcess, AgentProfile, AgentProfileDetail, AgentProtectAll,
                             AgentProtection, AgentScopeSettings, AgentUnprotectedRun, AttachedAgent, ConnectedAgent, ExportedInstance)
-from .activity_records import ActivityEntry, ActivityFinding
+from .overview.activity_records import ActivityEntry, ActivityFinding
 from .addition_records import AdditionChange, ShieldAddition, ShieldAdditionInfo
 from .agent_map_records import (AgentMap, AgentMapCoverage, AgentMapEntry, AgentMapEvent, AgentMapInstalled,
                                 AgentMapLaunch, AgentMapProfiles, AgentMapScope, AgentMapSource, AgentMapTerm)
@@ -36,7 +36,7 @@ from .network.network_records import (AddressBlock, AddressUnblock, AutoBlock, B
 from .notification_records import (DeliveredCursor, DeliveredMark, LeaseRequest, Notice, NotificationDelivery,
                                    NotificationFeed, NotificationLease, NotificationPolicyChange, NotificationTest,
                                    NotifierState)
-from .overview_records import Overview, OverviewEnforcer, OverviewHealthItem
+from .overview.overview_records import Overview, OverviewEnforcer, OverviewHealthItem
 from .permission_records import (AgentStop, AskHeldBack, CataloguePermission, FolderClear, FolderRule, FolderSet,
                                  NamedRule, OpenPlace, OpenPlaceChange, PermissionCatalogue, PermissionClear,
                                  PermissionRule, RestartNeeded, ScopeAgent, UnreadRule)

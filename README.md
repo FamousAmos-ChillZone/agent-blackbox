@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,072 Python files, 159,246 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,073 Python files, 159,255 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,7 +936,7 @@ plugins/blackbox/
 | `detection/` | 89 | 14,723 | `██████████` |
 | `agent_hooks/` | 58 | 11,786 | `████████` |
 | `community/` | 73 | 10,986 | `███████` |
-| `engine/` | 62 | 9,027 | `██████` |
+| `engine/` | 63 | 9,036 | `██████` |
 | `ruleset/` | 47 | 8,664 | `██████` |
 | `dashboard/` | 68 | 8,132 | `█████` |
 | `sdk/` | 54 | 7,003 | `█████` |
@@ -2022,7 +2022,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 62 files · 9,027 lines</summary>
+<summary><b><code>engine/</code></b> · 63 files · 9,036 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2054,7 +2054,6 @@ Click a module to open its file list.
 | `instances.py` | The agents screen's instances and coverage, read from ``agent_hooks`` and mapped to the public records |
 | `jobs.py` | The engine's long calls (a graph sync, an agent rescan): each runs on a daemon thread of its own and is asked |
 | `models/__init__.py` | The engine SDK's public records (``records``) and the facts the generators read from them (``schema``) |
-| `models/activity_records.py` | The public records of the activity trail through v1 (``activity.recent``): what the audit log saw, one entry per row |
 | `models/addition_records.py` | The public records of what an installed add-on serves on a shield: the engine names no addition, so these |
 | `models/agent_map_records.py` | The public records of the agents map behind "What Blackbox protects" |
 | `models/agent_records.py` | The public records of the agents screen's instances and coverage |
@@ -2069,7 +2068,9 @@ Click a module to open its file list.
 | `models/network/network_records.py` | The public records of the Network Shield page, as Network Shield's front gives |
 | `models/network/traffic_records.py` | The engine SDK's records of the machine and its traffic |
 | `models/notification_records.py` | The public records of notifications, as the |
-| `models/overview_records.py` | The public records of the overview through v1 (``overview.get``): is the machine protected right now, and what |
+| `models/overview/__init__.py` | The Overview screen's public records: its summary (``overview_records``: ``overview.get``) and the activity trail |
+| `models/overview/activity_records.py` | The public records of the activity trail through v1 (``activity.recent``): what the audit log saw, one entry per row |
+| `models/overview/overview_records.py` | The public records of the overview through v1 (``overview.get``): is the machine protected right now, and what |
 | `models/permission_records.py` | The public records of the sandbox permissions card: what the card |
 | `models/records.py` | The public records of the engine SDK: what every ``/api/v1`` answer and request holds (design §5.2) |
 | `models/settings_records.py` | The public records of the protection settings through v1 (``settings.get`` / ``settings.update``): what the |

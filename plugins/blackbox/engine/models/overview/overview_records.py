@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Optional
 
-from .records import one_of
+from ..records import one_of
 
 
 @dataclass(frozen=True)
