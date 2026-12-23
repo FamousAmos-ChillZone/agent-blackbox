@@ -68,6 +68,8 @@ def _shell(tmp_path: Path, plugin: Path, body: str, runner: str | None = None, t
     script = "\n".join([
         'step() { printf -- "-> %s\\n" "$1"; }', 'ok() { printf "OK %s\\n" "$1"; }', 'warn() { printf "WARN %s\\n" "$1"; }',
         'OS=macos', 'systemd_unavailable() { return 1; }', 'system_sudo() { printf sudo; }',
+        # an administrator of this (faked) Mac on any OS: the real `id -Gn` of a Linux bench lists no admin group
+        'id() { if [ "${1:-}" = -Gn ]; then echo "staff admin"; else command id "$@"; fi; }',
         f'blackbox_terminal_here() {{ return {0 if tty else 1}; }}', 'forget_sudo() { :; }',
         'forget_helper_download() { BLACKBOX_HELPER_FOLDER=""; }', 'move_helper_key_to_its_place() { :; }',
         'sudo_with_tty() { "$(system_sudo)" -n "$@"; }', 'helper_as_root_script() { echo "root script"; }',
