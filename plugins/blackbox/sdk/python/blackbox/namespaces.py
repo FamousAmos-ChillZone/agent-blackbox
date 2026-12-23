@@ -75,7 +75,8 @@ class _Namespace:
             return Change(False, approval=models.Approval.from_json(held),
                           _ask=lambda ident: models.Approval.from_json(self._send(_op("approvals.get", ident)).body),
                           _resend=lambda: self._change(target, body, record, many=many))
-        return Change(True, value=_page(answer, record) if many else record.from_json(answer.body))
+        return Change(True, value=_page(answer, record) if many else record.from_json(answer.body),
+                      replayed=answer.replayed)
 
 
 class Findings(_Namespace):
@@ -374,14 +375,12 @@ class Protection(_Namespace):
         return self._change(_op("protection.set"), {"stopped": bool(stopped)}, models.ProtectionState)
 
 
-class Jobs(_Namespace):
-    """Long calls running in the engine."""
-
-    def get(self, job_id: str) -> models.Job:
-        return self._get(_op("jobs.get", job_id), models.Job)
+# WHY here, not at the top: it builds on _Namespace and _op above (split out by the size alarm).
+from ._namespaces.jobs import MAX_JOB_POLL, Jobs
 
 
 __all__ = [
+    "MAX_JOB_POLL",
     "POLL_SECONDS",
     "AgentPermissions",
     "Agents",

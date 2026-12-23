@@ -31,36 +31,26 @@ import shutil
 import tempfile
 import threading
 import time
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from typing import Optional
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .. import client, discovery, errors, models, proof
 from ..routes import ROUTES, Route
-from . import agents
+from . import agents, jobs
 from .event_log import EventLog
 from .impostor import start_impostor
+from .serving import Dropped as _Dropped
+from .serving import HeldChange as _HeldChange
+from .serving import Keys
+from .serving import Refused as _Refused
+from .serving import handler_class
+from .serving import plain as _plain
 
+#: The operation families another module of this package serves, by their first word.
+_FAMILIES = {"agents": agents.serve, "jobs": jobs.serve}
 _ROUTES = [(route, re.compile("^" + re.escape(route.path).replace(r"\{id\}", "([^/]+)") + "$")) for route in ROUTES]
-
-
-def _plain(record: object) -> object:
-    """A record as JSON (its ``extra`` left out)."""
-    if dataclasses.is_dataclass(record):
-        return {item.name: _plain(getattr(record, item.name)) for item in dataclasses.fields(record)
-                if item.name != "extra"}
-    if isinstance(record, (list, tuple)):
-        return [_plain(item) for item in record]
-    if isinstance(record, dict):
-        return {key: _plain(value) for key, value in record.items()}
-    return record
-
-
-class _Refused(Exception):
-    def __init__(self, status: int, code: str, message: str, *, retryable: bool = False):
-        super().__init__(message)
-        self.status, self.code, self.message, self.retryable = status, code, message, retryable
 
 
 class FakeEngine:
@@ -70,7 +60,7 @@ class FakeEngine:
     SERVED = ("health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get",
               "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request",
               "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage",
-              "agents.instance_actions", "agents.profiles", "agents.process")
+              "agents.instance_actions", "agents.profiles", "agents.process", "jobs.get")
     #: What ``trouble_on_check`` can make a check answer: no verdict in time, an error, or a body that
     #: is not a verdict (the client must block on each, security review S3).
     TROUBLES = ("late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage")
@@ -88,6 +78,9 @@ class FakeEngine:
         self.answer_asks: Optional[str] = None
         self.calls: list[tuple[str, str]] = []   # (operation, scope)
         self.checked: list[dict] = []            # every check's body, in order
+        self.clients: list[str] = []             # every request's Blackbox-Client header ("" none), in order
+        self.keys = Keys()                       # the Idempotency-Keys it has seen (as the engine's router)
+        self.scripted_jobs: dict[str, list[models.Job]] = {}   # job id -> the states jobs.get answers in turn
         self.tokens_seen: list[str] = []         # every credential a request carried, in order
         self.impostor_tokens: list[str] = []     # what an impostor on the port was sent (swap_in_impostor)
         self._impostor: Optional[ThreadingHTTPServer] = None
@@ -98,7 +91,7 @@ class FakeEngine:
         self.actions, self.profiles = agents.seeded_details()
         self._asks: list[models.Ask] = []
         self._released = threading.Event()
-        self._failures: dict[str, list[int]] = {}   # operation -> statuses to answer first
+        self._failures: dict[str, list[tuple[int, Optional[int]]]] = {}   # operation -> (status, retry_after) first
         self._log = EventLog(self._released)
         self._verdict = models.Verdict(decision="allow", checked=True)
         self._findings: list[models.Finding] = []
@@ -107,7 +100,7 @@ class FakeEngine:
         self._resendable: set[str] = set()                       # approved bodies not yet sent again
         self._lock = threading.Lock()
         self.home = Path(tempfile.mkdtemp(prefix="blackbox-fake-"))
-        self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler_class())
+        self._server = ThreadingHTTPServer(("127.0.0.1", 0), handler_class(self))
         self.port = self._server.server_address[1]
         self._thread = threading.Thread(target=self._server.serve_forever, name="blackbox-fake-engine", daemon=True)   # health: allow HX012 -- the client imports nothing of Hermes; a test server's thread carries no profile scope
 
@@ -142,11 +135,16 @@ class FakeEngine:
         """The log is lost (as after an engine reinstall): a new epoch. Cursors from before get a gap."""
         self._log.reset()
 
-    def fail_next(self, operation: str, *, times: int = 1, status: int = 503) -> None:
-        """The next *times* calls of *operation* answer *status* (a 5xx is marked retryable), then it
-        serves again: for testing a client's retries."""
+    def fail_next(self, operation: str, *, times: int = 1, status: int = 503,
+                  retry_after: Optional[int] = None) -> None:
+        """The next *times* calls of *operation* answer *status* (a 5xx or a 429 is marked retryable), with a
+        ``Retry-After`` of *retry_after* seconds when given, then it serves again: for testing a client's retries."""
         with self._lock:
-            self._failures.setdefault(operation, []).extend([status] * times)
+            self._failures.setdefault(operation, []).extend([(status, retry_after)] * times)
+
+    def script_job(self, job_id: str, states: list[models.Job]) -> None:
+        """``jobs.get`` of *job_id* answers *states* one per read, then the last one again: for testing a wait."""
+        self.scripted_jobs[job_id] = list(states)
 
     def approve(self, approval_id: str) -> None:
         """The person said yes: the same change, sent again, applies (as the engine's approvals do)."""
@@ -270,8 +268,9 @@ class FakeEngine:
             return {"items": _plain(self._asks), "next_cursor": None}
         if op == "shields.list":
             return {"items": _plain(self.shields), "next_cursor": None}
-        if op.startswith("agents."):
-            return agents.serve(self, op, ident, query, plain=_plain, missing=_missing)
+        family = _FAMILIES.get(op.split(".", 1)[0])   # the operations another module of this package serves
+        if family is not None:
+            return family(self, op, ident, query, plain=_plain, missing=_missing)
         raise _Refused(501, "internal", f"the fake engine does not serve {op}")
 
     def _check(self, body: dict) -> object:
@@ -319,76 +318,13 @@ class FakeEngine:
                 self._admit(route, scope)
                 with self._lock:
                     queued = self._failures.get(route.operation)
-                    status = queued.pop(0) if queued else 0
+                    status, wait = queued.pop(0) if queued else (0, None)
                 if status:
                     raise _Refused(status, errors.BY_STATUS.get(status, "internal" if status >= 500 else "invalid_request"),
-                                   f"the fake engine answered {status} on purpose", retryable=status >= 500)
+                                   f"the fake engine answered {status} on purpose",
+                                   retryable=status >= 500 or status == 429, retry_after=wait)
                 return 200, _plain(self._serve(route, unquote(found.group(1)) if found.groups() else "", query, body))
         raise _Refused(404, "not_found", f"no v1 route {method} {url.path}")
-
-    def _handler_class(self) -> type:
-        fake = self
-
-        class Handler(BaseHTTPRequestHandler):
-            protocol_version = "HTTP/1.1"   # keep-alive: an owner client proves a connection, then uses it
-
-            def log_message(self, *_args) -> None:
-                pass
-
-            def _reply(self, method: str) -> None:
-                request_id = "fake-" + secrets.token_hex(4)
-                length = int(self.headers.get("content-length") or 0)
-                try:
-                    body = json.loads(self.rfile.read(length) or b"{}") if length else {}
-                    status, answer = fake._answer(method, self.path, self.headers.get("X-Blackbox-Token", ""), body)
-                except _Dropped as dropped:
-                    self.close_connection = True   # the client sees the connection end
-                    if dropped.garbage:   # not HTTP at all
-                        self.wfile.write(b"NOT HTTP AT ALL\r\n\r\n")
-                    if dropped.partial:
-                        self.send_response(200)
-                        self.send_header("content-type", "application/json")
-                        self.send_header("content-length", "400")
-                        self.end_headers()
-                        self.wfile.write(b'{"decision": "allow", "checked": tr')
-                    return
-                except _HeldChange as held:
-                    status, answer = 428, {"approval": _plain(held.approval)}
-                except _Refused as refused:
-                    status, answer = refused.status, {"error": {
-                        "code": refused.code, "message": refused.message, "request_id": request_id,
-                        "doc_url": f"http://127.0.0.1:{fake.port}/docs/errors/{refused.code}", "retryable": refused.retryable,
-                        "details": {}}}
-                data = json.dumps(answer).encode("utf-8")
-                self.send_response(status)
-                self.send_header("content-type", "application/json")
-                self.send_header("content-length", str(len(data)))
-                self.send_header("X-Request-Id", request_id)
-                self.end_headers()
-                self.wfile.write(data)
-
-            def do_GET(self) -> None:
-                self._reply("GET")
-
-            def do_POST(self) -> None:
-                self._reply("POST")
-
-        return Handler
-
-
-class _Dropped(Exception):
-    """Close the connection without an answer (an engine that died mid-request); *partial*: after a 200 status
-    line and part of the body (it died mid-answer)."""
-
-    def __init__(self, partial: bool = False, garbage: bool = False):
-        super().__init__("dropped")
-        self.partial, self.garbage = partial, garbage
-
-
-class _HeldChange(Exception):
-    def __init__(self, approval: models.Approval):
-        super().__init__(approval.id)
-        self.approval = approval
 
 
 def _missing() -> Optional[object]:

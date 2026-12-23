@@ -25,6 +25,8 @@ export interface ErrorFacts {
     status?: number;
     /** The request field the engine refused ("scope.folder", "rules[2]"; "" when no one field is). */
     param?: string;
+    /** The seconds the engine asked the caller to wait before asking again (its `Retry-After`). */
+    retryAfter?: number | null;
 }
 export declare class BlackboxError extends Error {
     static defaultCode: string;
@@ -35,6 +37,12 @@ export declare class BlackboxError extends Error {
     readonly details: Record<string, string>;
     readonly status: number;
     readonly param: string;
+    /** The seconds the engine asked the caller to wait before asking again (its `Retry-After`; null: it named no
+     * wait). A read the client retries waits exactly this long, when it fits the client's retry budget. */
+    readonly retryAfter: number | null;
+    /** The Idempotency-Key of the change this error is about ("" for any other call): send the SAME change again
+     * inside `bb.withIdempotencyKey(..., this)` and it is applied once, whether or not the first reached the engine. */
+    idempotencyKey: string;
     constructor(message: string, facts?: ErrorFacts);
 }
 export declare class EngineUnavailable extends BlackboxError {
@@ -74,6 +82,10 @@ export declare class NotFound extends BlackboxError {
 export declare class InvalidRequest extends BlackboxError {
     static defaultCode: string;
 }
+/** An `Idempotency-Key` already sent with another change: a key names one change (a new change, a new key). */
+export declare class IdempotencyKeyReused extends InvalidRequest {
+    static defaultCode: string;
+}
 export declare class TooLarge extends BlackboxError {
     static defaultCode: string;
 }
@@ -96,5 +108,5 @@ export declare const BY_CODE: Readonly<Record<string, ErrorClass>>;
  * `engine_unavailable`). The test engine answers its injected failures with the same codes. */
 export declare const BY_STATUS: Readonly<Record<number, string>>;
 /** The typed error for an error answer with HTTP `status` and decoded JSON `body` (anything). */
-export declare function fromAnswer(status: number, body: unknown, baseUrl: string, requestId?: string): BlackboxError;
+export declare function fromAnswer(status: number, body: unknown, baseUrl: string, requestId?: string, retryAfter?: number | null): BlackboxError;
 export {};

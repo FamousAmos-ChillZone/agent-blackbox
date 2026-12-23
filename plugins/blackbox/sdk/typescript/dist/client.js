@@ -15,6 +15,8 @@
  */
 import { BlackboxError, EngineConnectionLost, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.js";
 import { Agent } from "./agent.js";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import * as discovery from "./discovery.js";
@@ -28,6 +30,19 @@ export const MIN_ENGINE_VERSION = "1.9.1";
 const HEALTH_PATH = ns.op("health.get").path;
 const CHECK_PATH = ns.op("check.run").path;
 const DECISIONS = new Set(["allow", "flag", "ask", "block"]);
+/** The key every change sent inside `withIdempotencyKey` carries (none outside: each change gets a key of its own). */
+const changeKey = new AsyncLocalStorage();
+/** A fresh key for one change (a random UUID's 32 hex digits). */
+export function newIdempotencyKey() { return randomUUID().replaceAll("-", ""); }
+/** The longest computed pause between two read attempts; the engine's own Retry-After is not capped. */
+export const MAX_BACKOFF_MS = 4000;
+/** How long to wait before retry `attempt` + 1: the engine's `Retry-After` exactly, else "full jitter" — a random wait
+ * up to the doubled backoff, capped — so many clients turned away at once do not come back at once. */
+function pauseBeforeRetry(error, attempt, backoffMs) {
+    if (error instanceof BlackboxError && error.retryAfter !== null)
+        return error.retryAfter * 1000;
+    return Math.random() * Math.min(MAX_BACKOFF_MS, backoffMs * 2 ** attempt);
+}
 function version(text) {
     return text.split("+")[0].split("-")[0].split(".").map((piece) => (/^\d+$/.test(piece) ? Number(piece) : 0));
 }
@@ -44,11 +59,12 @@ function unchecked(decision, reason) {
 }
 function settle(options) {
     const settled = { timeoutMs: options.timeoutMs ?? 5000, readRetries: options.readRetries ?? 2,
-        retryBackoffMs: options.retryBackoffMs ?? 250, onUnavailable: options.onUnavailable ?? "allow" };
+        retryBackoffMs: options.retryBackoffMs ?? 250, retryBudgetMs: options.retryBudgetMs ?? 10_000,
+        onUnavailable: options.onUnavailable ?? "allow" };
     if (settled.onUnavailable !== "allow" && settled.onUnavailable !== "block")
         throw new Error("onUnavailable is 'allow' or 'block'");
-    if (!(settled.timeoutMs > 0) || settled.readRetries < 0 || settled.retryBackoffMs < 0) {
-        throw new Error("timeoutMs must be positive; readRetries and retryBackoffMs not negative");
+    if (!(settled.timeoutMs > 0) || settled.readRetries < 0 || settled.retryBackoffMs < 0 || settled.retryBudgetMs < 0) {
+        throw new Error("timeoutMs must be positive; readRetries, retryBackoffMs and retryBudgetMs not negative");
     }
     return settled;
 }
@@ -204,17 +220,48 @@ export class AgentClient {
     }
     /** One v1 request with this client's credential, connecting first when needed. A 428 is returned, every
      * other failure thrown. Reads are retried (`options.readRetries`); changes never. */
+    /** Every change sent inside `run` carries `key` (a new one when none): sent again inside, the SAME change is applied
+     * once and answers its first outcome (`Change.replayed`). Use it to retry a change whose answer was lost:
+     *
+     *   await bb.withIdempotencyKey(async () => {
+     *     try { await bb.settings.update({ mode: "block" }); }
+     *     catch (error) { if (error instanceof EngineConnectionLost) await bb.settings.update({ mode: "block" }); else throw error; }
+     *   });
+     *
+     * Changes are still never retried for you. A key names one change: another change under it is refused
+     * (`IdempotencyKeyReused`). The engine keeps a key's answer 10 minutes, in memory. */
+    withIdempotencyKey(run, key) {
+        const chosen = key ?? newIdempotencyKey();
+        return changeKey.run(chosen, () => run(chosen));
+    }
     async request(method, path, options = {}) {
+        if (method === "POST" && path !== CHECK_PATH) { // a change: never retried, always keyed
+            const key = changeKey.getStore() ?? newIdempotencyKey();
+            try {
+                return await this.sendOnce(method, path, { ...options, headers: { "idempotency-key": key } });
+            }
+            catch (error) {
+                if (error instanceof BlackboxError)
+                    error.idempotencyKey = key;
+                throw error;
+            }
+        }
         const attempts = 1 + (method === "GET" ? this.options.readRetries : 0);
+        let waited = 0;
         for (let attempt = 0;; attempt++) {
+            let wait;
             try {
                 return await this.sendOnce(method, path, options);
             }
             catch (error) {
                 if (attempt + 1 >= attempts || !retryable(error))
                     throw error;
+                wait = pauseBeforeRetry(error, attempt, this.options.retryBackoffMs);
+                if (waited + wait > this.options.retryBudgetMs)
+                    throw error; // the engine asks for longer than this read may wait
             }
-            await new Promise((done) => setTimeout(done, this.options.retryBackoffMs * 2 ** attempt));
+            await new Promise((done) => setTimeout(done, wait));
+            waited += wait;
         }
     }
     async sendOnce(method, path, options) {

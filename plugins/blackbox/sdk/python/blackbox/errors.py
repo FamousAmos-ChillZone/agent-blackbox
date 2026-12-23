@@ -21,6 +21,7 @@ was asked about and did not answer — in time, or at all.
 
 from __future__ import annotations
 
+import random
 from typing import Mapping, Optional
 
 #: Where the help pages for each code live on the local engine (served by its docs pages, offline).
@@ -41,7 +42,7 @@ class BlackboxError(Exception):
 
     def __init__(self, message: str, *, code: str = "", doc_url: str = "", request_id: str = "",
                  retryable: bool = False, details: Optional[Mapping[str, object]] = None, status: int = 0,
-                 base_url: str = "", param: str = ""):
+                 base_url: str = "", param: str = "", retry_after: Optional[float] = None):
         super().__init__(message)
         self.message = message
         self.code = code or self.default_code
@@ -54,6 +55,12 @@ class BlackboxError(Exception):
         self.status = status
         #: The request field the engine refused ("scope.folder", "rules[2]"; "" when no one field is).
         self.param = param
+        #: The seconds the engine asked the caller to wait before asking again (its ``Retry-After``; None: it named
+        #: no wait). A read the client retries waits exactly this long, when it fits the client's retry budget.
+        self.retry_after = retry_after
+        #: The Idempotency-Key of the change this error is about ("" for any other call): send the SAME change again
+        #: inside ``bb.idempotency_key(this)`` and it is applied once, whether or not the first one reached the engine.
+        self.idempotency_key = ""
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}(code={self.code!r}, message={self.message!r}, request_id={self.request_id!r})"
@@ -122,6 +129,12 @@ class InvalidRequest(BlackboxError):
     default_code = "invalid_request"
 
 
+class IdempotencyKeyReused(InvalidRequest):
+    """An ``Idempotency-Key`` already sent with another change: a key names one change (a new change, a new key)."""
+
+    default_code = "idempotency_key_reused"
+
+
 class TooLarge(BlackboxError):
     default_code = "too_large"
 
@@ -163,6 +176,7 @@ BY_CODE: dict[str, type[BlackboxError]] = {
     "not_found": NotFound,
     "invalid_request": InvalidRequest,
     "query_limit": InvalidRequest,
+    "idempotency_key_reused": IdempotencyKeyReused,
     "too_large": TooLarge,
     "rate_limited": RateLimited,
     "graph_unavailable": EngineError,
@@ -174,7 +188,8 @@ BY_STATUS: dict[int, str] = {400: "invalid_request", 401: "not_authorized", 403:
                              503: "engine_unavailable"}
 
 
-def from_answer(status: int, body: object, *, base_url: str, request_id: str = "") -> BlackboxError:
+def from_answer(status: int, body: object, *, base_url: str, request_id: str = "",
+                retry_after: Optional[float] = None) -> BlackboxError:
     """The typed error for an error answer with HTTP *status* and decoded JSON *body* (anything)."""
     envelope = body.get("error") if isinstance(body, dict) else None
     if isinstance(envelope, dict):
@@ -190,13 +205,33 @@ def from_answer(status: int, body: object, *, base_url: str, request_id: str = "
         message, doc_url, retryable, details, param = f"the engine answered {status}", "", status >= 500, {}, ""
     cls = BY_CODE.get(code) or BY_CODE.get(BY_STATUS.get(status, "internal"), EngineError)
     return cls(message, code=code, doc_url=doc_url or base_url + DOC_PATH + code, request_id=request_id,
-               retryable=retryable, details=details, status=status, param=param)
+               retryable=retryable, details=details, status=status, param=param, retry_after=retry_after)
+
+
+#: The longest computed pause between two read attempts (seconds); the engine's own Retry-After is not capped.
+MAX_BACKOFF = 4.0
+
+
+def retryable(failure: BlackboxError) -> bool:
+    """Whether a read may be asked again: the engine said so (``retryable`` on any answer: its own 503 is
+    ``engine_unavailable``), or the engine was not reached, late or cut off, or asked us to slow down."""
+    return failure.retryable or isinstance(failure, (EngineNotRunning, EngineTimeout, EngineConnectionLost, RateLimited))
+
+
+def pause_before_retry(failure: BlackboxError, attempt: int, backoff: float) -> float:
+    """How long to wait before retry *attempt* + 1: the engine's ``Retry-After`` exactly, else "full jitter" — a
+    random wait up to the doubled *backoff*, capped — so many clients turned away at once do not come back at once.
+    (The client's read retries use both; they live here, beside the errors they judge, by the size alarm.)"""
+    if failure.retry_after is not None:
+        return failure.retry_after
+    return random.uniform(0.0, min(MAX_BACKOFF, backoff * (2 ** attempt)))
 
 
 __all__ = [
     "BY_CODE",
     "BY_STATUS",
     "DEFAULT_ENGINE_URL",
+    "MAX_BACKOFF",
     "ApprovalDenied",
     "ApprovalExpired",
     "BlackboxError",
@@ -206,6 +241,7 @@ __all__ = [
     "EngineTimeout",
     "EngineTooOld",
     "EngineUnavailable",
+    "IdempotencyKeyReused",
     "InvalidRequest",
     "NotAuthorized",
     "NotFound",
@@ -214,4 +250,6 @@ __all__ = [
     "TooLarge",
     "from_answer",
     "help_url",
+    "pause_before_retry",
+    "retryable",
 ]

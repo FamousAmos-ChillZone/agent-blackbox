@@ -23,6 +23,9 @@ from dataclasses import dataclass
 from typing import Optional
 
 OWNER, AGENT, UNIDENTIFIED = "owner", "agent", "unidentified"
+#: The header a change may carry so that, sent again, it is applied once (the v1 router keeps its first answer), and
+#: the one form a key takes (a UUID's hex fits).
+IDEMPOTENCY_KEY, IDEMPOTENCY_KEY_FORM = "Idempotency-Key", r"[A-Za-z0-9_.:-]{8,128}"
 _OWNER = (OWNER,)
 _OWNER_AGENT = (OWNER, AGENT)
 _ANYONE = (OWNER, AGENT, UNIDENTIFIED)
@@ -337,4 +340,4 @@ ROUTES: tuple[Route, ...] = (
           "SettingsChange", changes=True, may_hold=True),
 )
 
-__all__ = ["AGENT", "OWNER", "RAW", "ROUTES", "UNIDENTIFIED", "Param", "Route"]
+__all__ = ["AGENT", "IDEMPOTENCY_KEY", "IDEMPOTENCY_KEY_FORM", "OWNER", "RAW", "ROUTES", "UNIDENTIFIED", "Param", "Route"]

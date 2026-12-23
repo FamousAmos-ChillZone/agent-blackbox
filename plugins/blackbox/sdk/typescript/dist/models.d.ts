@@ -291,7 +291,7 @@ export interface Event {
     gap_from?: string | null;
     gap_to?: string | null;
 }
-/** A long call (a sync, a rescan) running in the engine; ask it again by ``id`` until it is done. */
+/** A long call (a sync, a rescan) running in the engine; ask it again by ``id`` until it is done. *progress*: how far it is, 0 to 1 (None while it can not tell); *message*: what it is doing now, in words ("" none). */
 export interface Job {
     id: string;
     kind?: string;
@@ -299,6 +299,8 @@ export interface Job {
     started_at?: number;
     finished_at?: number | null;
     error_code?: string | null;
+    progress?: number | null;
+    message?: string;
 }
 /** The engine's answer to one agent hook event (the hook runner's ``hooks.event``): ``decision`` is ``block`` for an action stopped (``message`` says why, for the agent), ``flag`` or ``allow`` otherwise (empty when the event decides nothing); ``note`` is what an agent is told after a tool ran; ``recorded`` whether the event was recorded as that agent's (only an event from its own hook runner is). */
 export interface HookAnswer {

@@ -19,7 +19,7 @@
 import { type AgentClient, type ConnectOptions } from "./client.ts";
 import * as m from "./models.ts";
 /** The operations it serves; every other v1 route answers 501. */
-export declare const SERVED: readonly ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request", "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage", "agents.instance_actions", "agents.profiles", "agents.process"];
+export declare const SERVED: readonly ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request", "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage", "agents.instance_actions", "agents.profiles", "agents.process", "jobs.get"];
 /** What `troubleOnCheck` can make a check answer (the client must block on each, security review S3). */
 export declare const TROUBLES: readonly ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"];
 export declare class FakeEngine {
@@ -39,6 +39,8 @@ export declare class FakeEngine {
     troubleOnCheck: (typeof TROUBLES)[number] | null;
     readonly calls: [string, string][];
     readonly checked: Record<string, unknown>[];
+    /** Every request's `blackbox-client` header ("" none), in order. */
+    readonly clients: string[];
     /** Every credential a request carried, in order. */
     readonly tokensSeen: string[];
     /** What an impostor on the port was sent (`swapInImpostor`). */
@@ -65,8 +67,11 @@ export declare class FakeEngine {
     /** The log is lost (as after a reinstall): a new epoch, nothing kept. Cursors from before get a gap. */
     resetEvents(): void;
     private wake;
-    /** The next `times` calls of `operation` answer `status` (a 5xx is marked retryable). */
-    failNext(operation: string, times?: number, status?: number): void;
+    /** The next `times` calls of `operation` answer `status` (a 5xx or a 429 is marked retryable), with a `Retry-After`
+     * of `retryAfter` seconds when given. */
+    /** `jobs.get` of `id` answers `states` one per read, then the last one again: for testing a wait. */
+    scriptJob(id: string, states: m.Job[]): void;
+    failNext(operation: string, times?: number, status?: number, retryAfter?: number | null): void;
     /** The person said yes: the same change, sent again, applies (as the engine's approvals do). */
     approve(id: string): void;
     deny(id: string): void;
@@ -95,4 +100,10 @@ export declare class FakeEngine {
     private newAsk;
     private answer;
     private reply;
+    /** A failed request's status and answer: a held change (428) or the error envelope (a Retry-After into `extra`). */
+    private failure;
+    /** The first answer kept for this key, when it named this same change; another change under it is refused. */
+    private replayFor;
+    /** As the engine's router: a final answer is kept for its key; a held (428), rate-limited or failed one is not. */
+    private keep;
 }

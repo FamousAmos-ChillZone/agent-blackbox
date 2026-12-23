@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ac78ee8e5d48594d9aae0d870aeb700b4d6d2be4f56afcb88ad2f8cbb4e3146d */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:7ea825f23c02cc9dbcde634d45b502f998a77092087bb3aca4020a7d54f1ae8f */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3676,6 +3676,10 @@ function trimIfNeeded(path6) {
   }
 }
 
+// ../../plugins/blackbox/sdk/typescript/dist/version.js
+var VERSION = "0.1.0";
+var CLIENT_HEADERS = { "blackbox-client": `ts/${VERSION}`, "user-agent": `blackbox-ts/${VERSION}` };
+
 // ../../plugins/blackbox/sdk/typescript/dist/errors.js
 var DOC_PATH = "/docs/errors/";
 var DEFAULT_ENGINE_URL = "http://127.0.0.1:9700";
@@ -3691,6 +3695,12 @@ var BlackboxError = class extends Error {
   details;
   status;
   param;
+  /** The seconds the engine asked the caller to wait before asking again (its `Retry-After`; null: it named no
+   * wait). A read the client retries waits exactly this long, when it fits the client's retry budget. */
+  retryAfter;
+  /** The Idempotency-Key of the change this error is about ("" for any other call): send the SAME change again
+   * inside `bb.withIdempotencyKey(..., this)` and it is applied once, whether or not the first reached the engine. */
+  idempotencyKey = "";
   constructor(message, facts = {}) {
     super(message);
     this.name = new.target.name;
@@ -3701,6 +3711,7 @@ var BlackboxError = class extends Error {
     this.details = facts.details ?? {};
     this.status = facts.status ?? 0;
     this.param = facts.param ?? "";
+    this.retryAfter = facts.retryAfter ?? null;
   }
 };
 var EngineUnavailable = class extends BlackboxError {
@@ -3739,6 +3750,9 @@ var NotFound = class extends BlackboxError {
 var InvalidRequest = class extends BlackboxError {
   static defaultCode = "invalid_request";
 };
+var IdempotencyKeyReused = class extends InvalidRequest {
+  static defaultCode = "idempotency_key_reused";
+};
 var TooLarge = class extends BlackboxError {
   static defaultCode = "too_large";
 };
@@ -3771,6 +3785,7 @@ var BY_CODE = {
   not_found: NotFound,
   invalid_request: InvalidRequest,
   query_limit: InvalidRequest,
+  idempotency_key_reused: IdempotencyKeyReused,
   too_large: TooLarge,
   rate_limited: RateLimited,
   graph_unavailable: EngineError,
@@ -3793,7 +3808,7 @@ function text(envelope, name, fallback) {
   const value = envelope?.[name];
   return typeof value === "string" && value ? value : fallback;
 }
-function fromAnswer(status, body, baseUrl, requestId = "") {
+function fromAnswer(status, body, baseUrl, requestId = "", retryAfter = null) {
   const envelope = isRecord(body) && isRecord(body.error) ? body.error : null;
   const fallback = BY_STATUS[status] ?? "internal";
   const code = text(envelope, "code", fallback);
@@ -3804,6 +3819,7 @@ function fromAnswer(status, body, baseUrl, requestId = "") {
     details,
     status,
     param: text(envelope, "param", ""),
+    retryAfter,
     docUrl: text(envelope, "doc_url", baseUrl + DOC_PATH + code),
     requestId: text(envelope, "request_id", requestId),
     retryable: envelope ? envelope.retryable === true : status >= 500
@@ -3887,6 +3903,8 @@ var Agent = class {
 };
 
 // ../../plugins/blackbox/sdk/typescript/dist/client.js
+import { AsyncLocalStorage } from "node:async_hooks";
+import { randomUUID } from "node:crypto";
 import fs3 from "node:fs";
 import path3 from "node:path";
 
@@ -4101,12 +4119,14 @@ var Change = class {
   approval;
   ask;
   resend;
-  constructor(applied, value, approval, ask, resend) {
+  replayed;
+  constructor(applied, value, approval, ask, resend, replayed = false) {
     this.applied = applied;
     this.value = value;
     this.approval = approval;
     this.ask = ask;
     this.resend = resend;
+    this.replayed = replayed;
   }
   /** Wait for the person: resend the same change once they said yes; throw `ApprovalDenied` or
    * `ApprovalExpired` when they said no or it ran out; resolve to this held change when time is up. */
@@ -4155,7 +4175,7 @@ var Namespace = class {
       const approval = answer.body.approval;
       return new Change(false, null, approval, (id) => this.fetchOne(op("approvals.get", id)), () => this.change(target, body, many));
     }
-    return new Change(true, many ? page(answer) : answer.body, null);
+    return new Change(true, many ? page(answer) : answer.body, null, void 0, void 0, answer.replayed === true);
   }
 };
 var Findings = class extends Namespace {
@@ -4505,9 +4525,43 @@ var Protection = class extends Namespace {
     return this.change(op("protection.set"), { stopped });
   }
 };
+var MAX_JOB_POLL_MS = 5e3;
 var Jobs = class extends Namespace {
   get(id) {
     return this.fetchOne(op("jobs.get", id));
+  }
+  /** Each new state of the job (its state, `progress` or `message` changed) until it ends or the time passes. */
+  async *watch(id, options2 = {}) {
+    const deadline = Date.now() + (options2.timeoutMs ?? 6e4), maxPoll = options2.maxPollMs ?? MAX_JOB_POLL_MS;
+    let wait = options2.pollMs ?? POLL_MS2, seen = "";
+    for (; ; ) {
+      const job = await this.get(id);
+      const now = JSON.stringify([job.state, job.progress ?? null, job.message ?? ""]);
+      if (now !== seen) {
+        seen = now;
+        yield job;
+      }
+      const left = deadline - Date.now();
+      if (job.state !== "running" || left <= 0)
+        return;
+      await new Promise((done) => setTimeout(done, Math.min(wait, left)));
+      wait = Math.min(maxPoll, wait * 2);
+    }
+  }
+  /** Follow the job and resolve to it done; `onProgress` gets each new state. A failed job throws its typed error
+   * (its `error_code`). When the time passes first, it resolves to the job still `running`. A job the engine no longer
+   * knows (it restarted) is `NotFound`. */
+  async wait(id, options2 = {}) {
+    let last;
+    for await (const job of this.watch(id, options2)) {
+      last = job;
+      options2.onProgress?.(job);
+    }
+    if (last.state === "failed") {
+      const code = last.error_code ?? "internal";
+      throw new (BY_CODE[code] ?? EngineError)(`the job ${last.kind || id} failed (${code})`, { code });
+    }
+    return last;
   }
 };
 
@@ -4660,6 +4714,23 @@ var MAX_ANSWER_BYTES = 4 * 1024 * 1024;
 var TOKEN_HEADER = "x-blackbox-token";
 var HEALTH_PATH = ROUTES.find((route) => route.operation === "health.get").path;
 var UNREACHABLE = /* @__PURE__ */ new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "EADDRNOTAVAIL"]);
+var MAX_RETRY_AFTER = 86400;
+var SECONDS = /^[0-9]{1,9}$/;
+var HTTP_DATE = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4} (?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9] GMT$/;
+function retryAfterOf(value, now = Date.now()) {
+  const text2 = (typeof value === "string" ? value : "").trim();
+  let seconds;
+  if (SECONDS.test(text2))
+    seconds = Number(text2);
+  else if (HTTP_DATE.test(text2)) {
+    const then = Date.parse(text2);
+    if (Number.isNaN(then) || new Date(then).toUTCString() !== text2)
+      return null;
+    seconds = Math.max(0, Math.ceil((then - now) / 1e3));
+  } else
+    return null;
+  return seconds <= MAX_RETRY_AFTER ? seconds : null;
+}
 var Transport = class {
   host;
   port;
@@ -4679,7 +4750,7 @@ var Transport = class {
     const search = options2.query && Object.keys(options2.query).length ? "?" + new URLSearchParams(options2.query) : "";
     const timeoutMs = options2.timeoutMs ?? this.timeoutMs;
     if (!options2.owner)
-      return this.answer(await this.once(method, path6 + search, options2.body, {}, false, timeoutMs));
+      return this.answer(await this.once(method, path6 + search, options2.body, { ...options2.headers }, false, timeoutMs));
     const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
     try {
       const proven = await this.prove(agent, options2.owner, timeoutMs);
@@ -4687,7 +4758,7 @@ var Transport = class {
         process.nextTick(() => created(new EngineIdentityUnproven("the engine closed the proven connection; the credential was not sent on another one")));
         return void 0;
       };
-      const raw = await this.once(method, path6 + search, options2.body, { [TOKEN_HEADER]: bearer(options2.owner.key) }, agent, timeoutMs, proven);
+      const raw = await this.once(method, path6 + search, options2.body, { ...options2.headers, [TOKEN_HEADER]: bearer(options2.owner.key) }, agent, timeoutMs, proven);
       return this.answer(raw);
     } finally {
       agent.destroy();
@@ -4711,7 +4782,7 @@ var Transport = class {
   /** One request and its whole raw answer. With `mustUse`, the request is refused unless it goes on that socket. */
   once(method, path6, body, extra, agent, timeoutMs, mustUse) {
     const data = body === void 0 ? void 0 : Buffer.from(JSON.stringify(body), "utf8");
-    const headers = { accept: "application/json", ...extra };
+    const headers = { ...CLIENT_HEADERS, accept: "application/json", ...extra };
     if (data) {
       headers["content-type"] = "application/json";
       headers["content-length"] = String(data.length);
@@ -4739,7 +4810,14 @@ var Transport = class {
             return;
           }
           const rid = response.headers["x-request-id"];
-          resolve2({ status: response.statusCode ?? 0, data: Buffer.concat(chunks), requestId: typeof rid === "string" ? rid : "", socket });
+          resolve2({
+            status: response.statusCode ?? 0,
+            data: Buffer.concat(chunks),
+            requestId: typeof rid === "string" ? rid : "",
+            retryAfter: retryAfterOf(response.headers["retry-after"]),
+            replayed: String(response.headers["idempotent-replayed"] ?? "").trim().toLowerCase() === "true",
+            socket
+          });
         });
       });
       request.on("socket", (given) => {
@@ -4779,8 +4857,8 @@ var Transport = class {
     if (status >= 300 && status < 400)
       throw this.engineError(`the engine answered a redirect (${status}); it is never followed`, status, requestId);
     if (status >= 400 && status !== HELD)
-      throw fromAnswer(status, body, this.baseUrl, requestId);
-    return { status, body, requestId };
+      throw fromAnswer(status, body, this.baseUrl, requestId, raw.retryAfter);
+    return { status, body, requestId, replayed: raw.replayed };
   }
 };
 
@@ -4790,6 +4868,16 @@ var MIN_ENGINE_VERSION = "1.9.1";
 var HEALTH_PATH2 = op("health.get").path;
 var CHECK_PATH = op("check.run").path;
 var DECISIONS = /* @__PURE__ */ new Set(["allow", "flag", "ask", "block"]);
+var changeKey = new AsyncLocalStorage();
+function newIdempotencyKey() {
+  return randomUUID().replaceAll("-", "");
+}
+var MAX_BACKOFF_MS = 4e3;
+function pauseBeforeRetry(error, attempt, backoffMs) {
+  if (error instanceof BlackboxError && error.retryAfter !== null)
+    return error.retryAfter * 1e3;
+  return Math.random() * Math.min(MAX_BACKOFF_MS, backoffMs * 2 ** attempt);
+}
 function version(text2) {
   return text2.split("+")[0].split("-")[0].split(".").map((piece) => /^\d+$/.test(piece) ? Number(piece) : 0);
 }
@@ -4817,12 +4905,13 @@ function settle(options2) {
     timeoutMs: options2.timeoutMs ?? 5e3,
     readRetries: options2.readRetries ?? 2,
     retryBackoffMs: options2.retryBackoffMs ?? 250,
+    retryBudgetMs: options2.retryBudgetMs ?? 1e4,
     onUnavailable: options2.onUnavailable ?? "allow"
   };
   if (settled.onUnavailable !== "allow" && settled.onUnavailable !== "block")
     throw new Error("onUnavailable is 'allow' or 'block'");
-  if (!(settled.timeoutMs > 0) || settled.readRetries < 0 || settled.retryBackoffMs < 0) {
-    throw new Error("timeoutMs must be positive; readRetries and retryBackoffMs not negative");
+  if (!(settled.timeoutMs > 0) || settled.readRetries < 0 || settled.retryBackoffMs < 0 || settled.retryBudgetMs < 0) {
+    throw new Error("timeoutMs must be positive; readRetries, retryBackoffMs and retryBudgetMs not negative");
   }
   return settled;
 }
@@ -4989,16 +5078,46 @@ var AgentClient = class {
   }
   /** One v1 request with this client's credential, connecting first when needed. A 428 is returned, every
    * other failure thrown. Reads are retried (`options.readRetries`); changes never. */
+  /** Every change sent inside `run` carries `key` (a new one when none): sent again inside, the SAME change is applied
+   * once and answers its first outcome (`Change.replayed`). Use it to retry a change whose answer was lost:
+   *
+   *   await bb.withIdempotencyKey(async () => {
+   *     try { await bb.settings.update({ mode: "block" }); }
+   *     catch (error) { if (error instanceof EngineConnectionLost) await bb.settings.update({ mode: "block" }); else throw error; }
+   *   });
+   *
+   * Changes are still never retried for you. A key names one change: another change under it is refused
+   * (`IdempotencyKeyReused`). The engine keeps a key's answer 10 minutes, in memory. */
+  withIdempotencyKey(run, key) {
+    const chosen = key ?? newIdempotencyKey();
+    return changeKey.run(chosen, () => run(chosen));
+  }
   async request(method, path6, options2 = {}) {
+    if (method === "POST" && path6 !== CHECK_PATH) {
+      const key = changeKey.getStore() ?? newIdempotencyKey();
+      try {
+        return await this.sendOnce(method, path6, { ...options2, headers: { "idempotency-key": key } });
+      } catch (error) {
+        if (error instanceof BlackboxError)
+          error.idempotencyKey = key;
+        throw error;
+      }
+    }
     const attempts = 1 + (method === "GET" ? this.options.readRetries : 0);
+    let waited = 0;
     for (let attempt = 0; ; attempt++) {
+      let wait;
       try {
         return await this.sendOnce(method, path6, options2);
       } catch (error) {
         if (attempt + 1 >= attempts || !retryable(error))
           throw error;
+        wait = pauseBeforeRetry(error, attempt, this.options.retryBackoffMs);
+        if (waited + wait > this.options.retryBudgetMs)
+          throw error;
       }
-      await new Promise((done) => setTimeout(done, this.options.retryBackoffMs * 2 ** attempt));
+      await new Promise((done) => setTimeout(done, wait));
+      waited += wait;
     }
   }
   async sendOnce(method, path6, options2) {

@@ -25,7 +25,7 @@ from .client_source import (
     python_routes_text,
 )
 from .openapi import API_VERSION, openapi_document, openapi_text
-from .routes import AGENT, OWNER, RAW, ROUTES, UNIDENTIFIED, Param, Route
+from .routes import AGENT, IDEMPOTENCY_KEY, IDEMPOTENCY_KEY_FORM, OWNER, RAW, ROUTES, UNIDENTIFIED, Param, Route
 from .typescript_source import typescript_models_text
 
 #: Where the generated files are committed (``plugins/blackbox/sdk/``).
@@ -54,6 +54,6 @@ def write_generated() -> list[Path]:
 
 
 __all__ = [
-    "AGENT", "API_VERSION", "OWNER", "PYTHON_CLIENT_FOLDER", "PYTHON_MODELS_FILE", "PYTHON_RECORD_FILE", "PYTHON_ROUTES_FILE", "RAW", "ROUTES", "SPEC_FILE", "TYPESCRIPT_MODELS_FILE", "UNIDENTIFIED", "Param", "Route",
+    "AGENT", "API_VERSION", "IDEMPOTENCY_KEY", "IDEMPOTENCY_KEY_FORM", "OWNER", "PYTHON_CLIENT_FOLDER", "PYTHON_MODELS_FILE", "PYTHON_RECORD_FILE", "PYTHON_ROUTES_FILE", "RAW", "ROUTES", "SPEC_FILE", "TYPESCRIPT_MODELS_FILE", "UNIDENTIFIED", "Param", "Route",
     "openapi_document", "openapi_text", "python_model_parts", "python_models_text", "python_record_text", "python_routes_text", "typescript_models_text", "write_generated",
 ]

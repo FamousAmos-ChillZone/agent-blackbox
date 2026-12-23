@@ -18,6 +18,7 @@ Answer an agent's ask: once, always or deny (allowing may wait for the person).
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
 | `id` | path | yes | text |  |
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `permissions.catalogue`
 
@@ -45,6 +46,10 @@ Remove one rule (removing a block or an ask waits for the person); answers the c
 - **Takes:** [PermissionClear](records.md#permissionclear)
 - **Answers:** [PermissionCatalogue](records.md#permissioncatalogue)
 
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `permissions.folders_clear`
 
 `POST /api/v1/permissions/folders/clear`
@@ -55,6 +60,10 @@ Remove one folder rule (that waits for the person); answers the card.
 - **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [FolderClear](records.md#folderclear)
 - **Answers:** [PermissionCatalogue](records.md#permissioncatalogue)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `permissions.held_back`
 
@@ -91,6 +100,10 @@ Accept a place this machine could not close to agents as open; that waits for th
 - **Takes:** [OpenPlaceChange](records.md#openplacechange)
 - **Answers:** [PermissionCatalogue](records.md#permissioncatalogue)
 
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `permissions.open_place_clear`
 
 `POST /api/v1/permissions/open-places/clear`
@@ -102,6 +115,10 @@ Stop accepting a place as open; answers the card.
 - **Takes:** [OpenPlaceChange](records.md#openplacechange)
 - **Answers:** [PermissionCatalogue](records.md#permissioncatalogue)
 
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `permissions.request`
 
 `POST /api/v1/asks`
@@ -112,6 +129,10 @@ An agent asks for a permission it does not have; the person answers.
 - **Changes Blackbox:** yes
 - **Takes:** [AskRequest](records.md#askrequest)
 - **Answers:** [Ask](records.md#ask)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `permissions.requests`
 
@@ -134,6 +155,10 @@ Set a capability for some agents: tightening applies, loosening waits for the pe
 - **Takes:** [PermissionChange](records.md#permissionchange)
 - **Answers:** object
 
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
 ## `permissions.stop_for_restart`
 
 `POST /api/v1/permissions/restart-needed/stop`
@@ -144,3 +169,7 @@ Stop a running agent that still has its old permissions, so it restarts with the
 - **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [AgentStop](records.md#agentstop)
 - **Answers:** [PermissionCatalogue](records.md#permissioncatalogue)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |

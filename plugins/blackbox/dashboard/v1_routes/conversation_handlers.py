@@ -31,7 +31,7 @@ def _served(read: Callable[[], Any], call: Call) -> Any:
 
 def _asker(call: Call) -> Any:
     return engine.conversation.Asker(verified=call.caller.verified, dashboard_page=paired_browser(call.request),
-                                     program=call.caller.program, pid=call.caller.pid)
+                                     program=call.caller.program, pid=call.caller.pid, client=call.caller.client)
 
 
 def _occurrence(call: Call) -> Any:

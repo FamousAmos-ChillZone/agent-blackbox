@@ -20,7 +20,7 @@ Usage::
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Iterable, Mapping, Optional
+from typing import Any, Callable, Iterable, Mapping, Optional
 
 from ..kernel.agent_hosts import product_name
 from . import models
@@ -217,8 +217,29 @@ def unprotected() -> tuple[models.AgentUnprotectedRun, ...]:
         for run in agent_hooks.tracking.live().get("unprotected") or ())
 
 
+
+def sandboxed_runs() -> list:
+    """The live sandboxed agents and the profile each started in, as the shields' own record — built as the dashboard's
+    shields routes build it (the shields may not import the agent tracker)."""
+    from .. import agent_hooks, shields   # lazy: reading the contract must not load the tracker
+    return [shields.RunningAgent(run.agent, run.instance, run.pid, run.profile) for run in agent_hooks.owners.sandboxed_runs()]
+
+
+def finding_owners() -> Callable[[Any], Any]:
+    """The agent tracker's resolver for a refusal's row, as the shields' own record (KI-588) — built once per listing.
+    WHY the engine's own copy (beside the dashboard's shields routes): the shields may not import the agent tracker, so each caller
+    that lists refusals hands the resolver in."""
+    from .. import agent_hooks, shields   # lazy: reading the contract must not load the tracker
+    owner_of = agent_hooks.owners.finding_owners()
+
+    def resolve(row: Any) -> Any:
+        found = owner_of(row)
+        return shields.InstanceRef(found.agent, found.instance, found.sub_agent) if found is not None else None
+    return resolve
+
+
 __all__ = ["MAX_ACTIONS_PAGE", "MAX_HISTORY_PAGE", "MAX_WAIT_SECONDS", "BadFilter", "HistoryFilters", "actions", "coverage",
-           "ended", "live", "one", "process", "profiles", "to_instance", "unprotected"]
+           "ended", "finding_owners", "live", "one", "process", "profiles", "sandboxed_runs", "to_instance", "unprotected"]
 
 
 def profile(agent: str, home: str, project: str = "") -> Optional[models.AgentProfileDetail]:

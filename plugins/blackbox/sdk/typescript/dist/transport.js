@@ -18,6 +18,7 @@
  * followed; a host that is not 127.0.0.1 is a programming error.
  */
 import http from "node:http";
+import { CLIENT_HEADERS } from "./version.js";
 import { DOC_PATH, EngineConnectionLost, EngineError, EngineIdentityUnproven, EngineNotRunning, EngineTimeout, fromAnswer } from "./errors.js";
 import { ROUTES } from "./models.js";
 import * as proof from "./proof.js";
@@ -30,6 +31,30 @@ export const TOKEN_HEADER = "x-blackbox-token";
 const HEALTH_PATH = ROUTES.find((route) => route.operation === "health.get").path;
 /** Connect errors that mean nothing listens on the port (as good as refused). */
 const UNREACHABLE = new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "EADDRNOTAVAIL"]);
+/** The longest wait a Retry-After is read as (a day): a larger or malformed value is no wait named. */
+export const MAX_RETRY_AFTER = 86_400;
+/** The two forms a Retry-After is read in, ASCII only, as the Python client: whole seconds, or an HTTP date in its one
+ * fixed form (IMF-fixdate, RFC 9110 §5.6.7). */
+const SECONDS = /^[0-9]{1,9}$/;
+const HTTP_DATE = /^(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) [0-9]{4} (?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9] GMT$/;
+/** A `Retry-After` header's wait in seconds, read strictly: whole seconds from 0 to a day, or an HTTP date (the
+ * seconds from *now* to then: 0 once past, rounded up). Anything else (a negative, fractional or huge number, another
+ * date form, text) names no wait. */
+export function retryAfterOf(value, now = Date.now()) {
+    const text = (typeof value === "string" ? value : "").trim();
+    let seconds;
+    if (SECONDS.test(text))
+        seconds = Number(text);
+    else if (HTTP_DATE.test(text)) {
+        const then = Date.parse(text);
+        if (Number.isNaN(then) || new Date(then).toUTCString() !== text)
+            return null; // a day that does not exist (31 Feb)
+        seconds = Math.max(0, Math.ceil((then - now) / 1000));
+    }
+    else
+        return null;
+    return seconds <= MAX_RETRY_AFTER ? seconds : null;
+}
 export class Transport {
     host;
     port;
@@ -49,7 +74,7 @@ export class Transport {
         const search = options.query && Object.keys(options.query).length ? "?" + new URLSearchParams(options.query) : "";
         const timeoutMs = options.timeoutMs ?? this.timeoutMs;
         if (!options.owner)
-            return this.answer(await this.once(method, path + search, options.body, {}, false, timeoutMs));
+            return this.answer(await this.once(method, path + search, options.body, { ...options.headers }, false, timeoutMs));
         // One socket for the proof and the request: a keep-alive agent that may hold only one.
         const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
         try {
@@ -59,7 +84,7 @@ export class Transport {
                 process.nextTick(() => created(new EngineIdentityUnproven("the engine closed the proven connection; the credential was not sent on another one")));
                 return undefined;
             };
-            const raw = await this.once(method, path + search, options.body, { [TOKEN_HEADER]: proof.bearer(options.owner.key) }, agent, timeoutMs, proven);
+            const raw = await this.once(method, path + search, options.body, { ...options.headers, [TOKEN_HEADER]: proof.bearer(options.owner.key) }, agent, timeoutMs, proven);
             return this.answer(raw);
         }
         finally {
@@ -85,7 +110,7 @@ export class Transport {
     /** One request and its whole raw answer. With `mustUse`, the request is refused unless it goes on that socket. */
     once(method, path, body, extra, agent, timeoutMs, mustUse) {
         const data = body === undefined ? undefined : Buffer.from(JSON.stringify(body), "utf8");
-        const headers = { accept: "application/json", ...extra };
+        const headers = { ...CLIENT_HEADERS, accept: "application/json", ...extra };
         if (data) {
             headers["content-type"] = "application/json";
             headers["content-length"] = String(data.length);
@@ -114,7 +139,9 @@ export class Transport {
                         return;
                     }
                     const rid = response.headers["x-request-id"];
-                    resolve({ status: response.statusCode ?? 0, data: Buffer.concat(chunks), requestId: typeof rid === "string" ? rid : "", socket });
+                    resolve({ status: response.statusCode ?? 0, data: Buffer.concat(chunks), requestId: typeof rid === "string" ? rid : "",
+                        retryAfter: retryAfterOf(response.headers["retry-after"]),
+                        replayed: String(response.headers["idempotent-replayed"] ?? "").trim().toLowerCase() === "true", socket });
                 });
             });
             request.on("socket", (given) => {
@@ -157,7 +184,7 @@ export class Transport {
         if (status >= 300 && status < 400)
             throw this.engineError(`the engine answered a redirect (${status}); it is never followed`, status, requestId);
         if (status >= 400 && status !== HELD)
-            throw fromAnswer(status, body, this.baseUrl, requestId);
-        return { status, body, requestId };
+            throw fromAnswer(status, body, this.baseUrl, requestId, raw.retryAfter);
+        return { status, body, requestId, replayed: raw.replayed };
     }
 }

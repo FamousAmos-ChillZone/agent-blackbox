@@ -24,10 +24,14 @@ proxy settings and follows no redirect, and only it lets the proof and the reque
 
 from __future__ import annotations
 
+import email.utils
 import errno
 import http.client
 import json
+import math
+import re
 import socket
+import time
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 from urllib.parse import urlencode
@@ -41,8 +45,19 @@ LOOPBACK_HOSTS = frozenset({"127.0.0.1"})
 MAX_ANSWER_BYTES = 4 * 1024 * 1024
 #: The status of a change the engine holds for the person (returned, never raised).
 HELD = 428
+#: This client's version (pyproject.toml's and ``blackbox.__version__``; a test keeps them equal), and how it names
+#: itself on EVERY request, the connection proof's included: ``Blackbox-Client`` (``python/<version>``) is what the
+#: engine reads and records; ``User-Agent`` (``blackbox-python/<version>``) the same for any HTTP tool between.
+VERSION = "0.1.0"
+CLIENT_HEADER = "Blackbox-Client"
+CLIENT_HEADERS = {CLIENT_HEADER: f"python/{VERSION}", "User-Agent": f"blackbox-python/{VERSION}"}
 TOKEN_HEADER = "X-Blackbox-Token"
 REQUEST_ID_HEADER = "X-Request-Id"
+RETRY_AFTER_HEADER = "Retry-After"
+#: A change's key (sent by the client), and the engine's mark on an answer it replayed for a key it had seen.
+IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER = "Idempotency-Key", "Idempotent-Replayed"
+#: The longest wait a Retry-After is read as (a day): a larger or malformed value is no wait named.
+MAX_RETRY_AFTER = 86_400
 #: Asked first on every connection; from the generated route table, like every other path (S1).
 HEALTH_PATH = next(route.path for route in ROUTES if route.operation == "health.get")
 #: Connect errors that mean nothing can be reached on the port (as good as refused).
@@ -58,11 +73,15 @@ def _late() -> tuple[type, ...]:
 
 @dataclass(frozen=True)
 class Answer:
-    """One answer: its HTTP status, its decoded JSON body (``{}`` when empty) and its request id."""
+    """One answer: its HTTP status, its decoded JSON body (``{}`` when empty), its request id and the wait it asked
+    for (``Retry-After`` in seconds; None when it named none)."""
 
     status: int
     body: object = field(default_factory=dict)
     request_id: str = ""
+    retry_after: Optional[float] = None
+    #: True when the engine answered a change's FIRST outcome again, for an Idempotency-Key it had seen.
+    replayed: bool = False
 
 
 @dataclass(frozen=True)
@@ -89,11 +108,13 @@ class Transport:
         self.base_url = f"http://{host}:{self.port}"
 
     def send(self, method: str, path: str, *, query: Optional[Mapping[str, str]] = None, body: object = None,
-             owner: Optional[OwnerProof] = None, timeout: Optional[float] = None) -> Answer:
-        """Send one request (on a connection proven first when *owner* is given) and return its answer."""
+             owner: Optional[OwnerProof] = None, timeout: Optional[float] = None,
+             extra: Optional[Mapping[str, str]] = None) -> Answer:
+        """Send one request (on a connection proven first when *owner* is given) and return its answer. *extra*:
+        headers of this request alone (a change's Idempotency-Key)."""
         connection = http.client.HTTPConnection(self.host, self.port, timeout=timeout or self.timeout)
         try:
-            headers = {"Accept": "application/json"}
+            headers = {**CLIENT_HEADERS, "Accept": "application/json", **(extra or {})}
             if owner is not None:
                 proven = self._prove(connection, owner)
                 if connection.sock is None or connection.sock is not proven:
@@ -112,14 +133,15 @@ class Transport:
         finally:
             connection.close()
         if answer.status >= 300 and answer.status != HELD:
-            raise errors.from_answer(answer.status, answer.body, base_url=self.base_url, request_id=answer.request_id)
+            raise errors.from_answer(answer.status, answer.body, base_url=self.base_url, request_id=answer.request_id,
+                                     retry_after=answer.retry_after)
         return answer
 
     def _prove(self, connection: http.client.HTTPConnection, owner: OwnerProof) -> object:
         """Ask for a signed nonce on *connection*; return its socket when the engine proved itself on it."""
         nonce = proof.new_nonce()
         answer = self._exchange(connection, "GET", f"{HEALTH_PATH}?{urlencode({'nonce': nonce})}", None,
-                                {"Accept": "application/json"})
+                                {**CLIENT_HEADERS, "Accept": "application/json"})
         signed = answer.body.get("proof") if isinstance(answer.body, dict) else None
         if answer.status != 200 or not proof.verify(owner.key, nonce, owner.port, owner.instance_id, signed):
             raise errors.EngineIdentityUnproven(f"the program on port {self.port} could not prove it is the recorded "
@@ -147,6 +169,8 @@ class Transport:
 
     def _answer(self, status: int, raw: bytes, headers) -> Answer:
         request_id = str(headers.get(REQUEST_ID_HEADER, "") if headers else "")
+        wait = retry_after(headers.get(RETRY_AFTER_HEADER) if headers else None)
+        replayed = bool(headers) and str(headers.get(REPLAYED_HEADER, "")).strip().lower() == "true"
         internal = self.base_url + errors.DOC_PATH + "internal"
         if len(raw) > MAX_ANSWER_BYTES:
             raise errors.EngineError("the engine's answer is larger than the client reads", status=status,
@@ -155,12 +179,41 @@ class Transport:
             raise errors.EngineError(f"the engine answered a redirect ({status}); it is never followed", status=status,
                                      request_id=request_id, doc_url=internal)
         try:
-            return Answer(status, json.loads(raw.decode("utf-8")) if raw.strip() else {}, request_id)
+            return Answer(status, json.loads(raw.decode("utf-8")) if raw.strip() else {}, request_id, wait, replayed)
         except (UnicodeDecodeError, ValueError, RecursionError):   # RecursionError: JSON nested too deep to read
             if status < 400:
                 raise errors.EngineError("the engine's answer is not JSON", status=status, request_id=request_id,
                                          doc_url=internal) from None
-            return Answer(status, {}, request_id)
+            return Answer(status, {}, request_id, wait, replayed)
 
 
-__all__ = ["HELD", "LOOPBACK_HOSTS", "MAX_ANSWER_BYTES", "TOKEN_HEADER", "Answer", "OwnerProof", "Transport"]
+#: The two forms a Retry-After is read in, ASCII only (WHY not ``str.isdigit``: it is true for ``²`` and other Unicode
+#: digits, which ``int`` then refuses, so a stray header raised instead of being ignored): whole seconds, or an HTTP
+#: date in its one fixed form (IMF-fixdate, RFC 9110 §5.6.7).
+_SECONDS = re.compile(r"[0-9]{1,9}")
+_HTTP_DATE = re.compile(r"(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), [0-9]{2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) "
+                        r"[0-9]{4} (?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9] GMT")
+
+
+def retry_after(value: Optional[str], *, now: Optional[float] = None) -> Optional[float]:
+    """A ``Retry-After`` header's wait in seconds, read strictly: whole seconds from 0 to :data:`MAX_RETRY_AFTER`, or
+    an HTTP date (the seconds from *now*, epoch seconds, the clock's when None, to then: 0 once past, rounded up). Anything else (a
+    negative, fractional or huge number, another date form, text) names no wait and never raises."""
+    text = (value or "").strip()
+    if _SECONDS.fullmatch(text):
+        seconds = int(text)
+    elif _HTTP_DATE.fullmatch(text):
+        try:
+            then = email.utils.parsedate_to_datetime(text)
+        except (TypeError, ValueError):   # a day that does not exist (31 Feb)
+            return None
+        if email.utils.format_datetime(then, usegmt=True) != text:   # its weekday is wrong: not a date
+            return None
+        seconds = max(0, math.ceil(then.timestamp() - (time.time() if now is None else now)))
+    else:
+        return None
+    return float(seconds) if seconds <= MAX_RETRY_AFTER else None
+
+
+__all__ = ["CLIENT_HEADER", "CLIENT_HEADERS", "HELD", "LOOPBACK_HOSTS", "MAX_ANSWER_BYTES", "TOKEN_HEADER", "VERSION", "Answer", "OwnerProof", "Transport",
+           "retry_after"]

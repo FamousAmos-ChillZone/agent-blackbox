@@ -112,7 +112,7 @@ def test_the_public_spec_carries_no_internal_record_number_or_design_section():
 
 def test_the_typescript_package_version_is_the_clients():
     package = json.loads((TS_SDK / "package.json").read_text(encoding="utf-8"))
-    index = (TS_SDK / "dist" / "index.js").read_text(encoding="utf-8")
+    index = (TS_SDK / "dist" / "version.js").read_text(encoding="utf-8")
     assert f'export const VERSION = "{package["version"]}";' in index
     assert package["private"] is True and package["files"] == ["dist"] and not package.get("dependencies")
 

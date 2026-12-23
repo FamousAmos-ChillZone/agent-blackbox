@@ -112,6 +112,10 @@ report a problem.
 
 When Blackbox restarts, its key changes. The client notices, reads the new key once and retries.
 
+Every request says which client sent it: a `Blackbox-Client` header (`python/0.1.0` or `ts/0.1.0`) and a matching
+`User-Agent`. Blackbox writes the client into the audit rows it keeps about SDK use (for example, each read of a
+conversation's text), so the person can see which program and which SDK version asked.
+
 ## Options
 
 | Python | TypeScript | Default | What it does |
@@ -121,10 +125,17 @@ When Blackbox restarts, its key changes. The client notices, reads the new key o
 | `as_agent` | `asAgent` | `False` | connect as code an agent runs |
 | `timeout` (seconds) | `timeoutMs` (milliseconds) | 5 seconds | how long to wait for each answer |
 | `read_retries` | `readRetries` | 2 | how many times a read is asked again after a passing failure |
-| `retry_backoff` (seconds) | `retryBackoffMs` (milliseconds) | 0.25 seconds | the first pause before a retry; it doubles each time |
+| `retry_backoff` (seconds) | `retryBackoffMs` (milliseconds) | 0.25 seconds | the first pause before a retry; it doubles each time, up to 4 seconds, and each pause is a random wait up to it |
+| `retry_budget` (seconds) | `retryBudgetMs` (milliseconds) | 10 seconds | the most one read waits in all for its retries |
 | `on_unavailable` | `onUnavailable` | `"allow"` | what `check()` does when Blackbox is not running: `"allow"` or `"block"` |
 
 Only reads are retried. A change and a `check()` are never sent twice.
+
+When Blackbox asks the client to wait (a `Retry-After` on a busy or rate-limited answer), the client waits exactly
+that long before it asks again. If that wait would take the read past `retry_budget`, the client does not wait: it
+raises the error at once, and the error's `retry_after` (`retryAfter`) says how many seconds Blackbox asked for.
+The client reads a `Retry-After` as whole seconds (up to a day) or an HTTP date; any other value is ignored, and
+the client's own backoff applies.
 
 ## Async Python
 

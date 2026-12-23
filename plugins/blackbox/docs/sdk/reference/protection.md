@@ -24,3 +24,7 @@ Stop Blackbox (that waits for the person) or turn protection back on (at once).
 - **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [ProtectionChange](records.md#protectionchange)
 - **Answers:** [ProtectionState](records.md#protectionstate)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |

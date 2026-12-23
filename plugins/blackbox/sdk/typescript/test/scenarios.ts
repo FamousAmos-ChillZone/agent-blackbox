@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import readline from "node:readline";
-import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, NotAuthorized, PageNotFollowable, ScopeRefused, connect } from "../src/index.ts";
+import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, EngineError, IdempotencyKeyReused, NotAuthorized, NotFound, PageNotFollowable, RateLimited, ScopeRefused, connect } from "../src/index.ts";
 
 async function pause(): Promise<void> {
   console.log("ready");
@@ -176,6 +176,50 @@ const scenarios: Record<string, () => Promise<void>> = {
     const bb = await connect({ retryBackoffMs: 0 });
     assert.deepEqual((await bb.findings.recent()).items, []);
     assert.equal((await bb.check("bash", { command: "ls" })).decision, "block");
+  },
+  async jobs_followed_to_their_end() {
+    const bb = (await connect()) as Client;
+    const seen: Array<[string, number | null, string]> = [];
+    const done = await bb.jobs.wait("job_1", { pollMs: 10, onProgress: (job) => seen.push([job.state ?? "", job.progress ?? null, job.message ?? ""]) });
+    assert.equal(done.state, "done");
+    assert.deepEqual(seen, [["running", 0.2, "reading"], ["running", 0.6, "compiling"], ["done", 1, ""]]);
+    await assert.rejects(bb.jobs.wait("job_2", { pollMs: 10 }), (error: unknown) => error instanceof EngineError && error.code === "graph_unavailable");
+    assert.equal((await bb.jobs.wait("job_3", { timeoutMs: 200, pollMs: 10 })).state, "running");
+    const states: string[] = [];
+    for await (const job of bb.jobs.watch("job_1", { pollMs: 10 })) states.push(job.state ?? "");
+    assert.deepEqual(states, ["done"]);
+    await assert.rejects(bb.jobs.wait("job_unknown", { pollMs: 10 }), NotFound);
+  },
+  async change_sent_again_applies_once() {
+    const bb = (await connect()) as Client;
+    const key = await bb.withIdempotencyKey(async (chosen) => {
+      const first = await bb.settings.update({ mode: "block" });
+      const again = await bb.settings.update({ mode: "block" });   // as after a lost answer: the SAME change, the same key
+      assert.deepEqual([first.applied, first.replayed, again.applied, again.replayed], [true, false, true, true]);
+      assert.deepEqual(again.value, first.value);
+      return chosen;
+    });
+    await bb.withIdempotencyKey(async () => {
+      await assert.rejects(bb.settings.update({ mode: "audit" }),
+                           (error: unknown) => error instanceof IdempotencyKeyReused && error.idempotencyKey === key);
+    }, key);
+    const fresh = await bb.settings.update({ mode: "block" });
+    assert.ok(fresh.applied && !fresh.replayed);
+  },
+  async requests_name_the_client() {
+    const bb = (await connect()) as Client;
+    assert.equal((await bb.health()).state, "on");
+    await bb.findings.recent();
+    await bb.settings.update({ mode: "block" });
+  },
+  async reads_wait_as_the_engine_asks() {
+    const bb = await connect({ retryBackoffMs: 0 });   // no backoff of its own: any pause is the engine's ask
+    let started = Date.now();
+    assert.deepEqual((await bb.findings.recent()).items, []);
+    assert.ok(Date.now() - started >= 900);
+    started = Date.now();
+    await assert.rejects(bb.threats.status(), (error: unknown) => error instanceof RateLimited && error.retryAfter === 120);
+    assert.ok(Date.now() - started < 5000);
   },
   async events_resume() {
     const bb = await connect();

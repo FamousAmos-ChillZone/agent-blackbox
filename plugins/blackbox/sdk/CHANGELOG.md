@@ -18,6 +18,29 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- Jobs say how they are going and can be waited for: `Job.progress` (0 to 1, null when it can not tell) and
+  `Job.message`; the engine's threats sync and agent rescan report what they are doing. `bb.jobs.wait(id,
+  timeout=, poll_every=, max_poll=, on_progress=)` / `bb.jobs.wait(id, { timeoutMs, pollMs, maxPollMs, onProgress })`
+  follows a job with a backoff (doubled up to 5 s), returns it done, raises its typed error when it failed, and returns
+  it still running when the time passes; `bb.jobs.watch(...)` yields each new state (an async iterator in
+  TypeScript, and from Python's `connect_async()`, each step off the event loop). Both test engines serve scripted jobs (`script_job` / `scriptJob`).
+- Idempotency keys on changes: every change (every POST but a check) carries an `Idempotency-Key`, the one set by
+  `with bb.idempotency_key(key):` / `bb.withIdempotencyKey(run, key)` or a fresh one. The engine answers a change
+  sent again with its key with its FIRST outcome (`Idempotent-Replayed: true`, `Change.replayed`), applying it once.
+  It refuses the key with another change (new code `idempotency_key_reused`, `IdempotencyKeyReused`, a kind of
+  `InvalidRequest`), and keeps answers 10 minutes in memory: never a held 428, a 429 or a 5xx. An error from a change
+  names its key (`idempotency_key` / `idempotencyKey`). Changes are still never retried for you. The spec declares the
+  optional header on every change route. Both test engines keep keys the same way.
+- Every request names its client: `Blackbox-Client: python/<version>` (`ts/<version>`) and a matching `User-Agent`,
+  the connection proof's request included. The engine reads only that exact form and writes it into its audit of a
+  conversation read and of an owner key used from an agent's process. The version is in `blackbox.transport` /
+  `src/version.ts` (`VERSION`, still exported where it was).
+- Reads wait as the engine asks: a retried read waits exactly the engine's `Retry-After`, and one that would wait
+  past the new `retry_budget` / `retryBudgetMs` option (10 s) raises at once, with the wait in the error's
+  `retry_after` / `retryAfter`. Without a named wait, each pause is a random wait up to the doubled backoff, capped
+  at 4 s (full jitter). A `Retry-After` is read strictly: ASCII seconds up to a day, or an HTTP date; anything
+  else is ignored, never an error. Both test engines' `fail_next` / `failNext` can send a `Retry-After`.
+
 - The agents screen's instances and coverage (A3): `bb.agents.instances()` — the sessions running now, each followed
   by its sub-agents, or `state="ended"` for the history, newest first —, `bb.agents.instance(id)` and
   `bb.agents.coverage()` (owner only: each coding agent kind and whether Blackbox's hooks are in it). New records

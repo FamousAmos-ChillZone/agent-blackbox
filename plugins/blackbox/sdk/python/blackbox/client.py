@@ -34,21 +34,26 @@ home, so the client is an agent one.
 A 401, or a connection that can not prove itself with the key held, re-reads the record and the key once (the
 engine restarted with a new key), proves again, and retries once. Reads
 (GET) are retried up to ``read_retries`` times when the engine is restarting, late, busy or failing in a
-retryable way; a change and a ``check()`` never are. The token lives in memory only and is never shown.
+retryable way; a change and a ``check()`` never are. Each retry waits what the engine asked for (its
+``Retry-After``), else a jittered backoff; a wait that would pass ``retry_budget`` raises at once instead. The token lives in memory only and is never shown.
 """
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import logging
 import os
 import threading
+import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Mapping, Optional, overload
+from typing import TYPE_CHECKING, Iterator, Literal, Mapping, Optional, overload
 
 from . import discovery, errors, events, namespaces
+from .errors import MAX_BACKOFF
 from .models import Health, Verdict
-from .transport import Answer, OwnerProof, Transport
+from .transport import IDEMPOTENCY_KEY_HEADER, Answer, OwnerProof, Transport
 
 if TYPE_CHECKING:
     from .agent import Agent
@@ -70,30 +75,36 @@ log = logging.getLogger("blackbox")
 class ClientOptions:
     """How a client talks to the engine. ``timeout``: seconds per request. ``read_retries``: how many times a
     read is asked again after a retryable failure (never a change, never a check). ``retry_backoff``: the
-    first pause in seconds, doubled each time. ``on_unavailable``: what ``check()`` does when no engine is
-    there ("allow" — fail-open — or "block")."""
+    first pause in seconds, doubled each time, capped at :data:`MAX_BACKOFF` and jittered (a random wait up to
+    it). ``retry_budget``: the most seconds one read waits in all; an engine asking for a longer wait (its
+    ``Retry-After``) is answered with the error at once, its ``retry_after`` set. ``on_unavailable``: what
+    ``check()`` does when no engine is there ("allow" — fail-open — or "block")."""
 
     timeout: float = 5.0
     read_retries: int = 2
     retry_backoff: float = 0.25
+    retry_budget: float = 10.0
     on_unavailable: str = ALLOW
 
     def __post_init__(self) -> None:
         if self.on_unavailable not in (ALLOW, BLOCK):
             raise ValueError("on_unavailable is 'allow' or 'block'")
-        if self.timeout <= 0 or self.read_retries < 0 or self.retry_backoff < 0:
-            raise ValueError("timeout must be positive; read_retries and retry_backoff not negative")
+        if self.timeout <= 0 or self.read_retries < 0 or self.retry_backoff < 0 or self.retry_budget < 0:
+            raise ValueError("timeout must be positive; read_retries, retry_backoff and retry_budget not negative")
+
+
+#: The key every change sent inside ``idempotency_key()`` carries (None outside: each change gets a key of its own).
+_CHANGE_KEY: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("blackbox_change_key", default=None)
+
+
+def new_idempotency_key() -> str:
+    """A fresh key for one change (a random UUID's 32 hex digits)."""
+    return uuid.uuid4().hex
 
 
 def _version(text: str) -> tuple[int, ...]:
     return tuple(int(piece) if piece.isdigit() else 0 for piece in text.split("+")[0].split("-")[0].split("."))
 
-
-def _retryable(failure: errors.BlackboxError) -> bool:
-    """Whether a read may be asked again: the engine said so (``retryable`` on any answer: its own 503 is
-    ``engine_unavailable``), or the engine was not reached, late or cut off, or asked us to slow down."""
-    return failure.retryable or isinstance(failure, (errors.EngineNotRunning, errors.EngineTimeout,
-                                                     errors.EngineConnectionLost, errors.RateLimited))
 
 
 class _Link:
@@ -246,28 +257,61 @@ class AgentClient:
             return _unchecked(BLOCK, "not_a_verdict")
         return verdict
 
+    @contextlib.contextmanager
+    def idempotency_key(self, key: Optional[str] = None) -> Iterator[str]:
+        """Every change sent inside carries *key* (a new one when None): sent again inside, the SAME change is applied
+        once and answers its first outcome (``Change.replayed``). Use it to retry a change whose answer was lost::
+
+            with bb.idempotency_key() as key:
+                try:
+                    bb.settings.update(mode="block")
+                except blackbox.errors.EngineConnectionLost:
+                    bb.settings.update(mode="block")   # applied once, whether or not the first reached the engine
+
+        Changes are still never retried for you. A key names one change: another change under it is refused
+        (``IdempotencyKeyReused``). The engine keeps a key's answer 10 minutes, in memory."""
+        token = _CHANGE_KEY.set(key or new_idempotency_key())
+        try:
+            yield _CHANGE_KEY.get() or ""
+        finally:
+            _CHANGE_KEY.reset(token)
+
     def request(self, method: str, path: str, *, query: Optional[Mapping[str, str]] = None, body: object = None,
                 timeout: Optional[float] = None) -> Answer:
         """Send one v1 request with this client's credential, connecting first when needed. A 428 (held for
         the person) is returned; every other failure raises its typed error. Reads are retried
-        (``options.read_retries``); changes never. The namespaces are built on this."""
+        (``options.read_retries``); changes never. Every POST but a check carries an Idempotency-Key (the one of
+        ``idempotency_key()``, else its own), and an error it raises names it (``idempotency_key``). The namespaces
+        are built on this."""
+        if method == "POST" and path != CHECK_PATH:
+            key = _CHANGE_KEY.get() or new_idempotency_key()
+            try:
+                return self._send_once(method, path, query, body, timeout, {IDEMPOTENCY_KEY_HEADER: key})
+            except errors.BlackboxError as failure:
+                failure.idempotency_key = key   # send the change again inside idempotency_key(this) to apply it once
+                raise
         attempts = 1 + (self.options.read_retries if method == "GET" else 0)
-        pause = threading.Event()
+        pause, waited = threading.Event(), 0.0
         for attempt in range(attempts):
             try:
                 return self._send_once(method, path, query, body, timeout)
             except errors.BlackboxError as failure:
-                if attempt + 1 >= attempts or not _retryable(failure):
+                if attempt + 1 >= attempts or not errors.retryable(failure):
                     raise
-            pause.wait(self.options.retry_backoff * (2 ** attempt))
+                wait = errors.pause_before_retry(failure, attempt, self.options.retry_backoff)
+                if waited + wait > self.options.retry_budget:   # the engine asks for longer than this read may wait
+                    raise
+            pause.wait(wait)
+            waited += wait
         raise AssertionError("unreachable")   # the loop returns or raises
 
-    def _send_once(self, method: str, path: str, query, body, timeout) -> Answer:
+    def _send_once(self, method: str, path: str, query, body, timeout, extra=None) -> Answer:
         link = self._link
         if link.transport is None:
             link.establish()
         try:
-            return link.transport.send(method, path, query=query, body=body, owner=link.owner(), timeout=timeout)
+            return link.transport.send(method, path, query=query, body=body, owner=link.owner(), timeout=timeout,
+                                       extra=extra)
         except errors.EngineNotRunning:
             link.drop()
             raise
@@ -278,7 +322,8 @@ class AgentClient:
             link.establish()   # once: the engine may have restarted with a new key and record (proven again)
             if not link.token:
                 raise errors.NotAuthorized("the engine no longer accepts this program's key") from None
-            return link.transport.send(method, path, query=query, body=body, owner=link.owner(), timeout=timeout)
+            return link.transport.send(method, path, query=query, body=body, owner=link.owner(), timeout=timeout,
+                                       extra=extra)
 
 
 class Client(AgentClient):
@@ -331,11 +376,11 @@ def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, a
 def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, as_agent: bool = False,
             timeout: float = ClientOptions.timeout, read_retries: int = ClientOptions.read_retries,
             retry_backoff: float = ClientOptions.retry_backoff, on_unavailable: str = ClientOptions.on_unavailable,
-            environ: Mapping[str, str] = os.environ) -> AgentClient:
+            retry_budget: float = ClientOptions.retry_budget, environ: Mapping[str, str] = os.environ) -> AgentClient:
     """Connect to the local engine (module doc). A :class:`Client` when this program holds the owner key,
     else an :class:`AgentClient` that holds no secret. Never raises because no engine answers."""
     options = ClientOptions(timeout=timeout, read_retries=read_retries, retry_backoff=retry_backoff,
-                            on_unavailable=on_unavailable)
+                            retry_budget=retry_budget, on_unavailable=on_unavailable)
     link = _Link(discovery.home_from(home, environ), discovery.port_from(port, environ), as_agent=as_agent,
                  options=options, environ=environ)
     try:
@@ -346,4 +391,5 @@ def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, a
     return (Client if link.token else AgentClient)(link)
 
 
-__all__ = ["API", "MIN_ENGINE_VERSION", "AgentClient", "Client", "ClientOptions", "connect"]
+__all__ = ["API", "MAX_BACKOFF", "MIN_ENGINE_VERSION", "AgentClient", "Client", "ClientOptions", "connect",
+           "new_idempotency_key"]

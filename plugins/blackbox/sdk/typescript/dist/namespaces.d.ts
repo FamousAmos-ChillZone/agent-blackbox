@@ -57,7 +57,11 @@ export declare class Change<T> {
     readonly approval: m.Approval | null;
     private readonly ask?;
     private readonly resend?;
-    constructor(applied: boolean, value: T | null, approval: m.Approval | null, ask?: ((id: string) => Promise<m.Approval>) | undefined, resend?: (() => Promise<Change<T>>) | undefined);
+    /** True when the engine answered this change's FIRST outcome again (its Idempotency-Key was seen): not applied twice. */
+    readonly replayed: boolean;
+    constructor(applied: boolean, value: T | null, approval: m.Approval | null, ask?: ((id: string) => Promise<m.Approval>) | undefined, resend?: (() => Promise<Change<T>>) | undefined, 
+    /** True when the engine answered this change's FIRST outcome again (its Idempotency-Key was seen): not applied twice. */
+    replayed?: boolean);
     /** Wait for the person: resend the same change once they said yes; throw `ApprovalDenied` or
      * `ApprovalExpired` when they said no or it ran out; resolve to this held change when time is up. */
     wait(options?: {
@@ -306,7 +310,24 @@ export declare class Protection extends Namespace {
     get(): Promise<m.ProtectionState>;
     set(stopped: boolean): Promise<Change<m.ProtectionState>>;
 }
+/** How often `jobs.wait` asks at most, after its first quick asks (milliseconds). */
+export declare const MAX_JOB_POLL_MS = 5000;
+/** How `jobs.watch` and `jobs.wait` follow a job: the time it may take, the first pause (doubled each time up to
+ * `maxPollMs`: a backoff), and, for `wait`, a callback with each new state. */
+export interface JobWait {
+    timeoutMs?: number;
+    pollMs?: number;
+    maxPollMs?: number;
+    onProgress?: (job: m.Job) => void;
+}
+/** Long calls running in the engine: read one, or follow it to its end with its progress. */
 export declare class Jobs extends Namespace {
     get(id: string): Promise<m.Job>;
+    /** Each new state of the job (its state, `progress` or `message` changed) until it ends or the time passes. */
+    watch(id: string, options?: JobWait): AsyncGenerator<m.Job>;
+    /** Follow the job and resolve to it done; `onProgress` gets each new state. A failed job throws its typed error
+     * (its `error_code`). When the time passes first, it resolves to the job still `running`. A job the engine no longer
+     * knows (it restarted) is `NotFound`. */
+    wait(id: string, options?: JobWait): Promise<m.Job>;
 }
 export {};
