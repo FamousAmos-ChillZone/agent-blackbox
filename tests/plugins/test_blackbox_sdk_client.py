@@ -600,8 +600,8 @@ def test_connect_is_typed_as_the_owner_client_and_as_agent_as_the_agent_client()
 
 #: The functions the client types with ``@overload``: each overload must take exactly what the implementation takes.
 def _overloaded():
-    from blackbox import client
-    return [client.connect]
+    from blackbox import client, testing
+    return [client.connect, testing.FakeEngine.connect]
 
 
 @pytest.mark.parametrize("implementation", _overloaded(), ids=lambda function: function.__qualname__)
