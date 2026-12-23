@@ -348,10 +348,15 @@ export class NetworkShield extends Namespace {
   }
   /** Accept a public list's new size (that waits for the person); the change's value is every list. */
   acceptListSize(list: string): Promise<Change<Page<m.PublicList>>> { return this.change(op("shields.network.accept_list_size"), { list }, true); }
-  /** Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person). */
-  remoteSettings(options: { lock?: boolean; autoBlock?: boolean }): Promise<Change<m.RemoteLock>> {
-    return this.change(op("shields.network.remote_settings"), { ...(options.lock !== undefined ? { lock: options.lock } : {}),
-                                                      ...(options.autoBlock !== undefined ? { brute_force_enabled: options.autoBlock } : {}) });
+  /** Lock or unlock remote access, switch the automatic block on or off, and/or set its rules (`failures` failed logins
+   * within `windowMinutes` block an address for `blockMinutes`); unlocking, off and a looser rule wait for the person. */
+  remoteSettings(options: { lock?: boolean; autoBlock?: boolean; failures?: number; windowMinutes?: number;
+                            blockMinutes?: number }): Promise<Change<m.RemoteLock>> {
+    const fields: [string, unknown][] = [["lock", options.lock], ["brute_force_enabled", options.autoBlock],
+      ["brute_force_failures", options.failures], ["brute_force_window_minutes", options.windowMinutes],
+      ["brute_force_block_minutes", options.blockMinutes]];
+    return this.change(op("shields.network.remote_settings"),
+                       Object.fromEntries(fields.filter(([, value]) => value !== undefined)));
   }
   /** Unblock an address the automatic block blocked (that waits for the person). */
   unblock(ip: string): Promise<Change<m.RemoteLock>> { return this.change(op("shields.network.unblock"), { ip }); }

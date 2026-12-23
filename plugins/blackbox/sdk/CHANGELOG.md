@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- Network Shield, for the companion app's screens: `FreezeStatus.auto_release_at` (when a freeze lifts by itself),
+  `RemoteAccess.lock_active` (the remote lock in force now, as the helper measured it), and the automatic block's
+  rules in `remote_settings` / `remoteSettings` (`failures`, `window_minutes`, `block_minutes`; a looser rule waits
+  for the person).
 - Jobs say how they are going and can be waited for: `Job.progress` (0 to 1, null when it can not tell) and
   `Job.message`; the engine's threats sync and agent rescan report what they are doing. `bb.jobs.wait(id,
   timeout=, poll_every=, max_poll=, on_progress=)` / `bb.jobs.wait(id, { timeoutMs, pollMs, maxPollMs, onProgress })`

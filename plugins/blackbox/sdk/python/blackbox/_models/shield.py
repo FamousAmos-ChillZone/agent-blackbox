@@ -123,7 +123,7 @@ class SshOrganisation(_Record):
 
 @dataclass(frozen=True)
 class FreezeStatus(_Record):
-    """Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), and whether it is ``in_effect`` now. The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``)."""
+    """Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the organisation's addresses), by which ``organisation`` ("" the person's own), whether it is ``in_effect`` now, and when it lifts by itself (``auto_release_at``, unix seconds; None when it does not). The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze (``shields.network.unfreeze``)."""
 
     frozen: bool = False
     since: Optional[float] = None
@@ -131,6 +131,7 @@ class FreezeStatus(_Record):
     level: str = ''
     organisation: str = ''
     in_effect: bool = False
+    auto_release_at: Optional[float] = None
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

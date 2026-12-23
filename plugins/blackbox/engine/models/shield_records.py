@@ -153,7 +153,8 @@ class SshAccessStatus:
 @dataclass(frozen=True)
 class FreezeStatus:
     """Whether this machine is frozen, since when and why; at which ``level`` (``trusted``: only approved keys and the
-    organisation's addresses), by which ``organisation`` ("" the person's own), and whether it is ``in_effect`` now.
+    organisation's addresses), by which ``organisation`` ("" the person's own), whether it is ``in_effect`` now, and
+    when it lifts by itself (``auto_release_at``, unix seconds; None when it does not).
     The owner freezes at the trusted level (``shields.network.freeze_machine``) and lifts a freeze
     (``shields.network.unfreeze``)."""
 
@@ -163,6 +164,7 @@ class FreezeStatus:
     level: str = ""
     organisation: str = ""
     in_effect: bool = False
+    auto_release_at: Optional[float] = None
 
 
 

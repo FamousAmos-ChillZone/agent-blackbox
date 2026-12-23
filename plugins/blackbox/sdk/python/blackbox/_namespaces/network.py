@@ -88,10 +88,16 @@ class NetworkShield(_Namespace):
         """Accept a public list's new size (that waits for the person); the change's value is every list."""
         return self._change(_op("shields.network.accept_list_size"), {"list": list_id}, models.PublicList, many=True)
 
-    def remote_settings(self, *, lock: Optional[bool] = None,
-                        auto_block: Optional[bool] = None) -> Change[models.RemoteLock]:
-        """Lock or unlock remote access, switch the automatic block on or off (unlocking and off wait for the person)."""
-        body = {name: value for name, value in (("lock", lock), ("brute_force_enabled", auto_block)) if value is not None}
+    def remote_settings(self, *, lock: Optional[bool] = None, auto_block: Optional[bool] = None,
+                        failures: Optional[int] = None, window_minutes: Optional[int] = None,
+                        block_minutes: Optional[int] = None) -> Change[models.RemoteLock]:
+        """Lock or unlock remote access, switch the automatic block on or off, and/or set its rules: *failures* failed
+        logins within *window_minutes* block an address for *block_minutes*. Unlocking, off and a looser rule wait for
+        the person."""
+        body = {name: value for name, value in (("lock", lock), ("brute_force_enabled", auto_block),
+                                                ("brute_force_failures", failures),
+                                                ("brute_force_window_minutes", window_minutes),
+                                                ("brute_force_block_minutes", block_minutes)) if value is not None}
         return self._change(_op("shields.network.remote_settings"), body, models.RemoteLock)
 
     def unblock(self, ip: str) -> Change[models.RemoteLock]:

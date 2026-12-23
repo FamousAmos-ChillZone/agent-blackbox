@@ -78,7 +78,8 @@ def freeze_record(view: Mapping[str, Any]) -> models.FreezeStatus:
                                reason=str(view.get("reason") or "") if frozen else "",
                                level=str(view.get("level") or "") if frozen else "",
                                organisation=str(view.get("organisation") or "") if frozen else "",
-                               in_effect=bool(view.get("in_effect")) if frozen else False)
+                               in_effect=bool(view.get("in_effect")) if frozen else False,
+                               auto_release_at=float(view.get("auto_release_at") or 0) or None if frozen else None)
 
 
 def _approved(value: Any) -> Optional[bool]:
@@ -157,7 +158,8 @@ def remote() -> models.RemoteAccess:
     view = _read("remote-access")
     auto = _map(view.get("auto_block"))
     return models.RemoteAccess(
-        watching=bool(view.get("watching")), lock=bool(view.get("lock")), brute_force=_brute_force(view.get("brute_force")),
+        watching=bool(view.get("watching")), lock=bool(view.get("lock")), lock_active=bool(view.get("lock_active")),
+        brute_force=_brute_force(view.get("brute_force")),
         auto_block=models.AutoBlock(in_force=bool(auto.get("in_force")), because=str(auto.get("because") or "")),
         blocked=_blocked(view.get("blocked")),
         failed_logins=tuple(models.FailedLogin(ip=str(row.get("ip") or ""), count=int(row.get("count") or 0),
@@ -240,8 +242,11 @@ def remote_settings(change: models.RemoteSettingsChange) -> Outcome:
     body: dict = {}
     if change.lock is not None:
         body["lock"] = change.lock
-    if change.brute_force_enabled is not None:
-        body["brute_force"] = {"enabled": change.brute_force_enabled}
+    rules = {key: value for key, value in (("enabled", change.brute_force_enabled), ("failures", change.brute_force_failures),
+                                           ("window_minutes", change.brute_force_window_minutes),
+                                           ("block_minutes", change.brute_force_block_minutes)) if value is not None}
+    if rules:
+        body["brute_force"] = rules   # the shield's own body: it merges, checks each range and judges looser rules
     return _write("remote-settings", body, _remote_lock)
 
 
