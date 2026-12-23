@@ -177,7 +177,7 @@ def _fake_plugin(tmp_path: Path, events_source: str) -> Path:
 
 
 def _installed_runner(plugin: Path) -> Path:
-    folder = Path(agent_hooks._runner()).parent
+    folder = Path(agent_hooks.install_runner()).parent
     (folder / judge_here.JUDGE_HERE_FILE).write_text(json.dumps({"plugin": str(plugin), judge_here.SPOOL_KEY: str(spool.folder()),
                                                                    "blackbox_home": os.environ["BLACKBOX_HOME"]}), encoding="utf-8")
     return folder / "runner.py"

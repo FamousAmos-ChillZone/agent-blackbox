@@ -139,7 +139,7 @@ def test_the_runner_is_copied_with_this_oss_lookup_only(home, monkeypatch, syste
     from plugins.blackbox.dashboard import command
     from plugins.blackbox.kernel import constants
     monkeypatch.setattr(agent_hooks.sys, "platform", system)
-    agent_hooks._runner()
+    agent_hooks.install_runner()
     folder = constants.blackbox_home() / "agent-hooks"
     assert (folder / identity.LOOKUP_FILE).is_file() is copied
     assert identity.LOOKUP_FILE == "dashboard_lookup.py" and identity.DASHBOARD_RECORD == command.DASHBOARD_RECORD_FILE
@@ -151,7 +151,7 @@ def test_the_copied_runner_loads_the_lookup_beside_it(home, monkeypatch, system)
     from plugins.blackbox import agent_hooks
     from plugins.blackbox.kernel import constants
     monkeypatch.setattr(agent_hooks.sys, "platform", system)
-    agent_hooks._runner()
+    agent_hooks.install_runner()
     folder = constants.blackbox_home() / "agent-hooks"
     spec = importlib.util.spec_from_file_location("copied_identity", folder / "identity.py")
     copied = importlib.util.module_from_spec(spec)

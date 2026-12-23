@@ -189,6 +189,10 @@ DASHBOARD_RECORD = "dashboard.json"
 #: This OS's lookup of who listens on a port, copied beside the runner where the OS has one
 #: (``agent_hooks.RUNNER_LOOKUPS``; its ``listening_owner(port)`` answers a pid or None).
 LOOKUP_FILE = "dashboard_lookup.py"
+#: Every OS that HAS a lookup (by ``sys.platform``) and its source in this folder, copied as :data:`LOOKUP_FILE` — the
+#: ONE definition: the installer copies by it (``agent_hooks.RUNNER_LOOKUPS`` is this dict). Defined here because the
+#: copied runner imports nothing of the plugin.
+LOOKUP_SOURCES = {"linux": "platform/linux.py", "darwin": "platform/macos.py"}
 #: Why a listener was not taken as the dashboard: another of this user's processes holds the port,
 #: or the lookup could not tell (another user's listener, two holders, no record of the dashboard).
 NOT_OURS, COULD_NOT_TELL = "not-ours", "could-not-tell"

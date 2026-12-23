@@ -47,7 +47,7 @@ from .observe import hook_trust
 from .observe.launched import SandboxedProcess, still_sandboxed
 from .observe.asker import Asker, launch_folder, process_started, who_asks
 from .observe.sender import Sender
-from .protect import config_edit, foreign_hooks, hook_watch, own_files, recorder, spool, unverified
+from .protect import config_edit, foreign_hooks, hook_watch, identity, own_files, recorder, spool, unverified
 from .protect.judge_here import INTERPRETERS_KEY, JUDGE_HERE_FILE, LIBRARY_KEY, LIMIT_KEY, SPOOL_KEY
 from .protect.sandbox_errors import RefusalSeen, on_sandbox_refusal
 from .protect.sandbox_run import answer_hidden_sockets_with, answer_retry_with
@@ -55,7 +55,7 @@ from .protect.events import answer_event, note_error, read_state, record_event, 
 from .observe.session_start import SessionStart, on_session_start, refuse_sessions_with
 from ..kernel.agent_hosts import BY_ID, HOSTS, Host, agent_installs, runner_record
 
-__all__ = ["KINDS", "AgentRow", "Asker", "RefusalSeen", "SandboxedProcess", "Sender", "SessionStart", "answer_event", "answer_hidden_sockets_with", "answer_retry_with", "entry_id", "hooked_agents", "instance_of", "keep_hooks", "launch_folder", "note_error", "on_sandbox_refusal", "on_session_start", "owners", "present", "process_facts", "process_started", "prompt_text", "record_event", "refuse_sessions_with", "remove_all", "rows", "set_protection", "settle", "spool_folder", "still_sandboxed", "sweep", "tracking", "unverified", "versions", "who_asks"]
+__all__ = ["KINDS", "AgentRow", "Asker", "RefusalSeen", "SandboxedProcess", "Sender", "SessionStart", "answer_event", "answer_hidden_sockets_with", "answer_retry_with", "entry_id", "hooked_agents", "install_runner", "instance_of", "keep_hooks", "launch_folder", "note_error", "on_sandbox_refusal", "on_session_start", "owners", "present", "process_facts", "process_started", "prompt_text", "record_event", "refuse_sessions_with", "remove_all", "rows", "set_protection", "settle", "spool_folder", "still_sandboxed", "sweep", "tracking", "unverified", "versions", "who_asks"]
 
 #: Where hook events wait while the dashboard is away (``protect.spool``); uninstall deletes it with the data.
 spool_folder = spool.folder
@@ -94,10 +94,10 @@ def _home() -> Path:
 #: The runner and the modules it imports, copied together; per OS (``sys.platform``), the lookup it proves the dashboard
 #: with (DEC-176), copied beside it as ``identity.LOOKUP_FILE`` (an OS not named is not checked; the status page says so).
 RUNNER_FILES = ("runner.py", "answers.py", "identity.py", "judge_here.py", "judge_apart.py", "tool_shapes.py")
-RUNNER_LOOKUPS = {"linux": "platform/linux.py", "darwin": "platform/macos.py"}
+RUNNER_LOOKUPS = identity.LOOKUP_SOURCES   # the runner's own definition (protect.identity), which it reads standing alone
 
 
-def _runner() -> Path:
+def install_runner() -> Path:
     """The runner every hook names, copied with its siblings and this OS's lookup into Blackbox's data folder when it changes."""
     lookup = RUNNER_LOOKUPS.get(sys.platform)
     for source_name, name in [(name, name) for name in RUNNER_FILES] + ([(lookup, "dashboard_lookup.py")] if lookup else []):
@@ -173,7 +173,7 @@ def _python_now() -> str:
 
 def _invocations(host: Host) -> dict[str, tuple[list[str], str]]:
     url = f"http://127.0.0.1:{load_blackbox_config().dashboard_port}"
-    runner = str(_runner())
+    runner = str(install_runner())
     python = str(_python())
     out = {}
     for agent_event, kind in host.events.items():
