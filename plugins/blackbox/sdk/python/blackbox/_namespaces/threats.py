@@ -1,0 +1,37 @@
+"""The threat graph's namespace of a client (``bb.threats``): how current it is, one value's match, and for the owner
+the sync, accepting a listing and one rule. Split out of :mod:`blackbox.namespaces` by the size alarm; use it through
+``bb.threats``, never from here."""
+
+from __future__ import annotations
+
+from .. import models
+from ..namespaces import _Namespace, _op
+from ..pages import Change
+
+
+class Threats(_Namespace):
+    """The local threat graph."""
+
+    def status(self) -> models.ThreatStatus:
+        return self._get(_op("threats.status"), models.ThreatStatus)
+
+    def lookup(self, value: str) -> models.ThreatMatch:
+        """What the graph says about one exact value (a domain, an address, a package)."""
+        return self._get(_op("threats.lookup"), models.ThreatMatch, value=value)
+
+
+class OwnerThreats(Threats):
+    def sync(self) -> models.Job:
+        return models.Job.from_json(self._send(_op("threats.sync"), body={}).body)
+
+    def accept_listing(self) -> Change[models.ListingAccepted]:
+        """Accept that verified records the node listed before are gone; it waits for the person."""
+        return self._change(_op("threats.accept_listing"), {}, models.ListingAccepted)
+
+    def rule(self, identifier: str) -> models.ThreatRule:
+        """What the verified graph says about one rule, by its identifier (a finding's rule id): ``NotFound`` when
+        the graph does not list it."""
+        return self._get(_op("threats.rule", identifier), models.ThreatRule)
+
+
+__all__ = ["OwnerThreats", "Threats"]
