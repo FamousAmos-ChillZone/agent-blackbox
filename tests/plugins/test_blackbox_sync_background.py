@@ -7,7 +7,10 @@ route, ``sync.threat_status``, a compiled ``Ruleset``):
 - ``community_rules`` is the community tier's size, the number the community page (``community_threats``) and the
   sync meter's community tier show; ``verified_rules`` is unchanged by it;
 - the sync's own result (``sync.run_once``'s counts, the dashboard's sync log) carries the same number.
-Red on f42c982d98.
+- ``last_sync`` is when the last FINISHED sync ended: a later run that has not finished (failed, running,
+  partial) keeps it, and says so in ``state`` (the latest run's own field); a new finished sync moves it; None until
+  one finishes.
+Red on f42c982d98 (the counts) and on bcc211f8da (last_sync).
 """
 
 from __future__ import annotations
@@ -53,3 +56,48 @@ def test_the_sync_result_carries_the_same_community_count(v1):
     _built, rs = v1
     counts = load_blackbox("sync").ruleset_sync_counts(rs)
     assert counts["community"] == 3 and counts["public"] == 2
+
+
+# -- last_sync: the last FINISHED sync, kept across a later run that has not finished -------------------------
+class _Clock:
+    def __init__(self):
+        self.at = 1_000_000.0
+
+    def __call__(self):
+        return self.at
+
+
+def _write(clock, status, graph, at):
+    clock.at = at
+    load_blackbox("sync").state.write(status, context_graph_id=graph)
+
+
+@pytest.mark.parametrize(("later", "state"), [("failed", "unavailable"), ("running", "syncing"), ("partial", "behind")])
+def test_a_later_sync_that_did_not_finish_keeps_the_last_finished_ones_time(v1, monkeypatch, later, state):
+    built, _rs = v1
+    clock = _Clock()
+    monkeypatch.setattr(load_blackbox("sync").state.time, "time", clock)
+    graph = built.app.state.wiring.config().context_graph_id
+    _write(clock, "done", graph, 1_000.0)
+    _write(clock, "running", graph, 2_000.0)
+    _write(clock, later, graph, 3_000.0)
+    as_plain_program(built)
+    answer = built.client.get("/api/v1/threats").json()
+    assert answer["state"] == state, "the latest run's state is its own field"
+    assert answer["last_sync"] == 1_000.0, "a later sync that did not finish hid the last finished one"
+
+
+def test_a_new_finished_sync_moves_last_sync_and_none_finished_is_null(v1, monkeypatch):
+    built, _rs = v1
+    clock = _Clock()
+    sync = load_blackbox("sync")
+    monkeypatch.setattr(sync.state.time, "time", clock)
+    graph = built.app.state.wiring.config().context_graph_id
+    cfg = built.app.state.wiring.config()
+    _write(clock, "running", graph, 500.0)
+    _write(clock, "failed", graph, 600.0)
+    assert sync.threat_status(cfg, load_blackbox("ruleset")).last_sync is None, "no sync has finished yet"
+    _write(clock, "done", graph, 1_000.0)
+    _write(clock, "failed", graph, 2_000.0)
+    _write(clock, "done", graph, 3_000.0)
+    assert sync.threat_status(cfg, load_blackbox("ruleset")).last_sync == 3_000.0
