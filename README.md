@@ -926,19 +926,19 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,012 Python files, 151,290 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,014 Python files, 151,568 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 210 | 30,455 | `████████████████████` |
-| `kernel/` | 135 | 17,510 | `███████████` |
+| `kernel/` | 135 | 17,529 | `████████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,717 | `████████` |
 | `community/` | 72 | 10,805 | `███████` |
-| `dashboard/` | 67 | 8,832 | `██████` |
+| `dashboard/` | 69 | 9,069 | `██████` |
 | `ruleset/` | 46 | 8,410 | `██████` |
-| `engine/` | 38 | 5,986 | `████` |
+| `engine/` | 38 | 6,008 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
 | `sdk/` | 32 | 4,329 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
@@ -1503,7 +1503,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 67 files · 8,832 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 69 files · 9,069 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1555,6 +1555,7 @@ Click a module to open its file list.
 | `settings_routes/__init__.py` | The person's Blackbox settings: ``GET /api/settings`` (the detection policy with its defaults, the shields' |
 | `shields_routes/__init__.py` | The dashboard's side of shields: the settings each shield adds, and ``GET /api/shields`` |
 | `shields_routes/api_routes.py` | ``GET`` / ``POST /api/shields/{shield_id}/api/{name}`` — a shield's own endpoints |
+| `shields_routes/viewer_cards.py` | ``GET /api/shields``'s cards as the dashboard's read-only view reads them |
 | `sync_labels.py` | Sync-state presentation for ``GET /api/graph-status`` (the ``sync_progress`` labels) |
 | `sync_meter/__init__.py` | The dashboard's verified-sync meter — how much of Umanitek's verified threat |
 | `sync_meter/download_counts.py` | How much of the verified graph this node holds — read in the background, never on a page poll |
@@ -1572,6 +1573,7 @@ Click a module to open its file list.
 | `v1_routes/help_pages.py` | ``/docs/errors/<code>``: the help page every error's ``doc_url`` names (engine SDK design §5.3) |
 | `v1_routes/limits.py` | Per-agent rate limits on what an agent may read of the threat graph: an agent asks about the |
 | `v1_routes/network_handlers.py` | The v1 operations of the Network Shield page: parse the body as its public |
+| `v1_routes/old_routes.py` | The read-only view's key on the dashboard's old (non-v1) routes: only the reads listed here, reduced, and never from an |
 | `v1_routes/scope.py` | Who is asking a v1 route, decided per request |
 | `verified_listing_routes/__init__.py` | ``POST /api/verified/accept-listing`` — the person accepts that the verified assets now missing |
 
@@ -1731,7 +1733,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 135 files · 17,510 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 135 files · 17,529 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -2008,7 +2010,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 38 files · 5,986 lines</summary>
+<summary><b><code>engine/</code></b> · 38 files · 6,008 lines</summary>
 
 | File | What it does |
 |---|---|

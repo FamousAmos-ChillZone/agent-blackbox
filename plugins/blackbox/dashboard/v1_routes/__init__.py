@@ -5,11 +5,16 @@ Usage (``dashboard.server``, ``dashboard.command``)::
 
     v1_routes.register(app, swr)       # mounts the routes; builds the Engine and its instance id on app.state
     v1_routes.publish(app, port)       # once the port is BOUND: the key files and engine.json (G2, J15)
+    session_gate.install(app, viewer_reads=v1_routes.viewer_old_read)   # the viewer key on the old routes (AS1)
 
 Each request: the scope is resolved (``scope``: owner by the derived bearer, agent by the asking process, else
 unidentified; S1), the route's scopes admit it or it is refused with the error envelope (``answers``), and a
 served operation's handler (``handlers``) calls the Engine. A route the engine does not serve yet answers 501
 ``internal`` — never a made-up success — and an unknown v1 path 404 ``not_found``.
+
+The read-only view's key on the OLD routes (``old_routes``: :data:`VIEWER_OLD_READS`, :func:`viewer_old_read`) is decided
+beside the v1 scope it shares: the same process check and S1 finding, only the listed reads, each through
+``engine.viewer`` (security review AS1).
 
 No ``from __future__ import annotations``: FastAPI reads the endpoint's ``Request`` annotation at run time.
 """
@@ -25,6 +30,7 @@ from ... import engine
 from ...kernel import constants, session_token
 from ...kernel.bounded_files import atomic_write
 from . import answers, browser_files, handlers, help_pages, scope
+from .old_routes import VIEWER_OLD_READS, viewer_old_read
 from .change_handlers import CHANGE_HANDLERS
 from .conversation_handlers import CONVERSATION_HANDLERS
 from .file_handlers import FILE_HANDLERS
@@ -150,4 +156,4 @@ def register(app: Any, _swr: Any = None) -> None:
                       include_in_schema=False)
 
 
-__all__ = ["DELEGATED", "PREFIX", "RECORD_FILE", "SERVED", "publish", "register"]
+__all__ = ["DELEGATED", "PREFIX", "RECORD_FILE", "SERVED", "VIEWER_OLD_READS", "publish", "register", "viewer_old_read"]

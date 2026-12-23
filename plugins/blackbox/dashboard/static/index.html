@@ -3947,8 +3947,13 @@
   function getJSON(url) {
     return fetch(url, { headers: { "Accept": "application/json" }, cache: "no-store" })
       .then(function (r) {
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        return r.json();
+        if (r.ok) return r.json();
+        // The read-only view refuses a read it does not list (read_only_view): say so, never "network error".
+        return r.json().catch(function () { return {}; }).then(function (body) {
+          var error = new Error("HTTP " + r.status);
+          if (r.status === 403 && body && body.error === "read_only_view") error.readOnly = true;
+          throw error;
+        });
       });
   }
 
@@ -8172,10 +8177,11 @@
       setLoaded = true;
       renderAllSettings();
       setStatus("");
-    }).catch(function () {
+    }).catch(function (err) {
       if (!setState) setState = defaultSetState();
       renderAllSettings();
-      setStatus("Could not load the current settings, so Save is off (nothing old is written back). Close and open Settings to try again.", "err");
+      setStatus(err && err.readOnly ? READ_ONLY_VIEW_MESSAGE
+        : "Could not load the current settings, so Save is off (nothing old is written back). Close and open Settings to try again.", "err");
     });
   }
 

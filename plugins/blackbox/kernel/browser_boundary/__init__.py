@@ -19,7 +19,10 @@ same-origin. Two structural gates, enforced in ONE middleware:
    reads too: a loopback port is open to every local process, so a read
    of what Blackbox recorded needs the same proof a change does. A READ may
    carry a second token instead when the app names one (``read_token_for``:
-   the dashboard's read-only view's key); a change never may.
+   the dashboard's read-only view's key); a change never may. A read that
+   carries it is never let through by the token alone: the boundary hands
+   it to the app's ``read_token_answer``, which admits, reduces or refuses
+   it (security review AS1: the view's key opened every read whole).
 
 Pattern: Strategy for the token source. ``token_for(request)`` returns the
 token the request must carry: the dashboard passes a per-process lookup
@@ -44,7 +47,7 @@ names only — the port check compares an Origin with the Host header.
 from __future__ import annotations
 
 import secrets
-from typing import Any, Callable, Iterable, Optional
+from typing import Any, Awaitable, Callable, Iterable, Optional
 from urllib.parse import urlsplit
 
 TOKEN_HEADER = "x-blackbox-token"
@@ -71,6 +74,10 @@ def _split_authority(value: str) -> tuple[str, str]:
 TokenLookup = Callable[[Any], Optional[str]]
 """``token_for(request) -> expected token``, or None/"" when the request has none."""
 
+ReadTokenAnswer = Callable[[Any, Callable[[Any], Awaitable[Any]]], Awaitable[Any]]
+"""``await read_token_answer(request, call_next) -> response``: the app's answer to a READ that carries the read token
+(it calls ``call_next(request)`` for what it admits, and may change that answer before it returns it)."""
+
 
 class BrowserBoundary:
     """The Host + Origin allowlist and change-token gate for one FastAPI app.
@@ -84,11 +91,16 @@ class BrowserBoundary:
     too; None (the default) keeps reads open, as the curator console wants.
     ``read_token_for`` — optional, a second token-source Strategy: the token a READ may carry instead of the change
     token (the dashboard's read-only view's key); never accepted on a change.
+    ``read_token_answer`` — required with ``read_token_for``: what a GET or HEAD carrying that token is answered
+    (:data:`ReadTokenAnswer`), on every path outside ``open_prefixes``, a path that needs no token included.
     """
 
     def __init__(self, allowed_hosts: Iterable[str], token_for: TokenLookup, open_changes: Iterable[str] = (),
                  open_prefixes: Iterable[str] = (), reads_need_token: Optional[Callable[[str], bool]] = None,
-                 read_token_for: Optional[TokenLookup] = None) -> None:
+                 read_token_for: Optional[TokenLookup] = None,
+                 read_token_answer: Optional[ReadTokenAnswer] = None) -> None:
+        if (read_token_for is None) != (read_token_answer is None):
+            raise ValueError("read_token_for and read_token_answer go together: a read token is never a pass alone")
         self._allowed_hosts = frozenset(host.strip().lower() for host in allowed_hosts)
         self._token_for = token_for
         #: Paths whose changes need no token: each handler proves its caller itself (a signature, a password).
@@ -97,6 +109,7 @@ class BrowserBoundary:
         #: Which read paths must carry the token too (None: only changes do).
         self._reads_need_token = reads_need_token
         self._read_token_for = read_token_for
+        self._read_token_answer = read_token_answer
 
     def allows_host(self, value: str) -> bool:
         """True when a Host header (or an Origin's netloc) names an allowed host."""
@@ -126,6 +139,8 @@ class BrowserBoundary:
             # Same-origin UI requests carry an allowed origin or none at all.
             if origin and not boundary.allows_origin(origin, request.headers.get("host", "")):
                 return JSONResponse({"error": "forbidden origin"}, status_code=403)
+            if boundary._carries_read_token(request):
+                return await boundary._read_token_answer(request, call_next)
             if boundary._needs_token(request) and not boundary._token_matches(request):
                 return JSONResponse(
                     {"error": "missing or invalid session token"}, status_code=403
@@ -142,13 +157,17 @@ class BrowserBoundary:
             return path not in self._open_changes
         return request.method != "OPTIONS" and self._reads_need_token is not None and self._reads_need_token(path)
 
+    def _carries_read_token(self, request: Any) -> bool:
+        """A GET or HEAD outside ``open_prefixes`` (whose own resolver decides each caller) carrying the read token."""
+        if self._read_token_for is None or request.method not in ("GET", "HEAD"):
+            return False
+        if request.url.path.startswith(self._open_prefixes):
+            return False
+        return _same(request.headers.get(TOKEN_HEADER, ""), self._read_token_for(request) or "")
+
     def _token_matches(self, request: Any) -> bool:
-        """The change token, or — on a READ only — the read token (``read_token_for``)."""
-        presented = request.headers.get(TOKEN_HEADER, "")
-        if _same(presented, self._token_for(request) or ""):
-            return True
-        return (request.method in SAFE_METHODS and self._read_token_for is not None
-                and _same(presented, self._read_token_for(request) or ""))
+        """The change token (the read token is answered by ``read_token_answer``, never here)."""
+        return _same(request.headers.get(TOKEN_HEADER, ""), self._token_for(request) or "")
 
 
 def _same(presented: str, expected: str) -> bool:
@@ -158,4 +177,4 @@ def _same(presented: str, expected: str) -> bool:
     return bool(expected) and secrets.compare_digest(presented.encode("utf-8"), expected.encode("utf-8"))
 
 
-__all__ = ["LOOPBACK_HOSTS", "SAFE_METHODS", "TOKEN_HEADER", "BrowserBoundary", "TokenLookup"]
+__all__ = ["LOOPBACK_HOSTS", "SAFE_METHODS", "TOKEN_HEADER", "BrowserBoundary", "ReadTokenAnswer", "TokenLookup"]

@@ -5,6 +5,7 @@ Usage (the v1 handlers, for a VIEWER caller only; the owner reads the record who
 
     viewer.finding(finding)          # -> models.Finding with no place, session, command, rule or filled-in title
     viewer.instance(agent_instance)  # -> models.AgentInstance with no folder, config home, task or action text
+    viewer.old_answer(answer)        # -> an old dashboard route's JSON with every place-like text emptied
 
 The read-only view is a proxy that shows the dashboard to people who are not the person (a demo's guests): what it
 reads names no folder, session, project, working folder, config home, command, path-like fact, rule id, evidence,
@@ -140,12 +141,32 @@ def health(found: models.Health) -> models.Health:
     return dataclasses.replace(found, home="")
 
 
+#: A JSON value as an old (non-v1) dashboard route answers it.
+JsonValue = None | bool | int | float | str | list["JsonValue"] | dict[str, "JsonValue"]
+
+
+def old_answer(answer: JsonValue) -> JsonValue:
+    """An old dashboard route's JSON *answer* as the view reads it (security review AS1): its shape, keys, numbers and
+    flags kept, every text that looks like a place emptied whole (:func:`place_free`: the graph status's node home and
+    program, a health item naming a folder, an error quoting a path). Only for the reads the view lists whose answer
+    holds no finding, command, setting or activity of the person's (``dashboard.v1_routes.VIEWER_OLD_READS``): this
+    reduction empties places, it does not judge records."""
+    if isinstance(answer, str):
+        return place_free(answer)
+    if isinstance(answer, list):
+        return [old_answer(item) for item in answer]
+    if isinstance(answer, dict):
+        return {key: old_answer(item) for key, item in answer.items()}
+    return answer
+
+
 __all__ = [
     "CATEGORY_TITLES",
     "EVENT_TITLE",
     "EVENT_TITLES",
     "FINDING_TITLE",
     "PUBLIC_TIERS",
+    "JsonValue",
     "agent",
     "attach_coverage",
     "connected",
@@ -154,6 +175,7 @@ __all__ = [
     "freeze",
     "health",
     "instance",
+    "old_answer",
     "opaque",
     "place_free",
     "public_list",

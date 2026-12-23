@@ -13,7 +13,9 @@ every screen moved onto v1 drew nothing there. Contracts (the design and its sec
   an unidentified caller;
 - what the view reads holds no folder, session, project, working folder, config home, command, path-like fact, rule
   id, evidence, matched text, tool input, prompt text, or a title with an indicator filled in;
-- the old routes take the viewer key on their GETs (so the proxy needs no owner token) and refuse it on a change.
+- the old routes take the viewer key on the GETs they list for the view, from a plain program (so the proxy needs no
+  owner token), and refuse it on a change (the whole old-route walk: test_blackbox_dashboard_viewer_old_routes.py,
+  security review AS1).
 """
 
 from __future__ import annotations
@@ -168,6 +170,7 @@ def test_shield_events_reach_the_view_without_commands_sessions_or_path_like_fac
 @pytest.mark.browser_pairing   # the real paired-browser check: this client is no paired browser
 def test_the_old_routes_take_the_viewer_key_on_a_read_and_refuse_it_on_a_change(v1):
     key = _viewer_key(v1)
+    as_plain_program(v1)   # the view's proxy: a process whose parents were read and are no agent's
     v1.client.cookies.clear()
     assert v1.client.get("/api/shields", headers={"X-Blackbox-Token": key}).status_code == 200
     refused = v1.client.post("/api/settings", headers={"X-Blackbox-Token": key}, json={"mode": "audit"})
