@@ -1498,7 +1498,7 @@ export interface AutoBlock {
   because?: string;
 }
 
-/** One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked). */
+/** One address blocked from logging in: which, why, and until when (seconds since the epoch: every block has an end). */
 export interface BlockedAddress {
   ip: string;
   reason?: string;

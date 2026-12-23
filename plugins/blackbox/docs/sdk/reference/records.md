@@ -646,7 +646,7 @@ The battery: how full (percent), whether it is plugged in, and the seconds left 
 
 ## BlockedAddress
 
-One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked).
+One address blocked from logging in: which, why, and until when (seconds since the epoch: every block has an end).
 
 | Field | Type | Always there |
 |---|---|---|
