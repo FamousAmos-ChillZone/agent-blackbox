@@ -152,7 +152,7 @@ process.stdout.write(JSON.stringify(out));
 
 
 def _darwin(tmp: Path, answer: str | None, record: dict = RECORD, interpreter: str = sys.executable,
-            client: str = "typescript") -> str:
+            client: str = "typescript", then=lambda: None) -> str:
     """*client*'s proof on macOS against a home whose installed lookup prints *answer* (None: no lookup installed)."""
     home = tmp / "home"
     (home / "agent-hooks").mkdir(parents=True)
@@ -161,6 +161,7 @@ def _darwin(tmp: Path, answer: str | None, record: dict = RECORD, interpreter: s
         (home / "agent-hooks" / "judge-here.json").write_text(json.dumps({"interpreters": [interpreter]}), encoding="utf-8")
         (home / "agent-hooks" / "dashboard_lookup.py").write_text(
             f"import sys\nassert sys.argv[1] == '{PORT}'\nprint({answer!r})\n", encoding="utf-8")
+    then()   # a test's change to the installed files (their modes)
     if client == "python":
         return _python(home, "darwin")
     script = tmp / "darwin.mts"
@@ -188,6 +189,34 @@ def test_on_macos_a_lookup_without_a_recorded_absolute_interpreter_is_not_run(tm
     """Never a bare or system interpreter (an install dialog on a Mac without the developer tools): a relative one in
     the record means no lookup to ask, so no proof (U4)."""
     assert _darwin(tmp_path, '{"pid": 4242, "start": 1000005}', interpreter="python3", client=client) == "could-not-tell"
+
+
+@pytest.mark.parametrize("writable", ["folder", "lookup", "record", "interpreter"])
+@pytest.mark.parametrize("client", CLIENTS)
+def test_on_macos_a_lookup_another_user_could_change_is_never_run(tmp_path, client, writable):
+    """The security review's AV1: the lookup runs only when its folder, the script, the record naming the interpreter
+    and the interpreter itself belong to this user or root and nobody else can write them; else it can not tell."""
+    interpreter = tmp_path / "python3"
+    interpreter.symlink_to(sys.executable)   # a venv's interpreter is a link: its target is what is judged
+    if writable == "interpreter":   # one that WORKS (a wrapper of the real one), so only its mode can refuse it
+        interpreter.unlink()
+        interpreter.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n', encoding="utf-8")
+        interpreter.chmod(0o755)
+    home = tmp_path / "home"
+    folder = home / "agent-hooks"
+    answer = '{"pid": 4242, "start": 1000005}'
+    places = {"folder": folder, "lookup": folder / "dashboard_lookup.py", "record": folder / "judge-here.json",
+              "interpreter": interpreter}
+    assert _darwin(tmp_path, answer, interpreter=str(interpreter), client=client, then=lambda: (
+        places[writable].chmod(0o777 if places[writable].is_dir() or writable == "interpreter" else 0o666))) \
+        == "could-not-tell"
+
+
+@pytest.mark.parametrize("client", CLIENTS)
+def test_on_macos_a_lookup_only_this_user_can_change_is_run(tmp_path, client):
+    interpreter = tmp_path / "python3"
+    interpreter.symlink_to(sys.executable)
+    assert _darwin(tmp_path, '{"pid": 4242, "start": 1000005}', interpreter=str(interpreter), client=client) == "proven"
 
 
 @pytest.mark.parametrize("client", CLIENTS)

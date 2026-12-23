@@ -40,6 +40,9 @@ each release.
   `retry_after` / `retryAfter`. Without a named wait, each pause is a random wait up to the doubled backoff, capped
   at 4 s (full jitter). A `Retry-After` is read strictly: ASCII seconds up to a day, or an HTTP date; anything
   else is ignored, never an error. Both test engines' `fail_next` / `failNext` can send a `Retry-After`.
+- The async client's held change is awaited: a change answered by `connect_async()`'s client is an `AsyncChange`
+  (`applied`, `value`, `approval` as a `Change`'s), and `await change.wait()` asks in a worker thread and pauses on
+  the event loop, so the loop runs on while the person decides. The synchronous `Change.wait()` is unchanged.
 - The async client is typed: `blackbox/aio.pyi`, generated from the synchronous client
   (`build_async_stub.py`, checked by a test), types every awaitable with its real answer, each namespace as its own
   class (`AsyncFindings`, `AsyncShields` …), and `connect_async`'s overloads as `connect`'s:

@@ -27,6 +27,7 @@ from typing import Any, AsyncIterator, Iterator
 
 from . import client
 from .namespaces import _Namespace
+from .pages import POLL_SECONDS, Change
 
 #: Attributes passed through as they are (values, not calls). ``idempotency_key`` is a context manager: its key is a
 #: context variable, and ``asyncio.to_thread`` copies the context, so a change awaited inside carries it.
@@ -55,7 +56,8 @@ class _Awaitable:
         if callable(value):
             @functools.wraps(value)
             async def call(*args: Any, **kwargs: Any) -> Any:
-                return await asyncio.to_thread(value, *args, **kwargs)
+                answer = await asyncio.to_thread(value, *args, **kwargs)
+                return AsyncChange(answer) if isinstance(answer, Change) else answer
             return call
         return _Awaitable(value) if isinstance(value, _Namespace) else value
 
@@ -68,6 +70,51 @@ async def _off_the_loop(steps: Iterator[Any]) -> AsyncIterator[Any]:
     done = object()
     while (item := await asyncio.to_thread(next, steps, done)) is not done:
         yield item
+
+
+class AsyncChange:
+    """A change's result from the async client: ``applied``, ``value`` and ``approval`` as :class:`~pages.Change`'s,
+    and ``await change.wait()``. WHY its own wait and not the sync one in a thread: a person can take minutes, and a
+    worker thread held for each waiting change starves the loop's thread pool; here each ask runs in a thread and the
+    pause between asks is the loop's own (``asyncio.sleep``), so nothing is held while the person decides."""
+
+    def __init__(self, change: Change):
+        self._change = change
+
+    @property
+    def applied(self) -> bool:
+        return self._change.applied
+
+    @property
+    def value(self) -> Any:
+        return self._change.value
+
+    @property
+    def approval(self) -> Any:
+        return self._change.approval
+
+    @property
+    def replayed(self) -> bool:
+        """True when the engine answered with the first outcome of a change sent before with the same key."""
+        return self._change.replayed
+
+    async def wait(self, timeout: float = 120.0, poll_every: float = POLL_SECONDS) -> AsyncChange:
+        """:meth:`pages.Change.wait`, awaited: the change resent and applied once the person said yes; ApprovalDenied /
+        ApprovalExpired when they said no or it ran out; this held change again when *timeout* passes first."""
+        if not self._change.waits:
+            return self
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        while True:
+            done = await asyncio.to_thread(self._change._next)
+            if done is not None:
+                return AsyncChange(done)
+            if loop.time() >= deadline:
+                return self
+            await asyncio.sleep(poll_every)
+
+    def __repr__(self) -> str:
+        return f"<async {self._change!r}>"
 
 
 class AsyncAgent(_Awaitable):
@@ -95,4 +142,4 @@ async def connect_async(**kwargs: Any) -> AsyncClient:
     return AsyncClient(await asyncio.to_thread(functools.partial(client.connect, **kwargs)))
 
 
-__all__ = ["AsyncAgent", "AsyncAgentClient", "AsyncClient", "connect_async"]
+__all__ = ["AsyncAgent", "AsyncAgentClient", "AsyncChange", "AsyncClient", "connect_async"]

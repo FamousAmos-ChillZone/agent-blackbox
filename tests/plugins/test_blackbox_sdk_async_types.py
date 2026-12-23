@@ -129,6 +129,16 @@ def test_the_agent_client_is_typed_apart_from_the_owners():
     assert answers == {"Literal[True]": "AsyncAgentClient", "Literal[False]": "AsyncClient", "bool": "AsyncAgentClient"}
 
 
-@pytest.mark.parametrize("name", ["AsyncAgentClient", "AsyncClient"])
+def test_the_async_change_is_typed_as_the_runtime_one_waits():
+    """A change's result from the async client: its wait awaited (``AsyncChange``), and every call that answers a
+    change is typed so."""
+    members = _members(_stub_classes()["AsyncChange"])
+    assert members == {"applied": "property", "value": "property", "approval": "property", "wait": "async"}
+    assert inspect.iscoroutinefunction(aio.AsyncChange.wait)
+    assert all(isinstance(inspect.getattr_static(aio.AsyncChange, name), property) for name in ("applied", "value", "approval"))
+    assert " -> Change[" not in STUB.read_text(encoding="utf-8-sig")
+
+
+@pytest.mark.parametrize("name", ["AsyncAgentClient", "AsyncChange", "AsyncClient"])
 def test_the_stubs_names_exist_at_runtime(name):
     assert getattr(blackbox, name) is getattr(aio, name)

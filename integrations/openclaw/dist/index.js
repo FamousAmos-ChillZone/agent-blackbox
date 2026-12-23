@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9b59bdb0383cfbd0e769f523343a8094d497b692f9eb5f99c4175f1d310f704d */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:93634a2fe5264aa2e1330b09f24218602543e1700a16aa91b7adcd29bbbad961 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -6709,15 +6709,24 @@ function recordedInterpreter(folder) {
     return "";
   }
 }
+function onlyOurs(file) {
+  try {
+    const found = fs5.statSync(file);
+    return (found.uid === process.getuid?.() || found.uid === 0) && (found.mode & 18) === 0;
+  } catch {
+    return false;
+  }
+}
 function lookupInstalled(home) {
   const folder = path4.join(home, "agent-hooks");
-  return !!recordedInterpreter(folder) && fs5.existsSync(path4.join(folder, LOOKUP_FILE));
+  const interpreter = recordedInterpreter(folder);
+  return !!interpreter && fs5.existsSync(path4.join(folder, LOOKUP_FILE)) && [folder, path4.join(folder, LOOKUP_FILE), path4.join(folder, RECORD_FILE3), interpreter].every(onlyOurs);
 }
 function listenerOf(port, home) {
   const folder = path4.join(home, "agent-hooks");
   const interpreter = recordedInterpreter(folder);
   const lookup2 = path4.join(folder, LOOKUP_FILE);
-  if (!interpreter || !fs5.existsSync(lookup2))
+  if (!lookupInstalled(home))
     return null;
   try {
     const out = execFileSync(interpreter, ["-I", "-S", lookup2, String(port)], {
