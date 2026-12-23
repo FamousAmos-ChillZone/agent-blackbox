@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:1a81684ad984ea9ad68e260e608eaeb109f19fbb65e28500669462c02044e593 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ed93660fb910333bfc4e025e82fb7db4c0a406aa41ac477cf6e30372aa7edc8b */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3766,11 +3766,9 @@ function fromAnswer(status, body, baseUrl, requestId = "") {
 }
 
 // ../../plugins/blackbox/sdk/typescript/dist/agent.js
-import { AsyncLocalStorage } from "node:async_hooks";
 var NAME = /^[a-z0-9][a-z0-9-]{0,47}$/;
 var PREFIX = "custom:";
 var POLL_MS = 500;
-var sessions = new AsyncLocalStorage();
 var Agent = class {
   host;
   name;
@@ -3789,16 +3787,7 @@ var Agent = class {
   }
   /** Blackbox's verdict on one action of this agent (the client's fail-open policy). */
   check(tool, args = {}, options2 = {}) {
-    return this.host.check(tool, args, {
-      ...options2,
-      onUnavailable: this.onUnavailable,
-      agent: this.label,
-      session: sessions.getStore()
-    });
-  }
-  /** Run `body` with every check inside it carrying the session `name`. */
-  session(name, body) {
-    return Promise.resolve(sessions.run(String(name), body));
+    return this.host.check(tool, args, { ...options2, onUnavailable: this.onUnavailable, agent: this.label });
   }
   /** `fn`, checked before every call. `describe` turns its arguments into the check's arguments. */
   guard(fn, options2 = {}) {
@@ -4783,7 +4772,7 @@ var AgentClient = class {
       throw error;
     }
   }
-  /** Protect your own agent or bot: `agent.check`, `agent.guard`, `agent.session` (see `Agent`). */
+  /** Protect your own agent or bot: `agent.check` and `agent.guard` (see `Agent`). */
   agent(name, options2 = {}) {
     return new Agent(this, name, { ...options2, onUnavailable: options2.onUnavailable ?? this.options.onUnavailable });
   }
@@ -4803,8 +4792,6 @@ var AgentClient = class {
       const body = { tool, args, cwd: options2.cwd ?? "" };
       if (options2.agent)
         body.agent = options2.agent;
-      if (options2.session)
-        body.session = options2.session;
       answer = await this.request("POST", CHECK_PATH, { body, timeoutMs: options2.timeoutMs });
     } catch (error) {
       if (error instanceof EngineNotRunning)

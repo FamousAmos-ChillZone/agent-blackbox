@@ -452,14 +452,13 @@ One permission as the card sets it: what it unlocks, what the agent meets while 
 
 ## CheckRequest
 
-An action to judge: the tool and its arguments as the agent would run it. ``args`` is the one free-form object in the contract, because every tool has its own arguments. ``agent`` is the label a developer's own agent gives itself (always ``custom:<name>``; the engine binds it to the calling program on first use and never lets it name a catalogue agent); ``session`` groups its actions in the trail.
+An action to judge: the tool and its arguments as the agent would run it. ``args`` is the one free-form object in the contract, because every tool has its own arguments. ``agent`` is the label a developer's own agent gives itself (always ``custom:<name>``; the engine binds it to the calling program on first use and never lets it name a catalogue agent).
 
 | Field | Type | Always there |
 |---|---|---|
 | `agent` | text or null | no |
 | `args` | object | no |
 | `cwd` | text | no |
-| `session` | text or null | no |
 | `tool` | text | yes |
 
 ## ConnectedAgent

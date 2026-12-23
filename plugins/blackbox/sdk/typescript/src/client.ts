@@ -57,8 +57,6 @@ export interface CheckOptions {
   onUnavailable?: "allow" | "block";
   /** The label of a developer's own agent (`custom:<name>`; set by `bb.agent`). */
   agent?: string;
-  /** Groups this agent's actions in the trail (set by `agent.session`). */
-  session?: string;
 }
 
 function version(text: string): number[] {
@@ -195,7 +193,7 @@ export class AgentClient implements ns.Requester {
     }
   }
 
-  /** Protect your own agent or bot: `agent.check`, `agent.guard`, `agent.session` (see `Agent`). */
+  /** Protect your own agent or bot: `agent.check` and `agent.guard` (see `Agent`). */
   agent(name: string, options: AgentOptions = {}): Agent {
     return new Agent(this, name, { ...options, onUnavailable: options.onUnavailable ?? this.options.onUnavailable });
   }
@@ -215,7 +213,6 @@ export class AgentClient implements ns.Requester {
     try {
       const body: Record<string, unknown> = { tool, args, cwd: options.cwd ?? "" };
       if (options.agent) body.agent = options.agent;
-      if (options.session) body.session = options.session;
       answer = await this.request("POST", CHECK_PATH, { body, timeoutMs: options.timeoutMs });
     } catch (error) {
       if (error instanceof EngineNotRunning) return unchecked(onUnavailable, "engine_not_running");

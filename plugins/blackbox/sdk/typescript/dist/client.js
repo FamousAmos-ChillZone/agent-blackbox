@@ -167,7 +167,7 @@ export class AgentClient {
             throw error;
         }
     }
-    /** Protect your own agent or bot: `agent.check`, `agent.guard`, `agent.session` (see `Agent`). */
+    /** Protect your own agent or bot: `agent.check` and `agent.guard` (see `Agent`). */
     agent(name, options = {}) {
         return new Agent(this, name, { ...options, onUnavailable: options.onUnavailable ?? this.options.onUnavailable });
     }
@@ -187,8 +187,6 @@ export class AgentClient {
             const body = { tool, args, cwd: options.cwd ?? "" };
             if (options.agent)
                 body.agent = options.agent;
-            if (options.session)
-                body.session = options.session;
             answer = await this.request("POST", CHECK_PATH, { body, timeoutMs: options.timeoutMs });
         }
         catch (error) {

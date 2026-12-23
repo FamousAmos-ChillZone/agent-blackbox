@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,006 Python files, 150,207 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,006 Python files, 150,196 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -938,13 +938,13 @@ plugins/blackbox/
 | `community/` | 72 | 10,805 | `███████` |
 | `dashboard/` | 67 | 8,634 | `██████` |
 | `ruleset/` | 46 | 8,410 | `██████` |
-| `engine/` | 36 | 5,594 | `████` |
+| `engine/` | 36 | 5,593 | `████` |
 | `sync/` | 34 | 5,259 | `███` |
-| `sdk/` | 29 | 4,195 | `███` |
+| `sdk/` | 29 | 4,179 | `███` |
 | `setup/` | 20 | 2,810 | `██` |
 | `guard/` | 19 | 2,711 | `██` |
 | `attach/` | 15 | 2,550 | `██` |
-| `audit/` | 14 | 2,246 | `█` |
+| `audit/` | 14 | 2,253 | `█` |
 | `notify/` | 12 | 1,614 | `█` |
 | `approvals/` | 11 | 1,513 | `█` |
 | `desktop/` | 4 | 886 | `█` |
@@ -952,7 +952,7 @@ plugins/blackbox/
 | `killlist/` | 5 | 574 | `█` |
 | `watch/` | 3 | 422 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
-| `docs/` | 19 | 382 | `█` |
+| `docs/` | 19 | 381 | `█` |
 | `chat/` | 2 | 361 | `█` |
 | `devtools/` | 1 | 296 | `█` |
 | `semantic/` | 4 | 278 | `█` |
@@ -1481,7 +1481,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 14 files · 2,246 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 14 files · 2,253 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -1980,7 +1980,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>docs/</code></b> · 19 files · 382 lines</summary>
+<summary><b><code>docs/</code></b> · 19 files · 381 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2007,7 +2007,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 36 files · 5,594 lines</summary>
+<summary><b><code>engine/</code></b> · 36 files · 5,593 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2095,7 +2095,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 29 files · 4,195 lines</summary>
+<summary><b><code>sdk/</code></b> · 29 files · 4,179 lines</summary>
 
 | File | What it does |
 |---|---|

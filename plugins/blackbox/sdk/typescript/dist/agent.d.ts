@@ -5,7 +5,6 @@
  *   const agent = bb.agent("my-trading-bot");                 // fail-open; { onUnavailable: "block" } fails closed
  *   const runShell = agent.guard((command: string) => exec(command), { tool: "bash" });
  *   await runShell("make rebalance");                          // checked first; throws Blocked when refused
- *   await agent.session("daily-rebalance", async () => { ... });   // every check inside carries the session
  *
  * The guard runs the call on allow and flag, throws `Blocked` on block, and on ask waits up to `askTimeoutMs`
  * for the person (no answer is no). COOPERATIVE, NOT A BOUNDARY (S3): Blackbox's hooks and sandbox guard the
@@ -25,7 +24,6 @@ export interface AgentHost {
         timeoutMs?: number;
         onUnavailable?: "allow" | "block";
         agent?: string;
-        session?: string;
     }): Promise<m.Verdict>;
     permissions: {
         requests(): Promise<{
@@ -47,8 +45,6 @@ export declare class Agent {
         cwd?: string;
         timeoutMs?: number;
     }): Promise<m.Verdict>;
-    /** Run `body` with every check inside it carrying the session `name`. */
-    session<T>(name: string, body: () => Promise<T> | T): Promise<T>;
     /** `fn`, checked before every call. `describe` turns its arguments into the check's arguments. */
     guard<A extends unknown[], R>(fn: (...args: A) => R | Promise<R>, options?: {
         tool?: string;

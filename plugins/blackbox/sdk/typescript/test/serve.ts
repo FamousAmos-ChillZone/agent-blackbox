@@ -36,7 +36,7 @@ const SETUP: Record<string, Setup> = {
   unproven(fake) { fake.key = "not-the-key-in-the-file"; },
   gone: nothing,
   ...Object.fromEntries(TROUBLES.map((kind) => [`trouble_${kind.replaceAll("-", "_")}`, (fake: FakeEngine) => { fake.troubleOnCheck = kind; }])),
-  agent_label_and_session: nothing,
+  agent_label: nothing,
   agent_guard_blocks: block,
   agent_guard_ask_allowed: ask("allowed"),
   agent_guard_ask_denied: ask("denied"),
