@@ -50,12 +50,8 @@ _FIELDS = {item.name for item in fields(Instance)}
 
 
 def folder() -> Path:
-    return constants.blackbox_home() / "agent-hooks" / "instances"
-
-
-def timelines_folder() -> Path:
-    """Where each instance's timeline is kept: the kernel's one definition (``protected_defaults.AGENT_TIMELINES``),
-    which the hooks and the sandbox close to agents."""
+    """The agent records folder: the kernel's one definition (``protected_defaults.AGENT_TIMELINES``), which the
+    hooks and every sandbox profile close to agents."""
     return constants.blackbox_home().joinpath(*protected_defaults.AGENT_TIMELINES)
 
 
@@ -205,7 +201,7 @@ def flush() -> None:
 
 
 def _actions_path(key: str) -> Path:
-    return timelines_folder() / (hashlib.sha256(key.encode("utf-8")).hexdigest()[:24] + ".jsonl")
+    return folder() / "actions" / (hashlib.sha256(key.encode("utf-8")).hexdigest()[:24] + ".jsonl")
 
 
 def append_action(key: str, action: Action, count: int) -> None:
@@ -251,7 +247,7 @@ def _readable(lines: list[str]) -> list[Action]:
 
 def _timeline_files() -> list[Path]:
     try:
-        return sorted(timelines_folder().glob("*.jsonl"))
+        return sorted((folder() / "actions").glob("*.jsonl"))
     except OSError:
         return []
 

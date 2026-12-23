@@ -278,10 +278,12 @@ def private_store_paths(system: str = "") -> tuple[str, ...]:
     return stores + tuple(pattern for name in sandbox_closed_store_names(system) for pattern in (f"*/{name}", f"*/{name}/*"))
 
 
-#: Below Blackbox's home: every agent's timeline and, when the person kept it, their prompts' text (one file per
-#: instance; only the dashboard writes them, ``agent_hooks.instances.store``). A built-in protected place: no agent
-#: reads another's, in any mode or layer (the 1.10 security sweep, finding 10).
-AGENT_TIMELINES = ("agent-hooks", "instances", "actions")
+#: Below Blackbox's home, as path parts: the agent records folder, which holds every agent's timeline and, when the
+#: person kept it, their prompts' text (``actions/``, one file per instance), the instance list and the kernel refusals
+#: given to each (only the dashboard writes or reads them, ``agent_hooks.instances.store``). ONE place every layer and
+#: every OS closes to agents, reads included (the 1.10 security sweep, finding 10; LES-137): the hooks and every
+#: sandbox profile read it as ``constants.blackbox_home().joinpath(*AGENT_TIMELINES)``.
+AGENT_TIMELINES = ("agent-hooks", "instances")
 
 
 __all__ = [
