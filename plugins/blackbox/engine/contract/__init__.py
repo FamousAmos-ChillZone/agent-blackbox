@@ -47,7 +47,7 @@ def write_generated() -> list[Path]:
     PYTHON_RECORD_FILE.write_text(python_record_text(), encoding="utf-8")
     parts = [PYTHON_CLIENT_FOLDER / name for name in python_model_parts()]
     for path, text in zip(parts, python_model_parts().values()):
-        path.parent.mkdir(exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
     PYTHON_ROUTES_FILE.write_text(python_routes_text(), encoding="utf-8")
     TYPESCRIPT_MODELS_FILE.write_text(typescript_models_text(), encoding="utf-8")

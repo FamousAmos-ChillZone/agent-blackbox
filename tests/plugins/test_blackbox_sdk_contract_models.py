@@ -58,7 +58,7 @@ def test_every_generated_model_part_is_committed_and_no_stale_one_is_left():
     assert parts, "the engine's records are split; so are the client's"
     for name, text in parts.items():
         assert (folder / name).read_text(encoding="utf-8") == text, f"{name}: run python -m plugins.blackbox.engine.contract"
-    on_disk = {path.relative_to(folder).as_posix() for path in (folder / "_models").glob("*.py")}
+    on_disk = {path.relative_to(folder).as_posix() for path in (folder / "_models").rglob("*.py")}
     assert not list(folder.glob("_*_models.py")), "a part left at the client's top (it lives in _models/)"
     assert on_disk == set(parts), on_disk ^ set(parts)
     assert set(client_models.__all__) == set(models.MODELS) and all(hasattr(client_models, n) for n in models.MODELS)

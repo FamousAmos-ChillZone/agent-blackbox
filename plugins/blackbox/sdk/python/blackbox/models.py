@@ -14,7 +14,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar, Literal, Mapping, Optional
 
-from ._models.activity import ActivityEntry, ActivityFinding
 from ._models.addition import AdditionChange, ShieldAddition, ShieldAdditionInfo
 from ._models.agent import (
     Agent, AgentAction, AgentAttachCoverage, AgentCoverage, AgentFacet,
@@ -30,16 +29,16 @@ from ._models.agent_map import (
 from ._models.conversation import (
     ConversationTurn, KeptPrompt, PromptTextState, WatchSuggestion,
 )
-from ._models.exposure import (
-    ExposedListener, ExposureView, PostureCheck, PostureFix, PostureFixes,
-    PostureRefreshRequested, PostureView, ProgramSignature, StartupItem,
-    TamperGuardChange, TamperGuardState, TamperStatus,
-)
 from ._models.file import (
     FileChange, FileRefusal, OpenInSandbox, ProtectedItem, ProtectRequest, SandboxAgent,
     SandboxApp, SandboxLaunch, SandboxLayer, SandboxOpened, SandboxStatus,
 )
-from ._models.network import (
+from ._models.network.exposure import (
+    ExposedListener, ExposureView, PostureCheck, PostureFix, PostureFixes,
+    PostureRefreshRequested, PostureView, ProgramSignature, StartupItem,
+    TamperGuardChange, TamperGuardState, TamperStatus,
+)
+from ._models.network.network import (
     AddressBlock, AddressUnblock, AutoBlock, BlockedAddress, BlockedName, BruteForce,
     EnforcerStatus, FailedLogin, Freeze, GraphState, ListSizeAcceptance, NetworkAlert,
     NetworkOverview, PublicList, RemoteAccess, RemoteAlert, RemoteLock, RemoteProcess,
@@ -47,12 +46,17 @@ from ._models.network import (
     SessionEnd, SessionEndRequested, SshKeyApproval, SshKeyChoice, SshKeyRemoval,
     SshKeyRemovalRequested, SshSettingsChange, Unfreeze,
 )
+from ._models.network.traffic import (
+    AppConnection, AppTraffic, Battery, DiskUse, MemoryUse, NetworkInterface,
+    NetworkTraffic, SystemStatus,
+)
 from ._models.notification import (
     DeliveredCursor, DeliveredMark, LeaseRequest, Notice, NotificationDelivery,
     NotificationFeed, NotificationLease, NotificationPolicy, NotificationPolicyChange,
     NotificationTest, NotifierState,
 )
-from ._models.overview import Overview, OverviewEnforcer, OverviewHealthItem
+from ._models.overview.activity import ActivityEntry, ActivityFinding
+from ._models.overview.overview import Overview, OverviewEnforcer, OverviewHealthItem
 from ._models.permission import (
     AgentStop, AskHeldBack, CataloguePermission, FolderClear, FolderRule, FolderSet,
     NamedRule, OpenPlace, OpenPlaceChange, PermissionCatalogue, PermissionClear,
@@ -74,10 +78,6 @@ from ._models.threat import (
     CommunityStanding, CommunityStats, GraphCount, GraphPage, GraphRow,
     GraphSyncProgress, LookupSource, ThreatMatch, ThreatRule, ThreatStatus,
     TierProgress,
-)
-from ._models.traffic import (
-    AppConnection, AppTraffic, Battery, DiskUse, MemoryUse, NetworkInterface,
-    NetworkTraffic, SystemStatus,
 )
 from ._record import _Record
 

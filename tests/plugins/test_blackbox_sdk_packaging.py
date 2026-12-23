@@ -79,7 +79,7 @@ def test_the_public_contract_attributes_nothing_to_a_person():
     import re
     credited = re.compile(r"\b[A-Z][a-z]+'s (review|owner review|nit|rule|connection rule|live proof|words|[A-Z]{1,2}\d)")
     generated = [SDK / "openapi.json", PY_SDK / "blackbox" / "models.py", TS_SDK / "src" / "generated" / "models.ts",
-                 *sorted((PY_SDK / "blackbox" / "_models").glob("*.py"))]
+                 *sorted((PY_SDK / "blackbox" / "_models").rglob("*.py"))]
     for path in generated:
         found = credited.search(path.read_text(encoding="utf-8"))
         assert found is None, f"{path.name}: {found.group(0)!r}"
@@ -105,7 +105,7 @@ def test_the_public_spec_carries_no_internal_record_number_or_design_section():
     import re
     internal = re.compile(r"\b(DEC|LES|FIX|BB|KI)-[A-Z0-9-]*\d|§\s?\d|\bdesign §")
     for path in (SDK / "openapi.json", PY_SDK / "blackbox" / "models.py", TS_SDK / "src" / "generated" / "models.ts",
-                 *sorted((PY_SDK / "blackbox" / "_models").glob("*.py"))):
+                 *sorted((PY_SDK / "blackbox" / "_models").rglob("*.py"))):
         found = internal.search(path.read_text(encoding="utf-8"))
         assert found is None, f"{path.name}: {found.group(0)!r}"
 
