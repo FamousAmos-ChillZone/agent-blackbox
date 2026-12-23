@@ -196,14 +196,29 @@ def process(pid: int) -> models.AgentProcess:
 
 
 def coverage() -> tuple[models.AgentCoverage, ...]:
-    """Each coding agent kind Blackbox knows on this machine, with its processes running now with no session."""
-    from .. import agent_hooks
+    """Each coding agent kind Blackbox knows on this machine, with its processes running now with no session, its hook
+    config, recent sessions and trust step, and whether File Shield's sandbox still starts it — what the dashboard's
+    ``GET /api/agent-hooks`` answers per agent."""
+    from .. import agent_hooks, shields
     unprotected: dict[str, int] = {}
     for run in agent_hooks.tracking.live().get("unprotected") or ():
         unprotected[str(run.get("agent") or "")] = unprotected.get(str(run.get("agent") or ""), 0) + 1
+    sandboxed = shields.sandboxed_agents()
     return tuple(models.AgentCoverage(agent=row.id, name=row.name, state=row.state, detail=row.detail,
                                       last_event=row.last_event, events=int(row.events),
-                                      unprotected_runs=unprotected.get(row.id, 0)) for row in agent_hooks.rows())
+                                      unprotected_runs=unprotected.get(row.id, 0), config=str(row.config or ""),
+                                      sessions=tuple(_hook_session(each) for each in row.sessions),
+                                      trust_note=str(row.trust_note or ""), sandboxed=row.id in sandboxed)
+                 for row in agent_hooks.rows())
+
+
+def _hook_session(row: Mapping[str, Any]) -> models.AgentHookSession:
+    """One of an agent's recent sessions as its hooks recorded it (hashed id only)."""
+    return models.AgentHookSession(
+        id=str(row.get("id") or ""), first=float(row.get("first") or 0), last=float(row.get("last") or 0),
+        events=int(row.get("events") or 0), tools=int(row.get("tools") or 0), blocked=int(row.get("blocked") or 0),
+        too_late=int(row.get("too_late") or 0), folder=str(row.get("folder") or ""), ended=row.get("ended") is True,
+        sandboxed=row.get("sandboxed") is True)
 
 
 def unprotected() -> tuple[models.AgentUnprotectedRun, ...]:

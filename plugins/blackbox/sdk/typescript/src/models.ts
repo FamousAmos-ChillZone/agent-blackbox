@@ -435,7 +435,21 @@ export interface AgentInstance {
   agent_name?: string;
 }
 
-/** One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``). */
+/** One recent session of a coding agent, as its hooks reported it (``agent_hooks.AgentRow.sessions``): its hashed ``id``, when it was ``first`` and ``last`` seen, its hook ``events``, ``tools`` judged, ``blocked`` and ``too_late`` actions, its project ``folder``'s name, whether it ``ended``, and whether it ran in File Shield's sandbox. */
+export interface AgentHookSession {
+  id: string;
+  first?: number;
+  last?: number;
+  events?: number;
+  tools?: number;
+  blocked?: number;
+  too_late?: number;
+  folder?: string;
+  ended?: boolean;
+  sandboxed?: boolean;
+}
+
+/** One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``). ``config`` is its hook config file, ``sessions`` its recent sessions (newest first, at most 20), ``trust_note`` the step the agent asks its person for before hooks run ("" when none), and ``sandboxed`` whether File Shield's sandbox still starts it (a switch of its own, beside the hooks). */
 export interface AgentCoverage {
   agent: string;
   name?: string;
@@ -444,6 +458,19 @@ export interface AgentCoverage {
   last_event?: number | null;
   events?: number;
   unprotected_runs?: number;
+  config?: string;
+  sessions?: readonly AgentHookSession[];
+  trust_note?: string;
+  sandboxed?: boolean;
+}
+
+/** What turning a coding agent's hooks on or off did (``agents.set_hooks``): the ``agent``, whether its hooks are now ``enabled``, the config file written (``target``), a ``note`` (an install's words, or the trust step the agent still asks for) and whether that trust step is still needed (``trust_required``: hooks written are not hooks run). */
+export interface AgentHooksChanged {
+  agent: string;
+  enabled?: boolean;
+  target?: string;
+  note?: string;
+  trust_required?: boolean;
 }
 
 /** What keeps Blackbox's hooks from running in one agent home: its ``kind`` (hooks-off, managed-only, hooks-missing, hook-invalid, unreadable), the ``file`` it is in, in words (``detail``), and whether Blackbox can fix it. */
@@ -1296,6 +1323,7 @@ export const ROUTES: readonly Route[] = [
   { method: "GET", path: "/api/v1/agents/profiles/detail", operation: "agents.profile", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProfileDetail" },
   { method: "GET", path: "/api/v1/agents/processes/{id}", operation: "agents.process", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProcess" },
   { method: "GET", path: "/api/v1/agents/coverage", operation: "agents.coverage", scopes: ["owner"], changes: false, mayHold: false, response: "AgentCoverage" },
+  { method: "POST", path: "/api/v1/agents/coverage/{id}/hooks", operation: "agents.set_hooks", scopes: ["owner"], changes: true, mayHold: true, response: "AgentHooksChanged" },
   { method: "GET", path: "/api/v1/agents/unprotected", operation: "agents.unprotected", scopes: ["owner"], changes: false, mayHold: false, response: "AgentUnprotectedRun" },
   { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true, response: "Agent" },
   { method: "POST", path: "/api/v1/agents/{id}/forget", operation: "agents.forget", scopes: ["owner"], changes: true, mayHold: true, response: "Agent" },

@@ -20,6 +20,8 @@ from .agent_records import (
     AgentCoverage,
     AgentFacet,
     AgentHistoryFacets,
+    AgentHookSession,
+    AgentHooksChanged,
     AgentInstance,
     AgentInstructionFile,
     AgentUnprotectedRun,
@@ -159,7 +161,7 @@ from .shield_settings_records import (
 )
 from .threat_records import ThreatRule
 
-MODELS.update({model.__name__: model for model in (Agent, AgentProtection, AgentAction, AgentInstance, AgentCoverage, AgentProblem, AgentProfile,
+MODELS.update({model.__name__: model for model in (Agent, AgentProtection, AgentAction, AgentInstance, AgentHookSession, AgentCoverage, AgentHooksChanged, AgentProblem, AgentProfile,
                                                     AgentProcess, AgentFacet, AgentHistoryFacets, AgentInstructionFile,
                                                     AgentScopeSettings, AgentMcpServer, AgentProfileDetail, AttachedAgent,
                                                     AgentAttachCoverage, AgentProtectAll, ConnectedAgent, AgentUnprotectedRun)})   # a nested record before its user   # the agents screen's records (A3)
@@ -192,6 +194,8 @@ __all__ = [
     "AgentCoverage",
     "AgentFacet",
     "AgentHistoryFacets",
+    "AgentHookSession",
+    "AgentHooksChanged",
     "AgentInstance",
     "AgentInstructionFile",
     "AgentMcpServer",

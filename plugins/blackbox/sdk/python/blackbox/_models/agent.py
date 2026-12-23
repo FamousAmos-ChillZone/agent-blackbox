@@ -85,8 +85,26 @@ class AgentInstance(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
+class AgentHookSession(_Record):
+    """One recent session of a coding agent, as its hooks reported it (``agent_hooks.AgentRow.sessions``): its hashed ``id``, when it was ``first`` and ``last`` seen, its hook ``events``, ``tools`` judged, ``blocked`` and ``too_late`` actions, its project ``folder``'s name, whether it ``ended``, and whether it ran in File Shield's sandbox."""
+
+    id: str = ""
+    first: float = 0.0
+    last: float = 0.0
+    events: int = 0
+    tools: int = 0
+    blocked: int = 0
+    too_late: int = 0
+    folder: str = ''
+    ended: bool = False
+    sandboxed: bool = False
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
 class AgentCoverage(_Record):
-    """One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``)."""
+    """One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``). ``config`` is its hook config file, ``sessions`` its recent sessions (newest first, at most 20), ``trust_note`` the step the agent asks its person for before hooks run ("" when none), and ``sandboxed`` whether File Shield's sandbox still starts it (a switch of its own, beside the hooks)."""
+
+    _NESTED: ClassVar[dict[str, type]] = {"sessions": AgentHookSession}
 
     agent: str = ""
     name: str = ''
@@ -95,6 +113,21 @@ class AgentCoverage(_Record):
     last_event: Optional[float] = None
     events: int = 0
     unprotected_runs: int = 0
+    config: str = ''
+    sessions: tuple[AgentHookSession, ...] = ()
+    trust_note: str = ''
+    sandboxed: bool = False
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class AgentHooksChanged(_Record):
+    """What turning a coding agent's hooks on or off did (``agents.set_hooks``): the ``agent``, whether its hooks are now ``enabled``, the config file written (``target``), a ``note`` (an install's words, or the trust step the agent still asks for) and whether that trust step is still needed (``trust_required``: hooks written are not hooks run)."""
+
+    agent: str = ""
+    enabled: bool = False
+    target: str = ''
+    note: str = ''
+    trust_required: bool = False
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -287,4 +320,4 @@ class AgentUnprotectedRun(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentUnprotectedRun", "AttachedAgent", "ConnectedAgent"]
+__all__ = ["Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentHookSession", "AgentHooksChanged", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentUnprotectedRun", "AttachedAgent", "ConnectedAgent"]

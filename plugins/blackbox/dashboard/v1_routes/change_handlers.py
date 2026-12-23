@@ -155,6 +155,11 @@ def _protect_agent(call: Call) -> Any:
     return outcome(call, result) if result else answers.error(call.request, 404, "not_found", "no such agent")
 
 
+def _set_hooks(call: Call) -> Any:
+    result = call.front.configuration.set_agent_hooks(call.ident, record(call, engine.models.AgentProtection))
+    return outcome(call, result) if result else answers.error(call.request, 404, "not_found", "no such coding agent")
+
+
 def _protect_all(call: Call) -> Any:
     """Protect every agent: it takes no fields, and one it does not take is refused by name (like every v1 body)."""
     try:
@@ -180,6 +185,7 @@ CHANGE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for nam
     "shields.settings": _shield_settings,
     "shields.update_settings": _update_shield_settings,
     "agents.protect": _protect_agent,
+    "agents.set_hooks": _set_hooks,
     "agents.attach_coverage": lambda call: answers.ok(call.front.configuration.attach_coverage()),
     "agents.protect_all": _protect_all,
     "agents.forget": _forget_agent,

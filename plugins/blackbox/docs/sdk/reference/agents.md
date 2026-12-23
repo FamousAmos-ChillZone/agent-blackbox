@@ -28,7 +28,7 @@ The Connected agents strip: one card per protected agent — whether it is activ
 
 `GET /api/v1/agents/coverage`
 
-Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no Blackbox session now.
+Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no Blackbox session now, its hook config, recent sessions and trust step.
 
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads
@@ -223,6 +223,22 @@ Look for agents again.
 
 | Parameter | In | Required | Type | What it is |
 |---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
+## `agents.set_hooks`
+
+`POST /api/v1/agents/coverage/{id}/hooks`
+
+Install a coding agent's hooks (at once), or remove them (that waits for the person).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [AgentProtection](records.md#agentprotection)
+- **Answers:** [AgentHooksChanged](records.md#agenthookschanged)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `id` | path | yes | text |  |
 | `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
 
 ## `agents.unprotected`

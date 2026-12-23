@@ -18,6 +18,12 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- The agents screen's coverage list and hooks switch: `AgentCoverage` carries each coding agent's hook `config`
+  file, its recent `sessions` (`AgentHookSession`: hashed id, first and last seen, events, tools, blocked, too
+  late, folder, ended, sandboxed), its `trust_note` and whether File Shield's sandbox still starts it
+  (`sandboxed`), as the dashboard's coverage answer does. `POST /api/v1/agents/coverage/{agent}/hooks`
+  (`agents.set_hooks`, `{on}` -> `AgentHooksChanged`): Python `bb.agents.set_hooks(agent, on)`, TypeScript
+  `bb.agents.setHooks(agent, on)`; installing applies at once, removing waits for the person. Owner only.
 - Both clients set a folder's sandbox access (`permissions.folders_set`): Python
   `bb.permissions.set_folder(path, access, agent=..., project=...)`, TypeScript
   `bb.permissions.setFolder(path, access, { agent, project })`. A `Change` like every permissions write: a new rule or

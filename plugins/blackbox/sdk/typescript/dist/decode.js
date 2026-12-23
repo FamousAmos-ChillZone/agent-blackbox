@@ -501,6 +501,21 @@ const AGENTINSTANCE_FIELDS = [
 export function decodeAgentInstance(body) {
     return decodeWith(body, "AgentInstance", AGENTINSTANCE_FIELDS);
 }
+const AGENTHOOKSESSION_FIELDS = [
+    ["id", null],
+    ["first", () => 0.0],
+    ["last", () => 0.0],
+    ["events", () => 0],
+    ["tools", () => 0],
+    ["blocked", () => 0],
+    ["too_late", () => 0],
+    ["folder", () => ""],
+    ["ended", () => false],
+    ["sandboxed", () => false],
+];
+export function decodeAgentHookSession(body) {
+    return decodeWith(body, "AgentHookSession", AGENTHOOKSESSION_FIELDS);
+}
 const AGENTCOVERAGE_FIELDS = [
     ["agent", null],
     ["name", () => ""],
@@ -509,9 +524,23 @@ const AGENTCOVERAGE_FIELDS = [
     ["last_event", () => null],
     ["events", () => 0],
     ["unprotected_runs", () => 0],
+    ["config", () => ""],
+    ["sessions", () => [], decodeAgentHookSession],
+    ["trust_note", () => ""],
+    ["sandboxed", () => false],
 ];
 export function decodeAgentCoverage(body) {
     return decodeWith(body, "AgentCoverage", AGENTCOVERAGE_FIELDS);
+}
+const AGENTHOOKSCHANGED_FIELDS = [
+    ["agent", null],
+    ["enabled", () => false],
+    ["target", () => ""],
+    ["note", () => ""],
+    ["trust_required", () => false],
+];
+export function decodeAgentHooksChanged(body) {
+    return decodeWith(body, "AgentHooksChanged", AGENTHOOKSCHANGED_FIELDS);
 }
 const AGENTPROBLEM_FIELDS = [
     ["kind", null],
@@ -1445,7 +1474,9 @@ export const DECODERS = {
     AgentProtection: decodeAgentProtection,
     AgentAction: decodeAgentAction,
     AgentInstance: decodeAgentInstance,
+    AgentHookSession: decodeAgentHookSession,
     AgentCoverage: decodeAgentCoverage,
+    AgentHooksChanged: decodeAgentHooksChanged,
     AgentProblem: decodeAgentProblem,
     AgentProfile: decodeAgentProfile,
     AgentProcess: decodeAgentProcess,

@@ -270,7 +270,10 @@ ROUTES: tuple[Route, ...] = (
           _OWNER, "AgentProcess"),
     Route("GET", "/api/v1/agents/coverage", "agents.coverage", "agents",
           "Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no Blackbox "
-          "session now.", _OWNER, "AgentCoverage", many=True),
+          "session now, its hook config, recent sessions and trust step.", _OWNER, "AgentCoverage", many=True),
+    Route("POST", "/api/v1/agents/coverage/{id}/hooks", "agents.set_hooks", "agents",
+          "Install a coding agent's hooks (at once), or remove them (that waits for the person).", _OWNER,
+          "AgentHooksChanged", "AgentProtection", changes=True, may_hold=True),
     Route("GET", "/api/v1/agents/unprotected", "agents.unprotected", "agents",
           "Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why.",
           _OWNER, "AgentUnprotectedRun", many=True),

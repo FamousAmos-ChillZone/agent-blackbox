@@ -56,16 +56,20 @@ The coverage bar (the owner's): whether new agents are protected automatically (
 
 ## AgentCoverage
 
-One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``).
+One coding agent kind (``agent``, its ``name``): whether Blackbox's hooks are in its config (``state``, said in ``detail``), its last hook event and how many it sent, and how many of its processes run now with no Blackbox session (``unprotected_runs``). ``config`` is its hook config file, ``sessions`` its recent sessions (newest first, at most 20), ``trust_note`` the step the agent asks its person for before hooks run ("" when none), and ``sandboxed`` whether File Shield's sandbox still starts it (a switch of its own, beside the hooks).
 
 | Field | Type | Always there |
 |---|---|---|
 | `agent` | text | yes |
+| `config` | text | no |
 | `detail` | text | no |
 | `events` | whole number | no |
 | `last_event` | number or null | no |
 | `name` | text | no |
+| `sandboxed` | true or false | no |
+| `sessions` | list of [AgentHookSession](records.md#agenthooksession) | no |
 | `state` | text | no |
+| `trust_note` | text | no |
 | `unprotected_runs` | whole number | no |
 
 ## AgentFacet
@@ -85,6 +89,35 @@ What a history view offers to narrow by (``agents.history_facets``): the agents 
 |---|---|---|
 | `agents` | list of [AgentFacet](records.md#agentfacet) | no |
 | `projects` | list of text | no |
+
+## AgentHookSession
+
+One recent session of a coding agent, as its hooks reported it (``agent_hooks.AgentRow.sessions``): its hashed ``id``, when it was ``first`` and ``last`` seen, its hook ``events``, ``tools`` judged, ``blocked`` and ``too_late`` actions, its project ``folder``'s name, whether it ``ended``, and whether it ran in File Shield's sandbox.
+
+| Field | Type | Always there |
+|---|---|---|
+| `blocked` | whole number | no |
+| `ended` | true or false | no |
+| `events` | whole number | no |
+| `first` | number | no |
+| `folder` | text | no |
+| `id` | text | yes |
+| `last` | number | no |
+| `sandboxed` | true or false | no |
+| `too_late` | whole number | no |
+| `tools` | whole number | no |
+
+## AgentHooksChanged
+
+What turning a coding agent's hooks on or off did (``agents.set_hooks``): the ``agent``, whether its hooks are now ``enabled``, the config file written (``target``), a ``note`` (an install's words, or the trust step the agent still asks for) and whether that trust step is still needed (``trust_required``: hooks written are not hooks run).
+
+| Field | Type | Always there |
+|---|---|---|
+| `agent` | text | yes |
+| `enabled` | true or false | no |
+| `note` | text | no |
+| `target` | text | no |
+| `trust_required` | true or false | no |
 
 ## AgentInstance
 

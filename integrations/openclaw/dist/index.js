@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:040bdc3b4e2d1a41fe5ebdfda7fdfcb3a97162eb484512ddab9ba6a3286b5da8 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:0f66ef7ddb518fd35f906cca596bce8f1f4cc6a9c8deff42b93718b717724f04 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4487,6 +4487,21 @@ var AGENTINSTANCE_FIELDS = [
 function decodeAgentInstance(body) {
   return decodeWith(body, "AgentInstance", AGENTINSTANCE_FIELDS);
 }
+var AGENTHOOKSESSION_FIELDS = [
+  ["id", null],
+  ["first", () => 0],
+  ["last", () => 0],
+  ["events", () => 0],
+  ["tools", () => 0],
+  ["blocked", () => 0],
+  ["too_late", () => 0],
+  ["folder", () => ""],
+  ["ended", () => false],
+  ["sandboxed", () => false]
+];
+function decodeAgentHookSession(body) {
+  return decodeWith(body, "AgentHookSession", AGENTHOOKSESSION_FIELDS);
+}
 var AGENTCOVERAGE_FIELDS = [
   ["agent", null],
   ["name", () => ""],
@@ -4494,10 +4509,24 @@ var AGENTCOVERAGE_FIELDS = [
   ["detail", () => ""],
   ["last_event", () => null],
   ["events", () => 0],
-  ["unprotected_runs", () => 0]
+  ["unprotected_runs", () => 0],
+  ["config", () => ""],
+  ["sessions", () => [], decodeAgentHookSession],
+  ["trust_note", () => ""],
+  ["sandboxed", () => false]
 ];
 function decodeAgentCoverage(body) {
   return decodeWith(body, "AgentCoverage", AGENTCOVERAGE_FIELDS);
+}
+var AGENTHOOKSCHANGED_FIELDS = [
+  ["agent", null],
+  ["enabled", () => false],
+  ["target", () => ""],
+  ["note", () => ""],
+  ["trust_required", () => false]
+];
+function decodeAgentHooksChanged(body) {
+  return decodeWith(body, "AgentHooksChanged", AGENTHOOKSCHANGED_FIELDS);
 }
 var AGENTPROBLEM_FIELDS = [
   ["kind", null],
@@ -5430,7 +5459,9 @@ var DECODERS2 = {
   AgentProtection: decodeAgentProtection,
   AgentAction: decodeAgentAction,
   AgentInstance: decodeAgentInstance,
+  AgentHookSession: decodeAgentHookSession,
   AgentCoverage: decodeAgentCoverage,
+  AgentHooksChanged: decodeAgentHooksChanged,
   AgentProblem: decodeAgentProblem,
   AgentProfile: decodeAgentProfile,
   AgentProcess: decodeAgentProcess,
@@ -5557,6 +5588,7 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/agents/profiles/detail", operation: "agents.profile", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProfileDetail" },
   { method: "GET", path: "/api/v1/agents/processes/{id}", operation: "agents.process", scopes: ["owner"], changes: false, mayHold: false, response: "AgentProcess" },
   { method: "GET", path: "/api/v1/agents/coverage", operation: "agents.coverage", scopes: ["owner"], changes: false, mayHold: false, response: "AgentCoverage" },
+  { method: "POST", path: "/api/v1/agents/coverage/{id}/hooks", operation: "agents.set_hooks", scopes: ["owner"], changes: true, mayHold: true, response: "AgentHooksChanged" },
   { method: "GET", path: "/api/v1/agents/unprotected", operation: "agents.unprotected", scopes: ["owner"], changes: false, mayHold: false, response: "AgentUnprotectedRun" },
   { method: "POST", path: "/api/v1/agents/{id}/protection", operation: "agents.protect", scopes: ["owner"], changes: true, mayHold: true, response: "Agent" },
   { method: "POST", path: "/api/v1/agents/{id}/forget", operation: "agents.forget", scopes: ["owner"], changes: true, mayHold: true, response: "Agent" },
@@ -5904,6 +5936,10 @@ var Agents = class extends Namespace {
     return this.fetchPage(op("agents.coverage"));
   }
   /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
+  /** Install a coding agent's hooks (`agent` as `coverage()` names it), or remove them: removing waits for the person. */
+  setHooks(agent, on = true) {
+    return this.change(op("agents.set_hooks", agent), { on });
+  }
   unprotected() {
     return this.fetchPage(op("agents.unprotected"));
   }

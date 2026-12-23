@@ -203,6 +203,11 @@ class Agents(_Namespace):
         """Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session."""
         return self._list(_op("agents.coverage"), models.AgentCoverage)
 
+    def set_hooks(self, agent: str, on: bool = True) -> Change[models.AgentHooksChanged]:
+        """Install a coding agent's hooks (``agent`` as ``coverage()`` names it), or remove them: removing waits for
+        the person (``Change.wait``)."""
+        return self._change(_op("agents.set_hooks", agent), {"on": on}, models.AgentHooksChanged)
+
     def unprotected(self) -> Page[models.AgentUnprotectedRun]:
         """Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why."""
         return self._list(_op("agents.unprotected"), models.AgentUnprotectedRun)

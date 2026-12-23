@@ -297,6 +297,10 @@ export class Agents extends Namespace {
   /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
   coverage(): Promise<Page<m.AgentCoverage>> { return this.fetchPage(op("agents.coverage")); }
   /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
+  /** Install a coding agent's hooks (`agent` as `coverage()` names it), or remove them: removing waits for the person. */
+  setHooks(agent: string, on = true): Promise<Change<m.AgentHooksChanged>> {
+    return this.change(op("agents.set_hooks", agent), { on });
+  }
   unprotected(): Promise<Page<m.AgentUnprotectedRun>> { return this.fetchPage(op("agents.unprotected")); }
   protect(id: string, on = true): Promise<Change<m.Agent>> { return this.change(op("agents.protect", id), { on }); }
   /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */

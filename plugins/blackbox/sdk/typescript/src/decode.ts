@@ -591,6 +591,23 @@ export function decodeAgentInstance(body: unknown): m.AgentInstance {
   return decodeWith(body, "AgentInstance", AGENTINSTANCE_FIELDS) as unknown as m.AgentInstance;
 }
 
+const AGENTHOOKSESSION_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["first", () => 0.0],
+  ["last", () => 0.0],
+  ["events", () => 0],
+  ["tools", () => 0],
+  ["blocked", () => 0],
+  ["too_late", () => 0],
+  ["folder", () => ""],
+  ["ended", () => false],
+  ["sandboxed", () => false],
+];
+
+export function decodeAgentHookSession(body: unknown): m.AgentHookSession {
+  return decodeWith(body, "AgentHookSession", AGENTHOOKSESSION_FIELDS) as unknown as m.AgentHookSession;
+}
+
 const AGENTCOVERAGE_FIELDS: readonly Field[] = [
   ["agent", null],
   ["name", () => ""],
@@ -599,10 +616,26 @@ const AGENTCOVERAGE_FIELDS: readonly Field[] = [
   ["last_event", () => null],
   ["events", () => 0],
   ["unprotected_runs", () => 0],
+  ["config", () => ""],
+  ["sessions", () => [], decodeAgentHookSession],
+  ["trust_note", () => ""],
+  ["sandboxed", () => false],
 ];
 
 export function decodeAgentCoverage(body: unknown): m.AgentCoverage {
   return decodeWith(body, "AgentCoverage", AGENTCOVERAGE_FIELDS) as unknown as m.AgentCoverage;
+}
+
+const AGENTHOOKSCHANGED_FIELDS: readonly Field[] = [
+  ["agent", null],
+  ["enabled", () => false],
+  ["target", () => ""],
+  ["note", () => ""],
+  ["trust_required", () => false],
+];
+
+export function decodeAgentHooksChanged(body: unknown): m.AgentHooksChanged {
+  return decodeWith(body, "AgentHooksChanged", AGENTHOOKSCHANGED_FIELDS) as unknown as m.AgentHooksChanged;
 }
 
 const AGENTPROBLEM_FIELDS: readonly Field[] = [
@@ -1711,7 +1744,9 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   AgentProtection: decodeAgentProtection,
   AgentAction: decodeAgentAction,
   AgentInstance: decodeAgentInstance,
+  AgentHookSession: decodeAgentHookSession,
   AgentCoverage: decodeAgentCoverage,
+  AgentHooksChanged: decodeAgentHooksChanged,
   AgentProblem: decodeAgentProblem,
   AgentProfile: decodeAgentProfile,
   AgentProcess: decodeAgentProcess,

@@ -61,6 +61,7 @@ ROUTES: tuple[Route, ...] = (
     Route('GET', '/api/v1/agents/profiles/detail', 'agents.profile', ('owner',), 'AgentProfileDetail', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/agents/processes/{id}', 'agents.process', ('owner',), 'AgentProcess', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/agents/coverage', 'agents.coverage', ('owner',), 'AgentCoverage', many=True, changes=False, may_hold=False),
+    Route('POST', '/api/v1/agents/coverage/{id}/hooks', 'agents.set_hooks', ('owner',), 'AgentHooksChanged', many=False, changes=True, may_hold=True),
     Route('GET', '/api/v1/agents/unprotected', 'agents.unprotected', ('owner',), 'AgentUnprotectedRun', many=True, changes=False, may_hold=False),
     Route('POST', '/api/v1/agents/{id}/protection', 'agents.protect', ('owner',), 'Agent', many=False, changes=True, may_hold=True),
     Route('POST', '/api/v1/agents/{id}/forget', 'agents.forget', ('owner',), 'Agent', many=False, changes=True, may_hold=True),

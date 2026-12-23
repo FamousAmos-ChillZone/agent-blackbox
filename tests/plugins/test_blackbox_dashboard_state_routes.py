@@ -113,6 +113,7 @@ ROUTES = {
     "/api/v1/permissions/open-places/clear": (V1, "closing an accepted place again: applies at once (stricter)"),
     "/api/v1/permissions/restart-needed/stop": (V1, "stopping the person's running agent: held for them"),
     "/api/v1/agents/{id}/protection": (V1, "protecting an agent; switching it off is held for the person"),
+    "/api/v1/agents/coverage/{id}/hooks": (V1, "installing a coding agent's hooks; removing them is held (the old switch's judge)"),
     "/api/v1/agents/rescan": (V1, "looks for agents again (only adds protection)"),
     "/api/v1/threats/sync": (V1, "fetches the verified graph again (only adds protection)"),
     "/api/v1/settings": (V1, "lowering protection is held for the person"),
