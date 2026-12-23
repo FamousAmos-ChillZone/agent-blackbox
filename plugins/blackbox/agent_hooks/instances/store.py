@@ -22,7 +22,7 @@ from dataclasses import asdict, fields
 from pathlib import Path
 from typing import Iterable, Optional
 
-from ...kernel import constants
+from ...kernel import constants, protected_defaults
 from ...kernel.bounded_files import atomic_write, read_small_text
 from ...kernel.config import agent_activity
 from .model import Action, Instance, SeenRefusal
@@ -51,6 +51,12 @@ _FIELDS = {item.name for item in fields(Instance)}
 
 def folder() -> Path:
     return constants.blackbox_home() / "agent-hooks" / "instances"
+
+
+def timelines_folder() -> Path:
+    """Where each instance's timeline is kept: the kernel's one definition (``protected_defaults.AGENT_TIMELINES``),
+    which the hooks and the sandbox close to agents."""
+    return constants.blackbox_home().joinpath(*protected_defaults.AGENT_TIMELINES)
 
 
 def _action(row: object) -> Optional[Action]:
@@ -199,7 +205,7 @@ def flush() -> None:
 
 
 def _actions_path(key: str) -> Path:
-    return folder() / "actions" / (hashlib.sha256(key.encode("utf-8")).hexdigest()[:24] + ".jsonl")
+    return timelines_folder() / (hashlib.sha256(key.encode("utf-8")).hexdigest()[:24] + ".jsonl")
 
 
 def append_action(key: str, action: Action, count: int) -> None:
@@ -245,7 +251,7 @@ def _readable(lines: list[str]) -> list[Action]:
 
 def _timeline_files() -> list[Path]:
     try:
-        return sorted((folder() / "actions").glob("*.jsonl"))
+        return sorted(timelines_folder().glob("*.jsonl"))
     except OSError:
         return []
 

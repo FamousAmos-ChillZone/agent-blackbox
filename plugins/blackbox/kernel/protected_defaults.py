@@ -284,9 +284,15 @@ def private_store_paths(system: str = "") -> tuple[str, ...]:
 #: An agent reads its own record through the engine (v1), never from these files. Relative to ``blackbox_home()``.
 AGENT_RECORD_PLACES: tuple[str, ...] = ("agent-hooks/instances",)
 
+#: Below Blackbox's home: every agent's timeline and, when the person kept it, their prompts' text (one file per
+#: instance; only the dashboard writes them, ``agent_hooks.instances.store``). A built-in protected place: no agent
+#: reads another's, in any mode or layer (the 1.10 security sweep, finding 10).
+AGENT_TIMELINES = ("agent-hooks", "instances", "actions")
+
 
 __all__ = [
     "AGENT_RECORD_PLACES",
+    "AGENT_TIMELINES",
     "BROWSER_CREDENTIAL_STORES",
     "BROWSER_PROFILE_PLACES",
     "BROWSER_PROFILE_ROOTS",
