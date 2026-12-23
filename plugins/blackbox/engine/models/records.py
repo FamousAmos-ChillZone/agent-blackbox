@@ -21,6 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 
+from .notification_records import NotificationPolicy, NotificationPolicyChange
 from .shield_records import (
     FreezeStatus, ShieldOption, ShieldRow, ShieldSection, ShieldStatus, SshAccessStatus, SshControl, SshKey, SshLogin,
     SshNote, SshOrganisation, SshUnreadable,
@@ -153,7 +154,10 @@ class AskChoice:
 class Ask:
     """An agent asked for a permission it does not have; the person answers it. ``detail`` is text the
     person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to
-    suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none)."""
+    suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none).
+    The OWNER's alone ("" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it
+    can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in and File Shield's sentence for
+    the person (``text``: "Codex in ~/shop wants to use Docker.", the host or item asked for quoted and capped)."""
 
     id: str
     agent: str
@@ -165,6 +169,11 @@ class Ask:
     answers: tuple[AskChoice, ...] = ()
     default: str = ""
     project_choice: str = ""
+    name: str = ""
+    cost: str = ""
+    agent_name: str = ""
+    project: str = ""
+    text: str = ""
 
 
 @dataclass(frozen=True)
@@ -233,12 +242,15 @@ class Permission:
 
 @dataclass(frozen=True)
 class PermissionChange:
-    """Set one capability for some agents: tightening applies at once, loosening waits for the person."""
+    """Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports``
+    (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added
+    is a loosening."""
 
     capability: str
     mode: str = one_of("allow", "ask", "block")
     agents: tuple[str, ...] = ()
     project: Optional[str] = None
+    ports: tuple[int, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -289,19 +301,6 @@ class ThreatMatch:
 
 
 @dataclass(frozen=True)
-class NotificationPolicy:
-    """What reaches the person as notifications — the engine's notification policy's own switches: all of them
-    (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and
-    ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the
-    dashboard's notification page."""
-
-    enabled: bool = True
-    security: bool = True
-    lifecycle: bool = False
-    digest: bool = False
-
-
-@dataclass(frozen=True)
 class Settings:
     """The protection settings a client may read and set (sharing consent is not one: only the
     person gives it, never a client)."""
@@ -324,7 +323,7 @@ class SettingsChange:
 
     mode: Optional[str] = None
     block_severity: Optional[str] = None
-    notifications: Optional[NotificationPolicy] = None
+    notifications: Optional[NotificationPolicyChange] = None   # a field it leaves out stays as it is
     #: "off", "this-dashboard" or "on" (24 hours); each step up waits for the person (DEC-290).
     conversation_text: Optional[str] = None
     auto_attach: Optional[bool] = None   # protect new agents automatically; off waits for the person (protecting switch)

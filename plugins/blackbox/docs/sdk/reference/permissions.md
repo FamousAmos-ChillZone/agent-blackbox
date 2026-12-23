@@ -25,6 +25,7 @@ Example answer:
 ```json
 {
   "agent": "",
+  "agent_name": "",
   "answers": [
     {
       "choice": "once",
@@ -33,11 +34,15 @@ Example answer:
   ],
   "asked_at": 0,
   "capability": "",
+  "cost": "",
   "default": "",
   "detail": "",
   "id": "",
+  "name": "",
+  "project": "",
   "project_choice": "",
   "state": "waiting",
+  "text": "",
   "what": ""
 }
 ```
@@ -85,6 +90,7 @@ Example answer:
       "project_shown": ""
     }
   ],
+  "hooks_only_note": "",
   "loosening_note": "",
   "never": [
     {
@@ -128,6 +134,7 @@ Example answer:
       ],
       "name": "",
       "note": "",
+      "ports": false,
       "set_here": false,
       "unlocks": "",
       "when_blocked": ""
@@ -138,7 +145,8 @@ Example answer:
       "agent": "",
       "instance": "",
       "name": "",
-      "note": ""
+      "note": "",
+      "pid": 0
     }
   ],
   "rules": [
@@ -219,6 +227,7 @@ Example answer:
       "project_shown": ""
     }
   ],
+  "hooks_only_note": "",
   "loosening_note": "",
   "never": [
     {
@@ -262,6 +271,7 @@ Example answer:
       ],
       "name": "",
       "note": "",
+      "ports": false,
       "set_here": false,
       "unlocks": "",
       "when_blocked": ""
@@ -272,7 +282,8 @@ Example answer:
       "agent": "",
       "instance": "",
       "name": "",
-      "note": ""
+      "note": "",
+      "pid": 0
     }
   ],
   "rules": [
@@ -353,6 +364,7 @@ Example answer:
       "project_shown": ""
     }
   ],
+  "hooks_only_note": "",
   "loosening_note": "",
   "never": [
     {
@@ -396,6 +408,7 @@ Example answer:
       ],
       "name": "",
       "note": "",
+      "ports": false,
       "set_here": false,
       "unlocks": "",
       "when_blocked": ""
@@ -406,7 +419,145 @@ Example answer:
       "agent": "",
       "instance": "",
       "name": "",
-      "note": ""
+      "note": "",
+      "pid": 0
+    }
+  ],
+  "rules": [
+    {
+      "agent": "",
+      "mode": "block",
+      "permission": "",
+      "ports": [
+        0
+      ],
+      "project": "",
+      "project_shown": "",
+      "target": ""
+    }
+  ],
+  "sandbox_unavailable": "",
+  "scope_agent": "",
+  "scope_agents": [
+    {
+      "id": "",
+      "name": "",
+      "sandboxed": false
+    }
+  ],
+  "scope_project": "",
+  "scope_words": "",
+  "unread": [
+    {
+      "id": "",
+      "list": "permissions",
+      "text": "",
+      "why": ""
+    }
+  ]
+}
+```
+
+## `permissions.folders_set`
+
+`POST /api/v1/permissions/folders`
+
+Keep a folder from agents (no access, or read only) for an agent and/or a project: a new rule or a narrowing applies at once, a widening waits for the person; answers the card.
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
+- **Takes:** [FolderSet](records.md#folderset)
+- **Answers:** [PermissionCatalogue](records.md#permissioncatalogue)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `Idempotency-Key` | header | no | text | Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes. |
+
+Example answer:
+
+```json
+{
+  "always_blocked": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "always_on": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "folders": [
+    {
+      "access": "none",
+      "agent": "",
+      "path": "",
+      "path_shown": "",
+      "project": "",
+      "project_shown": ""
+    }
+  ],
+  "hooks_only_note": "",
+  "loosening_note": "",
+  "never": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "not_closed": [
+    {
+      "path": "",
+      "path_shown": "",
+      "refused": false
+    }
+  ],
+  "not_controllable": [
+    {
+      "name": "",
+      "permission": "",
+      "why": ""
+    }
+  ],
+  "open_places": [
+    {
+      "path": "",
+      "path_shown": "",
+      "refused": false
+    }
+  ],
+  "permissions": [
+    {
+      "applies": "now",
+      "applies_line": "",
+      "controllable": false,
+      "cost": "",
+      "default": "block",
+      "id": "",
+      "mode": "block",
+      "modes": [
+        ""
+      ],
+      "name": "",
+      "note": "",
+      "ports": false,
+      "set_here": false,
+      "unlocks": "",
+      "when_blocked": ""
+    }
+  ],
+  "restart_needed": [
+    {
+      "agent": "",
+      "instance": "",
+      "name": "",
+      "note": "",
+      "pid": 0
     }
   ],
   "rules": [
@@ -547,6 +698,7 @@ Example answer:
       "project_shown": ""
     }
   ],
+  "hooks_only_note": "",
   "loosening_note": "",
   "never": [
     {
@@ -590,6 +742,7 @@ Example answer:
       ],
       "name": "",
       "note": "",
+      "ports": false,
       "set_here": false,
       "unlocks": "",
       "when_blocked": ""
@@ -600,7 +753,8 @@ Example answer:
       "agent": "",
       "instance": "",
       "name": "",
-      "note": ""
+      "note": "",
+      "pid": 0
     }
   ],
   "rules": [
@@ -681,6 +835,7 @@ Example answer:
       "project_shown": ""
     }
   ],
+  "hooks_only_note": "",
   "loosening_note": "",
   "never": [
     {
@@ -724,6 +879,7 @@ Example answer:
       ],
       "name": "",
       "note": "",
+      "ports": false,
       "set_here": false,
       "unlocks": "",
       "when_blocked": ""
@@ -734,7 +890,8 @@ Example answer:
       "agent": "",
       "instance": "",
       "name": "",
-      "note": ""
+      "note": "",
+      "pid": 0
     }
   ],
   "rules": [
@@ -792,6 +949,7 @@ Example answer:
 ```json
 {
   "agent": "",
+  "agent_name": "",
   "answers": [
     {
       "choice": "once",
@@ -800,11 +958,15 @@ Example answer:
   ],
   "asked_at": 0,
   "capability": "",
+  "cost": "",
   "default": "",
   "detail": "",
   "id": "",
+  "name": "",
+  "project": "",
   "project_choice": "",
   "state": "waiting",
+  "text": "",
   "what": ""
 }
 ```
@@ -826,6 +988,7 @@ Example answer:
   "items": [
     {
       "agent": "",
+      "agent_name": "",
       "answers": [
         {
           "choice": "once",
@@ -834,11 +997,15 @@ Example answer:
       ],
       "asked_at": 0,
       "capability": "",
+      "cost": "",
       "default": "",
       "detail": "",
       "id": "",
+      "name": "",
+      "project": "",
       "project_choice": "",
       "state": "waiting",
+      "text": "",
       "what": ""
     }
   ],
@@ -922,6 +1089,7 @@ Example answer:
       "project_shown": ""
     }
   ],
+  "hooks_only_note": "",
   "loosening_note": "",
   "never": [
     {
@@ -965,6 +1133,7 @@ Example answer:
       ],
       "name": "",
       "note": "",
+      "ports": false,
       "set_here": false,
       "unlocks": "",
       "when_blocked": ""
@@ -975,7 +1144,8 @@ Example answer:
       "agent": "",
       "instance": "",
       "name": "",
-      "note": ""
+      "note": "",
+      "pid": 0
     }
   ],
   "rules": [

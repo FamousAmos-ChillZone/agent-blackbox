@@ -334,19 +334,24 @@ A companion app's signed answer to a held change (the proof is made with its pai
 
 ## Ask
 
-An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none).
+An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none). The OWNER's alone ("" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in and File Shield's sentence for the person (``text``: "Codex in ~/shop wants to use Docker.", the host or item asked for quoted and capped).
 
 | Field | Type | Always there |
 |---|---|---|
 | `agent` | text | yes |
+| `agent_name` | text | no |
 | `answers` | list of [AskChoice](records.md#askchoice) | no |
 | `asked_at` | number | no |
 | `capability` | text | yes |
+| `cost` | text | no |
 | `default` | text | no |
 | `detail` | text | no |
 | `id` | text | yes |
+| `name` | text | no |
+| `project` | text | no |
 | `project_choice` | text | no |
 | `state` | `waiting` \| `allowed` \| `denied` \| `expired` | no |
+| `text` | text | no |
 | `what` | text | no |
 
 ## AskAnswer
@@ -434,7 +439,7 @@ The automatic block of addresses that fail to log in: on or off, after how many 
 
 ## CataloguePermission
 
-One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` "now" or "after restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``.
+One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` "now" or "after restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``. ``ports``: it takes a list of ports (``local-ports``: the localhost ports still reachable while it is blocked, set with ``PermissionChange.ports``).
 
 | Field | Type | Always there |
 |---|---|---|
@@ -448,6 +453,7 @@ One permission as the card sets it: what it unlocks, what the agent meets while 
 | `modes` | list of text | no |
 | `name` | text | yes |
 | `note` | text | no |
+| `ports` | true or false | no |
 | `set_here` | true or false | no |
 | `unlocks` | text | no |
 | `when_blocked` | text | no |
@@ -486,6 +492,22 @@ One turn of the conversation around a finding.
 |---|---|---|
 | `role` | `user` \| `assistant` \| `system` \| `tool` | no |
 | `text` | text | no |
+
+## DeliveredCursor
+
+Where the delivered cursor is now: it moves forward only, and never past the feed's top.
+
+| Field | Type | Always there |
+|---|---|---|
+| `delivered` | whole number | no |
+
+## DeliveredMark
+
+The feed is shown up to *seq*.
+
+| Field | Type | Always there |
+|---|---|---|
+| `seq` | whole number | yes |
 
 ## DiskUse
 
@@ -638,6 +660,17 @@ A folder kept from agents in one scope: ``none`` (no read, no write) or ``read``
 | `project` | text | no |
 | `project_shown` | text | no |
 
+## FolderSet
+
+Keep a folder from agents in one scope (``agent`` and/or ``project``; "" = every one): ``none`` (no read, no write) or ``read`` (read only). A new rule and a narrowing (read -> none) apply at once; a widening (none -> read) waits for the person.
+
+| Field | Type | Always there |
+|---|---|---|
+| `access` | `none` \| `read` | yes |
+| `agent` | text | no |
+| `path` | text | yes |
+| `project` | text | no |
+
 ## Freeze
 
 Freeze this machine now, at the trusted level: only approved SSH keys and the organisation's addresses stay reachable, and the person can lift it themselves (``shields.network.unfreeze``, which waits for them). *reason* is shown with the freeze ("" says it was frozen by the person); *auto_release_seconds* lifts it by itself after that long (0 never). A full freeze, which only the organisation can lift, is never a client's.
@@ -710,6 +743,15 @@ A prompt the person chose to keep (``agent_activity.record_prompt_text``), as on
 | `instance` | text | yes |
 | `text` | text | no |
 
+## LeaseRequest
+
+*holder* (the app's name, at most 40 characters) shows the notifications for the next *seconds* (at most 120; renew before it runs out; 0 gives the lease up). The plugin's own notifier is silent meanwhile.
+
+| Field | Type | Always there |
+|---|---|---|
+| `holder` | text | yes |
+| `seconds` | number | no |
+
 ## ListSizeAcceptance
 
 Accept a public list's new size (that waits for the person); answers every list.
@@ -752,16 +794,118 @@ Which programs talk to the internet now: bytes per second in and out (internet, 
 | `reason` | text | no |
 | `taken_at` | number | no |
 
-## NotificationPolicy
+## Notice
 
-What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page.
+One notification, as Blackbox words it. ``title`` and ``body`` are lock-screen safe (which agent, what it did, Blackbox's verdict — never a path, a command, a prompt or an address); ``detail`` is the finding's own redacted title, for inside an app or when the person turned details on. ``at``: when it happened (unix seconds). ``category``: security, lifecycle, digest or watched; ``level``: info, warning or critical. ``deliver`` is false when the policy holds it back from the screen, ``held`` says why (quiet-hours, muted, rate; "" when it is shown); ``delivery`` is what the plugin's own notifier made of it (delivered, fallback, not-shown; "" when it did not take it).
 
 | Field | Type | Always there |
 |---|---|---|
+| `agent` | text | no |
+| `agent_name` | text | no |
+| `at` | number | no |
+| `body` | text | no |
+| `category` | text | no |
+| `deliver` | true or false | no |
+| `delivery` | text | no |
+| `detail` | text | no |
+| `held` | text | no |
+| `id` | text | yes |
+| `instance` | text | no |
+| `kind` | text | no |
+| `level` | text | no |
+| `project` | text | no |
+| `seq` | whole number | no |
+| `title` | text | no |
+
+## NotificationDelivery
+
+What became of one notification: ``outcome`` delivered (the system's notification centre took it), fallback (through the system's script notifier) or not-shown; ``detail`` says it in one plain sentence.
+
+| Field | Type | Always there |
+|---|---|---|
+| `detail` | text | no |
+| `outcome` | text | no |
+
+## NotificationFeed
+
+The feed after a cursor, oldest first: ``top`` is the newest notice's ``seq``, ``delivered`` the cursor up to which a deliverer showed it, ``holder`` who holds the delivery lease ("" when the plugin's own notifier delivers).
+
+| Field | Type | Always there |
+|---|---|---|
+| `delivered` | whole number | no |
+| `holder` | text | no |
+| `notices` | list of [Notice](records.md#notice) | no |
+| `top` | whole number | no |
+
+## NotificationLease
+
+The lease after a claim: who holds it ("" when given up), the seconds granted, when it runs out (unix seconds; none when given up) and the feed's delivered cursor, where the holder starts showing.
+
+| Field | Type | Always there |
+|---|---|---|
+| `delivered` | whole number | no |
+| `holder` | text | no |
+| `seconds` | number | no |
+| `until` | number or null | no |
+
+## NotificationPolicy
+
+The notification policy, whole: all notices, security (on by default), an agent starting and ending, a session summary (also every ``digest_minutes`` while it runs), a new file in a watched folder, the finding's own title (``details``), quiet hours ("HH:MM-HH:MM": only critical security notices), the most a minute from each source, the agents never shown. Set by ``NotificationPolicyChange``: notices off or an agent muted waits for the person.
+
+| Field | Type | Always there |
+|---|---|---|
+| `details` | true or false | no |
 | `digest` | true or false | no |
+| `digest_minutes` | whole number | no |
 | `enabled` | true or false | no |
 | `lifecycle` | true or false | no |
+| `muted_agents` | list of text | no |
+| `per_minute` | whole number | no |
+| `quiet_hours` | text | no |
 | `security` | true or false | no |
+| `watched` | true or false | no |
+
+## NotificationPolicyChange
+
+A change of the notification policy: each field left out stays as it is. Turning ``enabled`` or ``security`` off, or muting an agent, tells the person less about threats: that waits for the person. ``muted_agents`` is the whole list of agent ids never shown; ``quiet_hours`` "HH:MM-HH:MM" (local time, "" none: only critical security notices are shown then); ``per_minute`` 1 to 60 from each source; ``digest_minutes`` 0 to 720.
+
+| Field | Type | Always there |
+|---|---|---|
+| `details` | true or false or null | no |
+| `digest` | true or false or null | no |
+| `digest_minutes` | whole number or null | no |
+| `enabled` | true or false or null | no |
+| `lifecycle` | true or false or null | no |
+| `muted_agents` | list of text or null | no |
+| `per_minute` | whole number or null | no |
+| `quiet_hours` | text or null | no |
+| `security` | true or false or null | no |
+| `watched` | true or false or null | no |
+
+## NotificationTest
+
+One harmless notification handed to the system now: ``sent`` only when the system took it, what became of it and the notifier's state after.
+
+| Field | Type | Always there |
+|---|---|---|
+| `delivery` | [NotificationDelivery](records.md#notificationdelivery) | no |
+| `notifier` | [NotifierState](records.md#notifierstate) | no |
+| `sent` | true or false | no |
+
+## NotifierState
+
+The plugin's own notifier on this machine. ``kind``: app (Blackbox's notifier app), fallback (the system's script notifier) or none; ``available``: a notice reaches the screen from it; ``permission``: authorized, denied, not-determined or unknown; ``detail``: one plain sentence for the person. ``settings`` / ``settings_label``: the link that opens the system's notification settings for Blackbox and its button's words ("" when there is nothing to change there). ``can_ask``: the system has not asked the person yet and Blackbox may ask now (``allow``, from the person's click). ``screen_hidden``: the screen is shared or mirrored, so a notification waits in the notification centre.
+
+| Field | Type | Always there |
+|---|---|---|
+| `available` | true or false | no |
+| `can_ask` | true or false | no |
+| `detail` | text | no |
+| `kind` | text | no |
+| `permission` | text | no |
+| `screen_hidden` | true or false | no |
+| `settings` | text | no |
+| `settings_label` | text | no |
 
 ## OpenInSandbox
 
@@ -803,13 +947,14 @@ One capability's setting for an agent (or every agent) and a project (or every p
 
 ## PermissionCatalogue
 
-The permissions card for one scope (``scope_words``: "every agent", or the agent and/or project it shows).
+The permissions card for one scope (``scope_words``: "every agent", or the agent and/or project it shows). ``hooks_only_note``: what applies to an agent outside the sandbox (only its hooks), as File Shield words it.
 
 | Field | Type | Always there |
 |---|---|---|
 | `always_blocked` | list of [NamedRule](records.md#namedrule) | no |
 | `always_on` | list of [NamedRule](records.md#namedrule) | no |
 | `folders` | list of [FolderRule](records.md#folderrule) | no |
+| `hooks_only_note` | text | no |
 | `loosening_note` | text | no |
 | `never` | list of [NamedRule](records.md#namedrule) | no |
 | `not_closed` | list of [OpenPlace](records.md#openplace) | no |
@@ -827,13 +972,14 @@ The permissions card for one scope (``scope_words``: "every agent", or the agent
 
 ## PermissionChange
 
-Set one capability for some agents: tightening applies at once, loosening waits for the person.
+Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports`` (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added is a loosening.
 
 | Field | Type | Always there |
 |---|---|---|
 | `agents` | list of text | no |
 | `capability` | text | yes |
 | `mode` | `allow` \| `ask` \| `block` | yes |
+| `ports` | list of whole number | no |
 | `project` | text or null | no |
 
 ## PermissionClear
@@ -947,7 +1093,7 @@ Lock or unlock remote access, and/or switch the automatic block on or off (unloc
 
 ## RestartNeeded
 
-A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones.
+A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones. ``pid``: its process, when the agent tracker knows it (None when not).
 
 | Field | Type | Always there |
 |---|---|---|
@@ -955,6 +1101,7 @@ A running agent that still has its old sandbox permissions: stopping it lets it 
 | `instance` | text | yes |
 | `name` | text | no |
 | `note` | text | no |
+| `pid` | whole number or null | no |
 
 ## SandboxAgent
 
@@ -1060,12 +1207,12 @@ The settings to change; a field left out stays as it is. Lowering protection wai
 | `conversation_text` | text or null | no |
 | `history_days` | whole number or null | no |
 | `mode` | text or null | no |
-| `notifications` | [NotificationPolicy](records.md#notificationpolicy) or null | no |
+| `notifications` | [NotificationPolicyChange](records.md#notificationpolicychange) or null | no |
 | `record_prompt_text` | true or false or null | no |
 
 ## ShieldEvent
 
-One event of a shield's local report (the shields screen's events): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. A LIST never serves the person's request: ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until its prose is built without it). ``event_id``: the event's one id (``shields.event_id``: derived from the event, never its place); the one-event read takes it.
+One event of a shield's local report (the shields screen's events): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. A LIST never serves the person's request: ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until its prose is built without it). ``event_id``: the event's one id (``shields.event_id``: derived from the event, never its place); the one-event read takes it. ``sandbox``: a Playground test, read from the sandbox's own logs (the old page's ``"sandbox": true``, its SANDBOX tag) — only to the owner while sandbox mode is on (the list, and the one-event read by the id the list gave); never a real event.
 
 | Field | Type | Always there |
 |---|---|---|
@@ -1077,6 +1224,7 @@ One event of a shield's local report (the shields screen's events): what happene
 | `identifier` | text | yes |
 | `logo` | text | no |
 | `outcome` | text | no |
+| `sandbox` | true or false | no |
 | `session` | [ShieldEventSession](records.md#shieldeventsession) | no |
 | `severity` | text | no |
 | `story` | text | no |

@@ -130,6 +130,11 @@ const ASK_FIELDS: readonly Field[] = [
   ["answers", () => [], decodeAskChoice],
   ["default", () => ""],
   ["project_choice", () => ""],
+  ["name", () => ""],
+  ["cost", () => ""],
+  ["agent_name", () => ""],
+  ["project", () => ""],
+  ["text", () => ""],
 ];
 
 export function decodeAsk(body: unknown): m.Ask {
@@ -203,6 +208,7 @@ const PERMISSIONCHANGE_FIELDS: readonly Field[] = [
   ["mode", null],
   ["agents", () => []],
   ["project", () => null],
+  ["ports", () => []],
 ];
 
 export function decodePermissionChange(body: unknown): m.PermissionChange {
@@ -416,6 +422,12 @@ const NOTIFICATIONPOLICY_FIELDS: readonly Field[] = [
   ["security", () => true],
   ["lifecycle", () => false],
   ["digest", () => false],
+  ["watched", () => true],
+  ["details", () => false],
+  ["quiet_hours", () => ""],
+  ["per_minute", () => 6],
+  ["muted_agents", () => []],
+  ["digest_minutes", () => 0],
 ];
 
 export function decodeNotificationPolicy(body: unknown): m.NotificationPolicy {
@@ -440,7 +452,7 @@ export function decodeSettings(body: unknown): m.Settings {
 const SETTINGSCHANGE_FIELDS: readonly Field[] = [
   ["mode", () => null],
   ["block_severity", () => null],
-  ["notifications", () => null, decodeNotificationPolicy],
+  ["notifications", () => null, decodeNotificationPolicyChange],
   ["conversation_text", () => null],
   ["auto_attach", () => null],
   ["record_prompt_text", () => null],
@@ -916,6 +928,7 @@ const SHIELDEVENT_FIELDS: readonly Field[] = [
   ["facts", () => [], decodeShieldEventFact],
   ["timeline", () => [], decodeShieldEventStep],
   ["event_id", () => ""],
+  ["sandbox", () => false],
 ];
 
 export function decodeShieldEvent(body: unknown): m.ShieldEvent {
@@ -1077,6 +1090,7 @@ const CATALOGUEPERMISSION_FIELDS: readonly Field[] = [
   ["applies_line", () => ""],
   ["controllable", () => true],
   ["note", () => ""],
+  ["ports", () => false],
 ];
 
 export function decodeCataloguePermission(body: unknown): m.CataloguePermission {
@@ -1136,6 +1150,7 @@ const RESTARTNEEDED_FIELDS: readonly Field[] = [
   ["agent", () => ""],
   ["name", () => ""],
   ["note", () => ""],
+  ["pid", () => null],
 ];
 
 export function decodeRestartNeeded(body: unknown): m.RestartNeeded {
@@ -1180,6 +1195,7 @@ const PERMISSIONCATALOGUE_FIELDS: readonly Field[] = [
   ["never", () => [], decodeNamedRule],
   ["not_controllable", () => [], decodeNamedRule],
   ["scope_agents", () => [], decodeScopeAgent],
+  ["hooks_only_note", () => ""],
 ];
 
 export function decodePermissionCatalogue(body: unknown): m.PermissionCatalogue {
@@ -1196,6 +1212,17 @@ const PERMISSIONCLEAR_FIELDS: readonly Field[] = [
 
 export function decodePermissionClear(body: unknown): m.PermissionClear {
   return decodeWith(body, "PermissionClear", PERMISSIONCLEAR_FIELDS) as unknown as m.PermissionClear;
+}
+
+const FOLDERSET_FIELDS: readonly Field[] = [
+  ["path", null],
+  ["access", null],
+  ["agent", () => ""],
+  ["project", () => ""],
+];
+
+export function decodeFolderSet(body: unknown): m.FolderSet {
+  return decodeWith(body, "FolderSet", FOLDERSET_FIELDS) as unknown as m.FolderSet;
 }
 
 const FOLDERCLEAR_FIELDS: readonly Field[] = [
@@ -1520,6 +1547,127 @@ export function decodeShieldSettingsChange(body: unknown): m.ShieldSettingsChang
   return decodeWith(body, "ShieldSettingsChange", SHIELDSETTINGSCHANGE_FIELDS) as unknown as m.ShieldSettingsChange;
 }
 
+const NOTIFICATIONPOLICYCHANGE_FIELDS: readonly Field[] = [
+  ["enabled", () => null],
+  ["security", () => null],
+  ["lifecycle", () => null],
+  ["digest", () => null],
+  ["watched", () => null],
+  ["details", () => null],
+  ["quiet_hours", () => null],
+  ["per_minute", () => null],
+  ["muted_agents", () => null],
+  ["digest_minutes", () => null],
+];
+
+export function decodeNotificationPolicyChange(body: unknown): m.NotificationPolicyChange {
+  return decodeWith(body, "NotificationPolicyChange", NOTIFICATIONPOLICYCHANGE_FIELDS) as unknown as m.NotificationPolicyChange;
+}
+
+const NOTICE_FIELDS: readonly Field[] = [
+  ["id", null],
+  ["seq", () => 0],
+  ["at", () => 0.0],
+  ["category", () => ""],
+  ["kind", () => ""],
+  ["level", () => ""],
+  ["title", () => ""],
+  ["body", () => ""],
+  ["detail", () => ""],
+  ["agent", () => ""],
+  ["agent_name", () => ""],
+  ["instance", () => ""],
+  ["project", () => ""],
+  ["deliver", () => true],
+  ["held", () => ""],
+  ["delivery", () => ""],
+];
+
+export function decodeNotice(body: unknown): m.Notice {
+  return decodeWith(body, "Notice", NOTICE_FIELDS) as unknown as m.Notice;
+}
+
+const NOTIFICATIONFEED_FIELDS: readonly Field[] = [
+  ["top", () => 0],
+  ["delivered", () => 0],
+  ["holder", () => ""],
+  ["notices", () => [], decodeNotice],
+];
+
+export function decodeNotificationFeed(body: unknown): m.NotificationFeed {
+  return decodeWith(body, "NotificationFeed", NOTIFICATIONFEED_FIELDS) as unknown as m.NotificationFeed;
+}
+
+const LEASEREQUEST_FIELDS: readonly Field[] = [
+  ["holder", null],
+  ["seconds", () => 0.0],
+];
+
+export function decodeLeaseRequest(body: unknown): m.LeaseRequest {
+  return decodeWith(body, "LeaseRequest", LEASEREQUEST_FIELDS) as unknown as m.LeaseRequest;
+}
+
+const NOTIFICATIONLEASE_FIELDS: readonly Field[] = [
+  ["holder", () => ""],
+  ["seconds", () => 0.0],
+  ["until", () => null],
+  ["delivered", () => 0],
+];
+
+export function decodeNotificationLease(body: unknown): m.NotificationLease {
+  return decodeWith(body, "NotificationLease", NOTIFICATIONLEASE_FIELDS) as unknown as m.NotificationLease;
+}
+
+const DELIVEREDMARK_FIELDS: readonly Field[] = [
+  ["seq", null],
+];
+
+export function decodeDeliveredMark(body: unknown): m.DeliveredMark {
+  return decodeWith(body, "DeliveredMark", DELIVEREDMARK_FIELDS) as unknown as m.DeliveredMark;
+}
+
+const DELIVEREDCURSOR_FIELDS: readonly Field[] = [
+  ["delivered", () => 0],
+];
+
+export function decodeDeliveredCursor(body: unknown): m.DeliveredCursor {
+  return decodeWith(body, "DeliveredCursor", DELIVEREDCURSOR_FIELDS) as unknown as m.DeliveredCursor;
+}
+
+const NOTIFIERSTATE_FIELDS: readonly Field[] = [
+  ["kind", () => "none"],
+  ["available", () => false],
+  ["permission", () => "unknown"],
+  ["detail", () => ""],
+  ["settings", () => ""],
+  ["settings_label", () => ""],
+  ["can_ask", () => false],
+  ["screen_hidden", () => false],
+];
+
+export function decodeNotifierState(body: unknown): m.NotifierState {
+  return decodeWith(body, "NotifierState", NOTIFIERSTATE_FIELDS) as unknown as m.NotifierState;
+}
+
+const NOTIFICATIONDELIVERY_FIELDS: readonly Field[] = [
+  ["outcome", () => "not-shown"],
+  ["detail", () => ""],
+];
+
+export function decodeNotificationDelivery(body: unknown): m.NotificationDelivery {
+  return decodeWith(body, "NotificationDelivery", NOTIFICATIONDELIVERY_FIELDS) as unknown as m.NotificationDelivery;
+}
+
+const NOTIFICATIONTEST_FIELDS: readonly Field[] = [
+  ["sent", () => false],
+  ["delivery", () => decodeNotificationDelivery({}), decodeNotificationDelivery],
+  ["notifier", () => decodeNotifierState({}), decodeNotifierState],
+];
+
+export function decodeNotificationTest(body: unknown): m.NotificationTest {
+  return decodeWith(body, "NotificationTest", NOTIFICATIONTEST_FIELDS) as unknown as m.NotificationTest;
+}
+
 /** Each record's decoder, by the record's name (a route's `response`). */
 export const DECODERS: Record<string, (body: unknown) => unknown> = {
   Health: decodeHealth,
@@ -1609,6 +1757,7 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   ScopeAgent: decodeScopeAgent,
   PermissionCatalogue: decodePermissionCatalogue,
   PermissionClear: decodePermissionClear,
+  FolderSet: decodeFolderSet,
   FolderClear: decodeFolderClear,
   OpenPlaceChange: decodeOpenPlaceChange,
   AgentStop: decodeAgentStop,
@@ -1640,4 +1789,14 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   ShieldSettingUnread: decodeShieldSettingUnread,
   ShieldSettingsForm: decodeShieldSettingsForm,
   ShieldSettingsChange: decodeShieldSettingsChange,
+  NotificationPolicyChange: decodeNotificationPolicyChange,
+  Notice: decodeNotice,
+  NotificationFeed: decodeNotificationFeed,
+  LeaseRequest: decodeLeaseRequest,
+  NotificationLease: decodeNotificationLease,
+  DeliveredMark: decodeDeliveredMark,
+  DeliveredCursor: decodeDeliveredCursor,
+  NotifierState: decodeNotifierState,
+  NotificationDelivery: decodeNotificationDelivery,
+  NotificationTest: decodeNotificationTest,
 };

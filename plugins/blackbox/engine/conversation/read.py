@@ -148,23 +148,36 @@ def kept_prompt(instance: str, entry: str, *, asker: Asker) -> models.KeptPrompt
     return models.KeptPrompt(instance=instance, entry=entry, at=at, text=text)
 
 
-def shield_event(shield_id: str, event: str, *, asker: Asker) -> models.ShieldEvent:
+def shield_event(shield_id: str, event: str, *, asker: Asker, playground: bool = False) -> models.ShieldEvent:
     """One event of *shield_id*'s report by its ``event_id`` (``shields.event_id``), WHOLE: the person's request
     (``asked``) and the story that quotes it, which a list never serves. Through the same order as a finding's
     conversation: the caller, the switch, the event (404 when the shield has no event by that id), the audit row
-    first (kind ``shield-event``: the shield and the event id, never the text), then the answer."""
-    from ... import shields
+    first (kind ``shield-event``: the shield and the event id, never the text), then the answer. *playground* (the
+    owner's read while sandbox mode is on; the caller decides both, as for the list): an id no real event has is
+    looked for among the Playground's tests too (the sandbox's own logs), and one found is marked ``sandbox``; its
+    audit row still goes to the real log, where the person sees every read."""
+    from ... import audit
     from .. import readings
     refused = _allowed(asker)
     if refused is not None:
         raise refused
-    found = next((each for each in (shields.events(shield_id) if shield_id and event else ())
-                  if shields.event_id(shield_id, each) == event), None)
+    found, sandbox = _event_by_id(shield_id, event), False
+    if found is None and playground:
+        with audit.sandbox_run():
+            found, sandbox = _event_by_id(shield_id, event), True
     if found is None:
         raise Refused(404, "not_found", "no event of that shield by that id")
     if not _audited({"shield": shield_id, "event": event, "kind": "shield-event"}, asker):
         raise Refused(503, "engine_unavailable", _UNRECORDED_WORDS)
-    return readings.shield_event_record(found, shield_id, whole=True)
+    return readings.shield_event_record(found, shield_id, whole=True, sandbox=sandbox)
+
+
+def _event_by_id(shield_id: str, event: str) -> Any:
+    """*shield_id*'s event (``shields.ShieldEvent``) whose ``event_id`` is *event*, in the logs this block reads
+    (the real ones, or the sandbox's inside ``audit.sandbox_run``); None when none is."""
+    from ... import shields
+    return next((each for each in (shields.events(shield_id) if shield_id and event else ())
+                 if shields.event_id(shield_id, each) == event), None)
 
 
 __all__ = ["MAX_ARGUMENTS", "READ_EVENT", "REPEAT_SECONDS", "Asker", "Refused", "finding_conversation", "kept_prompt",

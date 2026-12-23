@@ -133,8 +133,9 @@ def test_the_settings_read_back_and_audit_is_held_then_applied_once(v1):
     headers = _owner(v1)
     assert v1.client.post("/api/v1/settings", headers=headers, json={"mode": "block"}).status_code == 200
     read = v1.client.get("/api/v1/settings", headers=headers).json()
-    assert read["mode"] == "block" and read["notifications"] == {"enabled": True, "security": True,
-                                                                  "lifecycle": False, "digest": False}
+    assert read["mode"] == "block" and read["notifications"] == {
+        "enabled": True, "security": True, "lifecycle": False, "digest": False, "watched": True, "details": False,
+        "quiet_hours": "", "per_minute": 6, "muted_agents": [], "digest_minutes": 0}   # the whole policy (DEC-298)
     held = v1.client.post("/api/v1/settings", headers=headers, json={"mode": "audit"})
     assert held.status_code == 428 and v1.client.get("/api/v1/settings", headers=headers).json()["mode"] == "block"
     assert approvals.STORE.approve_confirmed(held.json()["approval"]["id"])
@@ -149,7 +150,8 @@ def test_a_notification_change_keeps_the_rest_and_security_off_is_held(v1):
     assert settings.write_settings({"notifications": {**notify.read_policy().as_json(), "quiet_hours": "22:00-07:00"}})["ok"]
     headers = _owner(v1)
     on = {"enabled": True, "security": True, "lifecycle": True, "digest": False}
-    assert v1.client.post("/api/v1/settings", headers=headers, json={"notifications": on}).json()["notifications"] == on
+    answer = v1.client.post("/api/v1/settings", headers=headers, json={"notifications": on}).json()["notifications"]
+    assert {key: answer[key] for key in on} == on and answer["quiet_hours"] == "22:00-07:00"
     assert notify.read_policy().quiet_hours == "22:00-07:00"   # what v1 does not name is kept
     off = v1.client.post("/api/v1/settings", headers=headers, json={"notifications": {**on, "security": False}})
     assert off.status_code == 428 and notify.read_policy().security is True

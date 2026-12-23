@@ -57,7 +57,8 @@ def _catalogue(call: Call) -> Any:
 
 
 def _shield_events(call: Call) -> Any:
-    found = call.front.shield_events(call.ident)
+    # The Playground's tests go to the owner only (the route is the owner's; said here too, so no other scope gets them).
+    found = call.front.shield_events(call.ident, playground=call.caller.scope == engine.contract.OWNER)
     if found is None:
         return answers.error(call.request, 404, "not_found", "no such shield")
     return answers.page(viewed(call, found, engine.viewer.shield_event), None)
@@ -68,6 +69,7 @@ FILE_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for name,
     "permissions.catalogue": _catalogue,
     "permissions.held_back": lambda call: answers.page(call.front.asks.held_back(), None),
     "permissions.clear": lambda call: outcome(call, call.front.permission_clear(record(call, engine.models.PermissionClear))),
+    "permissions.folders_set": lambda call: outcome(call, call.front.folder_set(record(call, engine.models.FolderSet))),
     "permissions.folders_clear": lambda call: outcome(call, call.front.folder_clear(record(call, engine.models.FolderClear))),
     "permissions.open_place_accept": lambda call: outcome(call, call.front.open_place_accept(record(call, engine.models.OpenPlaceChange))),
     "permissions.open_place_clear": lambda call: outcome(call, call.front.open_place_clear(record(call, engine.models.OpenPlaceChange))),

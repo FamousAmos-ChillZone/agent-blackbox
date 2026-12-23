@@ -9,10 +9,11 @@ Usage::
     shield_settings("network-shield")                   # -> models.ShieldSettingsForm | None (no such shield)
     update_shield_settings("network-shield", models.ShieldSettingsChange(enabled=True))   # -> Outcome | None
 
-Only what v1 names is written (mode, block severity, the four notification switches): the sharing switch is never
-one (DEC-275), so a v1 change can not opt the person in. A notification change keeps every part of the saved policy
-it does not name (mutes, quiet hours). Turning protection down — Audit, a higher block severity, security notices
-off, an agent no longer protected — is held for the person.
+Only what v1 names is written (mode, block severity, the notification policy's fields): the sharing switch is never
+one (DEC-275), so a v1 change can not opt the person in. The notification policy is read whole; a change of it keeps
+every field it does not name, and is checked by ``notify``'s own validator before it is judged (a malformed one is
+refused, never held). Turning protection down — Audit, a higher block severity, notices or security notices off, an
+agent muted, an agent no longer protected — is held for the person (the notifications judge is ``notify``'s).
 
 A shield's settings form is exactly what the dashboard's Settings draws for it (``shields.settings_view``), and its
 change is the dashboard's own Save of that shield's section (``{"shields": {id: section}}`` naming only what changes),
@@ -28,7 +29,9 @@ from .changes import Outcome, through_approvals
 
 SETTINGS_ROUTE = "/api/settings"
 AGENTS_ROUTE = "/api/agents/protection"
-NOTIFICATION_SWITCHES = ("enabled", "security", "lifecycle", "digest")
+#: The notification policy's fields, as ``models.NotificationPolicy`` and ``notify.Policy`` both name them.
+NOTIFICATION_FIELDS = ("enabled", "security", "lifecycle", "digest", "watched", "details", "quiet_hours", "per_minute",
+                       "muted_agents", "digest_minutes")
 
 
 class NotRead(Exception):
@@ -48,8 +51,8 @@ def settings() -> models.Settings:
     policy = notify.read_policy()
     from . import conversation
     return models.Settings(mode=view["mode"], block_severity=view["block_severity"],
-                           notifications=models.NotificationPolicy(
-                               **{name: bool(getattr(policy, name)) for name in NOTIFICATION_SWITCHES}),
+                           notifications=models.NotificationPolicy(**{name: getattr(policy, name)
+                                                                      for name in NOTIFICATION_FIELDS}),
                            conversation_text=conversation.serving(), conversation_text_until=conversation.on_until(),
                            auto_attach=view["auto_attach"] if isinstance(view.get("auto_attach"), bool) else None,
                            record_prompt_text=(view.get("agent_activity") or {}).get("record_prompt_text") is True,
@@ -61,8 +64,10 @@ def _settings_payload(change: models.SettingsChange) -> dict[str, Any]:
     payload: dict[str, Any] = {name: value for name, value in (("mode", change.mode),
                                                                 ("block_severity", change.block_severity)) if value}
     if change.notifications is not None:
+        named = {name: getattr(change.notifications, name) for name in NOTIFICATION_FIELDS}
         payload["notifications"] = {**notify.read_policy().as_json(),
-                                    **{name: getattr(change.notifications, name) for name in NOTIFICATION_SWITCHES}}
+                                    **{name: list(value) if isinstance(value, tuple) else value
+                                       for name, value in named.items() if value is not None}}
     if change.conversation_text is not None:   # the section's own validator refuses any other word (DEC-290)
         payload["conversation_text"] = {"serve": change.conversation_text}
     if change.auto_attach is not None:   # off is a protecting switch the approvals judge holds for the person
@@ -99,9 +104,12 @@ def protect_all() -> models.AgentProtectAll:
 
 
 def update_settings(change: models.SettingsChange) -> Outcome:
-    from .. import shields
+    from .. import notify, shields
     from ..kernel import settings as saved
     payload = _settings_payload(change)
+    problems = notify.policy_problems(payload["notifications"]) if "notifications" in payload else []
+    if problems:   # WHY before the judge: a mute of an agent there is not would otherwise wait for the person first
+        return Outcome(problems=tuple(problems))
 
     def apply() -> models.Settings:
         from . import conversation
@@ -241,7 +249,7 @@ def accept_listing() -> Outcome:
 __all__ = [
     "ACCEPT_LISTING_ROUTE",
     "AGENTS_ROUTE",
-    "NOTIFICATION_SWITCHES",
+    "NOTIFICATION_FIELDS",
     "SETTINGS_ROUTE",
     "STOP_ROUTE",
     "NotApplied",

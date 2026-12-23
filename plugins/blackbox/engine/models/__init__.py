@@ -72,12 +72,25 @@ from .network_records import (
     SystemStatus,
     Unfreeze,
 )
+from .notification_records import (
+    DeliveredCursor,
+    DeliveredMark,
+    LeaseRequest,
+    Notice,
+    NotificationDelivery,
+    NotificationFeed,
+    NotificationLease,
+    NotificationPolicyChange,
+    NotificationTest,
+    NotifierState,
+)
 from .permission_records import (
     AgentStop,
     AskHeldBack,
     CataloguePermission,
     FolderClear,
     FolderRule,
+    FolderSet,
     NamedRule,
     OpenPlace,
     OpenPlaceChange,
@@ -161,12 +174,15 @@ MODELS.update({model.__name__: model for model in (   # the File Shield page's r
 MODELS.update({model.__name__: model for model in (   # the permissions card's records (A2 F2)
     AskHeldBack,
     CataloguePermission, PermissionRule, FolderRule, UnreadRule, OpenPlace, RestartNeeded, NamedRule, ScopeAgent,
-    PermissionCatalogue, PermissionClear, FolderClear, OpenPlaceChange, AgentStop)})
+    PermissionCatalogue, PermissionClear, FolderSet, FolderClear, OpenPlaceChange, AgentStop)})
 MODELS.update({model.__name__: model for model in (   # the Network Shield page's records (A4, §20)
     DiskUse, SystemStatus, AppConnection, AppTraffic, NetworkTraffic, PublicList, BruteForce, AutoBlock, BlockedAddress, FailedLogin, RemoteAccess, RemoteLock, SshSettingsChange, SshKeyApproval, SshKeyChoice, SshKeyRemoval, SshKeyRemovalRequested, ListSizeAcceptance, RemoteSettingsChange, AddressUnblock, Freeze, Unfreeze)})
 MODELS.update({model.__name__: model for model in (   # a shield's settings form (the companion-app gaps)
     ShieldSettingOption, ShieldSettingField, ShieldSettingValues, ShieldSettingUnread, ShieldSettingsForm,
     ShieldSettingsChange)})
+MODELS.update({model.__name__: model for model in (   # notifications (a companion app's move onto v1, DEC-298)
+    NotificationPolicyChange, Notice, NotificationFeed, LeaseRequest, NotificationLease, DeliveredMark, DeliveredCursor,
+    NotifierState, NotificationDelivery, NotificationTest)})
 
 __all__ = [
     "ERROR_CODES",
@@ -209,6 +225,8 @@ __all__ = [
     "CheckRequest",
     "ConnectedAgent",
     "ConversationTurn",
+    "DeliveredCursor",
+    "DeliveredMark",
     "DiskUse",
     "ErrorBody",
     "Event",
@@ -220,17 +238,26 @@ __all__ = [
     "FindingConversation",
     "FolderClear",
     "FolderRule",
+    "FolderSet",
     "Freeze",
     "FreezeStatus",
     "Health",
     "HookAnswer",
     "Job",
     "KeptPrompt",
+    "LeaseRequest",
     "ListSizeAcceptance",
     "ListingAccepted",
     "NamedRule",
     "NetworkTraffic",
+    "Notice",
+    "NotificationDelivery",
+    "NotificationFeed",
+    "NotificationLease",
     "NotificationPolicy",
+    "NotificationPolicyChange",
+    "NotificationTest",
+    "NotifierState",
     "OpenInSandbox",
     "OpenPlace",
     "OpenPlaceChange",

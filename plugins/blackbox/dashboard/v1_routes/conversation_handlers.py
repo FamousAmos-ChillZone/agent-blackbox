@@ -64,7 +64,10 @@ def _shield_event(call: Call) -> Any:
     event = call.query.get("event") or ""
     if not event:
         return _missing(call, "event")
-    return _served(lambda: engine.conversation.shield_event(call.ident, event, asker=_asker(call)), call)
+    # The Playground's tests go to the owner only (the route is the owner's; said here too, as the list's handler does).
+    playground = call.front.playground_shown(owner=call.caller.scope == engine.contract.OWNER)
+    return _served(lambda: engine.conversation.shield_event(call.ident, event, asker=_asker(call), playground=playground),
+                   call)
 
 
 CONVERSATION_HANDLERS: dict[str, Callable[[Call], Any]] = {name: served_to(OWNER)(work) for name, work in {

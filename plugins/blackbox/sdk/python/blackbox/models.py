@@ -32,10 +32,15 @@ from ._models.network import (
     RemoteAccess, RemoteLock, RemoteSettingsChange, SshKeyApproval, SshKeyChoice,
     SshKeyRemoval, SshKeyRemovalRequested, SshSettingsChange, SystemStatus, Unfreeze,
 )
+from ._models.notification import (
+    DeliveredCursor, DeliveredMark, LeaseRequest, Notice, NotificationDelivery,
+    NotificationFeed, NotificationLease, NotificationPolicy, NotificationPolicyChange,
+    NotificationTest, NotifierState,
+)
 from ._models.permission import (
-    AgentStop, AskHeldBack, CataloguePermission, FolderClear, FolderRule, NamedRule,
-    OpenPlace, OpenPlaceChange, PermissionCatalogue, PermissionClear, PermissionRule,
-    RestartNeeded, ScopeAgent, UnreadRule,
+    AgentStop, AskHeldBack, CataloguePermission, FolderClear, FolderRule, FolderSet,
+    NamedRule, OpenPlace, OpenPlaceChange, PermissionCatalogue, PermissionClear,
+    PermissionRule, RestartNeeded, ScopeAgent, UnreadRule,
 )
 from ._models.shield import (
     FreezeStatus, ShieldEvent, ShieldEventFact, ShieldEventSession, ShieldEventStep,
@@ -132,7 +137,7 @@ class AskChoice(_Record):
 
 @dataclass(frozen=True)
 class Ask(_Record):
-    """An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none)."""
+    """An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none). The OWNER's alone ("" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in and File Shield's sentence for the person (``text``: "Codex in ~/shop wants to use Docker.", the host or item asked for quoted and capped)."""
 
     _NESTED: ClassVar[dict[str, type]] = {"answers": AskChoice}
 
@@ -146,6 +151,11 @@ class Ask(_Record):
     answers: tuple[AskChoice, ...] = ()
     default: str = ''
     project_choice: str = ''
+    name: str = ''
+    cost: str = ''
+    agent_name: str = ''
+    project: str = ''
+    text: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -206,12 +216,13 @@ class Permission(_Record):
 
 @dataclass(frozen=True)
 class PermissionChange(_Record):
-    """Set one capability for some agents: tightening applies at once, loosening waits for the person."""
+    """Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports`` (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added is a loosening."""
 
     capability: str = ""
     mode: Literal["allow", "ask", "block"] | str = ""
     agents: tuple[str, ...] = ()
     project: Optional[str] = None
+    ports: tuple[int, ...] = ()
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -260,16 +271,6 @@ class ThreatMatch(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
-class NotificationPolicy(_Record):
-    """What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page."""
-
-    enabled: bool = True
-    security: bool = True
-    lifecycle: bool = False
-    digest: bool = False
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
 class Settings(_Record):
     """The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client)."""
 
@@ -289,11 +290,11 @@ class Settings(_Record):
 class SettingsChange(_Record):
     """The settings to change; a field left out stays as it is. Lowering protection waits for the person."""
 
-    _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicy}
+    _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicyChange}
 
     mode: Optional[str] = None
     block_severity: Optional[str] = None
-    notifications: Optional[NotificationPolicy] = None
+    notifications: Optional[NotificationPolicyChange] = None
     conversation_text: Optional[str] = None
     auto_attach: Optional[bool] = None
     record_prompt_text: Optional[bool] = None
@@ -365,4 +366,4 @@ class FindingConversation(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["AddressUnblock", "Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentStop", "AgentUnprotectedRun", "AppConnection", "AppTraffic", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "AttachedAgent", "AutoBlock", "BlockedAddress", "BruteForce", "CataloguePermission", "CheckRequest", "ConnectedAgent", "ConversationTurn", "DiskUse", "ErrorBody", "Event", "FailedLogin", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "Freeze", "FreezeStatus", "Health", "HookAnswer", "Job", "KeptPrompt", "ListSizeAcceptance", "ListingAccepted", "NamedRule", "NetworkTraffic", "NotificationPolicy", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "PublicList", "RemoteAccess", "RemoteLock", "RemoteSettingsChange", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldSettingField", "ShieldSettingOption", "ShieldSettingUnread", "ShieldSettingValues", "ShieldSettingsChange", "ShieldSettingsForm", "ShieldStatus", "SshAccessStatus", "SshControl", "SshKey", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshLogin", "SshNote", "SshOrganisation", "SshSettingsChange", "SshUnreadable", "SystemStatus", "ThreatMatch", "ThreatRule", "ThreatStatus", "Unfreeze", "UnreadRule", "Verdict", "WatchSuggestion"]
+__all__ = ["AddressUnblock", "Agent", "AgentAction", "AgentAttachCoverage", "AgentCoverage", "AgentFacet", "AgentHistoryFacets", "AgentInstance", "AgentInstructionFile", "AgentMcpServer", "AgentProblem", "AgentProcess", "AgentProfile", "AgentProfileDetail", "AgentProtectAll", "AgentProtection", "AgentScopeSettings", "AgentStop", "AgentUnprotectedRun", "AppConnection", "AppTraffic", "Approval", "ApprovalAnswer", "ApprovalChallenge", "Ask", "AskAnswer", "AskChoice", "AskHeldBack", "AskRequest", "AttachedAgent", "AutoBlock", "BlockedAddress", "BruteForce", "CataloguePermission", "CheckRequest", "ConnectedAgent", "ConversationTurn", "DeliveredCursor", "DeliveredMark", "DiskUse", "ErrorBody", "Event", "FailedLogin", "FileChange", "FileRefusal", "Finding", "FindingConversation", "FolderClear", "FolderRule", "FolderSet", "Freeze", "FreezeStatus", "Health", "HookAnswer", "Job", "KeptPrompt", "LeaseRequest", "ListSizeAcceptance", "ListingAccepted", "NamedRule", "NetworkTraffic", "Notice", "NotificationDelivery", "NotificationFeed", "NotificationLease", "NotificationPolicy", "NotificationPolicyChange", "NotificationTest", "NotifierState", "OpenInSandbox", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "ProtectRequest", "ProtectedItem", "ProtectionChange", "ProtectionState", "PublicList", "RemoteAccess", "RemoteLock", "RemoteSettingsChange", "RestartNeeded", "SandboxAgent", "SandboxApp", "SandboxLaunch", "SandboxLayer", "SandboxOpened", "SandboxStatus", "ScopeAgent", "Settings", "SettingsChange", "ShieldEvent", "ShieldEventFact", "ShieldEventSession", "ShieldEventStep", "ShieldOption", "ShieldRow", "ShieldSection", "ShieldSettingField", "ShieldSettingOption", "ShieldSettingUnread", "ShieldSettingValues", "ShieldSettingsChange", "ShieldSettingsForm", "ShieldStatus", "SshAccessStatus", "SshControl", "SshKey", "SshKeyApproval", "SshKeyChoice", "SshKeyRemoval", "SshKeyRemovalRequested", "SshLogin", "SshNote", "SshOrganisation", "SshSettingsChange", "SshUnreadable", "SystemStatus", "ThreatMatch", "ThreatRule", "ThreatStatus", "Unfreeze", "UnreadRule", "Verdict", "WatchSuggestion"]

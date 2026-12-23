@@ -182,6 +182,7 @@ TABLES: dict[str, dict[str, Treatment | ReducedBy]] = {
         "command": EMPTIED, "asked": EMPTIED, "logo": KEPT, "story": EMPTIED,
         "session": ReducedBy("ShieldEventSession"), "what_to_do": EMPTIED, "facts": ReducedBy("ShieldEventFact"),
         "timeline": ReducedBy("ShieldEventStep"), "event_id": OPAQUE,
+        "sandbox": EMPTIED,   # a Playground test is the owner's alone: the view never reads one as such
     },
     "ShieldEventSession": {
         "id": EMPTIED, "agent": AGENT_ID, "model": KEPT, "start": KEPT, "end": KEPT, "status": KEPT, "steps": KEPT,

@@ -36,7 +36,7 @@ from .model import CATEGORIES, Delivery, Notice, NotifierStatus
 from .policy import Policy
 
 __all__ = ["CATEGORIES", "PUMP", "Delivery", "Notice", "NotifierStatus", "Policy", "Pump", "claim", "delivered", "history", "holder",
-           "install_notifier", "mark_delivered", "notifier_status", "open_notification_settings", "policy_weakening", "read_policy",
+           "install_notifier", "mark_delivered", "notifier_status", "open_notification_settings", "policy_problems", "policy_weakening", "read_policy",
            "remove_notifier", "request_permission", "rows", "send_test", "top", "wait"]
 
 #: The saved ``notifications`` section is validated by this package (the settings writer asks it).
@@ -54,6 +54,13 @@ def policy_weakening(proposed: Any) -> list[str]:
     """Why saving *proposed* (a ``notifications`` section) would tell the person less about
     threats — the approval gate holds such a change (empty: apply it)."""
     return policy.weakening(proposed, policy.read())
+
+
+def policy_problems(proposed: Any) -> list[str]:
+    """What is wrong with *proposed* (a ``notifications`` section), in the settings writer's words (empty: it is valid)."""
+    errors: list[str] = []
+    policy.validate(proposed, errors)
+    return errors
 
 
 def rows(since: int = 0, limit: int = 100) -> list[dict[str, Any]]:

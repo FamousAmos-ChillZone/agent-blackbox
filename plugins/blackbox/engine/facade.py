@@ -10,6 +10,7 @@ Usage::
     engine.agents(); engine.start_rescan(); engine.shields(); engine.shield("file-shield")
     engine.ssh_access(); engine.freeze(); engine.job(job_id)
     engine.asks / engine.configuration: the permissions, asks and held changes; the settings and each agent's protection
+    engine.network / engine.notifications: the Network Shield page; the notifications feed, lease and notifier
 
 Pattern: Facade. Each method calls ONE existing package entry (``guard``, ``audit``) and returns the
 public records, so a handler never sees an internal shape. It keeps no copy of the settings (they change
@@ -29,7 +30,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Generic, Optional, TypeVar
 
 from ..kernel import agent_hosts
-from . import asks, configuration, instances, models, network, readings, threat_rules
+from . import asks, configuration, instances, models, network, notifications, readings, threat_rules
 from .changes import Outcome, through_approvals
 from .jobs import JobBook
 from .proof import sign_proof
@@ -88,6 +89,8 @@ class Engine:
     asks = asks
     #: The Network Shield page's reads and writes (``engine/network.py``, A4): ``engine.network.traffic()`` and the rest.
     network = network
+    #: The notifications feed, the delivery lease, the delivered cursor and the notifier (``engine/notifications``).
+    notifications = notifications
     #: The protection settings and each agent's protection (``engine/configuration.py``).
     configuration = configuration
 
@@ -268,13 +271,17 @@ class Engine:
         return tuple(readings.shield_record(status, shields.shield_name(status.shield_id), shields.get(status.shield_id))
                      for status in shields.statuses())
 
-    def shield_events(self, shield_id: str) -> Optional[tuple[models.ShieldEvent, ...]]:
+    def shield_events(self, shield_id: str, *, playground: bool = False) -> Optional[tuple[models.ShieldEvent, ...]]:
         """A shield's local events report, newest first, as the list serves it (no request: ``readings``); None for an
-        unknown shield."""
+        unknown shield. *playground* (the owner's list only): with the Playground's tests, marked, while sandbox mode is on."""
         from .. import shields
         if shields.get(shield_id) is None:
             return None
-        return tuple(readings.shield_event_record(event, shield_id) for event in shields.events(shield_id))
+        return readings.shield_event_records(shield_id, playground=self.playground_shown(owner=playground))
+
+    def playground_shown(self, *, owner: bool) -> bool:
+        """Whether a read serves the Playground's tests: the *owner*'s only, and only while sandbox mode is on."""
+        return owner and self.wiring.config().community_sandbox
 
     def shield(self, shield_id: str) -> Optional[models.ShieldStatus]:
         return next((each for each in self.shields() if each.id == shield_id), None)
@@ -350,6 +357,12 @@ class Engine:
         body = {"row": change.row} if change.row else _given(permission=change.permission, agent=change.agent,
                                                               project=change.project, target=change.target)
         return self._card_change("permission-clear", body)
+
+    def folder_set(self, change: models.FolderSet) -> Outcome:
+        """Keep a folder from agents in one scope: File Shield's ``folder-set``, judged as its route is (a widening,
+        none -> read, is held). Answers the card for every agent."""
+        body = {"path": change.path, "access": change.access, **_given(agent=change.agent, project=change.project)}
+        return self._card_change("folder-set", body)
 
     def folder_clear(self, change: models.FolderClear) -> Outcome:
         body = {"row": change.row} if change.row else _given(path=change.path, agent=change.agent, project=change.project)

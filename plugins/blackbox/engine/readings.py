@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import re
-from typing import Any, Mapping
+from typing import Any, Mapping, Optional
 
 from ..kernel import display_safety
 from . import models
@@ -139,12 +139,19 @@ def _named(rows: Any) -> tuple[models.NamedRule, ...]:
                  for row in rows or ())
 
 
+def _pid(row: Mapping[str, Any]) -> Optional[int]:
+    """The agent's process the tracker named, or None (a pid that is not a positive whole number is no process)."""
+    pid = row.get("pid")
+    return pid if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0 else None
+
+
 def _catalogue_permission(row: Mapping[str, Any]) -> models.CataloguePermission:
     return models.CataloguePermission(
         id=_text(row, "id"), name=_text(row, "name"), unlocks=_text(row, "unlocks"), when_blocked=_text(row, "when_blocked"),
         cost=_text(row, "cost"), default=_text(row, "default"), modes=tuple(map(str, row.get("modes") or ())),
         mode=_text(row, "mode"), set_here=bool(row.get("set_here")), applies=_text(row, "applies"),
-        applies_line=_text(row, "applies_line"), controllable=bool(row.get("controllable", True)), note=_text(row, "note"))
+        applies_line=_text(row, "applies_line"), controllable=bool(row.get("controllable", True)), note=_text(row, "note"),
+        ports=bool(row.get("ports")))
 
 
 def catalogue_record(view: Mapping[str, Any]) -> models.PermissionCatalogue:
@@ -170,12 +177,13 @@ def catalogue_record(view: Mapping[str, Any]) -> models.PermissionCatalogue:
         not_closed=tuple(models.OpenPlace(path=_text(row, "path"), path_shown=_shown(row, "path"),
                                           refused=bool(row.get("refused"))) for row in view.get("not_closed") or ()),
         restart_needed=tuple(models.RestartNeeded(instance=_text(row, "instance"), agent=_text(row, "agent"),
-                                                  name=_text(row, "name"), note=_text(row, "note"))
-                             for row in view.get("restart_needed") or ()),   # never its pid
+                                                  name=_text(row, "name"), note=_text(row, "note"), pid=_pid(row))
+                             for row in view.get("restart_needed") or ()),
         always_on=_named(view.get("always_on")), always_blocked=_named(view.get("always_blocked")),
         never=_named(view.get("never")), not_controllable=_named(view.get("not_controllable")),
         scope_agents=tuple(models.ScopeAgent(id=_text(row, "id"), name=_text(row, "name"),
-                                             sandboxed=bool(row.get("sandboxed"))) for row in view.get("scope_agents") or ()))
+                                             sandboxed=bool(row.get("sandboxed"))) for row in view.get("scope_agents") or ()),
+        hooks_only_note=_text(view, "hooks_only_note"))
 
 
 
@@ -193,12 +201,13 @@ def _clean(value: object, cap: int = MAX_EVENT_TEXT) -> str:
     return display_safety.strip_controls(str(value))[:cap]
 
 
-def shield_event_record(event: Any, shield_id: str, *, whole: bool = False) -> models.ShieldEvent:
+def shield_event_record(event: Any, shield_id: str, *, whole: bool = False, sandbox: bool = False) -> models.ShieldEvent:
     """A shield's event (``shields.ShieldEvent``) as the LIST serves it: never the person's request — ``asked`` is
     always "", and ``story`` is "" when the event holds a request (Trader Shield writes it into the sentence; R5:
     never strip a quote out of finished text). Facts and steps are the agent's own actions and Blackbox's words.
     ``event_id`` is *shield_id*'s one id for it (``shields.event_id``). *whole*: with the request and the story, for
-    the gated one-event read only (``engine.conversation.shield_event``), never a list."""
+    the gated one-event read only (``engine.conversation.shield_event``), never a list. *sandbox*: a Playground test
+    (:func:`shield_event_records`)."""
     from .. import shields
     from ..kernel import display_safety
     session = event.session
@@ -218,7 +227,25 @@ def shield_event_record(event: Any, shield_id: str, *, whole: bool = False) -> m
                                               threats=tuple(_clean(each, MAX_EVENT_IDENTIFIER) for each in step.threats),
                                               threat_titles=tuple(_clean(each) for each in step.threat_titles),
                                               this=bool(step.this))
-                       for step in event.timeline), event_id=shields.event_id(shield_id, event))
+                       for step in event.timeline), event_id=shields.event_id(shield_id, event), sandbox=sandbox)
+
+
+def shield_event_records(shield_id: str, *, playground: bool = False) -> tuple[models.ShieldEvent, ...]:
+    """*shield_id*'s events report as a LIST serves it (:func:`shield_event_record`), newest first. *playground* (the
+    owner's list while sandbox mode is on; the caller decides both): the same report read again from the sandbox's
+    own logs (``audit.sandbox_run``, where the Playground's tests land) and merged in by time, each marked
+    ``sandbox`` — the old page's list (``dashboard.shields_routes.events_payload``). WHY never by default: the tests
+    are the person's own tries, kept out of every other reader as they are kept out of the real logs.
+
+        shield_event_records("files", playground=True)   # -> (real, test (sandbox=True), real, ...)
+    """
+    from .. import audit, shields
+    rows = [shield_event_record(event, shield_id) for event in shields.events(shield_id)]
+    if playground:
+        with audit.sandbox_run():
+            rows += [shield_event_record(event, shield_id, sandbox=True) for event in shields.events(shield_id)]
+        rows.sort(key=lambda row: row.at, reverse=True)
+    return tuple(rows)
 
 __all__ = ["AGENT_NAMES", "agent_id", "agent_record", "catalogue_record", "change_record", "custom_agent_record", "protected_record",
-           "refusal_record", "sandbox_record", "shield_event_record", "shield_record", "threat_record"]
+           "refusal_record", "sandbox_record", "shield_event_record", "shield_event_records", "shield_record", "threat_record"]

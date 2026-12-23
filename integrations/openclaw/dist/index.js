@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:93634a2fe5264aa2e1330b09f24218602543e1700a16aa91b7adcd29bbbad961 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:d273050d78160993a8e9d2cdb46d42e34e3d7265b5bb81b7139d938db1895147 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4097,7 +4097,12 @@ var ASK_FIELDS = [
   ["detail", () => ""],
   ["answers", () => [], decodeAskChoice],
   ["default", () => ""],
-  ["project_choice", () => ""]
+  ["project_choice", () => ""],
+  ["name", () => ""],
+  ["cost", () => ""],
+  ["agent_name", () => ""],
+  ["project", () => ""],
+  ["text", () => ""]
 ];
 function decodeAsk(body) {
   return decodeWith(body, "Ask", ASK_FIELDS);
@@ -4156,7 +4161,8 @@ var PERMISSIONCHANGE_FIELDS = [
   ["capability", null],
   ["mode", null],
   ["agents", () => []],
-  ["project", () => null]
+  ["project", () => null],
+  ["ports", () => []]
 ];
 function decodePermissionChange(body) {
   return decodeWith(body, "PermissionChange", PERMISSIONCHANGE_FIELDS);
@@ -4333,7 +4339,13 @@ var NOTIFICATIONPOLICY_FIELDS = [
   ["enabled", () => true],
   ["security", () => true],
   ["lifecycle", () => false],
-  ["digest", () => false]
+  ["digest", () => false],
+  ["watched", () => true],
+  ["details", () => false],
+  ["quiet_hours", () => ""],
+  ["per_minute", () => 6],
+  ["muted_agents", () => []],
+  ["digest_minutes", () => 0]
 ];
 function decodeNotificationPolicy(body) {
   return decodeWith(body, "NotificationPolicy", NOTIFICATIONPOLICY_FIELDS);
@@ -4354,7 +4366,7 @@ function decodeSettings(body) {
 var SETTINGSCHANGE_FIELDS = [
   ["mode", () => null],
   ["block_severity", () => null],
-  ["notifications", () => null, decodeNotificationPolicy],
+  ["notifications", () => null, decodeNotificationPolicyChange],
   ["conversation_text", () => null],
   ["auto_attach", () => null],
   ["record_prompt_text", () => null],
@@ -4766,7 +4778,8 @@ var SHIELDEVENT_FIELDS = [
   ["what_to_do", () => []],
   ["facts", () => [], decodeShieldEventFact],
   ["timeline", () => [], decodeShieldEventStep],
-  ["event_id", () => ""]
+  ["event_id", () => ""],
+  ["sandbox", () => false]
 ];
 function decodeShieldEvent(body) {
   return decodeWith(body, "ShieldEvent", SHIELDEVENT_FIELDS);
@@ -4901,7 +4914,8 @@ var CATALOGUEPERMISSION_FIELDS = [
   ["applies", () => "now"],
   ["applies_line", () => ""],
   ["controllable", () => true],
-  ["note", () => ""]
+  ["note", () => ""],
+  ["ports", () => false]
 ];
 function decodeCataloguePermission(body) {
   return decodeWith(body, "CataloguePermission", CATALOGUEPERMISSION_FIELDS);
@@ -4950,7 +4964,8 @@ var RESTARTNEEDED_FIELDS = [
   ["instance", null],
   ["agent", () => ""],
   ["name", () => ""],
-  ["note", () => ""]
+  ["note", () => ""],
+  ["pid", () => null]
 ];
 function decodeRestartNeeded(body) {
   return decodeWith(body, "RestartNeeded", RESTARTNEEDED_FIELDS);
@@ -4988,7 +5003,8 @@ var PERMISSIONCATALOGUE_FIELDS = [
   ["always_blocked", () => [], decodeNamedRule],
   ["never", () => [], decodeNamedRule],
   ["not_controllable", () => [], decodeNamedRule],
-  ["scope_agents", () => [], decodeScopeAgent]
+  ["scope_agents", () => [], decodeScopeAgent],
+  ["hooks_only_note", () => ""]
 ];
 function decodePermissionCatalogue(body) {
   return decodeWith(body, "PermissionCatalogue", PERMISSIONCATALOGUE_FIELDS);
@@ -5002,6 +5018,15 @@ var PERMISSIONCLEAR_FIELDS = [
 ];
 function decodePermissionClear(body) {
   return decodeWith(body, "PermissionClear", PERMISSIONCLEAR_FIELDS);
+}
+var FOLDERSET_FIELDS = [
+  ["path", null],
+  ["access", null],
+  ["agent", () => ""],
+  ["project", () => ""]
+];
+function decodeFolderSet(body) {
+  return decodeWith(body, "FolderSet", FOLDERSET_FIELDS);
 }
 var FOLDERCLEAR_FIELDS = [
   ["path", () => ""],
@@ -5263,6 +5288,107 @@ var SHIELDSETTINGSCHANGE_FIELDS = [
 function decodeShieldSettingsChange(body) {
   return decodeWith(body, "ShieldSettingsChange", SHIELDSETTINGSCHANGE_FIELDS);
 }
+var NOTIFICATIONPOLICYCHANGE_FIELDS = [
+  ["enabled", () => null],
+  ["security", () => null],
+  ["lifecycle", () => null],
+  ["digest", () => null],
+  ["watched", () => null],
+  ["details", () => null],
+  ["quiet_hours", () => null],
+  ["per_minute", () => null],
+  ["muted_agents", () => null],
+  ["digest_minutes", () => null]
+];
+function decodeNotificationPolicyChange(body) {
+  return decodeWith(body, "NotificationPolicyChange", NOTIFICATIONPOLICYCHANGE_FIELDS);
+}
+var NOTICE_FIELDS = [
+  ["id", null],
+  ["seq", () => 0],
+  ["at", () => 0],
+  ["category", () => ""],
+  ["kind", () => ""],
+  ["level", () => ""],
+  ["title", () => ""],
+  ["body", () => ""],
+  ["detail", () => ""],
+  ["agent", () => ""],
+  ["agent_name", () => ""],
+  ["instance", () => ""],
+  ["project", () => ""],
+  ["deliver", () => true],
+  ["held", () => ""],
+  ["delivery", () => ""]
+];
+function decodeNotice(body) {
+  return decodeWith(body, "Notice", NOTICE_FIELDS);
+}
+var NOTIFICATIONFEED_FIELDS = [
+  ["top", () => 0],
+  ["delivered", () => 0],
+  ["holder", () => ""],
+  ["notices", () => [], decodeNotice]
+];
+function decodeNotificationFeed(body) {
+  return decodeWith(body, "NotificationFeed", NOTIFICATIONFEED_FIELDS);
+}
+var LEASEREQUEST_FIELDS = [
+  ["holder", null],
+  ["seconds", () => 0]
+];
+function decodeLeaseRequest(body) {
+  return decodeWith(body, "LeaseRequest", LEASEREQUEST_FIELDS);
+}
+var NOTIFICATIONLEASE_FIELDS = [
+  ["holder", () => ""],
+  ["seconds", () => 0],
+  ["until", () => null],
+  ["delivered", () => 0]
+];
+function decodeNotificationLease(body) {
+  return decodeWith(body, "NotificationLease", NOTIFICATIONLEASE_FIELDS);
+}
+var DELIVEREDMARK_FIELDS = [
+  ["seq", null]
+];
+function decodeDeliveredMark(body) {
+  return decodeWith(body, "DeliveredMark", DELIVEREDMARK_FIELDS);
+}
+var DELIVEREDCURSOR_FIELDS = [
+  ["delivered", () => 0]
+];
+function decodeDeliveredCursor(body) {
+  return decodeWith(body, "DeliveredCursor", DELIVEREDCURSOR_FIELDS);
+}
+var NOTIFIERSTATE_FIELDS = [
+  ["kind", () => "none"],
+  ["available", () => false],
+  ["permission", () => "unknown"],
+  ["detail", () => ""],
+  ["settings", () => ""],
+  ["settings_label", () => ""],
+  ["can_ask", () => false],
+  ["screen_hidden", () => false]
+];
+function decodeNotifierState(body) {
+  return decodeWith(body, "NotifierState", NOTIFIERSTATE_FIELDS);
+}
+var NOTIFICATIONDELIVERY_FIELDS = [
+  ["outcome", () => "not-shown"],
+  ["detail", () => ""]
+];
+function decodeNotificationDelivery(body) {
+  return decodeWith(body, "NotificationDelivery", NOTIFICATIONDELIVERY_FIELDS);
+}
+var NOTIFICATIONTEST_FIELDS = [
+  ["sent", () => false],
+  ["delivery", () => decodeNotificationDelivery({}), decodeNotificationDelivery],
+  ["notifier", () => decodeNotifierState({}), decodeNotifierState]
+];
+function decodeNotificationTest(body) {
+  return decodeWith(body, "NotificationTest", NOTIFICATIONTEST_FIELDS);
+}
 var DECODERS2 = {
   Health: decodeHealth,
   Finding: decodeFinding,
@@ -5351,6 +5477,7 @@ var DECODERS2 = {
   ScopeAgent: decodeScopeAgent,
   PermissionCatalogue: decodePermissionCatalogue,
   PermissionClear: decodePermissionClear,
+  FolderSet: decodeFolderSet,
   FolderClear: decodeFolderClear,
   OpenPlaceChange: decodeOpenPlaceChange,
   AgentStop: decodeAgentStop,
@@ -5381,7 +5508,17 @@ var DECODERS2 = {
   ShieldSettingValues: decodeShieldSettingValues,
   ShieldSettingUnread: decodeShieldSettingUnread,
   ShieldSettingsForm: decodeShieldSettingsForm,
-  ShieldSettingsChange: decodeShieldSettingsChange
+  ShieldSettingsChange: decodeShieldSettingsChange,
+  NotificationPolicyChange: decodeNotificationPolicyChange,
+  Notice: decodeNotice,
+  NotificationFeed: decodeNotificationFeed,
+  LeaseRequest: decodeLeaseRequest,
+  NotificationLease: decodeNotificationLease,
+  DeliveredMark: decodeDeliveredMark,
+  DeliveredCursor: decodeDeliveredCursor,
+  NotifierState: decodeNotifierState,
+  NotificationDelivery: decodeNotificationDelivery,
+  NotificationTest: decodeNotificationTest
 };
 
 // ../../plugins/blackbox/sdk/typescript/dist/generated/models.js
@@ -5402,6 +5539,7 @@ var ROUTES = [
   { method: "POST", path: "/api/v1/permissions", operation: "permissions.set", scopes: ["owner"], changes: true, mayHold: true, response: "Permission" },
   { method: "GET", path: "/api/v1/permissions/catalogue", operation: "permissions.catalogue", scopes: ["owner"], changes: false, mayHold: false, response: "PermissionCatalogue" },
   { method: "POST", path: "/api/v1/permissions/clear", operation: "permissions.clear", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
+  { method: "POST", path: "/api/v1/permissions/folders", operation: "permissions.folders_set", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
   { method: "POST", path: "/api/v1/permissions/folders/clear", operation: "permissions.folders_clear", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
   { method: "POST", path: "/api/v1/permissions/open-places", operation: "permissions.open_place_accept", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
   { method: "POST", path: "/api/v1/permissions/open-places/clear", operation: "permissions.open_place_clear", scopes: ["owner"], changes: true, mayHold: true, response: "PermissionCatalogue" },
@@ -5465,7 +5603,13 @@ var ROUTES = [
   { method: "GET", path: "/api/v1/settings", operation: "settings.get", scopes: ["owner"], changes: false, mayHold: false, response: "Settings" },
   { method: "GET", path: "/api/v1/shields/{id}/settings", operation: "shields.settings", scopes: ["owner"], changes: false, mayHold: false, response: "ShieldSettingsForm" },
   { method: "POST", path: "/api/v1/shields/{id}/settings", operation: "shields.update_settings", scopes: ["owner"], changes: true, mayHold: true, response: "ShieldSettingsForm" },
-  { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true, response: "Settings" }
+  { method: "POST", path: "/api/v1/settings", operation: "settings.update", scopes: ["owner"], changes: true, mayHold: true, response: "Settings" },
+  { method: "GET", path: "/api/v1/notifications/feed", operation: "notifications.feed", scopes: ["owner"], changes: false, mayHold: false, response: "NotificationFeed" },
+  { method: "POST", path: "/api/v1/notifications/lease", operation: "notifications.lease", scopes: ["owner"], changes: true, mayHold: false, response: "NotificationLease" },
+  { method: "POST", path: "/api/v1/notifications/delivered", operation: "notifications.delivered", scopes: ["owner"], changes: true, mayHold: false, response: "DeliveredCursor" },
+  { method: "GET", path: "/api/v1/notifications/notifier", operation: "notifications.notifier", scopes: ["owner"], changes: false, mayHold: false, response: "NotifierState" },
+  { method: "POST", path: "/api/v1/notifications/test", operation: "notifications.test", scopes: ["owner"], changes: true, mayHold: false, response: "NotificationTest" },
+  { method: "POST", path: "/api/v1/notifications/allow", operation: "notifications.allow", scopes: ["owner"], changes: true, mayHold: false, response: "NotifierState" }
 ];
 
 // ../../plugins/blackbox/sdk/typescript/dist/wire.js
@@ -5638,6 +5782,11 @@ var Permissions = class extends AgentPermissions {
   /** Remove one rule (by its words, or an unreadable stored row by `row`); removing a block waits for the person. */
   clear(rule) {
     return this.change(op("permissions.clear"), rule);
+  }
+  /** Keep folder `path` from agents: `none` (no read, no write) or `read` (read only), for one agent and/or one
+   * project ("" = every one). A new rule and a narrowing apply at once; a widening (none -> read) waits for the person. */
+  setFolder(path6, access, scope = {}) {
+    return this.change(op("permissions.folders_set"), { path: path6, access, agent: scope.agent ?? "", project: scope.project ?? "" });
   }
   clearFolder(rule) {
     return this.change(op("permissions.folders_clear"), rule);
@@ -5924,6 +6073,33 @@ var Shields = class extends Namespace {
       remove_unreadable: pairs(options2.removeUnreadable),
       ...options2.enabled !== void 0 ? { enabled: options2.enabled } : {}
     });
+  }
+};
+var Notifications = class extends Namespace {
+  /** The notices after `since` (default: after the delivered cursor, what nobody has shown yet), oldest first, at most
+   * `limit`; with `waitSeconds` (at most 25), the engine answers once one arrives or the time is up. */
+  feed(options2 = {}) {
+    return this.fetchOne(op("notifications.feed"), { since: options2.since, limit: options2.limit ?? 100, wait: options2.waitSeconds || void 0 });
+  }
+  /** `holder` (this app's name) shows the notifications for `seconds` (at most 120; 0 gives the lease up): the plugin's
+   * own notifier is silent meanwhile. A later claim by another app takes the lease over. */
+  lease(holder, seconds) {
+    return this.post(op("notifications.lease"), { holder, seconds });
+  }
+  /** The feed is shown up to `seq`; the cursor moves forward only, never past the feed's top. */
+  markDelivered(seq) {
+    return this.post(op("notifications.delivered"), { seq });
+  }
+  notifier() {
+    return this.fetchOne(op("notifications.notifier"));
+  }
+  /** Hand one harmless notification to the system now; `sent` only when the system took it. */
+  test() {
+    return this.post(op("notifications.test"), {});
+  }
+  /** The person asked to be notified (call it from their click): the system asks them once. */
+  allow() {
+    return this.post(op("notifications.allow"), {});
   }
 };
 var Protection = class extends Namespace {
@@ -6565,6 +6741,7 @@ var Client = class extends AgentClient {
   shields;
   jobs;
   protection;
+  notifications;
   /** @internal Build it with `connect()`. */
   constructor(link) {
     super(link);
@@ -6574,6 +6751,7 @@ var Client = class extends AgentClient {
     this.shields = new Shields(this);
     this.jobs = new Jobs(this);
     this.protection = new Protection(this);
+    this.notifications = new Notifications(this);
   }
   makePermissions() {
     return new Permissions(this);

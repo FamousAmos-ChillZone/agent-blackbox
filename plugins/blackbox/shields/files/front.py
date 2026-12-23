@@ -201,7 +201,7 @@ def held_back_asks() -> tuple[HeldBackAsk, ...]:
 
 
 #: The permission card's writes beyond setting a permission (File Shield's own endpoints; each answers the view).
-CARD_WRITES = frozenset({"permission-clear", "folder-clear", "open-place-accept", "open-place-clear", "stop-agent"})
+CARD_WRITES = frozenset({"permission-clear", "folder-set", "folder-clear", "open-place-accept", "open-place-clear", "stop-agent"})
 #: ``runs() -> [RunningAgent]`` — the live agents inside the sandbox, as the agent tracker sees them.
 Runs = Callable[[], list[RunningAgent]]
 

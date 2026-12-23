@@ -857,9 +857,12 @@
         "type": "object"
       },
       "Ask": {
-        "description": "An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to (\"\" when none).",
+        "description": "An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to (\"\" when none). The OWNER's alone (\"\" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in and File Shield's sentence for the person (``text``: \"Codex in ~/shop wants to use Docker.\", the host or item asked for quoted and capped).",
         "properties": {
           "agent": {
+            "type": "string"
+          },
+          "agent_name": {
             "type": "string"
           },
           "answers": {
@@ -874,6 +877,9 @@
           "capability": {
             "type": "string"
           },
+          "cost": {
+            "type": "string"
+          },
           "default": {
             "type": "string"
           },
@@ -881,6 +887,12 @@
             "type": "string"
           },
           "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project": {
             "type": "string"
           },
           "project_choice": {
@@ -893,6 +905,9 @@
               "denied",
               "expired"
             ],
+            "type": "string"
+          },
+          "text": {
             "type": "string"
           },
           "what": {
@@ -1064,7 +1079,7 @@
         "type": "object"
       },
       "CataloguePermission": {
-        "description": "One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` \"now\" or \"after restart\", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``.",
+        "description": "One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` \"now\" or \"after restart\", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``. ``ports``: it takes a list of ports (``local-ports``: the localhost ports still reachable while it is blocked, set with ``PermissionChange.ports``).",
         "properties": {
           "applies": {
             "enum": [
@@ -1112,6 +1127,9 @@
           },
           "note": {
             "type": "string"
+          },
+          "ports": {
+            "type": "boolean"
           },
           "set_here": {
             "type": "boolean"
@@ -1206,6 +1224,27 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "DeliveredCursor": {
+        "description": "Where the delivered cursor is now: it moves forward only, and never past the feed's top.",
+        "properties": {
+          "delivered": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "DeliveredMark": {
+        "description": "The feed is shown up to *seq*.",
+        "properties": {
+          "seq": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "seq"
+        ],
         "type": "object"
       },
       "DiskUse": {
@@ -1662,6 +1701,32 @@
         ],
         "type": "object"
       },
+      "FolderSet": {
+        "description": "Keep a folder from agents in one scope (``agent`` and/or ``project``; \"\" = every one): ``none`` (no read, no write) or ``read`` (read only). A new rule and a narrowing (read -> none) apply at once; a widening (none -> read) waits for the person.",
+        "properties": {
+          "access": {
+            "enum": [
+              "none",
+              "read"
+            ],
+            "type": "string"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "access"
+        ],
+        "type": "object"
+      },
       "Freeze": {
         "description": "Freeze this machine now, at the trusted level: only approved SSH keys and the organisation's addresses stay reachable, and the person can lift it themselves (``shields.network.unfreeze``, which waits for them). *reason* is shown with the freeze (\"\" says it was frozen by the person); *auto_release_seconds* lifts it by itself after that long (0 never). A full freeze, which only the organisation can lift, is never a client's.",
         "properties": {
@@ -1843,6 +1908,21 @@
         ],
         "type": "object"
       },
+      "LeaseRequest": {
+        "description": "*holder* (the app's name, at most 40 characters) shows the notifications for the next *seconds* (at most 120; renew before it runs out; 0 gives the lease up). The plugin's own notifier is silent meanwhile.",
+        "properties": {
+          "holder": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "holder"
+        ],
+        "type": "object"
+      },
       "ListSizeAcceptance": {
         "description": "Accept a public list's new size (that waits for the person); answers every list.",
         "properties": {
@@ -1918,11 +1998,132 @@
         },
         "type": "object"
       },
-      "NotificationPolicy": {
-        "description": "What reaches the person as notifications — the engine's notification policy's own switches: all of them (``enabled``), security notices (on by default; turning them off waits for the person), an agent starting and ending (``lifecycle``) and a periodic summary (``digest``). Per-agent mutes and quiet hours stay on the dashboard's notification page.",
+      "Notice": {
+        "description": "One notification, as Blackbox words it. ``title`` and ``body`` are lock-screen safe (which agent, what it did, Blackbox's verdict — never a path, a command, a prompt or an address); ``detail`` is the finding's own redacted title, for inside an app or when the person turned details on. ``at``: when it happened (unix seconds). ``category``: security, lifecycle, digest or watched; ``level``: info, warning or critical. ``deliver`` is false when the policy holds it back from the screen, ``held`` says why (quiet-hours, muted, rate; \"\" when it is shown); ``delivery`` is what the plugin's own notifier made of it (delivered, fallback, not-shown; \"\" when it did not take it).",
         "properties": {
+          "agent": {
+            "type": "string"
+          },
+          "agent_name": {
+            "type": "string"
+          },
+          "at": {
+            "type": "number"
+          },
+          "body": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "deliver": {
+            "type": "boolean"
+          },
+          "delivery": {
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "held": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "level": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "NotificationDelivery": {
+        "description": "What became of one notification: ``outcome`` delivered (the system's notification centre took it), fallback (through the system's script notifier) or not-shown; ``detail`` says it in one plain sentence.",
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "NotificationFeed": {
+        "description": "The feed after a cursor, oldest first: ``top`` is the newest notice's ``seq``, ``delivered`` the cursor up to which a deliverer showed it, ``holder`` who holds the delivery lease (\"\" when the plugin's own notifier delivers).",
+        "properties": {
+          "delivered": {
+            "type": "integer"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/Notice"
+            },
+            "type": "array"
+          },
+          "top": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "NotificationLease": {
+        "description": "The lease after a claim: who holds it (\"\" when given up), the seconds granted, when it runs out (unix seconds; none when given up) and the feed's delivered cursor, where the holder starts showing.",
+        "properties": {
+          "delivered": {
+            "type": "integer"
+          },
+          "holder": {
+            "type": "string"
+          },
+          "seconds": {
+            "type": "number"
+          },
+          "until": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "NotificationPolicy": {
+        "description": "The notification policy, whole: all notices, security (on by default), an agent starting and ending, a session summary (also every ``digest_minutes`` while it runs), a new file in a watched folder, the finding's own title (``details``), quiet hours (\"HH:MM-HH:MM\": only critical security notices), the most a minute from each source, the agents never shown. Set by ``NotificationPolicyChange``: notices off or an agent muted waits for the person.",
+        "properties": {
+          "details": {
+            "type": "boolean"
+          },
           "digest": {
             "type": "boolean"
+          },
+          "digest_minutes": {
+            "type": "integer"
           },
           "enabled": {
             "type": "boolean"
@@ -1930,8 +2131,177 @@
           "lifecycle": {
             "type": "boolean"
           },
+          "muted_agents": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "per_minute": {
+            "type": "integer"
+          },
+          "quiet_hours": {
+            "type": "string"
+          },
           "security": {
             "type": "boolean"
+          },
+          "watched": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "NotificationPolicyChange": {
+        "description": "A change of the notification policy: each field left out stays as it is. Turning ``enabled`` or ``security`` off, or muting an agent, tells the person less about threats: that waits for the person. ``muted_agents`` is the whole list of agent ids never shown; ``quiet_hours`` \"HH:MM-HH:MM\" (local time, \"\" none: only critical security notices are shown then); ``per_minute`` 1 to 60 from each source; ``digest_minutes`` 0 to 720.",
+        "properties": {
+          "details": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "digest": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "digest_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lifecycle": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "muted_agents": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "per_minute": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quiet_hours": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "security": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "watched": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "NotificationTest": {
+        "description": "One harmless notification handed to the system now: ``sent`` only when the system took it, what became of it and the notifier's state after.",
+        "properties": {
+          "delivery": {
+            "$ref": "#/components/schemas/NotificationDelivery"
+          },
+          "notifier": {
+            "$ref": "#/components/schemas/NotifierState"
+          },
+          "sent": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "NotifierState": {
+        "description": "The plugin's own notifier on this machine. ``kind``: app (Blackbox's notifier app), fallback (the system's script notifier) or none; ``available``: a notice reaches the screen from it; ``permission``: authorized, denied, not-determined or unknown; ``detail``: one plain sentence for the person. ``settings`` / ``settings_label``: the link that opens the system's notification settings for Blackbox and its button's words (\"\" when there is nothing to change there). ``can_ask``: the system has not asked the person yet and Blackbox may ask now (``allow``, from the person's click). ``screen_hidden``: the screen is shared or mirrored, so a notification waits in the notification centre.",
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "can_ask": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "permission": {
+            "type": "string"
+          },
+          "screen_hidden": {
+            "type": "boolean"
+          },
+          "settings": {
+            "type": "string"
+          },
+          "settings_label": {
+            "type": "string"
           }
         },
         "type": "object"
@@ -2020,7 +2390,7 @@
         "type": "object"
       },
       "PermissionCatalogue": {
-        "description": "The permissions card for one scope (``scope_words``: \"every agent\", or the agent and/or project it shows).",
+        "description": "The permissions card for one scope (``scope_words``: \"every agent\", or the agent and/or project it shows). ``hooks_only_note``: what applies to an agent outside the sandbox (only its hooks), as File Shield words it.",
         "properties": {
           "always_blocked": {
             "items": {
@@ -2039,6 +2409,9 @@
               "$ref": "#/components/schemas/FolderRule"
             },
             "type": "array"
+          },
+          "hooks_only_note": {
+            "type": "string"
           },
           "loosening_note": {
             "type": "string"
@@ -2113,7 +2486,7 @@
         "type": "object"
       },
       "PermissionChange": {
-        "description": "Set one capability for some agents: tightening applies at once, loosening waits for the person.",
+        "description": "Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports`` (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added is a loosening.",
         "properties": {
           "agents": {
             "items": {
@@ -2131,6 +2504,12 @@
               "block"
             ],
             "type": "string"
+          },
+          "ports": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
           },
           "project": {
             "anyOf": [
@@ -2387,7 +2766,7 @@
         "type": "object"
       },
       "RestartNeeded": {
-        "description": "A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones.",
+        "description": "A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones. ``pid``: its process, when the agent tracker knows it (None when not).",
         "properties": {
           "agent": {
             "type": "string"
@@ -2400,6 +2779,16 @@
           },
           "note": {
             "type": "string"
+          },
+          "pid": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -2697,7 +3086,7 @@
           "notifications": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/NotificationPolicy"
+                "$ref": "#/components/schemas/NotificationPolicyChange"
               },
               {
                 "type": "null"
@@ -2718,7 +3107,7 @@
         "type": "object"
       },
       "ShieldEvent": {
-        "description": "One event of a shield's local report (the shields screen's events): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. A LIST never serves the person's request: ``asked`` is always \"\", and ``story`` is \"\" for an event whose story would hold the request (Trader Shield's, until its prose is built without it). ``event_id``: the event's one id (``shields.event_id``: derived from the event, never its place); the one-event read takes it.",
+        "description": "One event of a shield's local report (the shields screen's events): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. A LIST never serves the person's request: ``asked`` is always \"\", and ``story`` is \"\" for an event whose story would hold the request (Trader Shield's, until its prose is built without it). ``event_id``: the event's one id (``shields.event_id``: derived from the event, never its place); the one-event read takes it. ``sandbox``: a Playground test, read from the sandbox's own logs (the old page's ``\"sandbox\": true``, its SANDBOX tag) — only to the owner while sandbox mode is on (the list, and the one-event read by the id the list gave); never a real event.",
         "properties": {
           "asked": {
             "type": "string"
@@ -2746,6 +3135,9 @@
           },
           "outcome": {
             "type": "string"
+          },
+          "sandbox": {
+            "type": "boolean"
           },
           "session": {
             "$ref": "#/components/schemas/ShieldEventSession"
@@ -5528,6 +5920,7 @@
                   "items": [
                     {
                       "agent": "",
+                      "agent_name": "",
                       "answers": [
                         {
                           "choice": "once",
@@ -5536,11 +5929,15 @@
                       ],
                       "asked_at": 0,
                       "capability": "",
+                      "cost": "",
                       "default": "",
                       "detail": "",
                       "id": "",
+                      "name": "",
+                      "project": "",
                       "project_choice": "",
                       "state": "waiting",
+                      "text": "",
                       "what": ""
                     }
                   ],
@@ -5628,6 +6025,7 @@
               "application/json": {
                 "example": {
                   "agent": "",
+                  "agent_name": "",
                   "answers": [
                     {
                       "choice": "once",
@@ -5636,11 +6034,15 @@
                   ],
                   "asked_at": 0,
                   "capability": "",
+                  "cost": "",
                   "default": "",
                   "detail": "",
                   "id": "",
+                  "name": "",
+                  "project": "",
                   "project_choice": "",
                   "state": "waiting",
+                  "text": "",
                   "what": ""
                 },
                 "schema": {
@@ -5779,6 +6181,7 @@
               "application/json": {
                 "example": {
                   "agent": "",
+                  "agent_name": "",
                   "answers": [
                     {
                       "choice": "once",
@@ -5787,11 +6190,15 @@
                   ],
                   "asked_at": 0,
                   "capability": "",
+                  "cost": "",
                   "default": "",
                   "detail": "",
                   "id": "",
+                  "name": "",
+                  "project": "",
                   "project_choice": "",
                   "state": "waiting",
+                  "text": "",
                   "what": ""
                 },
                 "schema": {
@@ -6785,6 +7192,366 @@
         ]
       }
     },
+    "/api/v1/notifications/allow": {
+      "post": {
+        "operationId": "notifications.allow",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "available": false,
+                  "can_ask": false,
+                  "detail": "",
+                  "kind": "",
+                  "permission": "",
+                  "screen_hidden": false,
+                  "settings": "",
+                  "settings_label": ""
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/NotifierState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The person asks to be notified: the system asks them once, from their click (never again when it asked before).",
+        "tags": [
+          "notifications"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/notifications/delivered": {
+      "post": {
+        "operationId": "notifications.delivered",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliveredMark"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "delivered": 0
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveredCursor"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The feed is shown up to seq: the delivered cursor moves forward only, never past the feed's top.",
+        "tags": [
+          "notifications"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/notifications/feed": {
+      "get": {
+        "operationId": "notifications.feed",
+        "parameters": [
+          {
+            "description": "Only notices after this seq.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The most notices (at most 500; 100).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Seconds (at most 25) to wait for a notice after since when there is none yet.",
+            "in": "query",
+            "name": "wait",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "delivered": 0,
+                  "holder": "",
+                  "notices": [
+                    {
+                      "agent": "",
+                      "agent_name": "",
+                      "at": 0,
+                      "body": "",
+                      "category": "",
+                      "deliver": false,
+                      "delivery": "",
+                      "detail": "",
+                      "held": "",
+                      "id": "",
+                      "instance": "",
+                      "kind": "",
+                      "level": "",
+                      "project": "",
+                      "seq": 0,
+                      "title": ""
+                    }
+                  ],
+                  "top": 0
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationFeed"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The notifications after a cursor, oldest first (after the delivered cursor when since is not given), the feed's top, its delivered cursor and who holds the delivery lease.",
+        "tags": [
+          "notifications"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/notifications/lease": {
+      "post": {
+        "operationId": "notifications.lease",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LeaseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "delivered": 0,
+                  "holder": "",
+                  "seconds": 0,
+                  "until": 0
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationLease"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Show the notifications for some seconds (at most 120; renew before it runs out, 0 gives it up): the plugin's own notifier is silent meanwhile, and a later claim takes the lease over.",
+        "tags": [
+          "notifications"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/notifications/notifier": {
+      "get": {
+        "operationId": "notifications.notifier",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "available": false,
+                  "can_ask": false,
+                  "detail": "",
+                  "kind": "",
+                  "permission": "",
+                  "screen_hidden": false,
+                  "settings": "",
+                  "settings_label": ""
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/NotifierState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "The plugin's own notifier on this machine: what it is, whether the person allowed it, and the way to the system's notification settings.",
+        "tags": [
+          "notifications"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/notifications/test": {
+      "post": {
+        "operationId": "notifications.test",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "delivery": {
+                    "detail": "",
+                    "outcome": ""
+                  },
+                  "notifier": {
+                    "available": false,
+                    "can_ask": false,
+                    "detail": "",
+                    "kind": "",
+                    "permission": "",
+                    "screen_hidden": false,
+                    "settings": "",
+                    "settings_label": ""
+                  },
+                  "sent": false
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationTest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Hand one harmless notification to the system now and say what became of it (only an installed Blackbox sends one).",
+        "tags": [
+          "notifications"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/permissions": {
       "get": {
         "operationId": "permissions.list",
@@ -7026,6 +7793,7 @@
                       "project_shown": ""
                     }
                   ],
+                  "hooks_only_note": "",
                   "loosening_note": "",
                   "never": [
                     {
@@ -7069,6 +7837,7 @@
                       ],
                       "name": "",
                       "note": "",
+                      "ports": false,
                       "set_here": false,
                       "unlocks": "",
                       "when_blocked": ""
@@ -7079,7 +7848,8 @@
                       "agent": "",
                       "instance": "",
                       "name": "",
-                      "note": ""
+                      "note": "",
+                      "pid": 0
                     }
                   ],
                   "rules": [
@@ -7194,6 +7964,7 @@
                       "project_shown": ""
                     }
                   ],
+                  "hooks_only_note": "",
                   "loosening_note": "",
                   "never": [
                     {
@@ -7237,6 +8008,7 @@
                       ],
                       "name": "",
                       "note": "",
+                      "ports": false,
                       "set_here": false,
                       "unlocks": "",
                       "when_blocked": ""
@@ -7247,7 +8019,8 @@
                       "agent": "",
                       "instance": "",
                       "name": "",
-                      "note": ""
+                      "note": "",
+                      "pid": 0
                     }
                   ],
                   "rules": [
@@ -7326,6 +8099,195 @@
         ]
       }
     },
+    "/api/v1/permissions/folders": {
+      "post": {
+        "operationId": "permissions.folders_set",
+        "parameters": [
+          {
+            "description": "Sent again with the same key, the same change answers its first outcome (marked Idempotent-Replayed: true) and is applied once; kept 10 minutes.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "pattern": "^[A-Za-z0-9_.:-]{8,128}$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FolderSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "always_blocked": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "always_on": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "folders": [
+                    {
+                      "access": "none",
+                      "agent": "",
+                      "path": "",
+                      "path_shown": "",
+                      "project": "",
+                      "project_shown": ""
+                    }
+                  ],
+                  "hooks_only_note": "",
+                  "loosening_note": "",
+                  "never": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "not_closed": [
+                    {
+                      "path": "",
+                      "path_shown": "",
+                      "refused": false
+                    }
+                  ],
+                  "not_controllable": [
+                    {
+                      "name": "",
+                      "permission": "",
+                      "why": ""
+                    }
+                  ],
+                  "open_places": [
+                    {
+                      "path": "",
+                      "path_shown": "",
+                      "refused": false
+                    }
+                  ],
+                  "permissions": [
+                    {
+                      "applies": "now",
+                      "applies_line": "",
+                      "controllable": false,
+                      "cost": "",
+                      "default": "block",
+                      "id": "",
+                      "mode": "block",
+                      "modes": [
+                        ""
+                      ],
+                      "name": "",
+                      "note": "",
+                      "ports": false,
+                      "set_here": false,
+                      "unlocks": "",
+                      "when_blocked": ""
+                    }
+                  ],
+                  "restart_needed": [
+                    {
+                      "agent": "",
+                      "instance": "",
+                      "name": "",
+                      "note": "",
+                      "pid": 0
+                    }
+                  ],
+                  "rules": [
+                    {
+                      "agent": "",
+                      "mode": "block",
+                      "permission": "",
+                      "ports": [
+                        0
+                      ],
+                      "project": "",
+                      "project_shown": "",
+                      "target": ""
+                    }
+                  ],
+                  "sandbox_unavailable": "",
+                  "scope_agent": "",
+                  "scope_agents": [
+                    {
+                      "id": "",
+                      "name": "",
+                      "sandboxed": false
+                    }
+                  ],
+                  "scope_project": "",
+                  "scope_words": "",
+                  "unread": [
+                    {
+                      "id": "",
+                      "list": "permissions",
+                      "text": "",
+                      "why": ""
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionCatalogue"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "Keep a folder from agents (no access, or read only) for an agent and/or a project: a new rule or a narrowing applies at once, a widening waits for the person; answers the card.",
+        "tags": [
+          "permissions"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
     "/api/v1/permissions/folders/clear": {
       "post": {
         "operationId": "permissions.folders_clear",
@@ -7380,6 +8342,7 @@
                       "project_shown": ""
                     }
                   ],
+                  "hooks_only_note": "",
                   "loosening_note": "",
                   "never": [
                     {
@@ -7423,6 +8386,7 @@
                       ],
                       "name": "",
                       "note": "",
+                      "ports": false,
                       "set_here": false,
                       "unlocks": "",
                       "when_blocked": ""
@@ -7433,7 +8397,8 @@
                       "agent": "",
                       "instance": "",
                       "name": "",
-                      "note": ""
+                      "note": "",
+                      "pid": 0
                     }
                   ],
                   "rules": [
@@ -7566,6 +8531,7 @@
                       "project_shown": ""
                     }
                   ],
+                  "hooks_only_note": "",
                   "loosening_note": "",
                   "never": [
                     {
@@ -7609,6 +8575,7 @@
                       ],
                       "name": "",
                       "note": "",
+                      "ports": false,
                       "set_here": false,
                       "unlocks": "",
                       "when_blocked": ""
@@ -7619,7 +8586,8 @@
                       "agent": "",
                       "instance": "",
                       "name": "",
-                      "note": ""
+                      "note": "",
+                      "pid": 0
                     }
                   ],
                   "rules": [
@@ -7752,6 +8720,7 @@
                       "project_shown": ""
                     }
                   ],
+                  "hooks_only_note": "",
                   "loosening_note": "",
                   "never": [
                     {
@@ -7795,6 +8764,7 @@
                       ],
                       "name": "",
                       "note": "",
+                      "ports": false,
                       "set_here": false,
                       "unlocks": "",
                       "when_blocked": ""
@@ -7805,7 +8775,8 @@
                       "agent": "",
                       "instance": "",
                       "name": "",
-                      "note": ""
+                      "note": "",
+                      "pid": 0
                     }
                   ],
                   "rules": [
@@ -7938,6 +8909,7 @@
                       "project_shown": ""
                     }
                   ],
+                  "hooks_only_note": "",
                   "loosening_note": "",
                   "never": [
                     {
@@ -7981,6 +8953,7 @@
                       ],
                       "name": "",
                       "note": "",
+                      "ports": false,
                       "set_here": false,
                       "unlocks": "",
                       "when_blocked": ""
@@ -7991,7 +8964,8 @@
                       "agent": "",
                       "instance": "",
                       "name": "",
-                      "note": ""
+                      "note": "",
+                      "pid": 0
                     }
                   ],
                   "rules": [
@@ -8196,10 +9170,18 @@
                   "history_days": 0,
                   "mode": "audit",
                   "notifications": {
+                    "details": false,
                     "digest": false,
+                    "digest_minutes": 0,
                     "enabled": false,
                     "lifecycle": false,
-                    "security": false
+                    "muted_agents": [
+                      ""
+                    ],
+                    "per_minute": 0,
+                    "quiet_hours": "",
+                    "security": false,
+                    "watched": false
                   },
                   "record_prompt_text": false
                 },
@@ -8263,10 +9245,18 @@
                   "history_days": 0,
                   "mode": "audit",
                   "notifications": {
+                    "details": false,
                     "digest": false,
+                    "digest_minutes": 0,
                     "enabled": false,
                     "lifecycle": false,
-                    "security": false
+                    "muted_agents": [
+                      ""
+                    ],
+                    "per_minute": 0,
+                    "quiet_hours": "",
+                    "security": false,
+                    "watched": false
                   },
                   "record_prompt_text": false
                 },
@@ -10371,6 +11361,7 @@
                   "identifier": "",
                   "logo": "",
                   "outcome": "",
+                  "sandbox": false,
                   "session": {
                     "agent": "",
                     "end": "",
@@ -10420,7 +11411,7 @@
             "ownerKey": []
           }
         ],
-        "summary": "One event of a shield's report by its event_id, WHOLE: the person's request (asked) and the story that quotes it, while the person's conversation-text switch allows this caller (owner only, every read audited first, never cached).",
+        "summary": "One event of a shield's report by its event_id, WHOLE: the person's request (asked) and the story that quotes it, while the person's conversation-text switch allows this caller (owner only, every read audited first, never cached); while sandbox mode is on, a Playground test's too, marked sandbox.",
         "tags": [
           "shields"
         ],
@@ -10463,6 +11454,7 @@
                       "identifier": "",
                       "logo": "",
                       "outcome": "",
+                      "sandbox": false,
                       "session": {
                         "agent": "",
                         "end": "",
@@ -10541,7 +11533,7 @@
             "ownerKey": []
           }
         ],
-        "summary": "A shield's local events report, newest first: what happened, what to do, the facts and the session's steps (never the person's request in a list).",
+        "summary": "A shield's local events report, newest first: what happened, what to do, the facts and the session's steps (never the person's request in a list); while sandbox mode is on, the Playground's tests too, merged by time, each marked sandbox (the owner only).",
         "tags": [
           "shields"
         ],

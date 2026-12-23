@@ -59,6 +59,7 @@ These are the person's own programs' calls.
 | `bb.permissions.held_back()` | `bb.permissions.heldBack()` | permissions Blackbox stopped asking about after the person said no several times |
 | `bb.permissions.catalogue()` | `bb.permissions.catalogue()` | the permissions card: every permission, explained, with where each is set |
 | `bb.permissions.clear(...)` | `bb.permissions.clear(...)` | remove one rule (removing a block or an ask waits for the person) |
+| `bb.permissions.set_folder(path, access, agent=..., project=...)` | `bb.permissions.setFolder(path, access, { agent, project })` | keep a folder from agents: `none` (no read, no write) or `read` (read only); a new rule or a narrowing applies at once, a widening waits for the person |
 | `bb.permissions.clear_folder(...)` | `bb.permissions.clearFolder(...)` | remove one folder rule (waits for the person) |
 | `bb.permissions.accept_open_place(path)` | `bb.permissions.acceptOpenPlace(path)` | accept a place this machine could not close to agents (waits for the person) |
 | `bb.permissions.clear_open_place(...)` | `bb.permissions.clearOpenPlace(...)` | stop accepting such a place |

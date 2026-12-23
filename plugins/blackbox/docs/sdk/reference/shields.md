@@ -8,7 +8,7 @@ Back to [the reference](README.md).
 
 `GET /api/v1/shields/{id}/event`
 
-One event of a shield's report by its event_id, WHOLE: the person's request (asked) and the story that quotes it, while the person's conversation-text switch allows this caller (owner only, every read audited first, never cached).
+One event of a shield's report by its event_id, WHOLE: the person's request (asked) and the story that quotes it, while the person's conversation-text switch allows this caller (owner only, every read audited first, never cached); while sandbox mode is on, a Playground test's too, marked sandbox.
 
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads
@@ -37,6 +37,7 @@ Example answer:
   "identifier": "",
   "logo": "",
   "outcome": "",
+  "sandbox": false,
   "session": {
     "agent": "",
     "end": "",
@@ -76,7 +77,7 @@ Example answer:
 
 `GET /api/v1/shields/{id}/events`
 
-A shield's local events report, newest first: what happened, what to do, the facts and the session's steps (never the person's request in a list).
+A shield's local events report, newest first: what happened, what to do, the facts and the session's steps (never the person's request in a list); while sandbox mode is on, the Playground's tests too, merged by time, each marked sandbox (the owner only).
 
 - **Who may call it:** the person's own programs (owner), the dashboard's read-only view, with less in each answer (viewer)
 - **Changes Blackbox:** no, it only reads
@@ -106,6 +107,7 @@ Example answer:
       "identifier": "",
       "logo": "",
       "outcome": "",
+      "sandbox": false,
       "session": {
         "agent": "",
         "end": "",

@@ -25,10 +25,18 @@ Example answer:
   "history_days": 0,
   "mode": "audit",
   "notifications": {
+    "details": false,
     "digest": false,
+    "digest_minutes": 0,
     "enabled": false,
     "lifecycle": false,
-    "security": false
+    "muted_agents": [
+      ""
+    ],
+    "per_minute": 0,
+    "quiet_hours": "",
+    "security": false,
+    "watched": false
   },
   "record_prompt_text": false
 }
@@ -60,10 +68,18 @@ Example answer:
   "history_days": 0,
   "mode": "audit",
   "notifications": {
+    "details": false,
     "digest": false,
+    "digest_minutes": 0,
     "enabled": false,
     "lifecycle": false,
-    "security": false
+    "muted_agents": [
+      ""
+    ],
+    "per_minute": 0,
+    "quiet_hours": "",
+    "security": false,
+    "watched": false
   },
   "record_prompt_text": false
 }

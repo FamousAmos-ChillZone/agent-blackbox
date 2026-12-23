@@ -5,7 +5,7 @@ on File Shield's page and on the security page draws, from File Shield's ``permi
   each permission explained where it is set, the exceptions (rules, folder rules, places accepted open, places this
   machine could not close, stored rows that can not be read), the agents waiting for a restart, the lists no setting
   relaxes, and every agent a rule may name.
-* The changes the card makes: ``PermissionClear``, ``FolderClear``, ``OpenPlaceChange``, ``AgentStop``.
+* The changes the card makes: ``PermissionClear``, ``FolderSet``, ``FolderClear``, ``OpenPlaceChange``, ``AgentStop``.
 
 A path or project holding hidden characters carries ``*_shown`` beside it: the name with their code, as the person is
 asked (``""`` when it holds none). Every record is the OWNER's. Standard library only, like ``records``; registered in
@@ -15,6 +15,7 @@ asked (``""`` when it holds none). Every record is the OWNER's. Standard library
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Optional
 
 from .records import one_of
 
@@ -24,7 +25,9 @@ class CataloguePermission:
     """One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it
     can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here``
     when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` "now" or "after
-    restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``."""
+    restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``.
+    ``ports``: it takes a list of ports (``local-ports``: the localhost ports still reachable while it is blocked,
+    set with ``PermissionChange.ports``)."""
 
     id: str
     name: str
@@ -39,6 +42,7 @@ class CataloguePermission:
     applies_line: str = ""
     controllable: bool = True
     note: str = ""
+    ports: bool = False
 
 
 @dataclass(frozen=True)
@@ -88,12 +92,14 @@ class OpenPlace:
 
 @dataclass(frozen=True)
 class RestartNeeded:
-    """A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones."""
+    """A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones.
+    ``pid``: its process, when the agent tracker knows it (None when not)."""
 
     instance: str
     agent: str = ""
     name: str = ""
     note: str = ""
+    pid: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -117,7 +123,8 @@ class ScopeAgent:
 
 @dataclass(frozen=True)
 class PermissionCatalogue:
-    """The permissions card for one scope (``scope_words``: "every agent", or the agent and/or project it shows)."""
+    """The permissions card for one scope (``scope_words``: "every agent", or the agent and/or project it shows).
+    ``hooks_only_note``: what applies to an agent outside the sandbox (only its hooks), as File Shield words it."""
 
     scope_agent: str = ""
     scope_project: str = ""
@@ -136,6 +143,7 @@ class PermissionCatalogue:
     never: tuple[NamedRule, ...] = ()
     not_controllable: tuple[NamedRule, ...] = ()
     scope_agents: tuple[ScopeAgent, ...] = ()
+    hooks_only_note: str = ""
 
 
 @dataclass(frozen=True)
@@ -164,6 +172,18 @@ class PermissionClear:
 
 
 @dataclass(frozen=True)
+class FolderSet:
+    """Keep a folder from agents in one scope (``agent`` and/or ``project``; "" = every one): ``none`` (no read, no
+    write) or ``read`` (read only). A new rule and a narrowing (read -> none) apply at once; a widening (none -> read)
+    waits for the person."""
+
+    path: str
+    access: str = one_of("none", "read")
+    agent: str = ""
+    project: str = ""
+
+
+@dataclass(frozen=True)
 class FolderClear:
     """Remove one folder rule — by its path and scope, or a stored row that can not be read by its ``row`` id."""
 
@@ -189,5 +209,5 @@ class AgentStop:
     instance: str
 
 
-__all__ = ["AgentStop", "AskHeldBack", "CataloguePermission", "FolderClear", "FolderRule", "NamedRule", "OpenPlace", "OpenPlaceChange",
+__all__ = ["AgentStop", "AskHeldBack", "CataloguePermission", "FolderClear", "FolderRule", "FolderSet", "NamedRule", "OpenPlace", "OpenPlaceChange",
            "PermissionCatalogue", "PermissionClear", "PermissionRule", "RestartNeeded", "ScopeAgent", "UnreadRule"]

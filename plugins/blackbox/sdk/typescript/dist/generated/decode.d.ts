@@ -86,6 +86,7 @@ export declare function decodeNamedRule(body: unknown): m.NamedRule;
 export declare function decodeScopeAgent(body: unknown): m.ScopeAgent;
 export declare function decodePermissionCatalogue(body: unknown): m.PermissionCatalogue;
 export declare function decodePermissionClear(body: unknown): m.PermissionClear;
+export declare function decodeFolderSet(body: unknown): m.FolderSet;
 export declare function decodeFolderClear(body: unknown): m.FolderClear;
 export declare function decodeOpenPlaceChange(body: unknown): m.OpenPlaceChange;
 export declare function decodeAgentStop(body: unknown): m.AgentStop;
@@ -117,5 +118,15 @@ export declare function decodeShieldSettingValues(body: unknown): m.ShieldSettin
 export declare function decodeShieldSettingUnread(body: unknown): m.ShieldSettingUnread;
 export declare function decodeShieldSettingsForm(body: unknown): m.ShieldSettingsForm;
 export declare function decodeShieldSettingsChange(body: unknown): m.ShieldSettingsChange;
+export declare function decodeNotificationPolicyChange(body: unknown): m.NotificationPolicyChange;
+export declare function decodeNotice(body: unknown): m.Notice;
+export declare function decodeNotificationFeed(body: unknown): m.NotificationFeed;
+export declare function decodeLeaseRequest(body: unknown): m.LeaseRequest;
+export declare function decodeNotificationLease(body: unknown): m.NotificationLease;
+export declare function decodeDeliveredMark(body: unknown): m.DeliveredMark;
+export declare function decodeDeliveredCursor(body: unknown): m.DeliveredCursor;
+export declare function decodeNotifierState(body: unknown): m.NotifierState;
+export declare function decodeNotificationDelivery(body: unknown): m.NotificationDelivery;
+export declare function decodeNotificationTest(body: unknown): m.NotificationTest;
 /** Each record's decoder, by the record's name (a route's `response`). */
 export declare const DECODERS: Record<string, (body: unknown) => unknown>;

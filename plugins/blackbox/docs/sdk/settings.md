@@ -37,7 +37,7 @@ conversation text: off
 |---|---|
 | `mode` | `block`: Blackbox stops what it must. `audit`: it records only, and blocks nothing |
 | `block_severity` | the lowest severity that is blocked: `info`, `low`, `medium`, `high` or `critical` |
-| `notifications` | which notifications Blackbox shows the person |
+| `notifications` | which notifications Blackbox shows the person, whole: the switches, quiet hours, details, the most a minute, the agents never shown. A change names only the fields it changes (`NotificationPolicyChange`); muting an agent or turning notices off waits for the person |
 | `conversation_text` | who may read the conversation around a finding (below) |
 
 ## Change the settings

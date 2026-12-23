@@ -82,7 +82,8 @@ class OpenAsk:
     """One open ask: an agent wanted *permission* (``what`` it was doing, the shield's ``text`` for the person), when
     it was ``created``, and the agent ``instance`` it came from ("" when it was not told). ``answers`` are the
     ``(choice, label)`` pairs the person is offered, ``default`` the one suggested, ``project_choice`` the project a
-    lasting allow may be kept to ("" when none) — what the permission card shows (A2 F2b)."""
+    lasting allow may be kept to ("" when none) — what the permission card shows (A2 F2b). The permission's ``name``
+    and ``cost``, the asker's product name (``agent_name``) and the ``project`` it asked in, as the read words them."""
 
     id: str
     agent: str
@@ -94,6 +95,10 @@ class OpenAsk:
     answers: tuple[tuple[str, str], ...] = ()
     default: str = ""
     project_choice: str = ""
+    name: str = ""
+    cost: str = ""
+    agent_name: str = ""
+    project: str = ""
 
     @classmethod
     def of(cls, row: Mapping[str, Any]) -> OpenAsk:
@@ -101,7 +106,9 @@ class OpenAsk:
                    what=str(row.get("what") or ""), created=float(row.get("created") or 0), text=str(row.get("text") or ""),
                    instance=str(row.get("instance") or ""),
                    answers=_answers(row.get("answers")),
-                   default=str(row.get("default") or ""), project_choice=str(row.get("project_choice") or ""))
+                   default=str(row.get("default") or ""), project_choice=str(row.get("project_choice") or ""),
+                   name=str(row.get("name") or ""), cost=str(row.get("cost") or ""),
+                   agent_name=str(row.get("agent_name") or ""), project=str(row.get("project") or ""))
 
 
 def permission_modes(agent: Optional[str] = None, project: Optional[str] = None) -> tuple[PermissionMode, ...]:

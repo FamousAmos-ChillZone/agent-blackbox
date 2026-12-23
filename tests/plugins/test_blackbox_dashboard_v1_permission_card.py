@@ -4,7 +4,7 @@ File Shield's real endpoints, the real approvals judge and the real store. Contr
 * every card route is the OWNER's: an agent is refused each one;
 * the catalogue carries EVERYTHING the card (and the security page, through the card's read) draws — each list, entry
   for entry, as File Shield's own ``permissions`` view gives it with the same context: the card moves whole;
-* ``restart_needed`` comes from the agent tracker's sandboxed runs (never empty for want of them) and carries no pid;
+* ``restart_needed`` comes from the agent tracker's sandboxed runs (never empty for want of them), each with its pid;
 * a scope File Shield refuses (an unknown agent) keeps its words;
 * removing a block rule and accepting an open place wait for the person (428) and apply once after the confirmation;
   each applied change answers the card;
@@ -104,10 +104,10 @@ def test_the_catalogue_carries_every_list_the_card_draws_entry_for_entry(v1):
     assert (card["loosening_note"], card["scope_words"]) == (view["loosening_note"], view["scope"]["words"])
 
 
-def test_the_agents_waiting_for_a_restart_come_from_the_tracker_and_carry_no_pid(v1):
+def test_the_agents_waiting_for_a_restart_come_from_the_tracker_with_their_pid(v1):
     (waiting,) = _card(v1).json()["restart_needed"]
     assert (waiting["instance"], waiting["agent"]) == ("codex:1", "codex") and waiting["note"]
-    assert "pid" not in waiting and "4242" not in str(waiting)
+    assert waiting["pid"] == 4242   # the tracker's process, the owner's (contract item 7, DEC-298)
 
 
 def test_a_scope_file_shield_refuses_keeps_its_words(v1):

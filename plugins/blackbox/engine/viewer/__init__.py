@@ -163,7 +163,8 @@ def shield_event(event: models.ShieldEvent) -> models.ShieldEvent:
     Trader Shield's can be the person's own rule), no session id, a fact's value empty when it is shown fixed-width
     (a path, a host) or names the person (:data:`PERSONAL_FACT_LABELS`) and otherwise only when it names no place,
     and each step's label, result and rule titles empty, its threats opaque ids. The "Agent" fact, the session's agent
-    and every tool only by their catalogue names (a custom agent's, an MCP tool's are the person's)."""
+    and every tool only by their catalogue names (a custom agent's, an MCP tool's are the person's). Never marked a
+    Playground test (``sandbox``): those are the owner's alone."""
     facts = tuple(dataclasses.replace(fact, value=_fact_value(fact.label, fact.value, fact.mono))
                   for fact in event.facts)
     # a step's threats carry no tier: every one reaches the view as an opaque id (it may be the person's own rule)
@@ -172,7 +173,7 @@ def shield_event(event: models.ShieldEvent) -> models.ShieldEvent:
     # event_id hashes the event's time, command, session and facts: opaque, so a guest can not test guesses against it
     return dataclasses.replace(event, identifier=opaque(event.identifier), event_id=opaque(event.event_id),
                                title=EVENT_TITLES.get(event.outcome, EVENT_TITLE),
-                               command="", asked="", story="", what_to_do=(),
+                               command="", asked="", story="", what_to_do=(), sandbox=False,
                                session=dataclasses.replace(event.session, id="", agent=_agent_id(event.session.agent)),
                                facts=facts, timeline=timeline, tool=names.tool(event.tool))
 
