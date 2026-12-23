@@ -132,7 +132,7 @@ export class FakeEngine {
   #asks: m.Ask[] = [];
   #held = new Map<string, [m.Approval, string]>();
   #resendable = new Set<string>();
-  #failures = new Map<string, Array<[number, number | null]>>();
+  #failures = new Map<string, Array<[number, number | null, string | null]>>();
   #late = new Set<http.ServerResponse>();
   /** The event log, newest last; at most `maxEvents` kept (older ones are gone: a gap). */
   maxEvents = 1000;
@@ -179,12 +179,13 @@ export class FakeEngine {
   resetEvents(): void { this.#epoch = "e" + hex(3); this.#seq = 0; this.#events = []; }
 
   private wake(): void { for (const done of this.#waiting) done(); this.#waiting.clear(); }
-  /** The next `times` calls of `operation` answer `status` (a 5xx or a 429 is marked retryable), with a `Retry-After`
-   * of `retryAfter` seconds when given. */
   /** `jobs.get` of `id` answers `states` one per read, then the last one again: for testing a wait. */
   scriptJob(id: string, states: m.Job[]): void { this.#jobs.set(id, [...states]); }
-  failNext(operation: string, times = 1, status = 503, retryAfter: number | null = null): void {
-    this.#failures.set(operation, [...(this.#failures.get(operation) ?? []), ...Array(times).fill([status, retryAfter])]);
+  /** The next `times` calls of `operation` answer `status` (a 5xx or a 429 is marked retryable), with a `Retry-After`
+   * of `retryAfter` seconds when given. `code` is the error code the answer carries (default: the status's); for
+   * example `failNext("health.get", 1, 503, null, "engine_starting")` answers as an engine still starting does. */
+  failNext(operation: string, times = 1, status = 503, retryAfter: number | null = null, code: string | null = null): void {
+    this.#failures.set(operation, [...(this.#failures.get(operation) ?? []), ...Array(times).fill([status, retryAfter, code])]);
   }
   /** What `operation` answers from now on (a record; for a list operation, an array of them), in place of its example.
    * Only for an operation without a behaviour of its own (`OWN` has its own scripts). */
@@ -399,8 +400,8 @@ export class FakeEngine {
       const scope = this.scope(token);
       this.calls.push([route.operation, scope]);
       this.admit(route, scope);
-      const [status, retryAfter] = this.#failures.get(route.operation)?.shift() ?? [0, null];
-      if (status) throw new Refused(status, BY_STATUS[status] ?? (status >= 500 ? "internal" : "invalid_request"), `the fake engine answered ${status} on purpose`, status >= 500 || status === 429, retryAfter);
+      const [status, retryAfter, code] = this.#failures.get(route.operation)?.shift() ?? [0, null, null];
+      if (status) throw new Refused(status, code ?? BY_STATUS[status] ?? (status >= 500 ? "internal" : "invalid_request"), `the fake engine answered ${status} on purpose`, status >= 500 || status === 429, retryAfter);
       const handler = this.handlers[route.operation];
       if (!handler && !SERVED.includes(route.operation)) {
         throw new Refused(501, "internal", `the fake engine does not serve ${route.operation}: ${NOT_SERVED[route.operation] ?? ""}`);

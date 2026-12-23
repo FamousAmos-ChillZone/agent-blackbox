@@ -76,11 +76,12 @@ export declare class FakeEngine {
     /** The log is lost (as after a reinstall): a new epoch, nothing kept. Cursors from before get a gap. */
     resetEvents(): void;
     private wake;
-    /** The next `times` calls of `operation` answer `status` (a 5xx or a 429 is marked retryable), with a `Retry-After`
-     * of `retryAfter` seconds when given. */
     /** `jobs.get` of `id` answers `states` one per read, then the last one again: for testing a wait. */
     scriptJob(id: string, states: m.Job[]): void;
-    failNext(operation: string, times?: number, status?: number, retryAfter?: number | null): void;
+    /** The next `times` calls of `operation` answer `status` (a 5xx or a 429 is marked retryable), with a `Retry-After`
+     * of `retryAfter` seconds when given. `code` is the error code the answer carries (default: the status's); for
+     * example `failNext("health.get", 1, 503, null, "engine_starting")` answers as an engine still starting does. */
+    failNext(operation: string, times?: number, status?: number, retryAfter?: number | null, code?: string | null): void;
     /** What `operation` answers from now on (a record; for a list operation, an array of them), in place of its example.
      * Only for an operation without a behaviour of its own (`OWN` has its own scripts). */
     answer(operation: string, record: unknown): void;
