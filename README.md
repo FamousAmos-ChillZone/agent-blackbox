@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,020 Python files, 152,580 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,021 Python files, 152,618 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,8 +936,8 @@ plugins/blackbox/
 | `detection/` | 89 | 14,699 | `██████████` |
 | `agent_hooks/` | 58 | 11,721 | `████████` |
 | `community/` | 73 | 10,977 | `███████` |
-| `ruleset/` | 46 | 8,410 | `█████` |
-| `dashboard/` | 62 | 7,553 | `█████` |
+| `ruleset/` | 47 | 8,657 | `██████` |
+| `dashboard/` | 62 | 7,344 | `█████` |
 | `sync/` | 41 | 6,804 | `████` |
 | `engine/` | 38 | 6,204 | `████` |
 | `sdk/` | 36 | 4,794 | `███` |
@@ -1087,12 +1087,13 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 46 files · 8,410 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 47 files · 8,657 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
 | `__init__.py` | Ruleset — the locally compiled threat ruleset detection matches against |
 | `anchors.py` | Legacy anchors — what the verified graph held before curator envelopes |
+| `browse_page/__init__.py` | The graph browse page: how a tier's threats become one page (moved from the dashboard as is) |
 | `community_tier.py` | The community tier of a ruleset: merging community reports in, and making |
 | `compiler.py` | The compiled ruleset and how rows become one |
 | `curator_tier.py` | The curator overlay on the verified ruleset — revocations and promoted reports |
@@ -1512,7 +1513,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 62 files · 7,553 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 62 files · 7,344 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1538,7 +1539,7 @@ Click a module to open its file list.
 | `docs_routes/payload.py` | What the dashboard's Docs page shows that comes from the product itself |
 | `docs_routes/record_test.py` | Record one test run in the agent registry — the command a VM test run ends with |
 | `frame_guard/__init__.py` | No other page may show the dashboard inside a frame |
-| `graph_pages.py` | The dashboard's graph pages: how a tier's threats become one page |
+| `graph_pages.py` | The dashboard's graph pages: one threat's detail (``/api/threat``) |
 | `graph_routes/__init__.py` | The threat graph's reads and its sync button: ``GET /api/graph`` (one tier's threats, paged and filtered |
 | `graph_status/__init__.py` | ``GET /api/graph-status``: the counts and the configuration the dashboard's status card draws, and how the |
 | `guard_routes/__init__.py` | The verdict a runtime that is not Hermes asks for before each tool call |

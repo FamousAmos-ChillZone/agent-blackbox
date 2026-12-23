@@ -19,7 +19,7 @@
     "dashboard/server.py::create_app": 73,
     "dashboard/background/runtime.py::BlackboxRuntime.loop": 87,
     "dashboard/agents_routes/__init__.py::agents_payload": 166,
-    "dashboard/graph_routes/__init__.py::graph_payload": 65,
+    "dashboard/graph_routes/__init__.py::graph_payload": 38,
     "sync/meter/graph_health.py::graph_progress": 116,
     "detection/detectors.py::detect_dependency": 28,
     "detection/detectors.py::discover_dependency_candidates": 51,

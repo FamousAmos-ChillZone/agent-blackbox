@@ -17,8 +17,6 @@ from typing import Any, Callable
 from ... import audit, ruleset, sync
 from ...kernel import constants
 from .. import direct_reads, graph_pages
-from ..graph_pages import _balanced_graph_entries, _graph_entries
-from ..safe_payloads import graph_tier_item
 
 logger = logging.getLogger(__name__)
 
@@ -60,35 +58,8 @@ def graph_payload(src: GraphSources, tier: str, limit: int, offset: int, q: str,
     if direct_reads.handles(cfg, tier):
         return direct_reads.page(cfg, limit=limit, offset=offset, q=q, category=category, ecosystem=ecosystem)
     if tier in {"public", "community"}:
-        rs = ruleset.peek(cfg)
-        # One shaping function: category from the identifier, community
-        # strings sanitized, R3 stage fields carried (KI-197 / KI-198).
-        all_threats = [graph_tier_item(item, community=tier == "community") for item in _graph_entries(rs, tier)]
-        needle = str(q or "").strip().casefold()
-        wanted_category = str(category or "").strip().casefold()
-        wanted_ecosystem = str(ecosystem or "").strip().casefold()
-        if wanted_category:
-            all_threats = [
-                item for item in all_threats
-                if str(item.get("category") or "other").casefold() == wanted_category
-            ]
-        if wanted_ecosystem:
-            all_threats = [
-                item for item in all_threats
-                if (str(item.get("identifier") or "").split(":")[1:2] or [""])[0].casefold()
-                == wanted_ecosystem
-            ]
-        if needle:
-            all_threats = [
-                item for item in all_threats
-                if needle in " ".join(
-                    str(item.get(key) or "")
-                    for key in ("identifier", "name", "category", "severity")
-                ).casefold()
-            ]
-        elif not wanted_category and not wanted_ecosystem:
-            all_threats = _balanced_graph_entries(all_threats)
-        return graph_pages.page_response(rs, tier, all_threats, needle=needle, category=wanted_category, ecosystem=wanted_ecosystem, offset=offset, limit=limit)
+        return ruleset.browse_page.browse(ruleset.peek(cfg), tier, limit=limit, offset=offset, q=q, category=category,
+                                          ecosystem=ecosystem)
 
     # The local tier reads the live working-memory view and is served
     # stale-while-revalidate.
