@@ -188,3 +188,33 @@ def test_a_findings_id_names_the_persons_own_rule_to_the_view_only_as_an_opaque_
     assert MARK not in json.dumps(items)
     ids = {item["id"] for item in items}
     assert "ioc:domain:evil.example" in ids and any(re.fullmatch(r"local:[0-9a-f]{16}", each) for each in ids)
+
+
+def test_an_opaque_id_is_keyed_by_a_secret_of_this_blackbox_so_a_guest_can_not_guess_it(v1, tmp_path):
+    """Security review AS2: a plain hash of a local rule's id lets a guest guess the watched host by hashing candidates.
+    The opaque id is keyed by a random secret kept owner-only in Blackbox's home (refused to agents as every key file),
+    stable across restarts."""
+    import hashlib
+    viewer = load_blackbox("engine.viewer")
+    identifier = f"watch:host:{MARK}.example"
+    first = viewer.opaque(identifier)
+    assert first != "local:" + hashlib.sha256(identifier.encode("utf-8")).hexdigest()[:16]
+    secret = v1.home / "viewer-opaque.key"
+    assert secret.exists() and stat.S_IMODE(os.stat(secret).st_mode) == 0o600
+    assert viewer.opaque(identifier) == first   # stable: the same secret is read again, never re-made
+    verdict = load_blackbox("guard").tool_call_verdict(tool_name="read_file", args={"path": str(secret)}, cwd=str(v1.home))
+    assert verdict["blocked"]
+
+
+def test_the_s1_finding_names_either_key():
+    scope = load_blackbox("dashboard.v1_routes.scope")
+    recorded = []
+    audit = load_blackbox("audit")
+    original = audit.record
+    try:
+        audit.record = lambda **kwargs: recorded.append(kwargs)
+        scope.record_high(agent="claude-code", pid=4242)
+    finally:
+        audit.record = original
+    title = recorded[0]["findings"][0]["title"]
+    assert "owner key or its read-only key" in title
