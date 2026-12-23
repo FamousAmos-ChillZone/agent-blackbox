@@ -86,8 +86,11 @@ EVENTS = ("session_start", "prompt", "pre_tool", "post_tool", "turn_end", "stop"
 #: event's matcher as an EXACT string ("startup"), so a tool regex there never matches — the
 #: lifecycle groups carry no matcher (every agent treats a missing matcher as "every occurrence").
 TOOL_KINDS = ("pre_tool", "post_tool")
-#: How long an agent should wait for Blackbox's hook, in SECONDS (the runner itself gives up after
-#: 2.5 s, so anything shorter than :data:`HOOK_WAIT_FLOOR_SECONDS` cuts the verdict off).
+#: How long an agent should wait for Blackbox's hook, in SECONDS. The runner answers within its
+#: budget of 6.5 s from the hook's start, whatever happens (``agent_hooks`` ``protect.judge_here.BUDGET_SECONDS``:
+#: up to 4 s for the dashboard, then its own judgement); the rest of the 10 s is the interpreter's start
+#: and exit on a busy machine. A wait shorter than :data:`HOOK_WAIT_FLOOR_SECONDS` cuts off even the
+#: dashboard's verdict.
 HOOK_WAIT_SECONDS = 10
 HOOK_WAIT_FLOOR_SECONDS = 3
 
