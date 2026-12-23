@@ -221,3 +221,118 @@ def test_the_s1_finding_names_either_key():
         audit.record = original
     title = recorded[0]["findings"][0]["title"]
     assert "owner key or its read-only key" in title
+
+
+# -- every other listed read: a planted marker reaches no viewer answer --------------------------------------------
+
+def _viewer_get(v1, path):
+    answer = v1.client.get(path, headers=_as_viewer(v1))
+    assert answer.status_code == 200, (path, answer.text[:300])
+    return answer
+
+
+def test_a_file_shield_protected_place_reaches_no_shield_card_the_view_reads(v1, monkeypatch):
+    """A protected place is set through File Shield's own route (as the owner does); its card rows and options name it."""
+    monkeypatch.setattr(load_blackbox("shields.files.sandbox"), "sync", lambda *_a: {})
+    as_plain_program(v1)
+    added = v1.client.post("/api/v1/shields/file-shield/protected", headers={"X-Blackbox-Token": v1.bearer},
+                           json={"path": f"~/Documents/{MARK}"})
+    assert added.status_code == 200, added.text
+    assert MARK in v1.client.get("/api/v1/shields/file-shield", headers={"X-Blackbox-Token": v1.bearer}).text   # planted
+    for path in ("/api/v1/shields", "/api/v1/shields/file-shield"):
+        assert MARK not in _viewer_get(v1, path).text, path
+
+
+def test_agent_coverage_and_attach_coverage_reach_the_view_without_a_place(v1, monkeypatch):
+    from types import SimpleNamespace
+    hooks = load_blackbox("agent_hooks")
+    monkeypatch.setattr(hooks, "rows", lambda: [SimpleNamespace(id="claude-code", name="Claude Code", state="hooked",
+                                                                detail=f"hooks in /Users/me/{MARK}/settings.json",
+                                                                last_event=1.0, events=3)])
+    monkeypatch.setattr(hooks.tracking, "live", lambda *_a, **_k: {"unprotected": []})
+    row = {"kind": "claude-code", "target": f"/Users/me/{MARK}", "label": f"~/{MARK}", "seq": 1, "at": 1.0}
+    monkeypatch.setattr(load_blackbox("attach"), "coverage",
+                        lambda: {"auto_attach": True, "unprotected": [row], "recent": [row]})
+    for path in ("/api/v1/agents/coverage", "/api/v1/agents/attach-coverage"):
+        assert MARK not in _viewer_get(v1, path).text, path
+
+
+def test_an_unprotected_runs_launch_and_reason_reach_the_view_not_even_without_a_slash(v1, monkeypatch):
+    """A launch command with no "/" (``claude --resume <id>``) is still the person's command: emptied, never judged."""
+    run = {"pid": 77, "agent": "claude-code", "name": "Claude Code", "launch": f"claude --resume {MARK}",
+           "profile": f"/p/{MARK}", "folder": f"/w/{MARK}", "reason": f"started from /Users/me/{MARK}", "started": 1.0}
+    monkeypatch.setattr(load_blackbox("agent_hooks").tracking, "live", lambda *_a, **_k: {"unprotected": [run]})
+    answer = _viewer_get(v1, "/api/v1/agents/unprotected")
+    assert MARK not in answer.text and answer.json()["items"][0]["pid"] == 77
+
+
+def test_protection_freeze_lists_and_health_reach_the_view_without_the_persons_words_or_home(v1, monkeypatch):
+    (v1.home / "protection-stopped.json").write_text(json.dumps({"since": 5.0, "by": MARK}), encoding="utf-8")
+    shields = load_blackbox("shields")
+    monkeypatch.setattr(shields, "freeze_status", lambda: {"frozen": True, "since": 9.0, "reason": f"{MARK} said so",
+                                                           "level": "trusted", "organisation": f"{MARK} Ltd"})
+    monkeypatch.setattr(shields.front, "network_read", lambda name: [
+        {"id": "urlhaus", "name": "URLhaus", "names": 4, "problem": f"could not read /Users/me/{MARK}/lists.json"}])
+    assert _viewer_get(v1, "/api/v1/protection").json() == {"stopped": True, "since": 5.0}
+    for path in ("/api/v1/shields/network-shield/freeze", "/api/v1/shields/network-shield/lists"):
+        assert MARK not in _viewer_get(v1, path).text, path
+    health = _viewer_get(v1, "/api/v1/health?nonce=" + "ab" * 16).json()
+    assert str(v1.home) not in json.dumps(health) and v1.app.state.engine_instance not in json.dumps(health)
+    assert health["proof"] in (None, "") and health["instance_id"] == ""
+
+
+# -- the leaks the field review found (each red before its reduction) --------------------------------------------
+
+def test_a_shield_events_identifier_and_its_named_facts_reach_the_view_only_as_opaque_or_empty(v1, monkeypatch):
+    """Network Shield's identifier is ``ioc:domain:<the domain>`` (the very value the mono fact empties); an SSH event's
+    Account is a login name and a sandbox denial's Program a path — none is shown fixed-width, each names the person."""
+    contract = load_blackbox("shields.contract")
+    none = contract.SessionSummary(id="", agent="", model="", start="", end="", status="", steps=0)
+    event = contract.ShieldEvent(ts=1.0, identifier=f"ioc:domain:{MARK}.example", title="t", severity="high",
+                                 outcome="blocked", tool="dns", command="", asked="", logo="", story="", session=none,
+                                 facts=(contract.EventFact("Domain", f"{MARK}.example", mono=True),
+                                        contract.EventFact("Account", MARK, identity=True),
+                                        contract.EventFact("Program", f"{MARK}-tool", identity=True),
+                                        contract.EventFact("Change", f"moved to /tmp/{MARK}", identity=True),
+                                        contract.EventFact("List", "Verified threat graph")))
+    monkeypatch.setattr(load_blackbox("shields"), "events", lambda shield_id: [event] if shield_id == "network-shield" else [])
+    answer = _viewer_get(v1, "/api/v1/shields/network-shield/events")
+    assert MARK not in answer.text
+    item, = answer.json()["items"]
+    assert re.fullmatch(r"local:[0-9a-f]{16}", item["identifier"])
+    assert {"label": "List", "value": "Verified threat graph", "mono": False} in item["facts"]   # our own words stay
+
+
+def test_an_instances_id_parent_and_sub_agents_are_opaque_and_still_match_within_one_answer(v1):
+    """The id is an unkeyed hash of the session id, or of the folder and the day: a guest could hash guessed folders."""
+    instances = load_blackbox("agent_hooks.instances")
+    model = load_blackbox("agent_hooks.instances.model")
+    keys = load_blackbox("kernel.agent_hosts.session_keys")
+    session = keys.session_key("claude-code", "", f"/Users/me/{MARK}")
+    sub = "claude-code:" + "b" * 16
+    instances.store.put(model.Instance(key=session, agent="claude-code", kind="session", started=1.0, last=1.0,
+                                       pid=os.getppid()), flush=True)
+    instances.store.put(model.Instance(key=sub, agent="claude-code", kind="sub-agent", started=2.0, last=2.0,
+                                       parent=session, pid=os.getppid()), flush=True)
+    answer = _viewer_get(v1, "/api/v1/agents/instances")
+    assert session not in answer.text and session.split(":")[1] not in answer.text and sub not in answer.text
+    items = answer.json()["items"]
+    item, = [each for each in items if each["kind"] == "session" and each["sub_agents"]]
+    assert re.fullmatch(r"local:[0-9a-f]{16}", item["id"]) and re.fullmatch(r"local:[0-9a-f]{16}", item["sub_agents"][0])
+    subs = [each for each in items if each["kind"] == "sub-agent"]
+    assert subs and all(each["parent"] == item["id"] and each["id"] == item["sub_agents"][0] for each in subs)
+
+
+def test_a_findings_occurrence_and_host_agent_reach_the_view_empty(v1):
+    """The occurrence opens the owner-only conversation read; the host agent is a name the person chose."""
+    audit = load_blackbox("audit")
+    audit.record(event="pre_tool_call", detail={"session_id": "s1", "tool_name": "terminal", "agent": MARK},
+                 findings=[{"identifier": "ioc:domain:evil.example", "category": "ioc", "severity": "high",
+                            "title": "a listed domain", "framework": "openclaw", "source": "public", "confirmed": True}])
+    as_plain_program(v1)
+    owner, = v1.client.get("/api/v1/findings", headers={"X-Blackbox-Token": v1.bearer}).json()["items"]
+    assert owner["occurrence"] and owner["host_agent"] == MARK   # planted
+    answer = _viewer_get(v1, "/api/v1/findings")
+    assert MARK not in answer.text and owner["occurrence"] not in answer.text
+    item, = answer.json()["items"]
+    assert item["occurrence"] == "" and item["host_agent"] == ""
