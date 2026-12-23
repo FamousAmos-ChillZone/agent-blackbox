@@ -31,7 +31,8 @@ record otherwise whole (the security review).
 * ``POST /api/agent-instances/prompt-text/delete`` (session token) → removes every stored
   prompt text now: ``{deleted, prompt_text}``.
 * ``POST /api/agent-instances/export`` (session token) → the whole history as JSON the person
-  can keep: ``{exported_at, prompt_text, instances: [{instance, actions}]}``.
+  can keep: ``{exported_at, prompt_text, instances: [{instance, actions}]}``, each kept text emptied unless the gate
+  above lets it out.
 * ``GET /api/agent-instances/profiles`` → every config home of every agent and what keeps
   Blackbox's hooks from running there.
 * ``GET /api/agent-instances/profile?agent=<id>&home=<a home from the list>[&project=<a folder a
@@ -187,5 +188,5 @@ def _register_kept_text(app: Any, tracking: Any) -> None:
         return JSONResponse({"deleted": deleted, "prompt_text": asdict(tracking.prompt_text.status())}, headers=NO_CACHE)
 
     @app.post("/api/agent-instances/export")
-    def agent_instances_export() -> Any:
-        return JSONResponse(tracking.export(), headers=NO_CACHE)
+    def agent_instances_export(request: Request) -> Any:
+        return JSONResponse(shown(request, "/api/agent-instances/export", tracking.export(), PROMPT_TEXT_KEYS), headers=NO_CACHE)
