@@ -926,11 +926,11 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,004 Python files, 149,371 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
+1,004 Python files, 149,456 lines, counted from the code on 2026-12-22 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 211 | 30,418 | `████████████████████` |
+| `shields/` | 211 | 30,503 | `████████████████████` |
 | `kernel/` | 134 | 17,287 | `███████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `detection/` | 89 | 14,699 | `██████████` |
@@ -1140,7 +1140,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 211 files · 30,418 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 211 files · 30,503 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1269,7 +1269,7 @@ Click a module to open its file list.
 | `helper_link.py` | The plugin's side of the system protection helper's authentication (helper/PLAN.md) |
 | `json_records.py` | How every shield record becomes plain JSON (moved out of ``contract.py`` unchanged) |
 | `local_only.py` | Which source a shield finding carries so it never leaves the machine |
-| `modes.py` | How the shields' registry reads one shield's mode (split from the package entry by the size alarm) |
+| `modes.py` | How the shields' registry reads one shield's mode (split from the package entry by the size alarm), and what a |
 | `network/__init__.py` | Network Shield — the second shield: this machine's network watched and guarded, and AI agents |
 | `network/addresses.py` | Which addresses a threat list may act on here: the publicly routable ones |
 | `network/api.py` | Network Shield's API — the core: what the shield decides, detects and is told |
