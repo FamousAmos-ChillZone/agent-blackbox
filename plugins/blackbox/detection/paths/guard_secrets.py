@@ -15,7 +15,7 @@ they are built in (the person cannot drop them from a list) and a finding refuse
   the key files in Blackbox's data folders (:data:`KEY_FILES`), each key file Blackbox keeps in its home by
   its own path (``kernel.key_files.IN_HOME``), the Set up click's single-use ticket for setup's root step
   (``kernel.root_ticket``, DEC-355), and the agent records folder: every agent's timeline with the prompt text the
-  person kept (``kernel.protected_defaults.AGENT_TIMELINES``: no agent reads another's). Blackbox's records beside
+  person kept, and the event log (``kernel.protected_defaults.CLOSED_RECORDS``: no agent reads another's). Blackbox's records beside
   them (findings, audit) stay readable.
 * :func:`reads_a_secret` — the evidence when a call reaches one, else ``""``: by the path a call
   names, and by a key file's name in the code an interpreter runs (:data:`_IN_PIECES`).
@@ -101,10 +101,10 @@ def _read_patterns() -> tuple[str, ...]:
     # WHY each key file by its own path too: the sandbox reads a ``*`` as one folder, so ``<home>/*.pem`` did not
     # deny the curator node's keys in ``curate/`` (the security review); a named file needs no folder to exist yet.
     own_keys = [os.path.join(home, *relative.split("/")) for relative in key_files.IN_HOME] if os.path.isdir(home) else []
-    # Other agents' records (sweep 10), listed WHETHER OR NOT the folder exists yet (review CI1): a first session can
-    # start before the first record is written, and its profile must already deny the folder made after it.
-    records = str(constants.blackbox_home().joinpath(*protected_defaults.AGENT_TIMELINES))
-    return (*(folder for folder in key_folders if os.path.isdir(folder)), records, str(ticket),
+    # Other agents' records and events (sweep 10, E1), listed WHETHER OR NOT the folder exists yet (review CI1): a first
+    # session can start before the first record is written, and its profile must already deny the folder made after it.
+    records = [str(constants.blackbox_home().joinpath(*parts)) for parts in protected_defaults.CLOSED_RECORDS]
+    return (*(folder for folder in key_folders if os.path.isdir(folder)), *records, str(ticket),
             str(ticket.with_name("root-ticket.taken-*.json")),
             *(os.path.join(folder, name) for folder in dict.fromkeys(folders) if os.path.isdir(folder) for name in KEY_FILES),
             *own_keys)
