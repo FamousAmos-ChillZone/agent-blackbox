@@ -9,7 +9,11 @@ Contracts, for the Python and the TypeScript client alike, against the test engi
 * an owner client stays ``scope == "owner"`` after its connection drops, as before it, so a caller never takes an
   owner for an agent because the engine restarted;
 * ``health()`` while the engine is in its start window answers ``state == "starting"``, never raises;
-* ``blackbox status`` and ``blackbox approve`` say an engine that is starting is starting, not that it is not running.
+* ``blackbox status`` and ``blackbox approve`` say an engine that is starting is starting, not that it is not running;
+* ``connect()`` records why it is not connected (``why_not_running`` / ``whyNotRunning``: "" while connected, else
+  "starting", "not running", "timed out" or "connection lost"), and status and approve read that reason, never a second
+  request: an engine that timed out once makes them say it is not running and return, never a traceback after a second
+  full timeout.
 """
 
 from __future__ import annotations
@@ -90,35 +94,80 @@ def test_the_typescript_clients_health_says_the_engine_is_starting():
     assert seen == {"running": False, "state": "starting"}, seen
 
 
-class _Starting:
-    """A client whose engine is in its start window, as the bundled SDK's connect() gives it."""
+class _NotConnected:
+    """A client connect() gave without a connection, for *why*; asking it anything more raises, as a second request to
+    an engine that timed out would (after its own full timeout)."""
 
     running, scope = False, "owner"
 
+    def __init__(self, why: str) -> None:
+        self.why_not_running = why
+
     def health(self):
-        return blackbox.Health(state="starting", api="v1")
+        raise errors.EngineTimeout("a second request: the engine did not answer in time")
 
 
-def test_status_and_approve_say_a_starting_engine_is_starting(monkeypatch, capsys):
+class _Tty:
+    def __init__(self) -> None:
+        self.text = ""
+
+    def write(self, text: str) -> int:
+        self.text += text
+        return len(text)
+
+    def flush(self) -> None:
+        pass
+
+
+def _status_and_approve(monkeypatch, capsys, client) -> tuple[str, str]:
     from _blackbox_loader import load_blackbox
     cli = load_blackbox("cli")
     command = load_blackbox("approvals.approve_command")
     sdk = load_blackbox("kernel.bundled_sdk").client()
-    monkeypatch.setattr(sdk, "connect", lambda **_: _Starting())
+    monkeypatch.setattr(sdk, "connect", lambda **_: client)
     assert cli._print_engine() is None
-    shown = capsys.readouterr().out
-    assert "starting" in shown and "not running" not in shown
-
-    class _Tty:
-        def __init__(self) -> None:
-            self.text = ""
-
-        def write(self, text: str) -> int:
-            self.text += text
-            return len(text)
-
-        def flush(self) -> None:
-            pass
     tty = _Tty()
     assert command._owner_client(tty) is None
-    assert "starting" in tty.text and "not running" not in tty.text
+    return capsys.readouterr().out, tty.text
+
+
+def test_status_and_approve_say_a_starting_engine_is_starting(monkeypatch, capsys):
+    status, approve = _status_and_approve(monkeypatch, capsys, _NotConnected("starting"))
+    assert "starting" in status and "not running" not in status
+    assert "starting" in approve and "not running" not in approve
+
+
+@pytest.mark.parametrize("why", ["timed out", "connection lost", "not running"])
+def test_status_and_approve_read_why_without_a_second_request(monkeypatch, capsys, why):
+    status, approve = _status_and_approve(monkeypatch, capsys, _NotConnected(why))
+    assert "not running" in status and "Blackbox is not running" in approve
+
+
+def test_the_python_client_records_why_it_is_not_connected():
+    with FakeEngine() as engine:
+        assert blackbox.connect(home=engine.home).why_not_running == ""
+        engine.fail_next("health.get", times=STARTING_READS, status=503, retry_after=1, code="engine_starting")
+        assert blackbox.connect(home=engine.home).why_not_running == "starting"
+        live = blackbox.connect(home=engine.home, read_retries=0)
+        engine.stop()
+        assert blackbox.connect(home=engine.home).why_not_running == "not running"
+        with pytest.raises(errors.EngineNotRunning):
+            live.findings.recent()
+        assert live.why_not_running == "connection lost"
+
+
+def test_the_typescript_client_records_why_it_is_not_connected():
+    seen = _node(f"""
+      const {{ FakeEngine }} = await import({json.dumps(TS_TESTING)});
+      const engine = await FakeEngine.start();
+      const up = (await engine.connect()).whyNotRunning;
+      engine.failNext("health.get", {STARTING_READS}, 503, 1, "engine_starting");
+      const starting = (await engine.connect()).whyNotRunning;
+      const live = await engine.connect({{ readRetries: 0 }});
+      await engine.stop();
+      const down = (await engine.connect()).whyNotRunning;
+      try {{ await live.findings.recent(); }} catch {{}}
+      console.log(JSON.stringify({{ up, starting, down, lost: live.whyNotRunning }}));
+      await engine.close();
+    """)
+    assert seen == {"up": "", "starting": "starting", "down": "not running", "lost": "connection lost"}, seen
