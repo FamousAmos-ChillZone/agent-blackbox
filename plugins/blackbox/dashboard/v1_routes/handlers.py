@@ -249,14 +249,14 @@ def _agent_instances(call: Call) -> Any:
     state = call.query.get("state") or "live"
     if state not in INSTANCE_STATES:
         return answers.error(call.request, 400, "invalid_request", "state is live or ended", param="state")
-    # WHY no check here: a value that is not a finite number raises BadQueryValue, which every handler's answer
+    # WHY no check here: a value that is not what it takes raises BadQueryValue, which every handler's answer
     # turns into a 400 naming it (``v1_routes._answered``)
-    numbers = query_values.finite_numbers(call.query, "limit", "wait", "since", "until")
+    numbers = query_values.finite_numbers(call.query, "wait", "since", "until")   # a wait and two epoch times
     filters = instances.HistoryFilters(agent=call.query.get("agent") or "", project=call.query.get("project") or "",
                                        since=numbers["since"], until=numbers["until"], outcome=call.query.get("outcome") or "",
                                        kind=call.query.get("kind") or "session")
     try:
-        found = call.front.agent_instances(state=state, limit=int(numbers["limit"] or 20), cursor=call.query.get("cursor"),
+        found = call.front.agent_instances(state=state, limit=_limit(call, 20), cursor=call.query.get("cursor"),
                                            agent=own_agent(call), instance=own_instance(call), wait=numbers["wait"],
                                            owner=call.caller.scope == OWNER, filters=filters)
     except instances.BadFilter:
@@ -274,8 +274,7 @@ def _agent_history_facets(call: Call) -> Any:
 
 @served_to(OWNER, AGENT)
 def _agent_actions(call: Call) -> Any:
-    numbers = query_values.finite_numbers(call.query, "limit")   # BadQueryValue: a 400 naming it (``_answered``)
-    found = call.front.agent_actions(call.ident, limit=int(numbers["limit"] or 50), cursor=call.query.get("cursor"),
+    found = call.front.agent_actions(call.ident, limit=_limit(call, 50), cursor=call.query.get("cursor"),
                                      agent=own_agent(call), instance=own_instance(call))
     return answers.page(found.items, found.next_cursor) if found else answers.error(call.request, 404, "not_found", "no such agent instance")
 

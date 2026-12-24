@@ -242,7 +242,8 @@ def after(cursor: str, *, kinds: Iterable[str] = (), limit: int = 500, agent: Op
           instance: Optional[str] = None) -> Page:
     """The events after *cursor* (``""``: the oldest kept; ``"now"``: none, and the head), at most *limit*; a gap
     first when *cursor*'s place was trimmed or its epoch is gone. *agent*: only that agent's events; *instance*: only
-    that instance's (an event with no instance is no instance's)."""
+    that instance's (an event with no instance is no instance's). Raises ``query_values.BadQueryValue`` (naming
+    ``cursor``) when *cursor*'s sequence is not ASCII digits: a cursor no page answered."""
     _write_kept()
     epoch, head = _read_head()
     if cursor == "now":

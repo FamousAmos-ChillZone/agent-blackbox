@@ -29,9 +29,11 @@ from typing import Mapping, Optional
 
 from ..whole_numbers import whole_number
 
-#: A number as a caller writes one: ASCII digits, an optional sign, point and exponent. WHY not ``float`` alone: it
+#: A number as a caller writes one: ASCII digits, a point and an exponent, NO sign: every number a route reads is a
+#: count, a wait or an epoch time, none negative, so a sign is refused, never clamped. WHY not ``float`` alone: it
 #: also reads Arabic-Indic digits, ``1_000`` and surrounding spaces, spellings no caller writes (as the cursor rule).
-_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|[+-]?(?:nan|inf|infinity)", re.IGNORECASE)
+#: ``nan`` and ``inf`` match so they are refused as not finite.
+_NUMBER = re.compile(r"(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|(?:nan|inf|infinity)", re.IGNORECASE)
 #: The largest number a cursor is read as (a longer one is this): past every offset and sequence.
 CEILING = 2 ** 63 - 1
 
@@ -68,14 +70,15 @@ def _whole(text: Optional[str], param: str, refusal: str) -> Optional[int]:
 
 
 def finite_number(text: Optional[str], param: str) -> float:
-    """*text* as a finite number: 0.0 when it is None or "" (the parameter left out), the number when it is an ASCII
-    number (:data:`_NUMBER`) and finite. Raises :class:`BadQueryValue` naming *param* for anything else: text,
-    ``nan``, ``inf``, an overflow (``1e999``), another script's digits, ``1_000`` or spaces."""
+    """*text* as a finite number, never negative: 0.0 when it is None or "" (the parameter left out), the number when
+    it is an ASCII number with no sign (:data:`_NUMBER`) and finite. Raises :class:`BadQueryValue` naming *param* for
+    anything else: a sign, text, ``nan``, ``inf``, an overflow (``1e999``), another script's digits, ``1_000`` or
+    spaces."""
     if not text:
         return 0.0
     number = float(text) if _NUMBER.fullmatch(text) else math.nan
     if not math.isfinite(number):
-        raise BadQueryValue(param, f"{param} is a finite number")
+        raise BadQueryValue(param, f"{param} is a finite number, 0 or more, with no sign")
     return number
 
 
