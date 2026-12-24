@@ -53,17 +53,10 @@ def _only_variable(monkeypatch, pid: int, name: str, value: str) -> None:
     monkeypatch.setattr(asker, "_set_by_login_session", lambda *a, **k: False)
 
 
-@pytest.mark.xfail(strict=True, reason="FINDING BB-LINUX (red-team 2026-12-24): LD_LIBRARY_PATH is not in "
-                   "asker.AUTOMATION_VARIABLES / INJECTION_VARIABLES, so a browser an agent injects a library "
-                   "into through it is never refused and pairs as the person's. Fix: add LD_LIBRARY_PATH to "
-                   "both lists (beside its macOS twin DYLD_LIBRARY_PATH), then remove this marker. Owner: the "
-                   "observer/asker owner, not the red-teamer.")
-def test_ld_library_path_injection_is_not_refused_so_a_driven_browser_pairs(monkeypatch):
-    """FINDING (release-blocking): a browser carrying LD_LIBRARY_PATH into an attacker folder is not refused.
-
-    The twin DYLD_LIBRARY_PATH IS refused, so the fix is to add LD_LIBRARY_PATH to the same lists. This test
-    asserts the FIXED behaviour; it xfails on c97f20b171 (naming the gap) and turns into an unexpected pass —
-    a gate failure that says "remove the marker" — the moment LD_LIBRARY_PATH is added to the lists."""
+def test_ld_library_path_injection_is_refused_so_a_driven_browser_does_not_pair(monkeypatch):
+    """FINDING (release-blocking, fixed in 43d5552607): a browser carrying LD_LIBRARY_PATH into an attacker
+    folder was not refused; it is now, as its macOS twin DYLD_LIBRARY_PATH is. (It was a strict xfail on
+    c97f20b171.)"""
     browser = 5000
     _only_variable(monkeypatch, browser, "LD_LIBRARY_PATH", "/tmp/agent-drivers")
     assert asker.automation_of([browser], ["/usr/lib/firefox/firefox"]) == "LD_LIBRARY_PATH", (
@@ -71,13 +64,13 @@ def test_ld_library_path_injection_is_not_refused_so_a_driven_browser_pairs(monk
         "twin DYLD_LIBRARY_PATH is")
 
 
-def test_the_macos_twin_dyld_library_path_is_refused_showing_the_asymmetry(monkeypatch):
-    """The same shape with DYLD_LIBRARY_PATH IS refused today: the gap is only that LD_LIBRARY_PATH was left
-    off the Linux side of one list."""
+def test_the_macos_twin_dyld_library_path_is_refused_and_both_twins_are_listed(monkeypatch):
+    """The same shape with DYLD_LIBRARY_PATH is refused, and the two twins now sit in the same lists (the gap
+    was that LD_LIBRARY_PATH was left off the Linux side)."""
     browser = 5001
     _only_variable(monkeypatch, browser, "DYLD_LIBRARY_PATH", "/tmp/agent-drivers")
     assert asker.automation_of([browser], ["/usr/lib/firefox/firefox"]) == "DYLD_LIBRARY_PATH"
-    assert "LD_LIBRARY_PATH" not in asker.AUTOMATION_VARIABLES and "DYLD_LIBRARY_PATH" in asker.AUTOMATION_VARIABLES
+    assert {"LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH"} <= set(asker.AUTOMATION_VARIABLES) & asker.INJECTION_VARIABLES
 
 
 def test_ld_preload_outside_a_package_is_still_refused(monkeypatch):
