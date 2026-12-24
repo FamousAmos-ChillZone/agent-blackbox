@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:f331072aa6e5c44c13efd43b29bf8ad5edb5d1fa46ae0523a34c1e951f6c1c88 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:cccfdf62656ff9262e85b7df412c75c6aba03330b1da579a20bc700981658ac5 */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -5480,7 +5480,10 @@ var THREATMATCH_FIELDS = [
   ["tier", () => null],
   ["category", () => null],
   ["severity", () => null],
-  ["title", () => null]
+  ["title", () => null],
+  ["checked", () => []],
+  ["matches", () => []],
+  ["hint", () => ""]
 ];
 function decodeThreatMatch(body) {
   return decodeWith(body, "ThreatMatch", THREATMATCH_FIELDS);
