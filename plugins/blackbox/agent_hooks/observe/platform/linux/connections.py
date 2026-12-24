@@ -19,6 +19,8 @@ import os
 import socket
 import struct
 
+from .login_processes import sessions_own_ssh_agent
+
 PROC_ROOT = "/proc"
 
 #: netlink's sock_diag family, its message type, and the request / error flags (linux/sock_diag.h,
@@ -188,7 +190,8 @@ def _holders(wanted: str, proc_root: str, uid: int, cgroup_root: str) -> set[int
     # A relative unseen (hidepid=2) or unreadable (hidepid=1) may be the person's undumpable process holding
     # the socket; an unrelated one could not have it (DEC-254).
     unseen = [pid for pid in relatives if owners.get(pid, UNKNOWN_UID) == UNKNOWN_UID and not _never_the_asker(pid, proc_root)]
-    candidates = [hidden for hidden in unreadable if hidden in relatives or _could_share(hidden, holder, proc_root)] + unseen
+    candidates = [hidden for hidden in unreadable if (hidden in relatives or _could_share(hidden, holder, proc_root))
+                  and not sessions_own_ssh_agent(hidden, holder, uid, proc_root, cgroup_root)] + unseen
     budget = [REREAD_BUDGET]   # one lookup's re-reads share it (_holds_none_of)
     if any(not _holds_none_of(hidden, wanted, proc_root, budget) for hidden in candidates):
         return None
@@ -203,13 +206,11 @@ REREAD_BUDGET = 100_000
 
 
 def _holds_none_of(pid: int, wanted: str, proc_root: str, budget: list[int]) -> bool:
-    """Whether process *pid*, past the scan's per-process bound, holds no descriptor naming *wanted* when
-    read up to the one-process bound, spending its descriptors from *budget* (one lookup's
-    :data:`REREAD_BUDGET`). WHY (CI, GitHub's runner; a VM's system service): a READABLE parent with
-    5,000 descriptors counted as unreadable, and as the asker's ancestor made every answer could-not-tell.
-    Only a process that could share the socket is read again; one that really can not be read, holds the
-    socket too, is past the one-process bound or would overdraw the budget still makes the answer
-    could-not-tell."""
+    """Whether process *pid*, past the scan's per-process bound, holds no descriptor naming *wanted* when read
+    up to the one-process bound, spending from *budget* (one lookup's :data:`REREAD_BUDGET`). WHY (CI, GitHub's
+    runner; a VM's system service): a READABLE parent with 5,000 descriptors counted as unreadable, and as the
+    asker's ancestor made every answer could-not-tell. Only a process that could share the socket is read
+    again; one that can not be read, holds the socket too, or is past either bound still is could-not-tell."""
     if budget[0] <= 0:
         return False
     folder = os.path.join(proc_root, str(pid), "fd")
@@ -361,7 +362,8 @@ def _could_share(hidden: int, holder: int, proc_root: str) -> bool:
     SCM_RIGHTS (the holder must take it) or by pidfd_getfd (the taker must be able to ptrace the
     holder, and then owns it anyway). By inheritance the two are ancestor and descendant, or share an
     ancestor whose cgroup both keep. So *hidden* could share it when it is the holder's ancestor or
-    descendant, when both are in one cgroup, or when any of that can not be read.
+    descendant, when both are in one cgroup (but the login's own ssh-agent: :mod:`.login_processes`), or
+    when any of that can not be read.
 
     What this can NOT see, stated (review of DEC-252/253):
     * A socket in transit: an agent hands its copy of the connection to a real browser it started
@@ -375,10 +377,9 @@ def _could_share(hidden: int, holder: int, proc_root: str) -> bool:
     Who that leaves exposed in 1.9.0: Linux ships the root helper, and every agent started through
     Blackbox's launchers runs in the sandbox by default; a browser started from inside it stays in
     the agent's scope (it can not leave it) and never pairs. Exposed are agents run WITHOUT the
-    sandbox: a kernel with no unprivileged user namespaces (hooks only), an agent the person took
-    out of the sandbox or with File Shield off, and an agent not started through a launcher. The
-    fix for both is pairing proven by a code the person types into the page (BB-LINUX-PENDING-bf01e7),
-    not a better reading of /proc."""
+    sandbox: a kernel with no unprivileged user namespaces (hooks only), an agent the person took out
+    of the sandbox or with File Shield off, and an agent not started through a launcher. The fix for
+    both is pairing proven by a code the person types into the page (BB-LINUX-113), not /proc."""
     hidden_cgroup, holder_cgroup = _cgroup(hidden, proc_root), _cgroup(holder, proc_root)
     if not hidden_cgroup or not holder_cgroup or hidden_cgroup == holder_cgroup:
         return True

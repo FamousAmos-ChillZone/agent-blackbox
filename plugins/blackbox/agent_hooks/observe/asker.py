@@ -215,8 +215,9 @@ def _set_by_login_session(pid: int, name: str, value: str) -> bool:
 
 def automation_of(pids: list[int], commands: list[str]) -> str:
     """The automation flag, the extension flag or the outside profile in any of *commands* (the asker's
-    process tree), or the automation variable — or an injection variable the login session did not set —
-    in any of *pids*; "" when none is."""
+    process tree), or the automation variable — or an injection variable neither the login session nor the
+    program's own package set (``platform.package_preload``: a snap's own read-only library) — in any of
+    *pids*; "" when none is."""
     for command in commands:
         words = command.split()
         flag = next((word.split("=", 1)[0] for word in words if word.split("=", 1)[0] in AUTOMATION_FLAGS), "")
@@ -225,7 +226,8 @@ def automation_of(pids: list[int], commands: list[str]) -> str:
     for pid in dict.fromkeys(pids):
         for name in AUTOMATION_VARIABLES:
             value = platform.process_variable(pid, name)
-            if value and not (name in INJECTION_VARIABLES and _set_by_login_session(pid, name, value)):
+            if value and not (name in INJECTION_VARIABLES and (_set_by_login_session(pid, name, value)
+                                                               or platform.package_preload(pid, name, value))):
                 return name
     return ""
 
