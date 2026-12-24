@@ -206,7 +206,7 @@ def test_an_engine_too_slow_to_answer_gives_each_call_engine_timeout_in_time(pat
 
 
 #: The switches the client turns into the body itself (every other switch goes as given and the engine judges it).
-SWITCHES = {("protection.set", "stopped"), ("approvals.answer", "approve")}
+SWITCHES = {("protection.set", "stopped"), ("approvals.answer", "approve"), ("shields.network.posture.set_tamper_guard", "on")}
 
 
 def _typed_parameters() -> list:

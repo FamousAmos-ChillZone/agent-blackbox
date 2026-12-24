@@ -29,6 +29,20 @@ OWNER_ONLY = [path for path in MADE if path not in AGENT_CALLS]
 HOLDABLE = [path for path in SERVED if ROUTE[CALLS[path]["op"]].may_hold]
 #: The finding the fake holds: the Python twin's, every field as the record has it (the TypeScript decoder requires them).
 FINDING = plain(models.Finding(id="f-1", title="a finding"))
+SESSION = "claude-code:0000000000000001"
+#: A list, a mapping or a switch the TypeScript client builds the request from, given the wrong type (by a JavaScript
+#: caller): (call, parameter, the call's whole arguments). The rest go to the engine as given, and it judges them.
+WRONG = {f"{path}-{parameter}-{n}": (path, parameter, args) for n, (path, parameter, args) in enumerate([
+    ("shields.set_settings", "values", ["network", {"values": "a-word"}]),
+    ("shields.set_settings", "values", ["network", {"values": ["a", "list"]}]),
+    ("shields.set_settings", "values", ["network", {"values": {"names": "a-word"}}]),
+    ("shields.set_settings", "removeUnreadable", ["network", {"removeUnreadable": "a-word"}]),
+    ("agents.sessions.kept_prompts", "entries", [SESSION, "a-word"]),
+    ("agents.sessions.kept_prompts", "entries", [SESSION, [None]]),
+    ("protection.set", "stopped", [{"stopped": "yes"}]),
+    ("approvals.answer", "approve", ["1", {"approve": "yes", "proof": "a-proof"}]),
+    ("shields.network.posture.set_tamper_guard", "on", [{"on": "yes"}]),
+])}
 
 HARNESS = r"""
 import * as fs from "node:fs";
@@ -47,7 +61,7 @@ const camel = (p) => p.split(".").map((part) => part.replace(/_([a-z])/g, (_, c)
 const fake = await FakeEngine.start();
 fake.addFinding(%(finding)s);
 fake.scriptJob("job-1", [{ id: "job-1", kind: "sync", state: "done" }]);
-const out = { reach: {}, unserved: {}, scope: {}, held: {}, starting: {}, gone: {}, slow: {} };
+const out = { reach: {}, unserved: {}, scope: {}, held: {}, starting: {}, gone: {}, slow: {}, wrong: {} };
 const name = (error) => error?.constructor?.name ?? String(error);
 
 async function entryArgs(p, target) {
@@ -84,6 +98,12 @@ async function make(client, p, ready = null) {
 }
 const own = (p) => agentOnly.has(p) ? fake.connect({ asAgent: true }) : fake.connect();
 
+for (const [id, p, parameter, args] of %(wrong)s) {
+  const calls = fake.calls.length;
+  let error = "none";
+  try { await make(await own(p), p, args); } catch (failed) { error = name(failed) + ": " + failed?.message; }
+  out.wrong[id] = { error, named: error.includes(parameter), sent: fake.calls.slice(calls).some(([o]) => o === table.calls[p].op) };
+}
 for (const p of %(served)s) {
   const calls = fake.calls.length;
   try {
@@ -164,7 +184,8 @@ def made(tmp_path_factory):
         "routes": json.dumps(routes), "agent_only": json.dumps(agent_only), "served": json.dumps(SERVED),
         "unserved": json.dumps(sorted(set(MADE) - set(SERVED))), "owner_only": json.dumps(OWNER_ONLY),
         "holdable": json.dumps(HOLDABLE), "made": json.dumps(MADE), "finding": json.dumps(FINDING),
-        "not_resuming": json.dumps(sorted(set(MADE) - RESUMES))}, encoding="utf-8")
+        "not_resuming": json.dumps(sorted(set(MADE) - RESUMES)),
+        "wrong": json.dumps([[case_id, *case] for case_id, case in WRONG.items()])}, encoding="utf-8")
     done = subprocess.run([TSX, str(script)], capture_output=True, text=True, timeout=280, check=False)
     assert done.returncode == 0, done.stderr[-3000:]
     return json.loads(done.stdout)
@@ -210,3 +231,10 @@ def test_a_typescript_call_on_an_engine_that_is_gone_gets_engine_not_running(pat
 def test_a_typescript_call_on_an_engine_too_slow_gets_engine_timeout_in_time(path, made):
     seen = made["slow"][path]
     assert seen["error"] == "EngineTimeout" and seen["ms"] < 1400, (camel(path), seen)
+
+
+@pytest.mark.parametrize("case", sorted(WRONG))
+def test_a_typescript_list_mapping_or_switch_of_the_wrong_type_is_refused_before_anything_is_sent(case, made):
+    """The Python twin's: a word is never walked letter by letter as a mapping, "yes" is never read as false."""
+    assert made["wrong"][case] == {"error": made["wrong"][case]["error"], "named": True, "sent": False}, made["wrong"][case]
+    assert made["wrong"][case]["error"].startswith("TypeError"), made["wrong"][case]
