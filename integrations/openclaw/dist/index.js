@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9af70f9c3200b19264ed8448a6cebe1a8653cf560e3cf82ac98a541adc214c11 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:6c23859d9d145b6d92cae420b2599c27254b461e569c5358c58aa3b492c40aba */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3819,6 +3819,12 @@ var EngineTimeout = class extends EngineUnavailable {
 var EngineConnectionLost = class extends EngineUnavailable {
   static defaultCode = "engine_connection_lost";
 };
+var NOT_CONNECTED_WHY = [
+  [EngineStarting, "starting"],
+  [EngineNotRunning, "not running"],
+  [EngineTimeout, "timed out"],
+  [EngineConnectionLost, "connection lost"]
+];
 var EngineIdentityUnproven = class extends EngineUnavailable {
   static defaultCode = "engine_identity_unproven";
 };
@@ -4054,9 +4060,12 @@ function readRecord(home) {
 }
 var KEY_PERMISSIONS_CHECKABLE = process.platform !== "win32";
 var NOT_SUPPORTED = "owner access is not supported on this system yet: the key file's owner-only permissions can not be checked here; this client holds no secret (agent scope)";
+var PROFILES_FOLDER = "profiles";
 function expectedHomes(env) {
-  const hermes = (env.HERMES_HOME ?? "").trim();
-  return [path2.join(hermes || path2.join(os2.homedir(), ".hermes"), "blackbox")];
+  let base = (env.HERMES_HOME ?? "").trim() || path2.join(os2.homedir(), ".hermes");
+  if (path2.basename(path2.dirname(base)) === PROFILES_FOLDER)
+    base = path2.dirname(path2.dirname(base));
+  return [path2.join(base, "blackbox")];
 }
 function readOwnerKey(home) {
   if (!KEY_PERMISSIONS_CHECKABLE)
@@ -4257,25 +4266,6 @@ var PAIRINGREQUEST_FIELDS = [
 ];
 function decodePairingRequest(body) {
   return decodeWith(body, "PairingRequest", PAIRINGREQUEST_FIELDS);
-}
-var PERMISSION_FIELDS = [
-  ["capability", null],
-  ["mode", null],
-  ["agent", () => null],
-  ["project", () => null]
-];
-function decodePermission(body) {
-  return decodeWith(body, "Permission", PERMISSION_FIELDS);
-}
-var PERMISSIONCHANGE_FIELDS = [
-  ["capability", null],
-  ["mode", null],
-  ["agents", () => []],
-  ["project", () => null],
-  ["ports", () => []]
-];
-function decodePermissionChange(body) {
-  return decodeWith(body, "PermissionChange", PERMISSIONCHANGE_FIELDS);
 }
 var SHIELDROW_FIELDS = [
   ["icon", () => ""],
@@ -5442,6 +5432,25 @@ var SANDBOXOPENED_FIELDS = [
 function decodeSandboxOpened(body) {
   return decodeWith(body, "SandboxOpened", SANDBOXOPENED_FIELDS);
 }
+var PERMISSION_FIELDS = [
+  ["capability", null],
+  ["mode", null],
+  ["agent", () => null],
+  ["project", () => null]
+];
+function decodePermission(body) {
+  return decodeWith(body, "Permission", PERMISSION_FIELDS);
+}
+var PERMISSIONCHANGE_FIELDS = [
+  ["capability", null],
+  ["mode", null],
+  ["agents", () => []],
+  ["project", () => null],
+  ["ports", () => []]
+];
+function decodePermissionChange(body) {
+  return decodeWith(body, "PermissionChange", PERMISSIONCHANGE_FIELDS);
+}
 var ASKHELDBACK_FIELDS = [
   ["agent", () => ""],
   ["instance", () => ""],
@@ -6308,8 +6317,6 @@ var DECODERS2 = {
   ApprovalChallenge: decodeApprovalChallenge,
   Pairing: decodePairing,
   PairingRequest: decodePairingRequest,
-  Permission: decodePermission,
-  PermissionChange: decodePermissionChange,
   ShieldRow: decodeShieldRow,
   ShieldSection: decodeShieldSection,
   ShieldOption: decodeShieldOption,
@@ -6411,6 +6418,8 @@ var DECODERS2 = {
   ProtectRequest: decodeProtectRequest,
   OpenInSandbox: decodeOpenInSandbox,
   SandboxOpened: decodeSandboxOpened,
+  Permission: decodePermission,
+  PermissionChange: decodePermissionChange,
   AskHeldBack: decodeAskHeldBack,
   CataloguePermission: decodeCataloguePermission,
   PermissionRule: decodePermissionRule,
@@ -6628,6 +6637,14 @@ function op(operation, id) {
     path: id === void 0 ? route.path : route.path.replace("{id}", encodeURIComponent(String(id))),
     response: route.response
   };
+}
+var PATTERNS = ROUTES.map((route) => ({
+  route,
+  pattern: new RegExp("^" + route.path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace("\\{id\\}", "[^/]+") + "$")
+}));
+function ownerOnly(method, path6) {
+  const scopes = PATTERNS.filter(({ route, pattern }) => route.method === method && pattern.test(path6)).map(({ route }) => route.scopes);
+  return scopes.length > 0 && scopes.every((each) => !each.includes("agent"));
 }
 function decoded(target, body) {
   const decode = DECODERS2[target.response];
@@ -7508,12 +7525,18 @@ var Transport = class {
   async prove(agent, owner, timeoutMs) {
     const nonce = newNonce();
     const raw = await this.once("GET", `${HEALTH_PATH}?${new URLSearchParams({ nonce })}`, void 0, {}, agent, timeoutMs);
-    let signed = null;
+    let body = {};
     try {
-      signed = JSON.parse(raw.data.toString("utf8")).proof;
+      body = JSON.parse(raw.data.toString("utf8"));
     } catch {
-      signed = null;
+      body = {};
     }
+    if (raw.status !== 200) {
+      const refused2 = fromAnswer(raw.status, body, DEFAULT_ENGINE_URL, raw.requestId, raw.retryAfter);
+      if (refused2 instanceof EngineStarting)
+        throw refused2;
+    }
+    const signed = body && typeof body === "object" ? body.proof ?? null : null;
     if (raw.status !== 200 || !raw.socket || !verify(owner.key, nonce, owner.port, owner.instanceId, signed)) {
       throw new EngineIdentityUnproven(`the program on port ${this.port} could not prove it is the recorded engine; the credential was not sent`);
     }
@@ -7691,6 +7714,11 @@ var Link = class {
   transport = null;
   token = "";
   ownerUnavailable = "";
+  /** Not connected, but a key this program may use waits in the home: a hint for `scope` until the next call is
+   * refused or connects (the key is proven only then). */
+  ownerExpected = false;
+  /** Why `connect()` or the last call left it unconnected (`NOT_CONNECTED_WHY`); "" once connected. */
+  whyNotRunning = "not running";
   constructor(home, port, asAgent, options2, env) {
     this.home = home;
     this.port = port;
@@ -7731,8 +7759,12 @@ var Link = class {
     this.record = record;
     this.transport = transport;
     this.token = key;
+    this.whyNotRunning = "";
   }
   drop() {
+    this.ownerExpected = this.ownerExpected || Boolean(this.token);
+    if (this.transport !== null)
+      this.whyNotRunning = "connection lost";
     this.record = null;
     this.transport = null;
     this.token = "";
@@ -7782,12 +7814,17 @@ var AgentClient = class {
   get running() {
     return this.#link.transport !== null;
   }
+  /** "" while connected, else why not (`NOT_CONNECTED_WHY`): read it instead of asking the engine again. */
+  get whyNotRunning() {
+    return this.running ? "" : this.#link.whyNotRunning;
+  }
   /** The proven engine's address ("" before it answered): the help link of an error raised on its verdict. */
   get engineUrl() {
     return this.#link.transport?.baseUrl ?? "";
   }
+  /** "owner" while this client holds the owner key (or, not connected yet, one waits for it), else "agent". */
   get scope() {
-    return this.#link.token || this instanceof Client ? "owner" : "agent";
+    return this.#link.token || !this.#link.transport && this.#link.ownerExpected ? "owner" : "agent";
   }
   toString() {
     const state = this.#link.record ? `port=${this.#link.record.port}` : "not running";
@@ -7796,13 +7833,16 @@ var AgentClient = class {
   toJSON() {
     return this.toString();
   }
-  /** The engine's coarse health; `state: "off"` when no engine answers (never throws for that). */
+  /** The engine's coarse health; `state: "off"` when no engine answers and `"starting"` inside its start window
+   * (never throws for either). */
   async health() {
     try {
       return decodeHealth((await this.sendOnce("GET", HEALTH_PATH2, {})).body);
     } catch (error) {
       if (error instanceof EngineNotRunning)
         return { state: "off", api: API, home: this.home ?? "" };
+      if (error instanceof EngineStarting)
+        return { state: "starting", api: API, home: this.home ?? "" };
       throw error;
     }
   }
@@ -7836,7 +7876,11 @@ var AgentClient = class {
     if (answer.status !== 200 || !verdict || typeof verdict !== "object" || typeof verdict.decision !== "string" || !DECISIONS.has(verdict.decision) || !Array.isArray(verdict.findings ?? [])) {
       return unchecked("block", "not_a_verdict");
     }
-    return decodeVerdict(verdict);
+    try {
+      return decodeVerdict(verdict);
+    } catch {
+      return unchecked("block", "not_a_verdict");
+    }
   }
   /** One v1 request with this client's credential, connecting first when needed. A 428 is returned, every
    * other failure thrown. Reads are retried (`options.readRetries`); changes never. */
@@ -7882,10 +7926,14 @@ var AgentClient = class {
       waited += wait;
     }
   }
+  /** Refuse here what this client may not send (nothing: the engine answers an agent client for itself). */
+  admit(_method, _path) {
+  }
   async sendOnce(method, path6, options2) {
     const link = this.#link;
     if (!link.transport)
       await link.establish();
+    this.admit(method, path6);
     try {
       return await link.transport.send(method, path6, { ...options2, owner: link.owner() });
     } catch (error) {
@@ -7927,6 +7975,12 @@ var Client = class extends AgentClient {
   makeAgents() {
     return new Agents(this);
   }
+  admit(method, path6) {
+    if (this.scope === "owner" || !ownerOnly(method, path6))
+      return;
+    const why = this.ownerUnavailable || `no owner key this program may use in ${this.home}`;
+    throw new NotAuthorized(`${method} ${path6} needs Blackbox's owner key: ${why}`, { baseUrl: this.engineUrl });
+  }
   makePermissions() {
     return new Permissions(this);
   }
@@ -7940,12 +7994,13 @@ async function connect(options2 = {}) {
   try {
     await link.establish();
   } catch (error) {
-    if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost))
+    const why = NOT_CONNECTED_WHY.find(([kind]) => error instanceof kind);
+    if (!why)
       throw error;
-    const owner = !link.asAgent && link.home !== null && readOwnerKey(link.home) !== "";
-    return owner ? new Client(link) : new AgentClient(link);
+    link.whyNotRunning = why[1];
+    link.ownerExpected = !link.asAgent && link.home !== null && readOwnerKey(link.home) !== "";
   }
-  return link.token ? new Client(link) : new AgentClient(link);
+  return link.asAgent ? new AgentClient(link) : new Client(link);
 }
 
 // ../../plugins/blackbox/sdk/typescript/dist/listener.js

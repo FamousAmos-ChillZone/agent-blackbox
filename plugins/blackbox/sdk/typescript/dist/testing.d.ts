@@ -19,7 +19,7 @@
  * held with `holdChanges`. The few it can not stand in for (`NOT_SERVED`, each with its reason, the Python fake's)
  * answer 501, never a made-up success.
  */
-import { type AgentClient, type ConnectOptions } from "./client.ts";
+import { type AgentClient, type Client, type ConnectOptions } from "./client.ts";
 import * as m from "./generated/models.ts";
 /** The operations it has a behaviour of its own for; every other one it serves answers its scripted answer or example. */
 export declare const OWN: readonly ["health.get", "check.run", "events.read", "findings.recent", "findings.get", "approvals.waiting", "approvals.get", "settings.get", "settings.update", "threats.status", "threats.lookup", "permissions.request", "permissions.requests", "shields.list", "agents.list", "agents.instances", "agents.instance", "agents.coverage", "agents.instance_actions", "agents.profiles", "agents.process", "jobs.get"];
@@ -28,7 +28,7 @@ export declare const NOT_SERVED: Readonly<Record<string, string>>;
 /** Every public operation it serves: all but those NOT_SERVED. */
 export declare const SERVED: readonly string[];
 /** What `troubleOnCheck` can make a check answer (the client must block on each, security review S3). */
-export declare const TROUBLES: readonly ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"];
+export declare const TROUBLES: readonly ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage", "half-formed"];
 export declare class FakeEngine {
     #private;
     readonly home: string;
@@ -67,8 +67,14 @@ export declare class FakeEngine {
     static start(options?: {
         engineVersion?: string;
     }): Promise<FakeEngine>;
-    /** A client connected to this fake (owner unless `asAgent`). */
-    connect(options?: ConnectOptions): Promise<AgentClient>;
+    /** A client connected to this fake (owner unless `asAgent`), typed as `connect()` is. */
+    connect(options: ConnectOptions & {
+        asAgent: true;
+    }): Promise<AgentClient>;
+    connect(options?: ConnectOptions & {
+        asAgent?: false;
+    }): Promise<Client>;
+    connect(options?: ConnectOptions): Promise<Client | AgentClient>;
     scriptCheck(verdict: m.Verdict): void;
     addFinding(finding: m.Finding): void;
     /** Append one event to the log (the oldest beyond `maxEvents` are dropped) and wake long-polls; `outcome`: how a
@@ -77,11 +83,12 @@ export declare class FakeEngine {
     /** The log is lost (as after a reinstall): a new epoch, nothing kept. Cursors from before get a gap. */
     resetEvents(): void;
     private wake;
-    /** The next `times` calls of `operation` answer `status` (a 5xx or a 429 is marked retryable), with a `Retry-After`
-     * of `retryAfter` seconds when given. */
     /** `jobs.get` of `id` answers `states` one per read, then the last one again: for testing a wait. */
     scriptJob(id: string, states: m.Job[]): void;
-    failNext(operation: string, times?: number, status?: number, retryAfter?: number | null): void;
+    /** The next `times` calls of `operation` answer `status` (a 5xx or a 429 is marked retryable), with a `Retry-After`
+     * of `retryAfter` seconds when given. `code` is the error code the answer carries (default: the status's); for
+     * example `failNext("health.get", 1, 503, null, "engine_starting")` answers as an engine still starting does. */
+    failNext(operation: string, times?: number, status?: number, retryAfter?: number | null, code?: string | null): void;
     /** What `operation` answers from now on (a record; for a list operation, an array of them), in place of its example.
      * Only for an operation without a behaviour of its own (`OWN` has its own scripts). */
     answer(operation: string, record: unknown): void;

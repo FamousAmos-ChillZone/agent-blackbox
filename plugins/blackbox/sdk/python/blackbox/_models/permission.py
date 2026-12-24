@@ -13,6 +13,31 @@ from .._record import _Record
 
 
 @dataclass(frozen=True)
+class Permission(_Record):
+    """One capability's setting for an agent (or every agent) and a project (or every project)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"capability", "mode"})
+
+    capability: str = ""
+    mode: Literal["allow", "ask", "block"] | str = ""
+    agent: Optional[str] = None
+    project: Optional[str] = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class PermissionChange(_Record):
+    """Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports`` (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added is a loosening."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"capability", "mode"})
+
+    capability: str = ""
+    mode: Literal["allow", "ask", "block"] | str = ""
+    agents: tuple[str, ...] = ()
+    project: Optional[str] = None
+    ports: tuple[int, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
 class AskHeldBack(_Record):
     """A permission Blackbox stopped asking an agent instance about after several denials (it refuses them until ``until``): one line for the person, never another question."""
 
@@ -27,6 +52,8 @@ class AskHeldBack(_Record):
 @dataclass(frozen=True)
 class CataloguePermission(_Record):
     """One permission as the card sets it: what it unlocks, what the agent meets while it is blocked, what relaxing it can cost, its strict ``default``, the ``modes`` it may take and the ``mode`` in force for the scope; ``set_here`` when a rule for exactly that scope decides it (the card then offers the wider setting). ``applies`` "now" or "after restart", said in words in ``applies_line``. A permission that is not ``controllable`` yet says why in ``note``. ``ports``: it takes a list of ports (``local-ports``: the localhost ports still reachable while it is blocked, set with ``PermissionChange.ports``)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id", "name"})
 
     id: str = ""
     name: str = ""
@@ -48,6 +75,8 @@ class CataloguePermission(_Record):
 class PermissionRule(_Record):
     """One rule for an agent and/or a project ("" = every one); ``target`` and ``ports`` narrow some permissions."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"permission", "mode"})
+
     permission: str = ""
     mode: Literal["block", "ask", "allow"] | str = ""
     agent: str = ''
@@ -61,6 +90,8 @@ class PermissionRule(_Record):
 class FolderRule(_Record):
     """A folder kept from agents in one scope: ``none`` (no read, no write) or ``read`` (read only)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"path", "access"})
+
     path: str = ""
     access: Literal["none", "read"] | str = ""
     agent: str = ''
@@ -73,6 +104,8 @@ class FolderRule(_Record):
 class UnreadRule(_Record):
     """A stored row that can not be read now, so it is not in force; ``id`` takes it out (``list`` says which)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id", "list"})
+
     id: str = ""
     list: Literal["permissions", "folders", "open_places"] | str = ""
     text: str = ''
@@ -83,6 +116,8 @@ class UnreadRule(_Record):
 class OpenPlace(_Record):
     """A place this machine can not close to agents (Linux): accepted open, or lately not closed (``refused``: the agent was then not started)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"path"})
+
     path: str = ""
     path_shown: str = ''
     refused: bool = False
@@ -91,6 +126,8 @@ class OpenPlace(_Record):
 @dataclass(frozen=True)
 class RestartNeeded(_Record):
     """A running agent that still has its old sandbox permissions: stopping it lets it restart with the new ones. ``pid``: its process, when the agent tracker knows it (None when not)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"instance"})
 
     instance: str = ""
     agent: str = ''
@@ -103,6 +140,8 @@ class RestartNeeded(_Record):
 class NamedRule(_Record):
     """One entry of a list no setting relaxes (always on, never allowed, not controllable, refused in every mode); ``permission``: the permission that lets an agent outside the sandbox through, when there is one."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"name"})
+
     name: str = ""
     why: str = ''
     permission: str = ''
@@ -111,6 +150,8 @@ class NamedRule(_Record):
 @dataclass(frozen=True)
 class ScopeAgent(_Record):
     """An agent a rule may name, and whether it runs in the sandbox."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id"})
 
     id: str = ""
     name: str = ''
@@ -158,6 +199,8 @@ class PermissionClear(_Record):
 class FolderSet(_Record):
     """Keep a folder from agents in one scope (``agent`` and/or ``project``; "" = every one): ``none`` (no read, no write) or ``read`` (read only). A new rule and a narrowing (read -> none) apply at once; a widening (none -> read) waits for the person."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"path", "access"})
+
     path: str = ""
     access: Literal["none", "read"] | str = ""
     agent: str = ''
@@ -186,8 +229,10 @@ class OpenPlaceChange(_Record):
 class AgentStop(_Record):
     """A running agent instance to stop so it restarts with its new permissions (the person confirms it)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"instance"})
+
     instance: str = ""
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["AgentStop", "AskHeldBack", "CataloguePermission", "FolderClear", "FolderRule", "FolderSet", "NamedRule", "OpenPlace", "OpenPlaceChange", "PermissionCatalogue", "PermissionClear", "PermissionRule", "RestartNeeded", "ScopeAgent", "UnreadRule"]
+__all__ = ["AgentStop", "AskHeldBack", "CataloguePermission", "FolderClear", "FolderRule", "FolderSet", "NamedRule", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "RestartNeeded", "ScopeAgent", "UnreadRule"]

@@ -212,7 +212,7 @@ def test_wallets_the_operator_left_unticked_stay_off(home, monkeypatch):
 
 
 def test_a_wallet_added_after_the_save_is_guarded_without_a_new_save(home, monkeypatch):
-    # KI-411 / LES-053, settled 2026-11-19 (Amos: "always protected moving forward").
+    # KI-411 / LES-053, settled 2026-11-19 (product decision: "always protected moving forward").
     _config(monkeypatch)
     _with_extra_supported_pack(monkeypatch, home)
     guarded = _guarded_after_save(monkeypatch, wallets=["metamask"],

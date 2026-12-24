@@ -28,7 +28,7 @@ class OwnerThreats(Threats):
         """Accept that verified records the node listed before are gone; it waits for the person."""
         return self._change(_op("threats.accept_listing"), {}, models.ListingAccepted)
 
-    def browse(self, tier: str = "public", *, limit: int = 100, offset: int = 0, category: str = "", ecosystem: str = "",
+    def browse(self, *, tier: str = "public", limit: int = 100, offset: int = 0, category: str = "", ecosystem: str = "",
                search: str = "") -> models.GraphPage:
         """One page of a threat-graph tier (``public`` or ``community``) after the filters, with the totals of the whole
         filtered result."""

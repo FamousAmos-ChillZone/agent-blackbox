@@ -87,15 +87,27 @@ _IN_PIECES = re.compile("|".join((
 
 def builtin_patterns() -> tuple[str, ...]:
     """The built-in protected paths, as patterns :func:`.protected.touches` reads (worked out again
-    when the home folders change, at most every few seconds — the rule runs on every tool call)."""
-    return _PATTERNS.get(guard_places._machine())
+    when the home folders change, at most every few seconds — the rule runs on every tool call). The helper's key folders
+    are on the stamps, with no keep: one the first Set up makes is protected from the next call on."""
+    key_folders = tuple(str(folder) for folder in system_helper.user_key_folders())
+    return (*_KEY_FOLDERS.get((guard_places._machine(), key_folders)), *_PATTERNS.get(guard_places._machine()))
+
+
+def _existing_key_folders(seen) -> tuple[str, ...]:
+    """The helper's key folders that exist, each lookup on *seen*'s stamps. Only folders that exist: a Mac with no
+    helper has no key to keep, and archiving its ``Application Support`` must not be refused for a key that is not there.
+    WHY stamped (review of BB-147): with a 5 s keep, the plan-key folder a first Set up made was open that long."""
+    found = []
+    for folder in (str(folder) for folder in system_helper.user_key_folders()):
+        seen.folder(folder)
+        if os.path.isdir(folder):
+            found.append(folder)
+    return tuple(found)
 
 
 def _read_patterns() -> tuple[str, ...]:
-    """The helper's key folders and the data folders' key files only where they exist: a Mac with no helper has no key
-    to keep, and archiving its ``Application Support`` must not be refused for a key that is not there. The agent
-    records folder always: it lives in Blackbox's own home, and it must be closed before its first record."""
-    key_folders = [str(folder) for folder in system_helper.user_key_folders()]
+    """The rest of the built-in patterns: the agent records folders (always: they live in Blackbox's own home and must
+    be closed before the first record), the ticket, the key files in Blackbox's data folders and its home."""
     home = str(constants.blackbox_home())
     folders = (home, *config.node_homes())
     ticket = root_ticket.ticket_file()   # the Set up click's (DEC-355): holding it is the click; taken, it is renamed
@@ -106,13 +118,13 @@ def _read_patterns() -> tuple[str, ...]:
     # session can start before the first record is written, and its profile must already deny the folder made after it.
     records = [str(constants.blackbox_home().joinpath(*parts))
                for parts in (*protected_defaults.CLOSED_RECORDS, *protected_defaults.CLOSED_RECORD_PATTERNS)]
-    return (*(folder for folder in key_folders if os.path.isdir(folder)), *records, str(ticket),
-            str(ticket.with_name("root-ticket.taken-*.json")),
+    return (*records, str(ticket), str(ticket.with_name("root-ticket.taken-*.json")),
             *(os.path.join(folder, name) for folder in dict.fromkeys(folders) if os.path.isdir(folder) for name in KEY_FILES),
             *own_keys)
 
 
 _PATTERNS = guard_places.Kept(_read_patterns)
+_KEY_FOLDERS = guard_places.Stamped(_existing_key_folders)
 
 
 def _code_of(tool: str, args: Any) -> list[str]:

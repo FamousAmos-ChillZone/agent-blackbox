@@ -16,6 +16,8 @@ from ..._record import _Record
 class DiskUse(_Record):
     """One mounted disk: where it is mounted, how full it is (percent), and its size, used and free space (bytes)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"mount"})
+
     mount: str = ""
     percent: float = 0.0
     total: int = 0
@@ -42,6 +44,8 @@ class MemoryUse(_Record):
 @dataclass(frozen=True)
 class NetworkInterface(_Record):
     """One network interface: its name, whether it is up, its speed (Mb/s, 0 unknown), whether it is the loopback, its bytes and packets in and out since boot, errors and drops, and its bytes per second now."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"name"})
 
     name: str = ""
     up: bool = False
@@ -93,6 +97,8 @@ class SystemStatus(_Record):
 class AppConnection(_Record):
     """One open connection of a program: ``local`` for this machine talking to itself (127.0.0.0/8, ::1); the remote address and port; ``in`` when the remote side opened it; ``threat`` names the verified graph's listing of the remote address ("" none); its protocol, bytes and bytes per second; whether the Threat Firewall drops it (``dropped``) and whether the helper cut it in the last ten minutes (``cut``)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"remote_ip"})
+
     remote_ip: str = ""
     remote_port: int = 0
     direction: Literal["out", "in"] | str = 'out'
@@ -112,6 +118,8 @@ class AppTraffic(_Record):
     """One program with open connections: its name, the AI agent it belongs to ("" none), its process, whether it is Blackbox's own, its bytes and bytes per second (internet; loopback apart), and its connections."""
 
     _NESTED: ClassVar[dict[str, type]] = {"connections": AppConnection}
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"name"})
 
     name: str = ""
     agent: str = ''

@@ -102,6 +102,13 @@ class EngineConnectionLost(EngineUnavailable):
     default_code = "engine_connection_lost"
 
 
+#: Why a client ``connect()`` gave is not connected, by the error it caught (``Client.why_not_running``): the errors
+#: that leave a client anyway, which connects on its next call. An engine that can not prove itself or is too old is
+#: an error of ``connect()`` instead, so it has no reason here.
+NOT_CONNECTED_WHY: dict[type, str] = {EngineStarting: "starting", EngineNotRunning: "not running",
+                                       EngineTimeout: "timed out", EngineConnectionLost: "connection lost"}
+
+
 class EngineIdentityUnproven(EngineUnavailable):
     """The listener could not prove it is the engine the record names; no secret was sent to it."""
 
@@ -247,6 +254,7 @@ __all__ = [
     "BY_STATUS",
     "DEFAULT_ENGINE_URL",
     "MAX_BACKOFF",
+    "NOT_CONNECTED_WHY",
     "ApprovalDenied",
     "ApprovalExpired",
     "BlackboxError",

@@ -79,6 +79,14 @@ def test_a_reached_engine_that_gives_no_verdict_is_a_block(fake, trouble):
     assert verdict.reason
 
 
+def test_a_verdict_with_a_half_formed_finding_is_a_block_never_a_raise(fake):
+    """A verdict whose finding has no id, category or severity is not a verdict: ``check()`` answers the unchecked
+    block, never raises and never lets the call through (the whole-branch review: it decoded outside its try)."""
+    fake.trouble_on_check = "half-formed"
+    verdict = fake.connect(as_agent=True).check("bash", {"command": "ls"}, timeout=0.3)
+    assert (verdict.decision, verdict.checked, verdict.reason) == ("block", False, "not_a_verdict")
+
+
 def test_findings_come_as_a_page_of_records(fake):
     for number in range(3):
         fake.add_finding(models.Finding(id=f"f-{number}", category="dependency", severity="high"))

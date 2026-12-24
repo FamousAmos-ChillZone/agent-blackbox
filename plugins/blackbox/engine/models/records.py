@@ -13,8 +13,9 @@ What each is built from in today's engine (the services in ``engine`` do the map
 * ``Verdict``  — ``guard.ToolCallVerdict``, with "ask" as a decision of its own;
 * ``Ask``      — a sandbox ``PermissionRequest`` (an agent wanted a permission it does not have);
 * ``Approval`` — a change held by the approvals gate for the person;
-* ``Permission``, ``ShieldStatus`` — the dashboard's reads (``Agent`` is in ``agent_records``, ``ThreatStatus`` in
-  ``threat_records``, ``Settings`` in ``settings_records``).
+* ``ShieldStatus`` — the dashboard's read (``Agent`` is in ``agent_records``, ``ThreatStatus`` in
+  ``threat_records``, ``Settings`` in ``settings_records``, ``Permission`` and ``PermissionChange`` in
+  ``permission_records``).
 """
 
 from __future__ import annotations
@@ -47,9 +48,10 @@ ERROR_CODES = ("engine_unavailable", "engine_starting", "engine_identity_unprove
 @dataclass(frozen=True)
 class Health:
     """The engine's coarse health, readable by any local program: on, degraded or off, what it serves and
-    where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine)."""
+    where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine). A client
+    answers ``off`` itself when no engine answers, and ``starting`` while the engine is in its start window."""
 
-    state: str = one_of("on", "degraded", "off")
+    state: str = one_of("on", "degraded", "off", "starting")
     api: str = ""
     engine_version: str = ""
     home: str = ""
@@ -249,29 +251,6 @@ class PairingRequest:
 
 
 @dataclass(frozen=True)
-class Permission:
-    """One capability's setting for an agent (or every agent) and a project (or every project)."""
-
-    capability: str
-    mode: str = one_of("allow", "ask", "block")
-    agent: Optional[str] = None
-    project: Optional[str] = None
-
-
-@dataclass(frozen=True)
-class PermissionChange:
-    """Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports``
-    (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added
-    is a loosening."""
-
-    capability: str
-    mode: str = one_of("allow", "ask", "block")
-    agents: tuple[str, ...] = ()
-    project: Optional[str] = None
-    ports: tuple[int, ...] = ()
-
-
-@dataclass(frozen=True)
 class ProtectionState:
     """Whether the person stopped Blackbox (every agent's hooks then pass everything and record nothing) and since
     when (``blackbox stop`` / ``start``; the dashboard's Stop)."""
@@ -359,8 +338,7 @@ class ErrorBody:
 #: Every public record, by name, in the order the spec and the client list them.
 MODELS: dict[str, type] = {model.__name__: model for model in (
     Health, Finding, Verdict, CheckRequest, AskChoice, Ask, AskRequest, AskAnswer, Approval, ApprovalAnswer, ApprovalChallenge, Pairing, PairingRequest,
-    Permission,
-    PermissionChange, ShieldRow, ShieldSection, ShieldOption, ShieldStatus,
+    ShieldRow, ShieldSection, ShieldOption, ShieldStatus,
     SshKey, SshLogin, SshUnreadable, SshNote, SshControl, SshOrganisation, SshApproval, FreezeStatus, SshAccessStatus, ProtectionState, ProtectionChange, ListingAccepted,
     NotificationPolicy, Event, Job, HookAnswer, ErrorBody,
 )}

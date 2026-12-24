@@ -235,7 +235,7 @@ class AsyncChange(Generic[_Record]):
     def approval(self) -> Optional[models.Approval]: ...
     @property
     def replayed(self) -> bool: ...
-    async def wait(self, timeout: float = ..., poll_every: float = ...) -> AsyncChange[_Record]: ...'''
+    async def wait(self, *, timeout: float = ..., poll_every: float = ...) -> AsyncChange[_Record]: ...'''
 
 
 def _connect_overloads(builder: StubBuilder) -> str:

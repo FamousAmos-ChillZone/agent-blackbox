@@ -171,8 +171,8 @@ resolves `subscription.done`, so your program keeps running.
 
 ## Read one page
 
-`bb.events.read(cursor)` (`bb.events.read({ cursor })` in TypeScript) returns one page of events
-and does not wait. `read("now")` returns no events and a cursor for this moment: save it to
+`bb.events.read(cursor=cursor)` (`bb.events.read({ cursor })` in TypeScript) returns one page of events
+and does not wait. `read(cursor="now")` (`read({ cursor: "now" })`) returns no events and a cursor for this moment: save it to
 follow only what happens from now on. Unlike a stream, `read()` raises an error when Blackbox is
 not running.
 

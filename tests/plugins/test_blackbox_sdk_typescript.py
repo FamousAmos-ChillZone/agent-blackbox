@@ -106,3 +106,25 @@ def test_the_typescript_client_decodes_an_answer_as_the_python_client_does():
     assert python.findings[0].fields == {}
     assert verdict["findings"][0].get("fields", "missing") == python.findings[0].fields
     assert shown["threw"] == "EngineError"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+def test_both_clients_believe_the_same_engine_home_under_a_hermes_profile():
+    """A Hermes profile's HERMES_HOME (``<root>/profiles/<name>``) folds to its root, whose ``blackbox`` folder is the
+    one engine home for every profile (as the plugin's ``constants.blackbox_home``); any other HERMES_HOME is its own.
+    The TypeScript client's ``expectedHomes`` answers what the Python client's ``expected_homes`` does."""
+    import sys
+    sdk_python = str(TS.parent / "python")
+    if sdk_python not in sys.path:
+        sys.path.insert(0, sdk_python)
+    from blackbox import discovery
+    environments = [{}, {"HERMES_HOME": "/srv/hermes"}, {"HERMES_HOME": "/srv/hermes/profiles/work"},
+                    {"HERMES_HOME": "/srv/hermes/profiles/work/"}, {"HERMES_HOME": "/srv/profiles"}]
+    dist = json.dumps((TS / "dist" / "discovery.js").as_uri())
+    script = (f"import({dist}).then((d) => console.log(JSON.stringify("
+              f"{json.dumps(environments)}.map((env) => d.expectedHomes(env)))))")
+    shown = json.loads(subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True,
+                                      text=True, timeout=RUN_SECONDS, check=True).stdout)
+    python = [[str(home) for home in discovery.expected_homes(env)] for env in environments]
+    assert shown == python
+    assert python[2] == python[3] == ["/srv/hermes/blackbox"]

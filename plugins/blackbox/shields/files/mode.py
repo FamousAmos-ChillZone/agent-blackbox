@@ -1,7 +1,7 @@
 """File Shield's setting: on or off, the files and folders the person protected from every AI
 agent, and the folders where new files arrive (watched).
 
-Founder direction (Amos, 2026-11-21): File Shield is an active defence, not a reactive watcher —
+Product decision (2026-11-21): File Shield is an active defence, not a reactive watcher —
 an item the person protects can not be touched by any AI agent by any route (file tools, shell,
 code, MCP tools, any agent), in Audit mode as well as Block mode (their own explicit rule). Adding
 an item applies at once; removing one turns protection down and waits for the person's approval

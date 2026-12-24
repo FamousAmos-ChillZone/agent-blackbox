@@ -1,6 +1,6 @@
 import * as blackbox from "@umanitek/blackbox";
 
-const bb = (await blackbox.connect()) as blackbox.Client;
+const bb = await blackbox.connect();
 
 let change = await bb.settings.update({ mode: "audit" });
 if (change.applied) {

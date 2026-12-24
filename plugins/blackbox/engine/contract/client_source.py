@@ -14,8 +14,9 @@ outgrows the alarms (file and folder) the engine side already keeps.
 The client may not import the plugin, so it gets its own copy of every record — written by this
 generator, never by hand, and compared byte for byte by the drift test. Each generated class is a
 frozen dataclass with ``from_json(data)``: nested records become records, lists become tuples, a field
-the engine left out takes its default, and every field the client does not know is kept in ``.extra``
-(inside v1 the engine only adds fields, so an older client never breaks).
+the engine may leave out takes its default, and every field the client does not know is kept in ``.extra``
+(inside v1 the engine only adds fields, so an older client never breaks). An answer that is not an object, or
+lacks a field the engine's record always has (``_REQUIRED``), raises ``EngineError``: never a record of defaults.
 """
 
 from __future__ import annotations
@@ -52,17 +53,34 @@ bound). Do not edit.
 from __future__ import annotations
 
 import dataclasses
-from typing import ClassVar
+from typing import TYPE_CHECKING, ClassVar
+
+from .errors import EngineError
+
+if TYPE_CHECKING:   # WHY only for type checkers: typing.Self is Python 3.11+, and the client supports 3.9
+    from typing_extensions import Self
+
+#: What every refused answer says first (``EngineError``'s own doc: "answered something that is not the contract").
+NOT_THE_CONTRACT = "the engine answered something that is not the contract"
 
 
 class _Record:
     """``from_json`` for every record: nested records, tuples, defaults and ``extra``."""
 
     _NESTED: ClassVar[dict[str, type]] = {}
+    #: The fields every answer must carry (the engine's record has no default for them).
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset()
 
     @classmethod
-    def from_json(cls, data: object):
-        data = data if isinstance(data, dict) else {}
+    def from_json(cls, data: object) -> Self:
+        """*data* as this record. :class:`~blackbox.errors.EngineError` when it is not an object or lacks a required
+        field, nested records and list items included: never a record made up of defaults. A field the engine may
+        leave out takes its default; a field this client does not know is kept in ``extra``."""
+        if not isinstance(data, dict):
+            raise EngineError(f"{NOT_THE_CONTRACT}: a {cls.__name__} that is not an object")
+        missing = sorted(cls._REQUIRED - set(data))
+        if missing:
+            raise EngineError(f"{NOT_THE_CONTRACT}: a {cls.__name__} without {', '.join(missing)}")
         known = {item.name for item in dataclasses.fields(cls)} - {"extra"}
         values: dict[str, object] = {}
         for name in known & set(data):
@@ -70,14 +88,14 @@ class _Record:
             nested = cls._NESTED.get(name)
             if isinstance(value, list):
                 value = tuple(nested.from_json(item) if nested else item for item in value)
-            elif nested is not None and isinstance(value, dict):
+            elif nested is not None and value is not None:   # a nested record that is not an object is refused too
                 value = nested.from_json(value)
             values[name] = value
         extra = {name: value for name, value in data.items() if name not in known}
         return cls(**values, extra=extra)
 
 
-__all__ = ["_Record"]
+__all__ = ["NOT_THE_CONTRACT", "_Record"]
 '''
 
 
@@ -103,7 +121,8 @@ def _annotation(fact: models.FieldFact) -> str:
 
 
 def _default(fact: models.FieldFact) -> str:
-    """Every client field has a default, so a field the engine left out never breaks parsing."""
+    """Every client field has a default, so code that builds a record (a test, a fake) names only what it needs;
+    ``from_json`` still refuses an answer without a required field (``_REQUIRED``)."""
     if fact.optional:
         return "None"
     if fact.many:
@@ -125,6 +144,10 @@ def _class_source(name: str, model: type) -> str:
     if nested:
         pairs = ", ".join(f'"{key}": {value}' for key, value in nested.items())
         lines += [f"    _NESTED: ClassVar[dict[str, type]] = {{{pairs}}}", ""]
+    required = [fact.name for fact in facts if fact.required]
+    if required:   # WHY listed: from_json refuses an answer without them (a default is only for code that builds one)
+        names = ", ".join(f'"{name}"' for name in required)
+        lines += [f"    _REQUIRED: ClassVar[frozenset[str]] = frozenset({{{names}}})", ""]
     for fact in facts:
         lines.append(f"    {fact.name}: {_annotation(fact)} = {_default(fact)}")
     lines.append("    extra: Mapping[str, object] = field(default_factory=dict)")

@@ -17,6 +17,8 @@ from .notification import NotificationPolicy, NotificationPolicyChange
 class CategorySetting(_Record):
     """One detection category's policy: its ``key`` (``injection``, ``escalation``, … — its name on the screen is in ``Settings.category_labels``), whether it is ``enabled`` and the lowest severity it flags (``min_severity``)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"key"})
+
     key: str = ""
     enabled: bool = True
     min_severity: Literal["info", "low", "medium", "high", "critical"] | str = 'info'
@@ -25,6 +27,8 @@ class CategorySetting(_Record):
 @dataclass(frozen=True)
 class CategoryChange(_Record):
     """One detection category to change, by its ``key``; a field left out stays as it is. Turning a category off, or raising the severity it flags from, waits for the person."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"key"})
 
     key: str = ""
     enabled: Optional[bool] = None
@@ -36,6 +40,8 @@ class Settings(_Record):
     """The protection settings a client may read and set (sharing consent is not one: only the person gives it, never a client)."""
 
     _NESTED: ClassVar[dict[str, type]] = {"notifications": NotificationPolicy, "categories": CategorySetting}
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"mode"})
 
     mode: Literal["audit", "block"] | str = ""
     block_severity: Literal["info", "low", "medium", "high", "critical"] | str = 'critical'

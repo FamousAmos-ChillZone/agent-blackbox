@@ -1,4 +1,4 @@
-"""The verified graph stays current in real time (Amos, 2026-10-12).
+"""The verified graph stays current in real time (product decision, 2026-10-12).
 
 A correction published at 01:07 reached every bench's node within 30 s but sat
 unread for up to an hour, because the dashboard's ruleset worker slept the full

@@ -150,9 +150,13 @@ def test_no_test_can_show_the_person_a_real_password_dialog():
     """LES-120 on every module copy: the real prompter run inside a test never reaches the person."""
     from _blackbox_loader import load_blackbox
     for prompt in (load_blackbox("approvals.system_prompt"), __import__("plugins.blackbox.approvals.system_prompt", fromlist=["x"])):
-        for system in ("Darwin", "Linux"):
+        with pytest.raises(OSError, match="LES-120"):
+            prompt.PROMPTERS["Darwin"]("test")   # ask() reads the OSError as "refused"
+        if prompt.admin_prompt.system_pkexec():   # Linux's runs only the system's own pkexec, which is refused here too
             with pytest.raises(OSError, match="LES-120"):
-                prompt.PROMPTERS[system]("test")   # ask() reads the OSError as "refused"
+                prompt.PROMPTERS["Linux"]("test")
+        else:   # none on this machine: nothing runs, and the dialog says it could not be shown
+            assert prompt.PROMPTERS["Linux"]("test") == prompt.NOT_SHOWN
     import subprocess
     with pytest.raises(OSError, match="LES-120"):
         subprocess.Popen(["/usr/bin/osascript", "-e", "beep"])   # a direct Popen is refused too

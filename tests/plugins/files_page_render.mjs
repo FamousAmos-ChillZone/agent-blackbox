@@ -8,6 +8,7 @@
 //   a "post" entry may instead be a list of [status, JSON answer] given in turn (the last one again): a held change
 //   (428), then the same change sent again once confirmed. "type": [[input id, value], ...] then "submit": [form id, ...]
 //   run after the first draw, before the clicks. Host "body" is the page's body (a dialog approvals.js opens).
+//   "run_intervals": true runs each setInterval callback once after the first draw (the page's next poll).
 // The page's /approvals.js runs as the page loads it (it wraps fetch: a 428 opens its dialog).
 //   -> stdout: {"hosts": {id: outline}, "posts": [[name, body], ...], "gets": [url, ...], "errors": [...]}
 // An outline line is "<indent>tag.class text" — the text each element holds itself.
@@ -56,10 +57,12 @@ const response = (status, json) => ({ ok: status < 400, status, json: () => Prom
                                      text: () => Promise.resolve(JSON.stringify(json)), headers: { get: () => "" } });
 const answer = (status, json) => Promise.resolve(response(status, json));
 const turns = {};   // how many times each in-turn "post" entry was answered
+const intervals = [];   // the page's polls (run once on "run_intervals")
 // A v1 change is recorded by its path (/api/v1/permissions/clear); File Shield's own by its name, as before.
 const nameOf = (url) => (url.startsWith("/api/v1/") ? url.split("?")[0] : url.split("/").pop());
 const context = {
-  encodeURIComponent, document, console, Promise, Date, Math, Number, String, Array, Object, JSON, setInterval() {}, setTimeout() {},
+  encodeURIComponent, document, console, Promise, Date, Math, Number, String, Array, Object, JSON,
+  setInterval(callback) { intervals.push(callback); }, setTimeout() {},
   clearInterval() {},
   fetch: (url, options) => {
     if (url.endsWith("/api/session")) return answer(200, { token: "t" });
@@ -86,7 +89,7 @@ globalThis.location = { origin: "http://127.0.0.1:9700", search: "", hash: "" };
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
 // The dashboard's shared scripts the page loads by address (the permission card), from the tree.
 const STATIC = new URL("../../plugins/blackbox/dashboard/static/", import.meta.url);
-const SHARED = { "/permission-card.js": "permission_card.js", "/approvals.js": "approvals.js" };
+const SHARED = { "/permission-card.js": "permission_card.js", "/approvals.js": "approvals.js", "/v1-loader.js": "v1_loader.js" };
 for (const match of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
   if (SHARED[match[1]]) vm.runInContext(readFileSync(new URL(SHARED[match[1]], STATIC), "utf8"), context, DYNAMIC);
 }
@@ -102,6 +105,10 @@ const settle = async () => {
   }
 };
 await settle();
+if (fixture.run_intervals) {
+  intervals.forEach((callback) => { try { callback(); } catch (error) { errors.push(String(error && error.stack)); } });
+  await settle();
+}
 for (const [inputId, value] of fixture.type || []) { if (hosts[inputId]) hosts[inputId].value = value; else errors.push(`no input #${inputId}`); }
 for (const formId of fixture.submit || []) {
   if (hosts[formId]) hosts[formId].submit(); else errors.push(`no form #${formId}`);

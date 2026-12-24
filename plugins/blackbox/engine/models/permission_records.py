@@ -5,6 +5,8 @@ on File Shield's page and on the security page draws, from File Shield's ``permi
   each permission explained where it is set, the exceptions (rules, folder rules, places accepted open, places this
   machine could not close, stored rows that can not be read), the agents waiting for a restart, the lists no setting
   relaxes, and every agent a rule may name.
+* ``Permission`` and ``PermissionChange`` — one capability's setting, as ``permissions.list`` reads it and
+  ``permissions.set`` changes it (moved here from ``records``: the permission records live together).
 * The changes the card makes: ``PermissionClear``, ``FolderSet``, ``FolderClear``, ``OpenPlaceChange``, ``AgentStop``.
 
 A path or project holding hidden characters carries ``*_shown`` beside it: the name with their code, as the person is
@@ -209,5 +211,29 @@ class AgentStop:
     instance: str
 
 
+@dataclass(frozen=True)
+class Permission:
+    """One capability's setting for an agent (or every agent) and a project (or every project)."""
+
+    capability: str
+    mode: str = one_of("allow", "ask", "block")
+    agent: Optional[str] = None
+    project: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class PermissionChange:
+    """Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports``
+    (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added
+    is a loosening."""
+
+    capability: str
+    mode: str = one_of("allow", "ask", "block")
+    agents: tuple[str, ...] = ()
+    project: Optional[str] = None
+    ports: tuple[int, ...] = ()
+
+
 __all__ = ["AgentStop", "AskHeldBack", "CataloguePermission", "FolderClear", "FolderRule", "FolderSet", "NamedRule", "OpenPlace", "OpenPlaceChange",
-           "PermissionCatalogue", "PermissionClear", "PermissionRule", "RestartNeeded", "ScopeAgent", "UnreadRule"]
+           "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "RestartNeeded", "ScopeAgent",
+           "UnreadRule"]
