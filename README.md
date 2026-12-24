@@ -926,12 +926,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,105 Python files, 165,068 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
+1,105 Python files, 165,090 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 211 | 30,344 | `████████████████████` |
-| `kernel/` | 149 | 20,012 | `█████████████` |
+| `kernel/` | 149 | 20,037 | `█████████████` |
 | `detection/` | 89 | 14,973 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 58 | 11,892 | `████████` |
@@ -941,11 +941,11 @@ plugins/blackbox/
 | `dashboard/` | 69 | 8,474 | `██████` |
 | `sdk/` | 61 | 7,876 | `█████` |
 | `sync/` | 41 | 7,129 | `█████` |
-| `setup/` | 22 | 3,064 | `██` |
+| `setup/` | 22 | 3,055 | `██` |
 | `guard/` | 20 | 2,778 | `██` |
 | `attach/` | 15 | 2,549 | `██` |
 | `audit/` | 15 | 2,398 | `██` |
-| `approvals/` | 15 | 1,992 | `█` |
+| `approvals/` | 15 | 1,998 | `█` |
 | `notify/` | 12 | 1,657 | `█` |
 | `desktop/` | 4 | 913 | `█` |
 | `devtools/` | 2 | 726 | `█` |
@@ -1747,7 +1747,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 149 files · 20,012 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 149 files · 20,037 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1970,7 +1970,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 15 files · 1,992 lines</summary>
+<summary><b><code>approvals/</code></b> · 15 files · 1,998 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2241,7 +2241,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>setup/</code></b> · 22 files · 3,064 lines</summary>
+<summary><b><code>setup/</code></b> · 22 files · 3,055 lines</summary>
 
 | File | What it does |
 |---|---|

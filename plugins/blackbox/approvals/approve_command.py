@@ -20,6 +20,7 @@ import io
 import subprocess
 from typing import Any, Callable, TextIO
 
+from ..kernel import admin_prompt
 from ..kernel.display_safety import show_hidden
 from . import system_prompt, terminal
 
@@ -30,8 +31,13 @@ Run = Callable[[list[str], TextIO], int]
 
 
 def _sudo(argv: list[str], tty: TextIO) -> int:
+    """*argv* through the system's own sudo (``kernel.admin_prompt.system_sudo``, never one found on PATH); 1, nothing
+    proved, when this machine has none or the password does not come in time."""
+    sudo = admin_prompt.system_sudo()
+    if not sudo:
+        return 1
     try:
-        return subprocess.run(["sudo", *argv], stdin=tty, timeout=SUDO_SECONDS, check=False).returncode
+        return subprocess.run([sudo, *argv], stdin=tty, timeout=SUDO_SECONDS, check=False).returncode
     except subprocess.TimeoutExpired:
         return 1   # no password in time: nothing proved
 

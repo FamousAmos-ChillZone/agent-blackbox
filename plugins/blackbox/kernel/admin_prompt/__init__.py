@@ -20,8 +20,11 @@ Usage::
 
 from __future__ import annotations
 
+import os
+import stat
 from typing import Callable, Optional
 
+from ..root_owned import held_by_root
 from .platform import HERE
 
 #: ``(argv, prompt, folder) -> (exit code, output)``, or None on an OS with no administrator runner.
@@ -55,8 +58,26 @@ OSASCRIPT: str = getattr(HERE, "OSASCRIPT", "")
 #: "" on every other OS). WHY one definition: a dialog that runs a ``pkexec`` found on PATH can be answered by any
 #: program of that name placed earlier on it (``approvals.system_prompt``, the person's confirmation).
 system_pkexec: Callable[[], str] = getattr(HERE, "system_pkexec", lambda: "")
+#: Where this OS installs sudo (its module's list; none on an OS without one).
+SUDO_PLACES: tuple[str, ...] = getattr(HERE, "SUDO_PLACES", ())
+
+
+def system_sudo() -> str:
+    """The system's own sudo: the first of :data:`SUDO_PLACES` that is a regular file, setuid and held by root with
+    every folder above it; "" when this machine has none. Never the bare name "sudo": a program of that name placed
+    earlier on PATH would be run instead (``approvals.approve_command``, ``setup.uninstall_outside``)."""
+    for place in SUDO_PLACES:
+        try:
+            facts = os.stat(place)
+        except OSError:
+            continue
+        if stat.S_ISREG(facts.st_mode) and facts.st_mode & stat.S_ISUID and held_by_root(place):
+            return place
+    return ""
+
+
 #: The most output a run through the dialog keeps (macOS's; None, no cut, on an OS that does not cut it).
 MAX_OUTPUT_CHARS: Optional[int] = getattr(HERE, "MAX_OUTPUT_CHARS", None)
 
-__all__ = ["ADMIN_LOG_NOTE", "FIXED_DIALOG", "MAX_OUTPUT_CHARS", "OSASCRIPT", "admin_dialog_cancelled", "admin_refusal", "run_as_admin",
-           "run_fixed", "system_pkexec"]
+__all__ = ["ADMIN_LOG_NOTE", "FIXED_DIALOG", "MAX_OUTPUT_CHARS", "OSASCRIPT", "SUDO_PLACES", "admin_dialog_cancelled", "admin_refusal",
+           "run_as_admin", "run_fixed", "system_pkexec", "system_sudo"]
