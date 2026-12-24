@@ -48,9 +48,17 @@ def sign(key: str, nonce: str, port: int, instance_id: str) -> str:
     return hmac.new(_derive(key, PROOF_KEY_CONTEXT).encode("utf-8"), text.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
+def same(expected: str, given: str) -> bool:
+    """Whether two secrets are equal, compared as UTF-8 bytes in constant time. WHY bytes: ``hmac.compare_digest``
+    raises ``TypeError`` on a str outside ASCII, so a value the other side chose would raise where it must be refused;
+    WHY "surrogatepass": JSON can carry a lone surrogate (``"\\ud800"``), which plain UTF-8 refuses to encode (as the
+    plugin's ``kernel.secret_compare`` does)."""
+    return hmac.compare_digest(expected.encode("utf-8", "surrogatepass"), given.encode("utf-8", "surrogatepass"))
+
+
 def verify(key: str, nonce: str, port: int, instance_id: str, proof: object) -> bool:
     """True when *proof* is the engine's signature of *nonce* for *port* and *instance_id*."""
-    return isinstance(proof, str) and hmac.compare_digest(sign(key, nonce, port, instance_id), proof)
+    return isinstance(proof, str) and same(sign(key, nonce, port, instance_id), proof)
 
 
-__all__ = ["BEARER_CONTEXT", "CONTEXT", "PROOF_KEY_CONTEXT", "bearer", "new_nonce", "sign", "verify"]
+__all__ = ["BEARER_CONTEXT", "CONTEXT", "PROOF_KEY_CONTEXT", "bearer", "new_nonce", "same", "sign", "verify"]
