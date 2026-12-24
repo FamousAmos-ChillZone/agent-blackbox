@@ -91,29 +91,48 @@ def test_a_replaced_pattern_finds_what_it_found(group: Same):
 
 
 def _child(task: str) -> list[dict[str, Any]]:
-    """What :func:`_measure` prints for *task*, run in a process of its own that is ended when it takes too long."""
+    """What :func:`_measure` prints for *task*, in processes of their own that are ended when an item takes too long.
+    An item that ends a child is measured again in a new child that starts from it; one that ends two children in a
+    row fails, named. WHY again (BB-141): a VM guest charges the time the host takes its CPU away to the task that was
+    running, so a stalled bench once charged 200 CPU s to a pattern that costs nothing; a pattern that explodes ends
+    every child it runs in. Each new child starts past every item already measured, so this ends."""
     root = Path(__file__).resolve().parents[2]
-    return _run_child(f"import sys; sys.path.insert(0, {str(root)!r}); from tests.plugins import test_blackbox_linear_patterns as t; t._measure({task!r})")
+    lines: list[dict[str, Any]] = []
+    start, ended_on = "", None
+    while True:
+        got, ended = _run_child(f"import sys; sys.path.insert(0, {str(root)!r}); from tests.plugins import "
+                                f"test_blackbox_linear_patterns as t; t._measure({task!r}, start={start!r})")
+        lines += got
+        if not ended:
+            return lines
+        reading = next((line["where"] for line in reversed(got) if "reading" in line), start)
+        if reading == ended_on:
+            pytest.fail(f"{ended}, twice in a row, while reading {reading!r}")
+        start = ended_on = reading
 
 
-def _run_child(code: str) -> list[dict[str, Any]]:
-    """The JSON lines *code* prints, run by this interpreter in a process of its own that is ended when it takes too
-    long (:data:`CHILD_SECONDS`), naming the last thing it was reading."""
+def _run_child(code: str) -> tuple[list[dict[str, Any]], str]:
+    """``(the JSON lines *code* prints, why it was ended)``, run by this interpreter in a process of its own that is
+    ended when an item takes too long (:data:`CHILD_SECONDS`); why is "" when it finished."""
     root = Path(__file__).resolve().parents[2]
     seconds = CHILD_SECONDS
     limited = (_CPU_LIMIT.format(seconds=seconds) if sys.platform != "win32" else "") + code
     child = subprocess.Popen([sys.executable, "-c", limited], stdout=subprocess.PIPE, text=True, cwd=root)
+    ended = ""
     try:
         printed, _ = child.communicate(timeout=seconds * CHILD_WALL_TIMES)
     except subprocess.TimeoutExpired:
         child.kill()
         printed, _ = child.communicate()
-        pytest.fail(f"not finished in {seconds * CHILD_WALL_TIMES} wall s (it stopped using CPU); it was reading "
-                    f"{printed.splitlines()[-1:]}")
-    if child.returncode in (-signal.SIGXCPU, -signal.SIGKILL):
-        pytest.fail(f"used more than {seconds} CPU s; it was reading {printed.splitlines()[-1:]}")
-    assert child.returncode == 0
-    return [json.loads(line) for line in printed.splitlines()]
+        ended = f"not finished in {seconds * CHILD_WALL_TIMES} wall s (it stopped using CPU)"
+    else:
+        if child.returncode == -signal.SIGXCPU:
+            ended = f"used more than {seconds} CPU s"
+        elif child.returncode < 0:
+            ended = f"ended by {signal.Signals(-child.returncode).name}"
+        else:
+            assert child.returncode == 0, printed[-2000:]
+    return [json.loads(line) for line in printed.splitlines()], ended
 
 
 def _stand_in_children(monkeypatch, ends: dict[str, str]) -> list[str]:
@@ -156,8 +175,8 @@ def test_a_child_on_a_slow_machine_is_not_ended_while_it_uses_little_cpu(monkeyp
     below stands for that load: wall time passing while the child uses no CPU."""
     monkeypatch.setattr(sys.modules[__name__], "CHILD_SECONDS", 1)
     monkeypatch.setattr(sys.modules[__name__], "CHILD_WALL_TIMES", 60)
-    lines = _run_child("import json, threading; threading.Event().wait(2); print(json.dumps({'where': 'done'}))")
-    assert lines == [{"where": "done"}]
+    assert _run_child("import json, threading; threading.Event().wait(2); print(json.dumps({'where': 'done'}))") == (
+        [{"where": "done"}], "")
 
 
 def test_each_item_a_child_measures_has_the_whole_limit_for_itself(monkeypatch):
@@ -168,21 +187,21 @@ def test_each_item_a_child_measures_has_the_whole_limit_for_itself(monkeypatch):
     monkeypatch.setattr(sys.modules[__name__], "CHILD_SECONDS", 3)
     monkeypatch.setattr(sys.modules[__name__], "CHILD_WALL_TIMES", 60)   # a loaded machine's imports are slow
     root = Path(__file__).resolve().parents[2]
-    lines = _run_child(f"import sys, json, time; sys.path.insert(0, {str(root)!r})\n"
+    answered = _run_child(f"import sys, json, time; sys.path.insert(0, {str(root)!r})\n"
                        "from tests.plugins import test_blackbox_linear_patterns as t\n"
                        "for item in range(3):\n"
                        "    t._next_item(3)\n"
                        "    started = time.process_time()\n"
                        "    while time.process_time() - started < 2: pass\n"
                        "print(json.dumps({'where': 'all three'}))")
-    assert lines == [{"where": "all three"}]
+    assert answered == ([{"where": "all three"}], "")
 
 
 def test_a_child_that_spins_past_its_cpu_limit_is_ended_and_named(monkeypatch):
     monkeypatch.setattr(sys.modules[__name__], "CHILD_SECONDS", 1)
     monkeypatch.setattr(sys.modules[__name__], "CHILD_WALL_TIMES", 60)   # the CPU limit, not the wall, must end it
-    with pytest.raises(pytest.fail.Exception, match="used more than 1 CPU s.*spinning"):
-        _run_child("import json; print(json.dumps({'where': 'spinning'}), flush=True)\nwhile True: pass")
+    assert _run_child("import json; print(json.dumps({'where': 'spinning'}), flush=True)\nwhile True: pass") == (
+        [{"where": "spinning"}], "used more than 1 CPU s")
 
 
 #: Commands judged whole (``guard.tool_call_verdict``), each a run of one piece: a substitution, a line, heredocs,
@@ -204,12 +223,18 @@ def _next_item(seconds: int) -> None:
     resource.setrlimit(resource.RLIMIT_CPU, (soft if hard == resource.RLIM_INFINITY else min(soft, hard), hard))
 
 
-def _judged() -> None:
-    """In the child: for each of :data:`JUDGED`, one line before it and one with its growth."""
+def _from(items: list[Any], start: str, where: Callable[[Any], str]) -> list[Any]:
+    """*items* from the one whose name (*where*) is *start* on; all of them when *start* is ""."""
+    names = [where(item) for item in items]
+    return items[names.index(start):] if start else items
+
+
+def _judged(start: str = "") -> None:
+    """In the child: for each of :data:`JUDGED` from *start* on, one line before it and one with its growth."""
     from plugins.blackbox import guard
 
     guard.tool_call_verdict("terminal", {"command": "ls"})
-    for name, piece in JUDGED.items():
+    for name, piece in _from(list(JUDGED.items()), start, lambda item: item[0]):
         print(json.dumps({"where": name, "reading": piece}), flush=True)
         _next_item(CHILD_SECONDS)
         costs = []
@@ -220,16 +245,16 @@ def _judged() -> None:
         print(json.dumps({"where": name, "factor": costs[1] / costs[0], "seconds": costs[1], "text": repr(piece)}), flush=True)
 
 
-def _measure(task: str) -> None:
-    """In the child: one line before each pattern (or caller) and one with its steepest growth."""
+def _measure(task: str, start: str = "") -> None:
+    """In the child: one line before each pattern (or caller), from *start* on, and one with its steepest growth."""
     if task == "judgement":
-        _judged()
+        _judged(start)
         return
     if task == "patterns":
         named = [(each.where, each.engine, each.apply) for each in patterns.collect()[0] if each.where.split(":")[0] not in NOT_ALONE]
     else:
         named = [(name, _Caller(run, units), "search") for name, (run, units) in CALLERS.items()]
-    for where, engine, apply in named:
+    for where, engine, apply in _from(named, start, lambda item: item[0]):
         print(json.dumps({"where": where, "reading": engine.pattern[:120]}), flush=True)
         _next_item(CHILD_SECONDS)
         worst = _gentlest(engine, apply)
