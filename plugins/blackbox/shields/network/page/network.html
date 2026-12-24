@@ -151,8 +151,15 @@
   // records the SDK serves. Each change is judged by Network Shield's own rule of what turns protection down: a
   // weakening one answers 428 and approvals.js asks the person, then sends the same request again. Freezing tightens,
   // so it applies at once, always at the trusted level (the person can lift it).
-  var network = import("/v1-client.js").then(function (loaded) { return loaded.engine(); });
-  function v1(call) { return network.then(call); }
+  // Loaded on first use and kept; a failed load (the engine restarting) is asked again on the next read, never kept.
+  var network = null;
+  function v1(call) {
+    if (!network) {
+      network = import("/v1-client.js").then(function (loaded) { return loaded.engine(); })
+        .catch(function (error) { network = null; throw error; });
+    }
+    return network.then(call);
+  }
   function size(n) { n = Number(n) || 0; var u = ["B", "KB", "MB", "GB", "TB"], i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return n.toFixed(i ? 1 : 0) + " " + u[i]; }
   function gauge(label, value, percent) {
     var g = el("div", "gauge"); g.appendChild(el("span", "mono muted", label)); g.appendChild(el("b", null, value));
