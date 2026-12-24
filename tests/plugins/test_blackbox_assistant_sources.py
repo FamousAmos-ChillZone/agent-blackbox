@@ -54,3 +54,5 @@ def test_the_assistant_is_pointed_at_the_state_block_and_the_dashboard_for_findi
     assert "state block" in soul and "Findings" in soul and "Activity" in soul
     # its lookup is the engine's, one value at a time (the rule map is closed to agents too)
     assert "hermes blackbox lookup" in soul and "ruleset.json" not in soul + state_brief._HEADER
+    # its exit 1 is the answer LISTED, never read as a failed command
+    assert "exits 1" in soul and "not a failure" in soul
