@@ -15,7 +15,8 @@ There is one client for Python and one for TypeScript. They work the same way.
 
 ## Get started
 
-1. [Quickstart](quickstart.md): your first check in five minutes.
+1. [Quickstart](quickstart.md): install the SDK and make your first check in five minutes. The SDK ships
+   inside Blackbox, not on PyPI or npm: you install it from a checkout of the Blackbox repository.
 2. [Connect](connect.md): how your program finds Blackbox. There is nothing to paste.
 
 ## Guides

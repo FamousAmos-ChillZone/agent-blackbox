@@ -10,13 +10,12 @@ In five minutes you will ask Blackbox about a risky command and read its answer.
 
 ## 1. Install
 
-The SDK comes with Blackbox. It is not on PyPI or npm yet, so install it from the folder it comes in:
+The SDK ships inside Blackbox, in the plugin's `sdk` folder. In 1.10 it is not published to any package
+registry: `pip install agent-blackbox` and `npm install @umanitek/blackbox` do not install it. A package of
+either name on PyPI or npm is not ours, so do not install one.
 
-- on a computer where Blackbox is installed: `~/.hermes/plugins/blackbox/sdk` (`<HERMES_HOME>/plugins/blackbox/sdk`
-  when you use another Hermes home);
-- in a checkout of the Blackbox repository: `plugins/blackbox/sdk`.
-
-The commands below use the repository's path; use the installed one in its place.
+Install it from a checkout of the Blackbox repository, from the same release as the Blackbox you connect to.
+Run these in the checkout's top folder, or put the checkout's path in front of `plugins/`:
 
 **Python** (the package is called `agent-blackbox`; you import it as `blackbox`):
 
@@ -29,6 +28,12 @@ pip install plugins/blackbox/sdk/python
 ```sh
 npm install plugins/blackbox/sdk/typescript
 ```
+
+npm records it in your `package.json` as a `file:` dependency on that folder, so keep the checkout where it is.
+
+**No checkout?** The plugin copy Blackbox installs carries the same folder: `~/.hermes/plugins/blackbox/sdk`
+(`<HERMES_HOME>/plugins/blackbox/sdk` when you use another Hermes home). Use it in place of `plugins/blackbox/sdk`
+above. Blackbox replaces that copy when it updates, so install again after an update.
 
 Your `package.json` needs `"type": "module"`, because the samples use `await` at the top level.
 

@@ -3,6 +3,9 @@
 If you build your own agent or bot, `bb.agent(name)` puts its actions through the same checks
 every protected coding agent gets. You choose a name, and every check carries it.
 
+Your agent's code gets the SDK the same way as any program: install it from a checkout of the Blackbox
+repository ([Quickstart](quickstart.md#1-install)). There is no package to install from PyPI or npm.
+
 ## Guard a function
 
 Wrap the functions that act (run a command, send a request, move money). Blackbox checks each
