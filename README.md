@@ -926,19 +926,19 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,098 Python files, 163,151 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,099 Python files, 163,209 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 210 | 30,281 | `████████████████████` |
-| `kernel/` | 145 | 19,274 | `█████████████` |
+| `kernel/` | 146 | 19,322 | `█████████████` |
 | `detection/` | 89 | 14,936 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,845 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
-| `engine/` | 66 | 9,517 | `██████` |
+| `engine/` | 66 | 9,521 | `██████` |
 | `ruleset/` | 48 | 8,925 | `██████` |
-| `dashboard/` | 69 | 8,403 | `██████` |
+| `dashboard/` | 69 | 8,409 | `██████` |
 | `sdk/` | 60 | 7,406 | `█████` |
 | `sync/` | 41 | 7,129 | `█████` |
 | `setup/` | 22 | 3,060 | `██` |
@@ -1515,7 +1515,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 69 files · 8,403 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 69 files · 8,409 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1745,7 +1745,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 145 files · 19,274 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 146 files · 19,322 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1850,6 +1850,7 @@ Click a module to open its file list.
 | `protected_defaults.py` | The protected paths Blackbox starts with: high-signal credential stores and Blackbox's own files |
 | `protection_stop/__init__.py` | The person's Stop: while the stopped mark is in Blackbox's home, protection is OFF — the coding |
 | `public_suffix/__init__.py` | The Public Suffix List — registrable domains and shared-hosting suffixes |
+| `query_values/__init__.py` | Reading the values a caller wrote in a request's query (``?cursor=40``): never trusted, so a value that is not |
 | `rdf_terms.py` | N-Triples terms and quads, with the DKG's literal-size limits enforced |
 | `redaction.py` | Redaction — THE one implementation that scrubs secret values out of text |
 | `remote_hosts/__init__.py` | Is an ssh destination clearly ANOTHER machine? |
@@ -2036,7 +2037,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,517 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,521 lines</summary>
 
 | File | What it does |
 |---|---|

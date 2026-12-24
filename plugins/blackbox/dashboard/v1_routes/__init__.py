@@ -29,7 +29,7 @@ from typing import Any
 from urllib.parse import unquote
 
 from ... import engine
-from ...kernel import constants, session_token
+from ...kernel import constants, query_values, session_token
 from ...kernel.bounded_files import atomic_write
 from ..request_body import read_bounded
 from . import answers, browser_files, handlers, help_pages, idempotency, scope
@@ -160,8 +160,17 @@ async def _answer(route: Any, request: Any) -> Any:
                          started=getattr(state, "engine_started", 0.0))
     key = request.headers.get(idempotency.KEY_HEADER) if route.changes else None
     if key is None:
-        return await run_in_threadpool(handler, call)
-    return await _once(request, route, caller, key, body, lambda: handler(call))
+        return await run_in_threadpool(_answered, handler, call)
+    return await _once(request, route, caller, key, body, lambda: _answered(handler, call))
+
+
+def _answered(handler: Any, call: Any) -> Any:
+    """*handler*'s answer to *call*; a query value it can not read (``kernel.query_values``: a page cursor that is not
+    ASCII digits) is a 400 naming the parameter. WHY here: one answer for every handler, never a bare 500."""
+    try:
+        return handler(call)
+    except query_values.BadQueryValue as bad:
+        return answers.error(call.request, 400, "invalid_request", str(bad), param=bad.param)
 
 
 #: The routes whose ``{id}`` is an agent instance's id, which holds a ``/`` for a sub-agent (``<agent>:<16 hex>/<12 hex>``).
