@@ -9,8 +9,8 @@
 
 * every integer or number a v1 GET route reads from its query (the contract's own list), a v1 events cursor's
   sequence (served to agents) and a process id, v1's or the dashboard's own, is ASCII digits or an ASCII finite
-  number: ``²``, another script's digits, a word, ``nan`` and ``inf`` are a 400 naming the parameter, never a 500
-  and never read as something else (``kernel.query_values``).
+  number: ``²``, another script's digits, a word, ``nan``, ``inf`` and a sign are a 400 naming the parameter, and
+  an integer parameter refuses a fraction too; never a 500 and never read as something else (``kernel.query_values``).
 
 Code-quality review of the engine SDK line, engine MUST 3; the re-check sweep's item 2 (red on d1d71b174b).
 """
@@ -83,12 +83,19 @@ def _numeric_params() -> list[tuple[str, str, str]]:
 
 
 #: Numbers no caller writes: a superscript ``str.isdigit`` accepts and ``int`` refuses, another script's digit that
-#: ``float`` reads as 3, a word, and the floats that parse but are not finite.
-BAD_NUMBERS = ("²", "٣", "abc", "nan", "inf")
+#: ``float`` reads as 3, a word, the floats that parse but are not finite, and a sign (every v1 number is a count, a
+#: wait or an epoch time: none is negative).
+BAD_NUMBERS = ("²", "٣", "abc", "nan", "inf", "-1")
+#: What an integer parameter also refuses: a fraction (``int(float(...))`` once read 1.5 as 1).
+BAD_INTEGERS = ("1.5",)
 
 
-@pytest.mark.parametrize(("path", "name", "kind"), _numeric_params(), ids=lambda value: str(value))
-@pytest.mark.parametrize("value", BAD_NUMBERS)
+def _bad_values() -> list[tuple[str, str, str, str]]:
+    return [(path, name, kind, value) for path, name, kind in _numeric_params()
+            for value in BAD_NUMBERS + (BAD_INTEGERS if kind == "integer" else ())]
+
+
+@pytest.mark.parametrize(("path", "name", "kind", "value"), _bad_values(), ids=lambda value: str(value))
 def test_every_numeric_query_value_that_is_not_an_ascii_number_is_a_400_naming_it(v1, path, name, kind, value):
     answer = _get(v1, path, **{name: value})
     assert answer.status_code == 400, (path, name, value, answer.status_code, answer.text[:300])
