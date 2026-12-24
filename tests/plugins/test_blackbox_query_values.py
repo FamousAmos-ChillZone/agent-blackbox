@@ -6,8 +6,9 @@ else by another (the review of the v1 routes: three readers had grown, each with
 Contracts:
 * ``page_offset``: absent is 0; ASCII digits are the number (a longer one than ``int`` reads is the ceiling); anything
   else (``"²"``, ``"-1"``, ``"1.5"``, Arabic digits) is ``BadQueryValue`` naming the parameter;
-* ``finite_number``: absent is 0; a number that parses and is finite is that number; ``nan``, ``inf``, an overflow
-  (``1e999``) or text is ``BadQueryValue`` naming the parameter;
+* ``finite_number``: absent is 0; an ASCII number that parses and is finite is that number; ``nan``, ``inf``, an
+  overflow (``1e999``), text, and what ``float`` reads but no caller writes (Arabic digits, ``1_000``, spaces) is
+  ``BadQueryValue`` naming the parameter;
 * ``finite_numbers``: a query's named numbers, refused at the first that is not one, by its name.
 """
 
@@ -35,7 +36,7 @@ def test_a_finite_number_is_that_number(text, number):
     assert query_values.finite_number(text, "wait") == number
 
 
-@pytest.mark.parametrize("text", ["nan", "NaN", "inf", "-inf", "1e999", "ten"])
+@pytest.mark.parametrize("text", ["nan", "NaN", "inf", "-inf", "1e999", "ten", "٣", "1_000", "١٢", " 3", "3\n"])
 def test_a_number_that_is_not_finite_is_refused_by_name(text):
     with pytest.raises(query_values.BadQueryValue) as refused:
         query_values.finite_number(text, "wait")

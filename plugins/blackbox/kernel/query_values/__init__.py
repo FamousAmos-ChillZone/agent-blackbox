@@ -23,10 +23,14 @@ Standard library only, like the rest of the kernel.
 from __future__ import annotations
 
 import math
+import re
 from typing import Mapping, Optional
 
 from ..whole_numbers import whole_number
 
+#: A number as a caller writes one: ASCII digits, an optional sign, point and exponent. WHY not ``float`` alone: it
+#: also reads Arabic-Indic digits, ``1_000`` and surrounding spaces, spellings no caller writes (as the cursor rule).
+_NUMBER = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?|[+-]?(?:nan|inf|infinity)", re.IGNORECASE)
 #: The largest number a cursor is read as (a longer one is this): past every offset and sequence.
 CEILING = 2 ** 63 - 1
 
@@ -51,14 +55,12 @@ def page_offset(cursor: Optional[str], param: str = "cursor") -> int:
 
 
 def finite_number(text: Optional[str], param: str) -> float:
-    """*text* as a finite number: 0.0 when it is None or "" (the parameter left out), the number when it parses and
-    is finite. Raises :class:`BadQueryValue` naming *param* for text, ``nan``, ``inf`` or an overflow (``1e999``)."""
+    """*text* as a finite number: 0.0 when it is None or "" (the parameter left out), the number when it is an ASCII
+    number (:data:`_NUMBER`) and finite. Raises :class:`BadQueryValue` naming *param* for anything else: text,
+    ``nan``, ``inf``, an overflow (``1e999``), another script's digits, ``1_000`` or spaces."""
     if not text:
         return 0.0
-    try:
-        number = float(text)
-    except ValueError:
-        number = math.nan
+    number = float(text) if _NUMBER.fullmatch(text) else math.nan
     if not math.isfinite(number):
         raise BadQueryValue(param, f"{param} is a finite number")
     return number
