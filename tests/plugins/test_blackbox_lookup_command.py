@@ -6,7 +6,9 @@ Contracts:
   key, which the engine rate-limits) and says whether the value is listed, in which graph, how severe;
 - a value not listed is said as not listed (exit 0); a LISTED value exits 1, so a script can branch on it; an engine that
   does not run, or a graph it could not ask, is could-not-tell (exit 3), never "not listed"; too many lookups says when
-  to try again (exit 4).
+  to try again (exit 4);
+- anything else that goes wrong is could-not-tell (exit 3), never Python's own exit 1 (= LISTED), and ``--help``
+  lists every code (the re-check sweep; red on d1d71b174b).
 """
 
 from __future__ import annotations
@@ -58,3 +60,22 @@ def test_a_refused_or_failed_lookup_is_said_with_its_code(monkeypatch, capsys, e
         raise getattr(errors, error_name)("too many lookups; try again in 7 s" if error_name == "RateLimited" else "graph down")
     code, out = _run(monkeypatch, capsys, lookup=refused)
     assert code == code_wanted and "not listed" not in out
+
+
+@pytest.mark.parametrize("failure", [OSError("connection reset"), RuntimeError("an SDK bug"), ValueError("bad answer")])
+def test_an_unexpected_error_is_could_not_tell_never_exit_1(monkeypatch, capsys, failure):
+    """An uncaught exception ends a Python program with exit 1, which is LISTED here: a script would read a crash as
+    a listed value. Anything the lookup did not expect is could-not-tell (3), and says so (the re-check sweep)."""
+    def failing(value):
+        raise failure
+    code, out = _run(monkeypatch, capsys, lookup=failing)
+    assert code == 3 and "could not tell" in out and "not listed" not in out
+
+
+def test_the_help_lists_every_exit_code():
+    parser = argparse.ArgumentParser()
+    cli.setup_cli(parser)
+    lookup = next(action for action in parser._subparsers._group_actions[0].choices.items() if action[0] == "lookup")[1]
+    shown = lookup.format_help()
+    for code, words in ((0, "not listed"), (1, "LISTED"), (3, "could not tell"), (4, "too many")):
+        assert f"{code}" in shown and words in shown, (code, shown)
