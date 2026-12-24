@@ -17,33 +17,17 @@ by the engine: ``InvalidRequest``, 400), or, for an id, not found (404). Whateve
 from __future__ import annotations
 
 import inspect
-import re
 
 import pytest
 
-from tests.plugins._blackbox_every_call import CALLS, NOT_MADE, QUICK, ROUTE, arguments, first, kind_of, target
+from tests.plugins._blackbox_every_call import (CALLS, ENGINE_GAPS, NOT_HERE, QUICK, ROUTE, arguments, bad_inputs, first,
+                                               kind_of, target)
 
 import blackbox
 from blackbox import errors
 
 pytestmark = pytest.mark.integration
-#: The stream rides out trouble by design (it never raises), and events.on reads in the background.
-NOT_HERE = NOT_MADE | {"events.stream"}
-ODD = ("", "\x00", "../../etc/passwd", "x" * 20_000, "\U0001F600")
 REFUSED = (TypeError, ValueError, errors.InvalidRequest, errors.TooLarge)
-
-
-def _bad(kind: str) -> list[tuple[str, object]]:
-    """(why, value) pairs of bad input for a parameter of *kind*."""
-    if kind == "number":
-        return [("wrong type", "seven"), ("negative", -1), ("huge", 10 ** 15)]
-    if kind == "bool":
-        return [("wrong type", "yes")]
-    if kind == "list":
-        return [("wrong type", "not-a-list")] + [("odd", [each]) for each in ODD[1:3]]
-    if kind == "map":
-        return [("wrong type", "not-a-map")]
-    return [("odd", each) for each in ODD]   # a number is text on the wire too: a word's only bad input is an odd one
 
 
 def _cases() -> list[tuple[str, str, str, object]]:
@@ -56,20 +40,12 @@ def _cases() -> list[tuple[str, str, str, object]]:
         for parameter in list(inspect.signature(method).parameters.values()):
             if parameter.kind in (parameter.VAR_KEYWORD, parameter.VAR_POSITIONAL) or parameter.name in QUICK.get(path, {}):
                 continue
-            cases += [(path, parameter.name, why, value) for why, value in _bad(kind_of(parameter.annotation))]
+            cases += [(path, parameter.name, why, value) for why, value in bad_inputs(kind_of(parameter.annotation))]
     marks = {gap: [pytest.mark.xfail(strict=True, reason=why)] for gap, why in ENGINE_GAPS.items()}
     return [pytest.param(*case, id=f"{case[0]}-{case[1]}-{case[2]}-{n}", marks=marks.get(case[:3], []))
             for n, case in enumerate(cases)]
 
 
-#: Bad input the engine takes today, each fixed on the engine's side (the release's engine work): held here, so the test
-#: turns red (XPASS) the day the fix lands and its mark comes off.
-ENGINE_GAPS = {
-    ("shields.network.remote.set", "window_minutes", "negative"): "the engine takes a negative window_minutes",
-    ("shields.network.remote.set", "block_minutes", "negative"): "the engine takes a negative block_minutes",
-    ("notifications.lease", "seconds", "negative"): "the engine takes a negative lease time",
-    ("notifications.mark_delivered", "seq", "negative"): "the engine takes a negative delivered sequence",
-}
 CASES = _cases()
 
 
