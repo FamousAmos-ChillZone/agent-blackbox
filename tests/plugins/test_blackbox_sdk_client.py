@@ -414,6 +414,23 @@ def test_under_a_hermes_profile_the_owner_believes_the_main_homes_engine(tmp_pat
         assert bb.home == home and bb.scope == "owner"
 
 
+def test_under_a_hermes_profile_a_listener_naming_the_profiles_own_home_is_refused(tmp_path, monkeypatch):
+    """The other side of the profile rule: under ``<root>/profiles/<name>`` the owner believes only ``<root>/blackbox``.
+    A listener on the port that names a home inside the profile folder (where an agent of that profile may write a
+    home and a key of its own) is refused before any key is sent (J14), as any other home is."""
+    for name in ("BLACKBOX_HOME", "BLACKBOX_PORT"):
+        monkeypatch.delenv(name, raising=False)
+    hermes = tmp_path / "hermes"
+    profile_home = hermes / "profiles" / "work" / "blackbox"
+    profile_home.mkdir(parents=True, mode=0o700)
+    _owner_key(profile_home)
+    with FakeListener(profile_home) as engine:
+        engine.write_record()
+        with pytest.raises(errors.EngineIdentityUnproven, match="not the expected"):
+            blackbox.connect(port=engine.port, environ={"HERMES_HOME": str(hermes / "profiles" / "work")})
+        assert not [token for _method, _path, token in engine.seen if token]   # no key was ever sent
+
+
 def test_a_listener_naming_another_home_never_makes_an_owner(tmp_path, monkeypatch):
     """J14: an impostor on the port names ITS home with ITS key; asked by port, the client refuses to be its
     owner (the home is not the expected one) and sends it nothing secret."""
