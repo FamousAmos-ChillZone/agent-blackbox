@@ -81,7 +81,13 @@ def test_a_replaced_pattern_finds_what_it_found(group: Same):
 def _child(task: str) -> list[dict[str, Any]]:
     """What :func:`_measure` prints for *task*, run in a process of its own that is ended when it takes too long."""
     root = Path(__file__).resolve().parents[2]
-    code = f"import sys; sys.path.insert(0, {str(root)!r}); from tests.plugins import test_blackbox_linear_patterns as t; t._measure({task!r})"
+    return _run_child(f"import sys; sys.path.insert(0, {str(root)!r}); from tests.plugins import test_blackbox_linear_patterns as t; t._measure({task!r})")
+
+
+def _run_child(code: str) -> list[dict[str, Any]]:
+    """The JSON lines *code* prints, run by this interpreter in a process of its own that is ended when it takes too
+    long (:data:`CHILD_SECONDS`), naming the last thing it was reading."""
+    root = Path(__file__).resolve().parents[2]
     child = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, cwd=root)
     try:
         printed, _ = child.communicate(timeout=CHILD_SECONDS)
