@@ -19,13 +19,15 @@ time — no secret-shaped literal lives in the repo (LES-022).
 
 from __future__ import annotations
 
+import importlib
 import json
 import re
+from pathlib import Path
 
 import pytest
 
 from _trader_attack_support import (EVIDENCE, LOCAL, OUTCOME_PARTS, OUTCOMES, SETUPS, SHIELD_IDS, TABLES, _served,
-                                    _supported, FOLDER_GROUP, ROOT_ROW_PREFIX)
+                                    _supported, FOLDER_GROUP, ROOT_ROW_PREFIX, outcome_rows)
 from _trader_attack_table import ATTACKS, SCENARIO_FIELDS
 from plugins.blackbox import shields
 
@@ -39,6 +41,22 @@ def test_every_attack_row_is_driven_in_exactly_one_part():
              for attack in LOCAL}
     assert {row: names for row, names in parts.items() if len(names) != 1} == {}
     assert len(parts) == len(LOCAL)
+
+
+#: Each part's rows are driven by the file of this name (``OUTCOME_FILE.format(part=…)``).
+OUTCOME_FILE = "test_blackbox_shield_attack_outcomes_{part}"
+
+
+def test_every_outcome_part_has_a_file_that_drives_it():
+    """A part of OUTCOME_PARTS with no file of its own leaves its rows silently untested, and a file with
+    no part drives nothing: each part's file exists, and the rows it drives are exactly that part's."""
+    here = Path(__file__).parent
+    files = {path.stem for path in here.glob(OUTCOME_FILE.format(part="*") + ".py")}
+    assert files == {OUTCOME_FILE.format(part=part) for part in OUTCOME_PARTS}
+    for part in OUTCOME_PARTS:
+        module = importlib.import_module(OUTCOME_FILE.format(part=part))
+        assert module.ROWS == outcome_rows(part) and module.ROWS, part
+        assert callable(module.test_each_attack_has_the_outcome_the_page_claims), part
 
 
 def test_every_registered_shield_has_a_table_scenarios_and_a_setup():
