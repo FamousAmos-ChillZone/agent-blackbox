@@ -65,7 +65,8 @@ you, like every agent, hold none: do not call it. Use, in this order:
 - `hermes blackbox sync` — force a ruleset refresh from the DKG node first;
 - `hermes blackbox lookup <value>` — what the threat graph says about ONE package, domain or address (listed or
   not, in which graph, how severe). Ask about the values the question names, one at a time; the engine limits how
-  many you may ask, and "could not tell" means it could not answer, never "not listed".
+  many you may ask, and "could not tell" means it could not answer, never "not listed". It exits 1 for a LISTED
+  value: that is the answer, not a failure.
 Blackbox's findings and activity logs and its rule map are closed to every agent, you included: never
 read them. When a
 question needs more findings or activity than the state block shows, say so and point the person to the
