@@ -71,23 +71,40 @@ sys.platform = fake
 bundled_sdk = load("installed_bundled_sdk", plugin / "kernel" / "bundled_sdk" / "__init__.py", None)
 sdk = bundled_sdk.client()
 bb = sdk.connect(home=home)
+recorded = Path(home).parent / "recorded"   # a home whose record names the port: a proof that reaches the OS code
+(recorded / "agent-hooks").mkdir(parents=True)
+(recorded / "agent-hooks" / "dashboard.json").write_text(json.dumps({"port": port, "pid": 1, "start": 1}), encoding="utf-8")
+as_other = {other: sdk.prove_listener(port, recorded, platform=other) for other in ("linux", "darwin") if other != fake}
 print(json.dumps({"running": bb.running, "why": bb.why_not_running, "proof": sdk.prove_listener(port, home),
+                  "as_other": as_other,
                   "os_code": sorted(n.rsplit(".", 1)[1] for n in sys.modules if n.startswith(bundled_sdk.PACKAGE + ".platform."))}))
 """
 
 
-@pytest.mark.parametrize("system", SYSTEMS)
-def test_the_python_client_loads_through_bundled_sdk_from_each_oss_installed_copy(tmp_path, system):
+def _python_answer(tmp_path: Path, system: str) -> dict:
+    """What the Python client loaded through kernel.bundled_sdk from *system*'s installed copy answers (_PYTHON_CHILD)."""
     plugin = _sdk_copy(tmp_path, system)
     home = tmp_path / "home"
     done = subprocess.run([sys.executable, "-I", "-c", _PYTHON_CHILD, system, str(plugin),
                            str(PLUGIN / "sdk" / "python" / "blackbox"), str(home / "blackbox"), str(PORT)],
                           check=False, capture_output=True, text=True, env=_clean_env(home), timeout=120)
     assert done.returncode == 0, done.stderr[-2000:]
-    answer = json.loads(done.stdout.strip().splitlines()[-1])
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+@pytest.mark.parametrize("system", SYSTEMS)
+def test_the_python_client_loads_through_bundled_sdk_from_each_oss_installed_copy(tmp_path, system):
+    answer = _python_answer(tmp_path, system)
     assert answer["running"] is False and answer["why"] == "not running"
     assert answer["proof"] == ("unchecked" if system == "win32" else "could-not-tell")
     assert set(answer["os_code"]) <= {os_layout.os_folder(system)}, "another OS's module was imported"
+
+
+@pytest.mark.parametrize("system", SYSTEMS)
+def test_a_proof_as_another_os_on_an_installed_copy_can_not_tell(tmp_path, system):
+    """That OS's code is not in the copy: the proof is "could-not-tell", never an error (the TypeScript client's answer)."""
+    answer = _python_answer(tmp_path, system)
+    assert answer["as_other"] == {other: "could-not-tell" for other in ("linux", "darwin") if other != system}
 
 
 _NODE_CHILD = r"""
