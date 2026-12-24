@@ -69,3 +69,16 @@ def test_an_os_without_an_administrator_runner_gets_the_fallback_saying_so():
     assert seen["cancelled_says"] is False
     assert seen["run_security"] is True and seen["standin"] == ""
     assert seen["admin_log_note"] is False
+
+
+def test_every_name_the_facade_takes_from_the_linux_module_is_in_its_public_list():
+    """The facade imports its OS module's names (``from .linux import (APPS, BREW_PATHS, ...)``): each one is that
+    module's public surface, so it is in the module's ``__all__`` (lint read BREW_PATHS and MANAGER_FOLDERS as unused
+    imports, and a tidy-up would have removed what the package manager jobs read on Linux)."""
+    import importlib
+
+    facade = importlib.import_module("plugins.blackbox.shields.files.sandbox.platform")
+    linux = importlib.import_module("plugins.blackbox.shields.files.sandbox.platform.linux")
+    taken = {name for name in facade.__all__ if hasattr(linux, name) and not name.startswith("_")}
+    assert taken, "precondition: the facade names the Linux module's things"
+    assert sorted(taken - set(linux.__all__)) == []

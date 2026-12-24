@@ -103,10 +103,12 @@ HELPER_REPORTS_REFUSALS = False
 
 __all__ = [
     "APPS",
+    "BREW_PATHS",
     "BREW_READ_ONLY",
     "ELECTRON_FLAGS",
     "FOLDER_OPENER",
     "HELPER_REPORTS_REFUSALS",
+    "MANAGER_FOLDERS",
     "ONCE_MINUTES",
     "ONCE_SUFFIX",
     "PROFILE_SUFFIX",
@@ -130,6 +132,7 @@ __all__ = [
     "launcher_script",
     "layers",
     "manager_shims",
+    "network_rules",
     "open_app",
     "open_folder",
     "open_shim",
