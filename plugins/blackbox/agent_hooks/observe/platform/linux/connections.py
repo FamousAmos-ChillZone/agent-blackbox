@@ -19,6 +19,7 @@ import os
 import socket
 import struct
 
+from .holder_states import ended as _ended, unexeced_fork
 from .login_processes import users_own_manager
 
 PROC_ROOT = "/proc"
@@ -170,30 +171,6 @@ REREAD_BUDGET = 100_000
 UNREAD = "unread"
 
 
-#: ``/proc/<pid>/task/<tid>/stat`` states of a thread that has exited: zombie, dead.
-ENDED_STATES = frozenset("ZX")
-
-
-def _ended(folder: str) -> bool:
-    """Whether the process at *folder* has exited: EVERY thread in its ``task`` folder is a zombie or dead. Such a
-    process holds no descriptor (the kernel releases its files before it becomes a zombie), yet its ``fd`` folder
-    refuses (EACCES: no memory map left), which read as an unreadable process (live round 2026-12-24: a browser's
-    exited helpers, not yet reaped, made the paired tab's owner key read as unplaced).
-
-    WHY every thread and not the process's own state: a group leader can exit while its other threads run on and
-    hold the file table; that leader shows "Z" too, and must stay unreadable. Anything that can not be read is
-    not ended."""
-    try:
-        threads = os.listdir(os.path.join(folder, "task"))
-        states = []
-        for thread in threads:
-            with open(os.path.join(folder, "task", thread, "stat"), encoding="ascii", errors="replace") as stat:
-                states.append(stat.read().rpartition(")")[2].split()[0])
-    except (OSError, IndexError):
-        return False
-    return bool(states) and all(state in ENDED_STATES for state in states)
-
-
 def _looks_through(folder: str, wanted: str, budget: list[int]) -> bool | str | None:
     """Whether the readable process at *folder* holds *wanted*: True / False; None when it can not be read at all (its
     descriptor folder or a link refused: undumpable, another credential); :data:`UNREAD` when it is readable but holds
@@ -266,19 +243,12 @@ def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
 
 
 def _without_own_forks(found: set[int], proc_root: str) -> set[int]:
-    """*found* without each holder that is a child of another holder running the SAME program file (``exe``: device
-    and inode): a fork of it, between its fork and its exec, holding the parent's descriptors until the exec closes
-    them. WHY (live round 2026-12-24): a browser starts helpers all the time, and under load a child sits in that
-    window long enough to make every read see two holders. The child runs the holder's own code, so it is the
-    holder's copy, not a second caller. A holder that is no such child, or whose program can not be read, stays."""
-    def program(pid: int) -> tuple[int, int] | None:
-        try:
-            facts = os.stat(os.path.join(proc_root, str(pid), "exe"))
-        except OSError:
-            return None
-        return facts.st_dev, facts.st_ino
+    """*found* without each holder that is a fork of another holder which has NOT exec'd since
+    (:func:`.holder_states.unexeced_fork`): a child between its fork and its exec holds every descriptor of its parent.
+    WHY (live round 2026-12-24): a browser starts helpers all the time, and under load such a child made every read
+    see two holders. It runs the holder's own code: its copy. A child that exec'd stays a second holder."""
     return {pid for pid in found if not ((parent := _ppid(pid, proc_root)) in found and parent != pid
-                                         and program(pid) is not None and program(pid) == program(parent))}
+                                         and unexeced_fork(pid, parent, proc_root))}
 
 
 def _ppid(pid: int, proc_root: str) -> int | None:
