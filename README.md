@@ -926,17 +926,17 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,102 Python files, 164,238 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,103 Python files, 164,470 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 211 | 30,335 | `████████████████████` |
-| `kernel/` | 148 | 19,737 | `█████████████` |
+| `kernel/` | 149 | 19,968 | `█████████████` |
 | `detection/` | 89 | 14,973 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,890 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
-| `engine/` | 66 | 9,549 | `██████` |
+| `engine/` | 66 | 9,550 | `██████` |
 | `ruleset/` | 48 | 8,925 | `██████` |
 | `dashboard/` | 69 | 8,447 | `██████` |
 | `sdk/` | 60 | 7,728 | `█████` |
@@ -1746,7 +1746,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 148 files · 19,737 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 149 files · 19,968 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1806,6 +1806,7 @@ Click a module to open its file list.
 | `dkg_version.py` | DKG runtime compatibility required by Blackbox recovery |
 | `engine_link/__init__.py` | The stable link an engine is run through, and paths written through it rather than past it |
 | `event_log/__init__.py` | The engine's event log: what happened, in order, for ``GET /api/v1/events`` |
+| `event_log/waiting.py` | Events that could not go into the log yet, one small file each |
 | `health/__init__.py` | Operator health — ONE health item for both surfaces |
 | `health/admission.py` | The normal wait for admission right after opting in to community sharing |
 | `health/community_authority.py` | Operator alarms about the COMMUNITY authority |
@@ -2040,7 +2041,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,549 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,550 lines</summary>
 
 | File | What it does |
 |---|---|
