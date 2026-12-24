@@ -162,7 +162,8 @@ def test_every_disk_read_of_the_reading_is_in_its_record(home, tmp_path, monkeyp
             ok = (real_places.CONTENT, os.path.normpath(path)) in seen.stamps
         elif kind == "listing":
             folder = os.path.dirname(path.split("*", 1)[0] + "x")
-            ok = any((real_places.LISTING, spelling) in seen.stamps for spelling in {folder, os.path.realpath(folder)}) or looked_up(folder)
+            listed = {os.path.dirname(path) for kind_, path in seen.stamps if kind_ == real_places.LISTING}
+            ok = bool({folder, os.path.realpath(folder)} & listed) or looked_up(folder)
         else:
             ok = looked_up(path)
         if not ok:

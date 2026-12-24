@@ -21,12 +21,15 @@ Usage::
 
 from __future__ import annotations
 
+import contextvars
+import fnmatch
 import glob
 import os
 import stat
 import sys
 import threading
-from typing import Callable, Generic, Hashable, Optional, TypeVar
+from contextlib import contextmanager
+from typing import Callable, Generic, Hashable, Iterator, Optional, TypeVar
 
 from .. import agent_hosts, constants
 from .xdg_homes import DEFAULTS, OWN_ENVIRONMENT_D, SYSTEM_ENVIRONMENT_D
@@ -40,7 +43,48 @@ Stamp = Optional[tuple[object, ...]]
 ENTRY, LISTING, CONTENT = "entry", "listing", "content"
 
 
+#: One action's snapshot (:func:`one_snapshot`): each stamp taken once, each kept reading checked once; None outside one.
+_SNAPSHOT: contextvars.ContextVar[Optional[dict[tuple[object, ...], object]]] = contextvars.ContextVar("blackbox_places_snapshot", default=None)
+
+
+@contextmanager
+def one_snapshot() -> Iterator[None]:
+    """Within the block — one action's judgement — every stamp is taken once and every kept reading is checked
+    once: the action is judged against one consistent reading of the disk, and the next action checks again.
+    WHY: a check asks about every word of a command, and checking ~200 stamps per word would cost milliseconds
+    per call; once per action it is ~0.4 ms. A block inside another shares the outer snapshot."""
+    if _SNAPSHOT.get() is not None:
+        yield
+        return
+    token = _SNAPSHOT.set({})
+    try:
+        yield
+    finally:
+        _SNAPSHOT.reset(token)
+
+
+def _stamp_now(kind: str, path: str) -> Stamp:
+    memo = _SNAPSHOT.get()
+    if memo is None:
+        return _stamp(kind, path)
+    key = ("stamp", kind, path)
+    if key not in memo:
+        memo[key] = _stamp(kind, path)
+    return memo[key]   # type: ignore[return-value]
+
+
+def _matching(pattern: str) -> tuple[str, ...]:
+    """The names in *pattern*'s folder that its last part matches, sorted (() when the folder can not be listed)."""
+    folder, part = os.path.split(pattern)
+    try:
+        return tuple(sorted(name for name in os.listdir(folder) if fnmatch.fnmatchcase(name, part)))
+    except (OSError, ValueError):
+        return ()
+
+
 def _stamp(kind: str, path: str) -> Stamp:
+    if kind == LISTING:   # *path* is a folder's pattern: the folder's times, and the names that match
+        return _stamp(CONTENT, os.path.dirname(path)), _matching(path)
     try:
         facts = os.lstat(path) if kind == ENTRY else os.stat(path)
         if kind == ENTRY:   # what a lookup of this name gives: which inode, of which type, a link's target
@@ -59,6 +103,7 @@ class Consulted:
 
     def __init__(self) -> None:
         self.stamps: dict[tuple[str, str], Stamp] = {}
+        self.parts: list[Consulted] = []   # the records of the readings this one is built on (:meth:`include`)
         self.whole = True   # False once a path could not be followed to its end: the reading is never kept
 
     def _keep(self, kind: str, path: str) -> Stamp:
@@ -74,10 +119,39 @@ class Consulted:
         """Record every entry the system looks up to resolve absolute *path*, through every link."""
         self._follow(os.path.normpath(path), 0)
 
-    def listing(self, path: str) -> None:
-        """:meth:`folder` for *path*, and its list of entries: it is listed (a glob)."""
+    def listing(self, path: str, part: str = "*") -> None:
+        """:meth:`folder` for *path*, and the names in it that *part* matches: it is listed (a glob)."""
         self.folder(path)
-        self._keep(LISTING, os.path.normpath(path))
+        self._keep(LISTING, os.path.join(os.path.normpath(path), part))
+
+    def include(self, other: Consulted) -> None:
+        """Hold *other*'s record too: a reading built on another (the guard's on the hooks') changes when it does.
+        Held by reference: within one snapshot the shared record is checked once, whichever readings hold it."""
+        if all(part is not other for part in self.parts):
+            self.parts.append(other)
+
+    def glob(self, pattern: str, limit: int) -> list[str]:
+        """The paths absolute *pattern* matches (``*?[`` wildcards, hidden names too, as ``glob.iglob(…,
+        include_hidden=True)``), at most *limit*, with every entry looked up and every folder listed on the way."""
+        found = [os.sep]
+        for part in (part for part in os.path.normpath(pattern).split(os.sep) if part):
+            following = []
+            for folder in found:
+                if glob.has_magic(part):
+                    self.listing(folder, part)
+                    try:
+                        names = sorted(os.listdir(folder))
+                    except OSError:
+                        continue
+                    following += [os.path.join(folder, name) for name in names if fnmatch.fnmatchcase(name, part)]
+                else:
+                    step = os.path.join(folder, part)
+                    self.folder(step)
+                    following += [step] if os.path.lexists(step) else []
+            if len(following) > MAX_RECORDED:
+                self.whole = False
+            found = following[:MAX_RECORDED]
+        return found[:limit]
 
     def file(self, path: str) -> None:
         """:meth:`folder` for *path*, and its content: it is read."""
@@ -105,8 +179,29 @@ class Consulted:
             current = step
 
     def unchanged(self) -> bool:
-        """True while every recorded entry, listing and file stamps as it did."""
-        return self.whole and all(_stamp(kind, path) == stamp for (kind, path), stamp in self.stamps.items())
+        """True while every recorded entry, listing and file stamps as it did. A listed folder whose times moved
+        but whose matching names did not (``~/Library/Preferences``, rewritten by apps all day) takes the new
+        times and stays unchanged: only a new or gone matching name counts."""
+        memo, mine = _SNAPSHOT.get(), ("record", id(self))
+        if memo is not None and mine in memo:
+            return bool(memo[mine])
+        same = (self.whole and all(self._same(kind, path, stamp) for (kind, path), stamp in list(self.stamps.items()))
+                and all(part.unchanged() for part in self.parts))
+        if memo is not None:
+            memo[mine] = same
+        return same
+
+    def _same(self, kind: str, path: str, stamp: Stamp) -> bool:
+        if kind != LISTING:
+            return _stamp_now(kind, path) == stamp
+        times, names = stamp if stamp is not None else (None, ())
+        now = _stamp_now(CONTENT, os.path.dirname(path))
+        if now == times:
+            return True
+        if _matching(path) != names:
+            return False
+        self.stamps[(kind, path)] = (now, names)
+        return True
 
 
 class KeptReading(Generic[Value]):
@@ -117,16 +212,26 @@ class KeptReading(Generic[Value]):
         self._kept: dict[Hashable, tuple[Value, Consulted]] = {}
 
     def get(self, key: Hashable, work_out: Callable[[Consulted], Value]) -> Value:
+        """The reading for *key*: the kept one while its record is unchanged, else ``work_out(record)`` kept anew."""
+        return self.get_with_record(key, work_out)[0]
+
+    def get_with_record(self, key: Hashable, work_out: Callable[[Consulted], Value]) -> tuple[Value, Consulted]:
+        """:meth:`get`, with the reading's record (for a reading built on this one: ``Consulted.include``)."""
+        memo, checked = _SNAPSHOT.get(), ("kept", id(self), key)
         with self._lock:
             kept = self._kept.get(key)
-            if kept is not None and kept[1].unchanged():
-                return kept[0]
+            if kept is not None and ((memo is not None and checked in memo) or kept[1].unchanged()):
+                if memo is not None:
+                    memo[checked] = True
+                return kept
             seen = Consulted()
             value = work_out(seen)
             if len(self._kept) >= MAX_KEYS:
                 self._kept.clear()   # a home per test, or a changing environment: never grows without end
             self._kept[key] = (value, seen)
-            return value
+            if memo is not None:
+                memo[checked] = True
+            return value, seen
 
 
 #: The most keys (homes, prefix lists, environments) kept at once.
@@ -169,12 +274,12 @@ def record_hook_inputs(home: str, prefixes: tuple[str, ...], seen: Consulted) ->
     hermes = {str(constants.hermes_root()), str(constants.hermes_home())}
     for folder in sorted(hermes):
         seen.folder(os.path.join(folder, "plugins"))
-        seen.listing(os.path.join(folder, "profiles"))
+        seen.listing(os.path.join(folder, "profiles"))   # every name: a profile folder of any name
         for profile in sorted(glob.glob(os.path.join(glob.escape(folder), "profiles", "*"))):
             seen.folder(os.path.join(profile, "plugins"))
     own = os.path.normpath(os.path.expanduser("~"))
     for folder in (*SYSTEM_ENVIRONMENT_D, OWN_ENVIRONMENT_D.replace("{home}", own)):
-        seen.listing(folder)
+        seen.listing(folder, "*.conf")
         for path in sorted(glob.glob(os.path.join(glob.escape(folder), "*.conf"))):
             seen.file(path)
 
@@ -193,4 +298,4 @@ def with_real_spellings(places: list[str] | tuple[str, ...], seen: Optional[Cons
     return tuple(dict.fromkeys(out))
 
 
-__all__ = ["AUTOMOUNTED", "CONTENT", "ENTRY", "LISTING", "MAX_KEYS", "MAX_LINKS", "MAX_RECORDED", "Consulted", "KeptReading", "automounted", "hook_key", "record_hook_inputs", "with_real_spellings"]
+__all__ = ["AUTOMOUNTED", "CONTENT", "ENTRY", "LISTING", "MAX_KEYS", "MAX_LINKS", "MAX_RECORDED", "Consulted", "KeptReading", "automounted", "hook_key", "one_snapshot", "record_hook_inputs", "with_real_spellings"]

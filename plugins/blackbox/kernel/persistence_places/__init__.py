@@ -74,7 +74,7 @@ from dataclasses import dataclass
 from .. import agent_hosts, shell_path
 from . import editors, hermes_plugins, package_settings, tool_start
 from .xdg_homes import moved
-from .real_places import KeptReading, automounted, hook_key, record_hook_inputs, with_real_spellings
+from .real_places import Consulted, KeptReading, automounted, hook_key, one_snapshot, record_hook_inputs, with_real_spellings
 from .schedules import git_settings, schedules
 from .shell_lines import flagged_lines as flagged_shell_lines, suspicious as suspicious_shell_lines
 from .run_later import FLAG, LINUX, MACOS, REFUSE, RUN_LATER_SETTINGS, RunLaterSetting, decided
@@ -266,10 +266,13 @@ class HookPlaces:
     shell: tuple[str, ...] = ()
 
 
-def hook_places(home: str, prefixes: tuple[str, ...] = HOMEBREW_PREFIXES) -> HookPlaces:
-    """:func:`startup_places` of EVERY OS, the shell startup files and Hermes' plugin folders at *home*, as the hooks read them:
-    worked out once, again only when a folder or file it read changed (:mod:`.real_places`; BB-147: 60-140 ms each time)."""
-    return _HOOK_READING.get(hook_key(home, prefixes), lambda seen: _hook_places_now(home, prefixes, seen))
+def hook_places(home: str, prefixes: tuple[str, ...] = HOMEBREW_PREFIXES, seen: Consulted | None = None) -> HookPlaces:
+    """:func:`startup_places` of EVERY OS, the shell startup files and Hermes' plugin folders at *home*, as the hooks read them: worked out
+    once, again only when what it read changed (:mod:`.real_places`, BB-147); *seen* (a reading built on it) takes its record too."""
+    places, record = _HOOK_READING.get_with_record(hook_key(home, prefixes), lambda now: _hook_places_now(home, prefixes, now))
+    if seen is not None:
+        seen.include(record)
+    return places
 
 
 def _hook_places_now(home: str, prefixes: tuple[str, ...], seen) -> HookPlaces:
@@ -375,7 +378,7 @@ __all__ = [
     "SUDO_RULES",
     "USER_TOOL_FOLDERS",
     "USER_TOOL_GLOBS",
-    "HookPlaces",
+    "Consulted", "HookPlaces",
     "RunLaterSetting",
     "agent_code_folders",
     "describe",
@@ -386,7 +389,7 @@ __all__ = [
     "homebrew_folders",
     "hook_places",
     "is_shell_startup",
-    "is_startup_item",
+    "is_startup_item", "one_snapshot",
     "places_of",
     "schedules",
     "shadowing_paths",
