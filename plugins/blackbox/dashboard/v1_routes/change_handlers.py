@@ -18,6 +18,7 @@ import json
 from typing import Any, Callable
 
 from ... import approvals, engine, shields
+from ...kernel import query_values
 from ..approval_routes import companion_caller   # the ONE check of the app's process, shared with pairing
 from . import answers
 from .handlers import Call, launch_folder, own_agent, own_instance, served_to, view_one
@@ -191,10 +192,9 @@ def _update_shield_settings(call: Call) -> Any:
 
 def _export_history(call: Call) -> Any:
     """One page of the person's history export (``engine.history.export``), with its total."""
-    limit = call.query.get("limit") or str(engine.history.MAX_EXPORT_PAGE)
-    if not limit.isdigit():
-        return answers.error(call.request, 400, "invalid_request", "limit is a number", param="limit")
-    items, next_cursor, total = engine.history.export(int(limit), call.query.get("cursor"))
+    limit = query_values.whole_value(call.query.get("limit"), "limit")   # BadQueryValue: a 400 naming it
+    items, next_cursor, total = engine.history.export(engine.history.MAX_EXPORT_PAGE if limit is None else limit,
+                                                      call.query.get("cursor"))
     return answers.page(items, next_cursor, total=total)
 
 

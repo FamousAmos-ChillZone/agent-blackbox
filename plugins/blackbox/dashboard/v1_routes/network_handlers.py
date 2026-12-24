@@ -18,6 +18,7 @@ import ipaddress
 from typing import Any, Callable
 
 from ... import engine
+from ...kernel import query_values
 from . import answers
 from .change_handlers import guarded, outcome, record
 from .handlers import Call, viewed
@@ -31,10 +32,8 @@ def _unfreeze(call: Call) -> Any:
 
 
 def _blocks(call: Call) -> Any:
-    raw = call.query.get("limit") or "100"
-    if not raw.isascii() or not raw.isdigit():
-        return answers.error(call.request, 400, "invalid_request", "limit is a whole number", param="limit")
-    return answers.page(call.front.network.recent_blocks(min(int(raw), MAX_BLOCKS)), None)
+    limit = query_values.whole_value(call.query.get("limit"), "limit")   # BadQueryValue: a 400 naming it
+    return answers.page(call.front.network.recent_blocks(min(100 if limit is None else limit, MAX_BLOCKS)), None)
 
 
 def _address(call: Call) -> Any:

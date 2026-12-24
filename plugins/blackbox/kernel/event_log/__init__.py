@@ -30,7 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from .. import constants, protected_defaults
+from .. import constants, protected_defaults, query_values
 from ..bounded_files import append_line, atomic_write, file_lock, read_json_object, read_jsonl
 from . import waiting
 
@@ -249,7 +249,9 @@ def after(cursor: str, *, kinds: Iterable[str] = (), limit: int = 500, agent: Op
         return Page([], f"{epoch}.{head}")
     rows = [row for row in read_jsonl(folder() / "log.jsonl") if row.get("epoch") == epoch]
     cursor_epoch, _, seq_text = cursor.partition(".")
-    start, gap = (int(seq_text) if seq_text.isdigit() else 0), None
+    # WHY query_values: "²".isdigit() is True and int("²") raises; a sequence that is not ASCII digits is a
+    # BadQueryValue naming the cursor (the v1 route's 400), never a 500 for the agent that sent it
+    start, gap = query_values.whole_value(seq_text, "cursor") or 0, None
     oldest = rows[0]["seq"] if rows else head + 1
     if cursor and cursor_epoch != epoch:
         start, gap = 0, (cursor, f"{epoch}.0")

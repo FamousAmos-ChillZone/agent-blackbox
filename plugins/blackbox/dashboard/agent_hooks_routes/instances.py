@@ -143,20 +143,30 @@ def _register_process_routes(app: Any) -> None:
 
     from ...agent_hooks import owners, process_facts
 
+    def process_id(pid: str) -> Optional[int]:
+        """*pid* as a process id, or None: ASCII digits only (``"²".isdigit()`` is True and ``int("²")`` raises)."""
+        try:
+            found = query_values.whole_value(pid, "pid")
+        except query_values.BadQueryValue:
+            return None
+        return found if found is not None and 1 < found <= MAX_PID else None
+
     @app.get("/api/agent-instances/by-pid")
     def agent_instances_by_pid(pid: str = "") -> Any:
-        if not pid.isdigit() or not 1 < int(pid) <= MAX_PID:
+        number = process_id(pid)
+        if number is None:
             return JSONResponse({"error": "pid must be a process id"}, status_code=400, headers=NO_CACHE)
-        owner = owners.of_pid(int(pid))
-        return JSONResponse({"pid": int(pid), "found": owner is not None, "agent": owner.agent if owner else "",
+        owner = owners.of_pid(number)
+        return JSONResponse({"pid": number, "found": owner is not None, "agent": owner.agent if owner else "",
                              "instance": owner.instance if owner else "", "sub_agent": owner.sub_agent if owner else "",
                              "folder": owner.folder if owner else "", "agent_pid": owner.pid if owner else 0}, headers=NO_CACHE)
 
     @app.get("/api/agent-instances/process")
     def agent_instances_process(pid: str = "") -> Any:   # sync: codesign runs in the thread pool
-        if not pid.isdigit() or not 1 < int(pid) <= MAX_PID:
+        number = process_id(pid)
+        if number is None:
             return JSONResponse({"error": "pid must be a process id"}, status_code=400, headers=NO_CACHE)
-        return JSONResponse(asdict(process_facts.facts(int(pid))), headers=NO_CACHE)
+        return JSONResponse(asdict(process_facts.facts(number)), headers=NO_CACHE)
 
 
 def _register_scripts(app: Any) -> None:

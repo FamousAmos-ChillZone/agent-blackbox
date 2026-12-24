@@ -15,38 +15,23 @@ Blackbox is held for the person (428), judged by the process that asks (``approv
 
 from __future__ import annotations
 
-import math
-from typing import Any, Callable, Optional
+from typing import Any, Callable
 
 from ... import approvals, engine
+from ...kernel import query_values
 from ..approval_routes import deliverer, is_companion
 from . import answers
 from .change_handlers import guarded, outcome, record
 from .handlers import Call
 
 
-def _number(call: Call, name: str, kind: type) -> Optional[float]:
-    """The query's *name* read as *kind* (None when not given); a value that is not one raises ``BadRecord``."""
-    raw = call.query.get(name)
-    if raw in (None, ""):
-        return None
-    try:
-        value = kind(raw)
-    except (TypeError, ValueError, OverflowError):
-        value = math.nan
-    if not math.isfinite(value):   # WHY: a NaN wait would reach the feed's condition wait
-        raise engine.models.BadRecord(f"{name} is a number", param=name)
-    return value
-
-
 def _feed(call: Call) -> Any:
-    try:
-        since, limit, wait = (_number(call, "since", int), _number(call, "limit", int), _number(call, "wait", float))
-    except engine.models.BadRecord as bad:
-        return answers.error(call.request, 400, "invalid_request", str(bad), param=bad.param)
+    # kernel.query_values: a value that is not an ASCII whole or finite number (``²``, another script's digits, NaN,
+    # which would reach the feed's condition wait) is a BadQueryValue, a 400 naming it (``v1_routes._answered``)
+    since, limit = (query_values.whole_value(call.query.get(name), name) for name in ("since", "limit"))
+    wait = query_values.finite_number(call.query.get("wait"), "wait")
     return answers.ok(call.front.notifications.feed(
-        since=None if since is None else int(since),
-        limit=engine.notifications.DEFAULT_LIMIT if limit is None else int(limit), wait=wait or 0.0))
+        since=since, limit=engine.notifications.DEFAULT_LIMIT if limit is None else limit, wait=wait))
 
 
 def _silencing(call: Call, change: Callable[..., Any], asked: Any) -> Any:
