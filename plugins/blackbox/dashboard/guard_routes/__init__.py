@@ -48,10 +48,11 @@ def register(app: Any, swr: Cache) -> None:
 
     from ... import guard
     from .. import session_gate
+    from ..request_body import read_bounded
 
     async def answer(request: Request, after: bool, what: str) -> Any:
-        raw = await request.body()
-        if len(raw) > MAX_BODY_BYTES:
+        raw, more = await read_bounded(request.receive, MAX_BODY_BYTES)   # never held whole (DASH3)
+        if more:
             return JSONResponse({"error": "request too large"}, status_code=413, headers=NO_CACHE)
         try:
             body = json.loads(raw.decode("utf-8-sig") or "{}")

@@ -35,6 +35,7 @@ from dataclasses import asdict
 from typing import Any, Callable, Mapping
 
 from ...kernel.config import hook_payload_limit_mb
+from ..request_body import read_bounded
 
 logger = logging.getLogger(__name__)
 
@@ -197,6 +198,16 @@ def _also_v1_hooks_event(app: Any, route: Callable[[Any], Any]) -> Callable[[Any
     return decorate
 
 
+async def _body(request: Any, limit: int = MAX_BODY_BYTES) -> Any:
+    """*request*'s JSON body, read no further than *limit* bytes (ValueError past it, or when it is not JSON).
+    WHY read_bounded, not ``request.body()``: that holds the whole body before its size is known, and the v1 hook
+    event is open to every caller (DASH3)."""
+    raw, more = await read_bounded(request.receive, limit)
+    if more:
+        raise ValueError("request too large")
+    return json.loads(raw.decode("utf-8-sig") or "{}")
+
+
 def register(app: Any, swr: Cache) -> None:
     """Add the agent-hooks routes to *app* and start the sweep (once per process)."""
     from fastapi import Request
@@ -209,12 +220,6 @@ def register(app: Any, swr: Cache) -> None:
     def agent_hooks_list() -> Any:
         return JSONResponse({"agents": _agent_rows(), "kinds": list(agent_hooks.KINDS),
                              "dashboard_identity": dashboard_identity()}, headers=NO_CACHE)
-
-    async def _body(request: Request, limit: int = MAX_BODY_BYTES) -> Any:
-        raw = await request.body()
-        if len(raw) > limit:
-            raise ValueError("request too large")
-        return json.loads(raw.decode("utf-8-sig") or "{}")
 
     @_also_v1_hooks_event(app, app.post("/api/agent-hooks/event"))
     async def agent_hooks_event(request: Request) -> Any:
