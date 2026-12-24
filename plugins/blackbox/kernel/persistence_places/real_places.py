@@ -146,6 +146,8 @@ class Consulted:
                     following += [os.path.join(folder, name) for name in names if fnmatch.fnmatchcase(name, part)]
                 else:
                     step = os.path.join(folder, part)
+                    if automounted(step):   # /*/.codex/… meets /home: never a lookup there (see AUTOMOUNTED)
+                        continue
                     self.folder(step)
                     following += [step] if os.path.lexists(step) else []
             if len(following) > MAX_RECORDED:
@@ -165,6 +167,8 @@ class Consulted:
         current, parts = os.sep, [part for part in path.split(os.sep) if part]
         for at, part in enumerate(parts):
             step = os.path.join(current, part)
+            if automounted(step):   # a name in macOS's automounted home map is never looked up (BB-151: 25 ms each)
+                return
             found = self._keep(ENTRY, step)
             if found is None:
                 return   # missing: the system looks no further
