@@ -7,8 +7,10 @@ rate-limits an agent's lookups, so a value is answered one at a time and the map
 
 Usage::
 
-    blackbox lookup evil.example     # "evil.example: LISTED in the verified graph — ioc, high: C2 server"; exit 0
-                                     # exit 3: could not tell (no engine, a graph it could not ask); exit 4: too many lookups
+    blackbox lookup evil.example     # "evil.example: LISTED in the verified graph — ioc, high: C2 server"
+
+Exit codes, for a script to branch on: 0 not listed, 1 LISTED, 3 could not tell (no engine, a graph it could not ask:
+never "not listed"), 4 too many lookups for now (the engine's limit for an agent).
 """
 
 from __future__ import annotations
@@ -16,8 +18,8 @@ from __future__ import annotations
 import argparse
 from typing import Any
 
-#: Exit codes: could not tell (never "not listed"), and too many lookups for now.
-COULD_NOT_TELL, TOO_MANY = 3, 4
+#: Exit codes: not listed, LISTED, could not tell (never "not listed"), and too many lookups for now.
+NOT_LISTED, LISTED, COULD_NOT_TELL, TOO_MANY = 0, 1, 3, 4
 
 
 def add_lookup_parser(sub: Any) -> None:
@@ -59,10 +61,10 @@ def cmd_lookup(args: argparse.Namespace) -> int:
         return COULD_NOT_TELL
     if not match.found:
         print(f"{value}: not listed in the threat graph")
-        return 0
+        return NOT_LISTED
     print(f"{value}: LISTED in the {match.tier or 'threat'} graph — {match.category or 'unknown kind'}, "
           f"{match.severity or 'unknown severity'}" + (f": {match.title}" if match.title else ""))
-    return 0
+    return LISTED
 
 
-__all__ = ["COULD_NOT_TELL", "TOO_MANY", "add_lookup_parser", "cmd_lookup", "rules_from_engine"]
+__all__ = ["COULD_NOT_TELL", "LISTED", "NOT_LISTED", "TOO_MANY", "add_lookup_parser", "cmd_lookup", "rules_from_engine"]
