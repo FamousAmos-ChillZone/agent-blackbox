@@ -144,11 +144,14 @@ def launch_folder(call: Call) -> str:
     return agent_hooks.launch_folder(call.caller.pid, call.caller.agent) if call.caller.scope == AGENT else ""
 
 
+def _limit(call: Call, default: int) -> int:
+    """The query's ``limit`` (*default* when left out); not ASCII digits: ``BadQueryValue``, a 400 naming it."""
+    found = query_values.whole_value(call.query.get("limit"), "limit")
+    return default if found is None else found
+
+
 def _findings_recent(call: Call) -> Any:
-    try:
-        limit = int(call.query.get("limit") or 20)
-    except ValueError:
-        return answers.error(call.request, 400, "invalid_request", "limit is a number", param="limit")
+    limit = _limit(call, 20)
     found = call.front.findings_recent(limit=limit, cursor=call.query.get("cursor"), agent=own_agent(call),
                                        instance=own_instance(call))
     return answers.page(viewed(call, found.items, engine.viewer.finding, agent_own=True), found.next_cursor,
@@ -156,10 +159,7 @@ def _findings_recent(call: Call) -> Any:
 
 
 def _activity_recent(call: Call) -> Any:
-    try:
-        limit = int(call.query.get("limit") or 20)
-    except ValueError:
-        return answers.error(call.request, 400, "invalid_request", "limit is a number", param="limit")
+    limit = _limit(call, 20)
     found = call.front.activity_recent(limit=limit, cursor=call.query.get("cursor"))
     return answers.page(found.items, found.next_cursor, total=found.total)
 
@@ -179,10 +179,7 @@ def _findings_get(call: Call) -> Any:
 
 @served_to(OWNER, AGENT)
 def _events(call: Call) -> Any:
-    try:
-        wait = max(0.0, float(call.query.get("wait") or 0))
-    except ValueError:
-        return answers.error(call.request, 400, "invalid_request", "wait is a number of seconds", param="wait")
+    wait = max(0.0, query_values.finite_number(call.query.get("wait"), "wait"))   # BadQueryValue: a 400 naming it
     kinds = tuple(kind for kind in (call.query.get("kinds") or "").split(",") if kind)
     found = call.front.events_after(cursor=call.query.get("cursor") or "", kinds=kinds, wait=wait,
                                     agent=own_agent(call), instance=own_instance(call))
@@ -222,11 +219,7 @@ def _threat_browse(call: Call) -> Any:
     tier = call.query.get("tier") or "public"
     if tier not in rules.PAGE_TIERS:
         return answers.error(call.request, 400, "invalid_request", "tier is public or community", param="tier")
-    try:
-        limit, offset = int(call.query.get("limit") or 100), int(call.query.get("offset") or 0)
-    except ValueError:
-        return answers.error(call.request, 400, "invalid_request", "limit and offset are numbers",
-                             param="limit" if not (call.query.get("limit") or "1").lstrip("-").isdigit() else "offset")
+    limit, offset = _limit(call, 100), query_values.page_offset(call.query.get("offset"), "offset")
     caps = (("limit", not 1 <= limit <= rules.MAX_PAGE_ROWS, f"limit is 1 to {rules.MAX_PAGE_ROWS}"),
             ("offset", offset < 0, "offset is 0 or more"))
     caps += tuple((name, len(call.query.get(name) or "") > most, f"{name} is at most {most} characters")
@@ -256,14 +249,14 @@ def _agent_instances(call: Call) -> Any:
     state = call.query.get("state") or "live"
     if state not in INSTANCE_STATES:
         return answers.error(call.request, 400, "invalid_request", "state is live or ended", param="state")
-    # WHY no check here: a value that is not a finite number raises BadQueryValue, which every handler's answer
+    # WHY no check here: a value that is not what it takes raises BadQueryValue, which every handler's answer
     # turns into a 400 naming it (``v1_routes._answered``)
-    numbers = query_values.finite_numbers(call.query, "limit", "wait", "since", "until")
+    numbers = query_values.finite_numbers(call.query, "wait", "since", "until")   # a wait and two epoch times
     filters = instances.HistoryFilters(agent=call.query.get("agent") or "", project=call.query.get("project") or "",
                                        since=numbers["since"], until=numbers["until"], outcome=call.query.get("outcome") or "",
                                        kind=call.query.get("kind") or "session")
     try:
-        found = call.front.agent_instances(state=state, limit=int(numbers["limit"] or 20), cursor=call.query.get("cursor"),
+        found = call.front.agent_instances(state=state, limit=_limit(call, 20), cursor=call.query.get("cursor"),
                                            agent=own_agent(call), instance=own_instance(call), wait=numbers["wait"],
                                            owner=call.caller.scope == OWNER, filters=filters)
     except instances.BadFilter:
@@ -281,16 +274,16 @@ def _agent_history_facets(call: Call) -> Any:
 
 @served_to(OWNER, AGENT)
 def _agent_actions(call: Call) -> Any:
-    numbers = query_values.finite_numbers(call.query, "limit")   # BadQueryValue: a 400 naming it (``_answered``)
-    found = call.front.agent_actions(call.ident, limit=int(numbers["limit"] or 50), cursor=call.query.get("cursor"),
+    found = call.front.agent_actions(call.ident, limit=_limit(call, 50), cursor=call.query.get("cursor"),
                                      agent=own_agent(call), instance=own_instance(call))
     return answers.page(found.items, found.next_cursor) if found else answers.error(call.request, 404, "not_found", "no such agent instance")
 
 
 def _agent_process(call: Call) -> Any:
-    if not call.ident.isdigit() or not 1 < int(call.ident) <= MAX_PID:
+    pid = query_values.whole_value(call.ident, "id")
+    if pid is None or not 1 < pid <= MAX_PID:
         return answers.error(call.request, 400, "invalid_request", "the id is a process id", param="id")
-    return answers.ok(call.front.agent_process(int(call.ident)))
+    return answers.ok(call.front.agent_process(pid))
 
 
 def _agent_profile(call: Call) -> Any:
@@ -319,12 +312,13 @@ def _connected(call: Call) -> Any:
 @served_to(OWNER)
 def _local_graph(call: Call) -> Any:
     """The Local graph tab: this machine's sessions, ids only (BB-134); the Playground's tests too in sandbox mode."""
-    raw, most = call.query.get("sessions") or str(engine.findings.DEFAULT_SESSIONS), engine.findings.MAX_SESSIONS
-    if not raw.isdigit() or not 1 <= int(raw) <= most:
+    sessions = query_values.whole_value(call.query.get("sessions"), "sessions")
+    sessions, most = engine.findings.DEFAULT_SESSIONS if sessions is None else sessions, engine.findings.MAX_SESSIONS
+    if not 1 <= sessions <= most:
         return answers.error(call.request, 400, "invalid_request", f"sessions is a whole number from 1 to {most}",
                              param="sessions")
     playground = call.front.playground_shown(owner=call.caller.scope == OWNER)
-    return answers.ok(engine.findings.local_graph(playground=playground, sessions=int(raw)))
+    return answers.ok(engine.findings.local_graph(playground=playground, sessions=sessions))
 
 
 def _found(call: Call, record: Any, what: str) -> Any:

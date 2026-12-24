@@ -15,6 +15,7 @@ from __future__ import annotations
 from typing import Any, Callable
 
 from ... import engine
+from ...kernel import query_values
 from . import answers
 from .change_handlers import guarded, outcome, record
 from .handlers import Call, viewed
@@ -24,10 +25,8 @@ MAX_REFUSALS = 200
 
 
 def _refusals(call: Call) -> Any:
-    raw = call.query.get("limit") or "50"
-    if not raw.isdigit():
-        return answers.error(call.request, 400, "invalid_request", "limit is a number", param="limit")
-    found = call.front.file_refusals(limit=min(int(raw), MAX_REFUSALS))
+    limit = query_values.whole_value(call.query.get("limit"), "limit")   # BadQueryValue: a 400 naming it
+    found = call.front.file_refusals(limit=min(50 if limit is None else limit, MAX_REFUSALS))
     return answers.page(found, None)
 
 

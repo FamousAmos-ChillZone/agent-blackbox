@@ -9,8 +9,9 @@ Usage::
 
     blackbox lookup evil.example     # "evil.example: LISTED in the verified graph — ioc, high: C2 server"
 
-Exit codes, for a script to branch on: 0 not listed, 1 LISTED, 3 could not tell (no engine, a graph it could not ask:
-never "not listed"), 4 too many lookups for now (the engine's limit for an agent).
+Exit codes, for a script to branch on: 0 not listed, 1 LISTED, 3 could not tell (no engine, a graph it could not ask,
+or any other error — never "not listed", and never Python's own exit 1 for an uncaught error, which would read as
+LISTED), 4 too many lookups for now (the engine's limit for an agent). ``--help`` lists them.
 """
 
 from __future__ import annotations
@@ -20,10 +21,14 @@ from typing import Any
 
 #: Exit codes: not listed, LISTED, could not tell (never "not listed"), and too many lookups for now.
 NOT_LISTED, LISTED, COULD_NOT_TELL, TOO_MANY = 0, 1, 3, 4
+#: The codes as ``--help`` shows them, for a script that branches on them.
+EXIT_CODES_HELP = (f"exit codes: {NOT_LISTED} not listed, {LISTED} LISTED, {COULD_NOT_TELL} could not tell (no engine, a graph "
+                   f"it could not ask, any other error: never \"not listed\"), {TOO_MANY} too many lookups for now")
 
 
 def add_lookup_parser(sub: Any) -> None:
-    parser = sub.add_parser("lookup", help="What the threat graph says about one value (a package, domain or address)")
+    parser = sub.add_parser("lookup", help="What the threat graph says about one value (a package, domain or address)",
+                            epilog=EXIT_CODES_HELP)
     parser.add_argument("value", help="One exact value: a package name, a domain, an IP address")
     parser.set_defaults(func=cmd_lookup)
 
@@ -44,9 +49,18 @@ def rules_from_engine(engine: Any = None) -> str:
 
 
 def cmd_lookup(args: argparse.Namespace) -> int:
+    """Look *args.value* up and return its exit code (module doc)."""
+    value = str(args.value)
+    try:
+        return _lookup(value)
+    except Exception as failed:  # health: allow BLE001 -- WHY: an uncaught error exits 1, which here means LISTED
+        print(f"{value}: could not tell — the lookup failed ({type(failed).__name__})")
+        return COULD_NOT_TELL
+
+
+def _lookup(value: str) -> int:
     from ..kernel import bundled_sdk
     sdk = bundled_sdk.client()
-    value = str(args.value)
     try:
         engine = sdk.connect()
         if not engine.running:
@@ -67,4 +81,4 @@ def cmd_lookup(args: argparse.Namespace) -> int:
     return LISTED
 
 
-__all__ = ["COULD_NOT_TELL", "LISTED", "NOT_LISTED", "TOO_MANY", "add_lookup_parser", "cmd_lookup", "rules_from_engine"]
+__all__ = ["COULD_NOT_TELL", "EXIT_CODES_HELP", "LISTED", "NOT_LISTED", "TOO_MANY", "add_lookup_parser", "cmd_lookup", "rules_from_engine"]

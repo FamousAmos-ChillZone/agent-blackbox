@@ -7,7 +7,8 @@ serves them under three generic routes (``engine.additions``), owner only. One :
 * ``method`` — ``GET`` reads and NEVER changes anything (no side effects: a GET may be sent again, prefetched or sent
   by the read-only view); ``POST`` changes. A GET named like a write of the same shield is refused (BE3);
 * ``record`` — the frozen dataclass the handler returns; its fields are plain values (str, int, float, bool), an
-  ``Optional`` of one, a ``tuple[X, ...]``, a ``Mapping[str, Any]`` or another such frozen dataclass. The engine serves
+  ``Optional`` of one, a ``tuple[X, ...]`` (of one of those, never of optionals or tuples), a ``Mapping[str, Any]`` or
+  another such frozen dataclass. The engine serves
   its JSON Schema, so a client decodes it typed without the core spec naming it;
 * ``handler(context, params_or_body) -> record`` — called with the dashboard's ``ShieldContext``; a GET gets the query
   (only the names in ``params``), a POST the JSON body. Long work goes through a job (the shields' ``*-job`` writes),
@@ -65,8 +66,9 @@ def _readable(hint: Any, seen: frozenset[type] = frozenset()) -> bool:
     origin, args = typing.get_origin(hint), typing.get_args(hint)
     if origin is typing.Union:
         return len(args) == 2 and type(None) in args and _readable(next(a for a in args if a is not type(None)), seen)
-    if origin is tuple:
-        return len(args) == 2 and args[1] is Ellipsis and _readable(args[0], seen)
+    if origin is tuple:   # one level: a tuple of optionals or of tuples has no client shape (the engine refuses it too)
+        nested = typing.get_origin(args[0]) in (tuple, typing.Union) if args else False
+        return len(args) == 2 and args[1] is Ellipsis and not nested and _readable(args[0], seen)
     if origin in (collections.abc.Mapping, dict):
         return bool(args) and args[0] is str
     if hint in _PLAIN:

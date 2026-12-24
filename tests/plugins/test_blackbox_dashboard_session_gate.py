@@ -95,6 +95,21 @@ def test_a_browser_the_person_confirms_gets_a_strict_cookie_and_then_the_token(c
     assert client.get("/api/session").json()["token"] == session_token.read() != ""
 
 
+def test_a_paired_browser_still_reads_when_another_remembered_entry_is_not_ascii(client, monkeypatch):
+    """The paired-browser check compares the cookie's hash with every remembered one: an entry that is not ASCII (a
+    damaged file) made the comparison raise, a 500 for every paired browser; it now matches nothing (the sweep)."""
+    import json
+    from _blackbox_loader import load_blackbox
+    constants, gate = load_blackbox("kernel.constants"), load_blackbox("dashboard.session_gate")
+    _held, answer = _pair(client, monkeypatch, load_blackbox("approvals.system_prompt").CONFIRMED)
+    assert answer.status_code == 200
+    remembered = constants.blackbox_home() / gate.BROWSERS_FILE
+    browsers = json.loads(remembered.read_text(encoding="utf-8"))["browsers"]
+    remembered.write_text(json.dumps({"browsers": ["é" * 64, *browsers]}), encoding="utf-8")
+    load_blackbox("dashboard.v1_routes").publish(client.app, 9700)
+    assert client.get("/api/session").status_code == 200
+
+
 def test_a_refused_password_pairs_nothing(client, monkeypatch):
     from _blackbox_loader import load_blackbox
     _held, answer = _pair(client, monkeypatch, load_blackbox("approvals.system_prompt").REFUSED)
