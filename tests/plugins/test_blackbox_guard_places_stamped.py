@@ -12,14 +12,19 @@ and is checked once per action.
 from __future__ import annotations
 
 import os
+import statistics
 import time
 
 import pytest
 
 from plugins.blackbox.detection.paths import guard_places
 
-#: A whole action's worth of word checks inside one judgement, the reading checked once: far under this.
+#: A whole action's worth of word checks inside one judgement, the reading checked once: far under this (CPU seconds).
 ONE_ACTION_SECONDS = 0.05
+#: How many times the action is read; the median counts. WHY CPU time and a median: one wall-clock reading on a loaded
+#: bench read 52.7 ms for an action that takes about 10 ms alone, while a reading kept with no record (the 82 ms
+#: judgement BB-151 fixed) is over the bound on every repeat, so the median keeps the bound and drops the load.
+REPEATS = 5
 
 
 @pytest.fixture
@@ -57,8 +62,10 @@ def test_a_new_hermes_profile_is_guarded_at_once(home):
 def test_one_actions_word_checks_read_one_snapshot_cheaply(home):
     words = [str(home / "project" / f"file-{n}.txt") for n in range(200)]
     _reaches(guard_places.STARTS, words[0])
-    started = time.perf_counter()
-    with guard_places.judging(guard_places.STARTS):
-        assert not any(guard_places.reaches(word) for word in words)
-    took = time.perf_counter() - started
-    assert took < ONE_ACTION_SECONDS, f"{took * 1000:.1f} ms for 200 words"
+    took = []
+    for _ in range(REPEATS):
+        started = time.process_time()
+        with guard_places.judging(guard_places.STARTS):
+            assert not any(guard_places.reaches(word) for word in words)
+        took.append(time.process_time() - started)
+    assert statistics.median(took) < ONE_ACTION_SECONDS, f"{statistics.median(took) * 1000:.1f} ms (CPU) for 200 words: {took}"
