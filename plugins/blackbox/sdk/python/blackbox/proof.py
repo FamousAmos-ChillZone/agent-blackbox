@@ -50,8 +50,10 @@ def sign(key: str, nonce: str, port: int, instance_id: str) -> str:
 
 def same(expected: str, given: str) -> bool:
     """Whether two secrets are equal, compared as UTF-8 bytes in constant time. WHY bytes: ``hmac.compare_digest``
-    raises ``TypeError`` on a str outside ASCII, so a value the other side chose would raise where it must be refused."""
-    return hmac.compare_digest(expected.encode("utf-8"), given.encode("utf-8"))
+    raises ``TypeError`` on a str outside ASCII, so a value the other side chose would raise where it must be refused;
+    WHY "surrogatepass": JSON can carry a lone surrogate (``"\\ud800"``), which plain UTF-8 refuses to encode (as the
+    plugin's ``kernel.secret_compare`` does)."""
+    return hmac.compare_digest(expected.encode("utf-8", "surrogatepass"), given.encode("utf-8", "surrogatepass"))
 
 
 def verify(key: str, nonce: str, port: int, instance_id: str, proof: object) -> bool:
