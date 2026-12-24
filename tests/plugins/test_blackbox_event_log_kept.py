@@ -273,3 +273,21 @@ def test_a_writer_that_died_between_the_line_and_the_head_leaves_no_number_used_
     assert log.emit("finding", "f-4")["seq"] == 4
     events = log.after("").items
     assert [event["cursor"].split(".")[1] for event in events] == ["1", "2", "3", "4"] and events[-1]["ref"] == "f-4"
+
+
+def test_an_event_written_between_the_head_and_the_rows_is_read_once(log, monkeypatch):
+    log.emit("finding", "f-1")
+    real, came = log.read_jsonl, []
+
+    def an_event_comes_first(path):
+        if not came:
+            came.append("f-2")
+            log.emit("finding", "f-2")
+        return real(path)
+
+    monkeypatch.setattr(log, "read_jsonl", an_event_comes_first)
+    page = log.after("")
+    assert _refs(page) == ["f-1", "f-2"]
+    assert _refs(log.after(page.next_cursor)) == []
+    log.emit("finding", "f-3")
+    assert _refs(log.after(page.next_cursor)) == ["f-3"]
