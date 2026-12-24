@@ -20,6 +20,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import * as discovery from "./discovery.js";
+import { loadPlatformCode } from "./listener.js";
 import { Events } from "./events.js";
 import { decodeHealth, decodeVerdict } from "./generated/decode.js";
 import * as ns from "./namespaces.js";
@@ -413,6 +414,7 @@ export class Client extends AgentClient {
     makeThreats() { return new ns.OwnerThreats(this); }
 }
 export async function connect(options = {}) {
+    await loadPlatformCode(); // the listener proof's OS code, loaded before any proof a caller makes (listener.ts)
     const env = options.env ?? process.env;
     const link = new Link(discovery.homeFrom(options.home, env), discovery.portFrom(options.port, env), options.asAgent ?? false, settle(options), env);
     try {
