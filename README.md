@@ -926,12 +926,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,097 Python files, 162,843 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,098 Python files, 162,857 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 210 | 30,278 | `████████████████████` |
-| `kernel/` | 145 | 19,172 | `█████████████` |
+| `kernel/` | 146 | 19,186 | `█████████████` |
 | `detection/` | 89 | 14,930 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,794 | `████████` |
@@ -1745,7 +1745,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 145 files · 19,172 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 146 files · 19,186 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1838,6 +1838,7 @@ Click a module to open its file list.
 | `persistence_places/git_settings.py` | git's settings that run something later — the ONE list every layer reads |
 | `persistence_places/hermes_plugins.py` | Where Hermes loads plugin code from: closed to an agent's writes by the hooks and the sandbox |
 | `persistence_places/package_settings.py` | Build tools' and package managers' settings the person's next build or install obeys |
+| `persistence_places/real_places.py` | The persistence places as the system resolves them: each place beside its real spelling |
 | `persistence_places/run_later.py` | The settings files the person's tools run code from later, and what DEC-080 decided for each group |
 | `persistence_places/schedules.py` | The commands that leave a job in a persistence place without naming its file — the half of |
 | `persistence_places/shell_lines.py` | Which lines written into a shell startup file deserve a second look |

@@ -74,6 +74,7 @@ from dataclasses import dataclass
 from .. import agent_hosts, shell_path
 from . import editors, hermes_plugins, package_settings, tool_start
 from .xdg_homes import moved
+from .real_places import with_real_spellings
 from .schedules import git_settings, schedules
 from .shell_lines import flagged_lines as flagged_shell_lines, suspicious as suspicious_shell_lines
 from .run_later import FLAG, LINUX, MACOS, REFUSE, RUN_LATER_SETTINGS, RunLaterSetting, decided
@@ -269,9 +270,9 @@ def hook_places(home: str, prefixes: tuple[str, ...] = HOMEBREW_PREFIXES) -> Hoo
     """:func:`startup_places` of EVERY OS, the shell startup files and Hermes' plugin folders at *home*, as the hooks read them."""
     folders, files, globs = startup_places(home, prefixes, EVERY_SYSTEM)
     programs = tuple(homebrew_folders(prefixes, home))
-    starts = _with_real_spellings([place for place in folders if place not in programs] + files + globs + shell_startup_files(home)
+    starts = with_real_spellings([place for place in folders if place not in programs] + files + globs + shell_startup_files(home)
                                   + hermes_plugins.folders() + hermes_plugins.globs()) + git_settings.REPOSITORY_HOOKS   # hooks only
-    return HookPlaces(starts=starts, programs=_with_real_spellings(programs),
+    return HookPlaces(starts=starts, programs=with_real_spellings(programs),
                       shell=tuple(place for place in starts if is_shell_startup(place)))
 
 
@@ -279,17 +280,6 @@ def is_shell_startup(path: str) -> bool:
     """True for a file (or folder) a shell reads when it starts: zsh's, bash's and ``~/.profile``
     (:data:`..shell_path.STARTUP_FILES`), fish's ``config.fish`` / ``conf.d`` and the editors' (:mod:`.tool_start`)."""
     return os.path.basename(path.rstrip("/")) in shell_path.STARTUP_FILES or "/.config/fish/" in path + "/" or tool_start.is_start(path)
-
-
-def _with_real_spellings(places: list[str] | tuple[str, ...]) -> tuple[str, ...]:
-    """*places* and, beside each, the path the system resolves it to (``/etc/crontab`` is
-    ``/private/etc/crontab`` on macOS): an agent may write either spelling."""
-    out = []
-    for place in places:
-        out.append(place)
-        if "*" not in place:
-            out.append(os.path.realpath(place))
-    return tuple(dict.fromkeys(out))
 
 
 #: The ``fileaccess`` category of an agent writing one of these places (``fileaccess:<tool>:startup-item``).
