@@ -184,7 +184,11 @@ def run(action: str, *, parents: Callable[[], object], env: Mapping[str, str], s
         if not mine:
             _audit("refused", action=action, reason="already open")
             return REFUSED, "A password window for Blackbox's system protection is already open."
-        helper = root_ticket.release()
+        try:
+            helper = root_ticket.release()
+        except ValueError as unknown:   # the manifest names no helper for this machine: refused, with its row, like the rest
+            _audit("refused", action=action, reason=str(unknown))
+            return REFUSED, f"Nothing was run as administrator: {unknown}."
         why = ("" if action in ACTIONS else f"not an action: {action}") or _parents_refusal(parents) \
             or _key_folder_refusal(action) or root_ticket.take(action, helper, secret) \
             or next((f"{name} names another helper; it is honoured only at a terminal" for name in REFUSED_VARIABLES
