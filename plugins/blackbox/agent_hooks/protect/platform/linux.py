@@ -6,6 +6,7 @@ Standard library only and import-free of the plugin, like every file copied besi
 Usage::
 
     listening_owner(9700)   # -> the pid of the one process listening on 127.0.0.1/::1:9700, or None
+    listening_marks(9700)   # -> {(inode, cookie, uid)} of every listener there, None when the kernel can not be asked
 
 How: the listening sockets on that port come from the kernel — one ``NETLINK_SOCK_DIAG`` dump of
 LISTEN sockets only (bounded by how many listeners the machine has, never by its connections; LES-183),
@@ -61,7 +62,15 @@ def listeners_in_reply(data: bytes, port: int) -> tuple[set[int], bool]:
     """The inodes of LISTEN sockets on *port* in one batch of inet_diag messages, and whether the
     batch ended the dump (NLMSG_DONE). Raises OSError on an error message or a cut batch: a dump
     that stopped part way may have dropped a second listener, so it is never taken as whole."""
-    inodes: set[int] = set()
+    marks, done = marks_in_reply(data, port)
+    return {inode for inode, _cookie, _uid in marks}, done
+
+
+def marks_in_reply(data: bytes, port: int) -> tuple[set[tuple[int, int, int]], bool]:
+    """``(inode, cookie, uid)`` of each LISTEN socket on *port* in one batch (inet_diag_msg: the socket's cookie,
+    ``idiag_cookie``, at 44; the uid that made it at 64; its inode at 68), and whether the batch ended the dump;
+    raises OSError as :func:`listeners_in_reply`."""
+    marks: set[tuple[int, int, int]] = set()
     offset = 0
     while offset + _HEADER.size <= len(data):
         length, kind, _flags, _sequence, _pid = _HEADER.unpack_from(data, offset)
@@ -70,33 +79,38 @@ def listeners_in_reply(data: bytes, port: int) -> tuple[set[int], bool]:
         if kind == NLMSG_ERROR:
             raise OSError("sock_diag answered an error")
         if kind == NLMSG_DONE:
-            return inodes, True
+            return marks, True
         message = offset + _HEADER.size
         if kind == SOCK_DIAG_BY_FAMILY and length >= _HEADER.size + 72:
             state = data[message + 1]
             sport = struct.unpack_from("!H", data, message + 4)[0]
-            inode = struct.unpack_from("=I", data, message + 68)[0]
+            cookie_low, cookie_high, uid, inode = (*struct.unpack_from("=II", data, message + 44),
+                                                   *struct.unpack_from("=I", data, message + 64), struct.unpack_from("=I", data, message + 68)[0])
             family = data[message]
             address = data[message + 8:message + 8 + (4 if family == socket.AF_INET else 16)]
             if state == TCP_LISTEN and sport == port and inode and _loopback_or_any(family, address):
-                inodes.add(inode)
+                marks.add((inode, cookie_low | cookie_high << 32, uid))
         offset += (length + 3) & ~3
-    return inodes, False
+    return marks, False
 
 
 def _kernel_listeners(port: int) -> set[int]:
     """Every LISTEN socket on *port* bound to loopback or every address (a dashboard binds loopback,
     a squatter may bind all addresses and still answer on loopback), by sock_diag. Raises OSError
     when it can not ask."""
-    found: set[int] = set()
+    return {inode for inode, _cookie, _uid in _kernel_marks(port)}
+
+
+def _kernel_marks(port: int) -> set[tuple[int, int, int]]:
+    found: set[tuple[int, int, int]] = set()
     with socket.socket(socket.AF_NETLINK, socket.SOCK_DGRAM, NETLINK_SOCK_DIAG) as link:   # type: ignore[attr-defined]
         link.settimeout(1.0)
         for sequence, family in enumerate((socket.AF_INET, socket.AF_INET6), start=1):
             link.send(dump_request(family, sequence))
             done = False
             while not done:
-                inodes, done = listeners_in_reply(link.recv(_RECEIVE), port)
-                found |= inodes
+                marks, done = marks_in_reply(link.recv(_RECEIVE), port)
+                found |= marks
     return found
 
 
@@ -173,3 +187,17 @@ def listening_owner(port: int, proc_root: str = PROC_ROOT) -> int | None:
         return None
     pids = set().union(*holders.values())
     return next(iter(pids)) if len(pids) == 1 else None
+
+
+def listening_marks(port: int) -> set[tuple[int, int, int]] | None:
+    """``(inode, cookie, uid)`` of every LISTEN socket on TCP *port* bound to loopback or every address, from one
+    sock_diag dump; None when the kernel can not be asked (``/proc/net/tcp`` has no cookie, so it is no stand-in).
+    WHY (BB-LINUX-PENDING-027e91): the dashboard makes itself undumpable, so :func:`listening_owner` can never
+    read its descriptors on Linux; the socket's own cookie, which the kernel gives each socket once per boot and
+    which the dashboard records, proves the listener without them (``identity.prove_dashboard``)."""
+    if not 0 < port < 65536:
+        return None
+    try:
+        return _kernel_marks(port)
+    except (OSError, AttributeError, ValueError):
+        return None

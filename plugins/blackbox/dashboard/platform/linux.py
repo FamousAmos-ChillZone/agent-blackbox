@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import os
 import shutil
+import socket
+import struct
 import subprocess
 
 #: The dashboard's systemd unit (the Linux installer writes it), and how long one systemctl call may take.
@@ -62,3 +64,22 @@ def start_through_service(port: int) -> str:
 
 
 __all__ = ["SYSTEMCTL_SECONDS", "UNIT", "start_through_service"]
+
+
+#: ``SO_COOKIE`` (asm-generic/socket.h): the kernel's id of a socket, unique for the whole boot (Linux 4.12+).
+SO_COOKIE = 57
+
+
+def listener_marks(sockets: list) -> list[dict[str, int]]:
+    """``{"inode", "cookie"}`` of each of *sockets* (the dashboard's own listening sockets), for its record: the hook
+    runner proves the listener by these, from the kernel's socket table, without reading this process's descriptors
+    (BB-LINUX-PENDING-027e91: the dashboard makes itself undumpable, so they can not be read). [] when one can not be
+    read: the record then has no marks and the runner proves by pid, as before."""
+    marks = []
+    for sock in sockets:
+        try:
+            cookie = struct.unpack("=Q", sock.getsockopt(socket.SOL_SOCKET, SO_COOKIE, 8))[0]
+            marks.append({"inode": os.fstat(sock.fileno()).st_ino, "cookie": cookie})
+        except (OSError, struct.error, ValueError, AttributeError):
+            return []
+    return marks
