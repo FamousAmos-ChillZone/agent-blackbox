@@ -26,32 +26,21 @@ from pathlib import Path
 
 import pytest
 
-from plugins.blackbox.attach import plugin_copy
 from plugins.blackbox.chat import lookup_command
 from plugins.blackbox.kernel import os_layout
+from tests.plugins._blackbox_install_layout import SYSTEMS, install_copy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = REPO_ROOT / "plugins" / "blackbox"
-#: ``sys.platform`` of each operating system an install is built for.
-SYSTEMS = ("linux", "darwin", "win32")
 #: A port nothing in the test listens on, and no engine record names.
 PORT = 9
-
-
-def _install_copy(src: Path, dest: Path, sys_platform: str) -> None:
-    """*src* copied to *dest* as an install on *sys_platform* copies the plugin (``plugin_copy._copy_ignore``)."""
-    def ignore(folder: str, names: list[str]) -> list[str]:
-        skipped = [n for n in names if n in plugin_copy._COPY_EXCLUDE_DIRS or n.endswith(plugin_copy._COPY_EXCLUDE_SUFFIXES)]
-        return skipped + [n for n in os_layout.other_os_entries(folder, names, sys_platform) if n not in skipped]
-
-    shutil.copytree(src, dest, ignore=ignore)
 
 
 def _sdk_copy(tmp_path: Path, sys_platform: str) -> Path:
     """The parts of an installed plugin the bundled SDK loads from: ``kernel/bundled_sdk`` and ``sdk/``."""
     plugin = tmp_path / sys_platform / "plugins" / "blackbox"
-    _install_copy(PLUGIN / "kernel" / "bundled_sdk", plugin / "kernel" / "bundled_sdk", sys_platform)
-    _install_copy(PLUGIN / "sdk", plugin / "sdk", sys_platform)
+    install_copy(PLUGIN / "kernel" / "bundled_sdk", plugin / "kernel" / "bundled_sdk", sys_platform)
+    install_copy(PLUGIN / "sdk", plugin / "sdk", sys_platform)
     return plugin
 
 
@@ -141,7 +130,7 @@ print(printed.getvalue())
 
 def test_status_and_lookup_run_from_this_machines_installed_copy(tmp_path):
     root = tmp_path / "installed"
-    _install_copy(PLUGIN, root / "plugins" / "blackbox", sys.platform)
+    install_copy(PLUGIN, root / "plugins" / "blackbox", sys.platform)
     (root / "plugins" / "__init__.py").write_text("", encoding="utf-8")
     home = tmp_path / "home"
     done = subprocess.run([sys.executable, "-c", _CLI_CHILD, str(root), str(REPO_ROOT)],
