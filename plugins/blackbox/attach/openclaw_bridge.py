@@ -248,6 +248,25 @@ def _disallow_blackbox(plugins: dict[str, Any]) -> bool:
     return True
 
 
+def _unload_blackbox(plugins: dict[str, Any]) -> bool:
+    """Take every Blackbox load path out of ``plugins.load.paths`` (ANY: a detached installed home would otherwise orphan
+    one); True when *plugins* changed. A list it empties goes, and an emptied ``load`` too: onboarding writes none (live
+    round 2026-12-24)."""
+    load = plugins.get("load")
+    if not (isinstance(load, dict) and isinstance(load.get("paths"), list)):
+        return False
+    kept = [path for path in load["paths"] if not _is_blackbox_openclaw_load_path(path)]
+    if len(kept) == len(load["paths"]):
+        return False   # no Blackbox path in it: the person's list, empty or not, is left as it is
+    if kept:
+        load["paths"] = kept
+    else:
+        del load["paths"]
+        if not load:
+            del plugins["load"]
+    return True
+
+
 def _merge_openclaw(data: dict[str, Any], cfg: dict[str, Any], load_path: Optional[str]) -> bool:
     """Idempotently merge the Blackbox block into an ``openclaw.json`` dict.
 
@@ -321,18 +340,7 @@ def detach_openclaw(workspace: Path, *, dry_run: bool = False) -> AttachReport:
         changed = False
         if isinstance(plugins, dict):
             changed = _disallow_blackbox(plugins)
-            load = plugins.get("load")
-            if isinstance(load, dict) and isinstance(load.get("paths"), list):
-                # Remove ANY blackbox openclaw load path, not just the one that
-                # resolves from this location — detaching an installed home would
-                # otherwise orphan an entry pointing at a now-removed plugin.
-                kept = [
-                    p for p in load["paths"]
-                    if not _is_blackbox_openclaw_load_path(p)
-                ]
-                if len(kept) != len(load["paths"]):
-                    load["paths"] = kept
-                    changed = True
+            changed = _unload_blackbox(plugins) or changed
             entries = plugins.get("entries")
             if isinstance(entries, dict) and "blackbox" in entries:
                 del entries["blackbox"]
