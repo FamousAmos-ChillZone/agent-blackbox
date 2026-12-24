@@ -34,6 +34,9 @@ _SUFFIX = ".json"
 MAX_ENTRY_BYTES = 64 * 1024
 #: The most kept events one holder of the lock writes: the others wait for the lock meanwhile.
 MAX_PER_PASS = 500
+#: The most events that may wait. WHY a limit: a program of the same user can hold the lock for good. As many as the log
+#: itself keeps (``MAX_EVENTS``): more would be trimmed from it at once.
+MAX_WAITING = 5000
 _lock = threading.Lock()
 _last_moment = 0
 logger = logging.getLogger(__name__)
@@ -49,10 +52,12 @@ def new_entry() -> str:
 
 def keep(folder: Path, event: dict) -> None:
     """Keep *event* (its ``entry`` names it) until someone holds the log's lock. Written whole, for the owner only.
-    ``OSError`` when it can not be written, or is larger than :func:`entries` reads."""
+    ``OSError`` when it can not be written, is larger than :func:`entries` reads, or :data:`MAX_WAITING` wait already."""
     text = json.dumps(event)   # ASCII: its characters are its bytes
     if len(text) > MAX_ENTRY_BYTES:
         raise OSError(f"the event is larger than {MAX_ENTRY_BYTES} bytes")
+    if len(_names(folder)) >= MAX_WAITING:
+        raise OSError(f"{MAX_WAITING} events wait already")
     atomic_write(folder / _FOLDER / (event["entry"] + _SUFFIX), text, mode=0o600)
 
 
