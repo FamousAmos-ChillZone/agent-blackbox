@@ -160,7 +160,10 @@ def threat_status(cfg: Any, ruleset_mod: Any) -> GraphStatus:
     status = str(record.get("status") or "")
     synced_at = _seconds(state.finished_at(record))   # the last FINISHED sync's, kept across a later failure
     counts = ruleset_sync_counts(ruleset_mod.peek(cfg))
-    return GraphStatus(state="syncing" if LOCK.locked() else _STATES.get(status, "unknown"),
+    # LES-159: a finished record is not "synced" while the node's first download is still arriving: a value it has
+    # no row for yet was not checked, and the lookups say could-not-tell on the same evidence (BB-PENDING-702925)
+    arriving = status == "done" and ruleset_mod.live.first_load.still_loading(cfg.context_graph_id)
+    return GraphStatus(state="syncing" if LOCK.locked() or arriving else _STATES.get(status, "unknown"),
                        verified_rules=int(counts["public"]), community_rules=int(counts["community"]), last_sync=synced_at)
 
 
