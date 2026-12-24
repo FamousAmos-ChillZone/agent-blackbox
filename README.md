@@ -1196,7 +1196,7 @@ Click a module to open its file list.
 | `files/sandbox/permissions/requests.py` | Permission requests: an agent inside the sandbox wanted a permission it does not have, and the |
 | `files/sandbox/permissions/section.py` | The person's sandbox permissions in the config: ``plugins.entries.blackbox.agent_sandbox`` |
 | `files/sandbox/places.py` | What an agent sandbox refuses, worked out once for every operating system (no OS calls here) |
-| `files/sandbox/platform/__init__.py` | The operating-system seam of the agent sandbox: one module per OS (per-OS structure, Amos |
+| `files/sandbox/platform/__init__.py` | The operating-system seam of the agent sandbox: one module per OS (per-OS structure, product decision |
 | `files/sandbox/platform/linux/__init__.py` | Layer 2 on Linux: the agent sandbox is ``blackbox-sandbox`` (the helper crate's second program |
 | `files/sandbox/platform/linux/agent_placeholders.py` | The "no hooks" form of every closed file an agent or Hermes reads (security finding, HIGH |
 | `files/sandbox/platform/linux/apps.py` | GUI editors (Cursor, Windsurf) relaunched inside the sandbox on Linux. An Electron |

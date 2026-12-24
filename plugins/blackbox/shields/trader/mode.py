@@ -1,6 +1,6 @@
 """Trader Shield's setting: an opt-in mode, the wallets the operator chose, their own addresses.
 
-Founder direction (Amos, 2026-10-12): wallet protection is a mode the operator turns
+Product decision (2026-10-12): wallet protection is a mode the operator turns
 on in Settings, choosing which wallets to guard. Off (the default), the wallet rules —
 key-store access, seed phrases, labelled private keys — neither flag nor block, and
 the dashboard hides the wallet panel. Redaction is NOT part of the mode: seed phrases
@@ -192,7 +192,7 @@ def stored_lists() -> StoredLists:
 def added_since_saved(section: Mapping[str, Any]) -> tuple[str, ...]:
     """Supported wallet ids a saved ``shields.trader`` *section* was never offered — wallets a
     later version added, which the operator has never been asked about. They are guarded like
-    the ticked ones (Amos, 2026-11-19: "always protected moving forward"; this settles KI-411 —
+    the ticked ones (product decision, 2026-11-19: "always protected moving forward"; this settles KI-411 —
     before, a saved list left every wallet added later unprotected until the next save, LES-053).
     A wallet the operator left unticked WAS offered, so it is never named here and stays off.
     Empty when no list was saved: every supported wallet is then chosen already."""

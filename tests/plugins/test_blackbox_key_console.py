@@ -287,7 +287,7 @@ from plugins.blackbox.curate.console.session import (
     hash_login_passphrase,
 )
 
-LOGIN = "amos@example.com"
+LOGIN = "alex@example.com"
 MAGIC_DNS = "curator-a.tail1234.ts.net"
 CONSOLE_PASSPHRASE = "console login passphrase"
 _CONSOLE_HASH = hash_login_passphrase(CONSOLE_PASSPHRASE)   # scrypt once per module, not per test
