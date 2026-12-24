@@ -20,7 +20,7 @@ server-side and all default-deny:
 Usage::
 
     app = create_console_app(ConsoleSettings(
-        tailscale_login="amos@example.com",
+        tailscale_login="alex@example.com",
         magic_dns_host="curator-a.tail1234.ts.net",
         login_passphrase_hash=hash_login_passphrase("..."),
     ))
