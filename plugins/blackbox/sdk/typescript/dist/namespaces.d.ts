@@ -315,6 +315,9 @@ export declare class NetworkShield extends Namespace {
     /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
      * the shield's alerts. */
     overview(): Promise<m.NetworkOverview>;
+    /** What this machine knows of `ip`: the name DNS Shield saw it looked up as, and when; country and network are
+     * "unknown" (Blackbox never asks an outside service). */
+    address(ip: string): Promise<m.AddressInfo>;
     /** The latest names the helper refused, newest first (at most `limit`, 300 at most). */
     blocks(limit?: number): Promise<Page<m.BlockedName>>;
     /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */

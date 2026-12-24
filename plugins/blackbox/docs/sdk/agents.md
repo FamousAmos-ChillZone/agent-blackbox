@@ -58,7 +58,7 @@ Claude Code hooks: hooked
 | `bb.agents.set_hooks(agent, on=True)` | `bb.agents.setHooks(agent, on)` | install a coding agent's hooks, or remove them (removing waits for the person) |
 | `bb.agents.map()` | `bb.agents.map()` | what Blackbox protects in each coding agent: each OS, launch mode and layer, and whether it was tested |
 | `bb.agents.profiles()` | `bb.agents.profiles()` | each agent's settings folders, and what keeps the hooks from running there |
-| `bb.agents.process(pid)` | `bb.agents.process(pid)` | which session a running process belongs to |
+| `bb.agents.process(pid)` | `bb.agents.process(pid)` | which session a process belongs to: `exists` (it is running now) and `owned` (an agent's session owns the pid) apart |
 | `bb.agents.protect(id, on=True)` | `bb.agents.protect(id, on)` | protect an agent, or stop (stopping waits for the person) |
 | `bb.agents.rescan()` | `bb.agents.rescan()` | look for agents again |
 | `bb.agents.forget(id)` | `bb.agents.forget(id)` | re-trust one of your own agents (`custom:<name>`), held for the person |

@@ -528,10 +528,12 @@ export interface AgentProfile {
   problems?: readonly AgentProblem[];
 }
 
-/** One process (the owner's): whose it is — the ``agent``, its ``instance`` and ``sub_agent``, the agent process ``agent_pid`` and its project ``folder`` — and what it is: its program ``path``, its code signer (``signer_kind``, ``signer``, ``team``; ``verified`` None when it could not be checked; ``notarised``), whether the kernel runs it in a sandbox and whether its program asks for App Sandbox (None: could not tell). */
+/** One process (the owner's): whether it is running now (``exists``) and whether an agent's session owns its pid (``owned``; ``found`` is either, kept for callers written against it); whose it is — the ``agent``, its ``instance`` and ``sub_agent``, the agent process ``agent_pid`` and its project ``folder`` — and what it is: its program ``path``, its code signer (``signer_kind``, ``signer``, ``team``; ``verified`` None when it could not be checked; ``notarised``), whether the kernel runs it in a sandbox and whether its program asks for App Sandbox (None: could not tell). A pid a session still names after its process ended is ``owned`` and not ``exists``. */
 export interface AgentProcess {
   pid: number;
   found?: boolean;
+  exists?: boolean;
+  owned?: boolean;
   agent?: string;
   instance?: string;
   sub_agent?: string;
@@ -1109,7 +1111,7 @@ export interface ShieldEvent {
   sandbox?: boolean;
 }
 
-/** One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode. */
+/** One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: refused, not only flagged, in Audit mode (the person's own items; a built-in one is flagged there); ``enforcement``: the words it is enforced by, as File Shield's card shows them. */
 export interface ProtectedItem {
   item: string;
   kind: "file" | "folder" | "pattern" | (string & {});
@@ -1117,6 +1119,7 @@ export interface ProtectedItem {
   hits?: number;
   built_in?: boolean;
   enforced?: boolean;
+  enforcement?: string;
 }
 
 /** One refusal: when, what kind, the protected ``item`` and the ``path`` asked for, the ``route`` it was reached by, the agent, its tool and the decision, and the agent ``instance`` (and ``sub_agent``) it belongs to ("" unknown). */
@@ -1158,7 +1161,7 @@ export interface SandboxLaunch {
   how?: string;
 }
 
-/** One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected (in the sandbox, only its shells, or hooks only), with the note that says why. */
+/** One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected: ``protection`` is the level (in the sandbox, only its shells, or hooks only) a program branches on, ``protection_label`` its words as a page shows them, and ``protection_note`` says why. */
 export interface SandboxAgent {
   id: string;
   name: string;
@@ -1166,6 +1169,7 @@ export interface SandboxAgent {
   sandboxed?: boolean;
   launcher?: boolean;
   protection?: "sandboxed" | "shells" | "hooks" | (string & {});
+  protection_label?: string;
   protection_note?: string;
 }
 
@@ -1364,6 +1368,16 @@ export interface OpenPlaceChange {
 /** A running agent instance to stop so it restarts with its new permissions (the person confirms it). */
 export interface AgentStop {
   instance: string;
+}
+
+/** What this machine knows of one address it talks to: the name DNS Shield saw it looked up as (``domain``, "" when no lookup named it), when (``seen_at``, None when never), where that came from (``source``: "dns-shield" or ""), and its ``country`` and ``network``: always "unknown" (no source, and asking an outside service would tell it which addresses this machine talks to). */
+export interface AddressInfo {
+  ip: string;
+  domain?: string;
+  seen_at?: number | null;
+  source?: string;
+  country?: string;
+  network?: string;
 }
 
 /** One mounted disk: where it is mounted, how full it is (percent), and its size, used and free space (bytes). */
@@ -2082,6 +2096,7 @@ export const ROUTES: readonly Route[] = [
   { method: "POST", path: "/api/v1/shields/network-shield/posture/fix", operation: "shields.network.posture_fix", scopes: ["owner"], changes: true, mayHold: true, response: "PostureFixes" },
   { method: "POST", path: "/api/v1/shields/network-shield/posture/refresh", operation: "shields.network.posture_refresh", scopes: ["owner"], changes: true, mayHold: false, response: "PostureRefreshRequested" },
   { method: "POST", path: "/api/v1/shields/network-shield/tamper-guard", operation: "shields.network.tamper_guard", scopes: ["owner"], changes: true, mayHold: true, response: "TamperGuardState" },
+  { method: "GET", path: "/api/v1/shields/network-shield/address", operation: "shields.network.address", scopes: ["owner"], changes: false, mayHold: false, response: "AddressInfo" },
   { method: "GET", path: "/api/v1/shields/network-shield/blocks", operation: "shields.network.blocks", scopes: ["owner"], changes: false, mayHold: false, response: "BlockedName" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/sessions/end", operation: "shields.network.end_session", scopes: ["owner"], changes: true, mayHold: false, response: "SessionEndRequested" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/block", operation: "shields.network.block_address", scopes: ["owner"], changes: true, mayHold: false, response: "RemoteLock" },

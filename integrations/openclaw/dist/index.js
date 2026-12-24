@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:6c23859d9d145b6d92cae420b2599c27254b461e569c5358c58aa3b492c40aba */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:3ef518e7e1f8d79dd3bb427425a810506c340c9ba7bd3e0406cf0ef8fd3cb0fc */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4693,6 +4693,8 @@ function decodeAgentProfile(body) {
 var AGENTPROCESS_FIELDS = [
   ["pid", null],
   ["found", () => false],
+  ["exists", () => false],
+  ["owned", () => false],
   ["agent", () => ""],
   ["instance", () => ""],
   ["sub_agent", () => ""],
@@ -5332,7 +5334,8 @@ var PROTECTEDITEM_FIELDS = [
   ["exists", () => false],
   ["hits", () => 0],
   ["built_in", () => false],
-  ["enforced", () => false]
+  ["enforced", () => false],
+  ["enforcement", () => ""]
 ];
 function decodeProtectedItem(body) {
   return decodeWith(body, "ProtectedItem", PROTECTEDITEM_FIELDS);
@@ -5387,6 +5390,7 @@ var SANDBOXAGENT_FIELDS = [
   ["sandboxed", () => false],
   ["launcher", () => false],
   ["protection", () => "hooks"],
+  ["protection_label", () => ""],
   ["protection_note", () => ""]
 ];
 function decodeSandboxAgent(body) {
@@ -5610,6 +5614,17 @@ var AGENTSTOP_FIELDS = [
 ];
 function decodeAgentStop(body) {
   return decodeWith(body, "AgentStop", AGENTSTOP_FIELDS);
+}
+var ADDRESSINFO_FIELDS = [
+  ["ip", null],
+  ["domain", () => ""],
+  ["seen_at", () => null],
+  ["source", () => ""],
+  ["country", () => "unknown"],
+  ["network", () => "unknown"]
+];
+function decodeAddressInfo(body) {
+  return decodeWith(body, "AddressInfo", ADDRESSINFO_FIELDS);
 }
 var DISKUSE_FIELDS = [
   ["mount", null],
@@ -6435,6 +6450,7 @@ var DECODERS2 = {
   FolderClear: decodeFolderClear,
   OpenPlaceChange: decodeOpenPlaceChange,
   AgentStop: decodeAgentStop,
+  AddressInfo: decodeAddressInfo,
   DiskUse: decodeDiskUse,
   MemoryUse: decodeMemoryUse,
   NetworkInterface: decodeNetworkInterface,
@@ -6584,6 +6600,7 @@ var ROUTES = [
   { method: "POST", path: "/api/v1/shields/network-shield/posture/fix", operation: "shields.network.posture_fix", scopes: ["owner"], changes: true, mayHold: true, response: "PostureFixes" },
   { method: "POST", path: "/api/v1/shields/network-shield/posture/refresh", operation: "shields.network.posture_refresh", scopes: ["owner"], changes: true, mayHold: false, response: "PostureRefreshRequested" },
   { method: "POST", path: "/api/v1/shields/network-shield/tamper-guard", operation: "shields.network.tamper_guard", scopes: ["owner"], changes: true, mayHold: true, response: "TamperGuardState" },
+  { method: "GET", path: "/api/v1/shields/network-shield/address", operation: "shields.network.address", scopes: ["owner"], changes: false, mayHold: false, response: "AddressInfo" },
   { method: "GET", path: "/api/v1/shields/network-shield/blocks", operation: "shields.network.blocks", scopes: ["owner"], changes: false, mayHold: false, response: "BlockedName" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/sessions/end", operation: "shields.network.end_session", scopes: ["owner"], changes: true, mayHold: false, response: "SessionEndRequested" },
   { method: "POST", path: "/api/v1/shields/network-shield/remote/block", operation: "shields.network.block_address", scopes: ["owner"], changes: true, mayHold: false, response: "RemoteLock" },
@@ -7071,6 +7088,11 @@ var NetworkShield = class extends Namespace {
    * the shield's alerts. */
   overview() {
     return this.fetchOne(op("shields.network.overview"));
+  }
+  /** What this machine knows of `ip`: the name DNS Shield saw it looked up as, and when; country and network are
+   * "unknown" (Blackbox never asks an outside service). */
+  address(ip) {
+    return this.fetchOne(op("shields.network.address"), { ip });
   }
   /** The latest names the helper refused, newest first (at most `limit`, 300 at most). */
   blocks(limit = 100) {

@@ -71,6 +71,9 @@ NETWORK_ROUTES: tuple[Route, ...] = (
     Route("POST", _NETWORK + "tamper-guard", "shields.network.tamper_guard", "shields",
           "Switch the tamper guard on (at once) or off (while it is on, that waits for the person).", _OWNER,
           "TamperGuardState", "TamperGuardChange", changes=True, judged_as=shield_route(_NETWORK_SHIELD, "tamper-guard"), may_hold=True),
+    Route("GET", _NETWORK + "address", "shields.network.address", "shields",
+          "What this machine knows of an address: the name DNS Shield saw it looked up as, and when (never an outside "
+          "lookup).", _OWNER, "AddressInfo", params=(Param("ip", "The IP address (v4 or v6).", required=True),)),
     Route("GET", _NETWORK + "blocks", "shields.network.blocks", "shields",
           "The latest names the helper refused, newest first.", _OWNER, "BlockedName", many=True,
           params=(Param("limit", "How many (at most 300; 100 when not given).", kind="integer"),)),

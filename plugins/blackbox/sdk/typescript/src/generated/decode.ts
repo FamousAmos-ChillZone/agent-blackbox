@@ -708,6 +708,8 @@ export function decodeAgentProfile(body: unknown): m.AgentProfile {
 const AGENTPROCESS_FIELDS: readonly Field[] = [
   ["pid", null],
   ["found", () => false],
+  ["exists", () => false],
+  ["owned", () => false],
   ["agent", () => ""],
   ["instance", () => ""],
   ["sub_agent", () => ""],
@@ -1458,6 +1460,7 @@ const PROTECTEDITEM_FIELDS: readonly Field[] = [
   ["hits", () => 0],
   ["built_in", () => false],
   ["enforced", () => false],
+  ["enforcement", () => ""],
 ];
 
 export function decodeProtectedItem(body: unknown): m.ProtectedItem {
@@ -1522,6 +1525,7 @@ const SANDBOXAGENT_FIELDS: readonly Field[] = [
   ["sandboxed", () => false],
   ["launcher", () => false],
   ["protection", () => "hooks"],
+  ["protection_label", () => ""],
   ["protection_note", () => ""],
 ];
 
@@ -1790,6 +1794,19 @@ const AGENTSTOP_FIELDS: readonly Field[] = [
 
 export function decodeAgentStop(body: unknown): m.AgentStop {
   return decodeWith(body, "AgentStop", AGENTSTOP_FIELDS) as unknown as m.AgentStop;
+}
+
+const ADDRESSINFO_FIELDS: readonly Field[] = [
+  ["ip", null],
+  ["domain", () => ""],
+  ["seen_at", () => null],
+  ["source", () => ""],
+  ["country", () => "unknown"],
+  ["network", () => "unknown"],
+];
+
+export function decodeAddressInfo(body: unknown): m.AddressInfo {
+  return decodeWith(body, "AddressInfo", ADDRESSINFO_FIELDS) as unknown as m.AddressInfo;
 }
 
 const DISKUSE_FIELDS: readonly Field[] = [
@@ -2751,6 +2768,7 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   FolderClear: decodeFolderClear,
   OpenPlaceChange: decodeOpenPlaceChange,
   AgentStop: decodeAgentStop,
+  AddressInfo: decodeAddressInfo,
   DiskUse: decodeDiskUse,
   MemoryUse: decodeMemoryUse,
   NetworkInterface: decodeNetworkInterface,

@@ -231,6 +231,16 @@ def overview() -> models.NetworkOverview:
                                          text=str(row.get("text") or ""), title=str(row.get("title") or "")), view.get("alerts")))
 
 
+def address(ip: str) -> models.AddressInfo:
+    """What this machine knows of *ip* (an IP address the caller checked): the name DNS Shield saw it looked up as, and
+    when (Network Shield's ``address`` read; never an outside lookup)."""
+    from .. import shields
+    found = json_map(shields.front.network_read("address", {"ip": ip}))
+    return models.AddressInfo(ip=str(found.get("ip") or ip), domain=str(found.get("domain") or ""),
+                              seen_at=moment_or(found.get("seen_at")) or None, source=str(found.get("source") or ""),
+                              country=str(found.get("country") or "unknown"), network=str(found.get("network") or "unknown"))
+
+
 def recent_blocks(limit: int = 100) -> tuple[models.BlockedName, ...]:
     """The latest refused names, newest first (at most *limit*)."""
     from .. import shields

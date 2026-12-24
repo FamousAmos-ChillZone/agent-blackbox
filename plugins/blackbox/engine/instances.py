@@ -222,7 +222,8 @@ def process(pid: int) -> models.AgentProcess:
     owner = agent_hooks.owners.of_pid(pid)
     facts = agent_hooks.process_facts.facts(pid)
     return models.AgentProcess(
-        pid=pid, found=facts.found or owner is not None, agent=owner.agent if owner else "",
+        pid=pid, found=facts.found or owner is not None, exists=facts.found, owned=owner is not None,
+        agent=owner.agent if owner else "",
         instance=owner.instance if owner else "", sub_agent=owner.sub_agent if owner else "",
         agent_pid=owner.pid if owner else 0, folder=owner.folder if owner else "", path=facts.path,
         signer_kind=facts.signer.kind, signer=facts.signer.signer, team=facts.signer.team, verified=facts.signer.verified,

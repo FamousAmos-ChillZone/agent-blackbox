@@ -46,6 +46,11 @@ class NetworkShield(_Namespace):
         and the shield's alerts."""
         return self._get(_op("shields.network.overview"), models.NetworkOverview)
 
+    def address(self, ip: str) -> models.AddressInfo:
+        """What this machine knows of *ip*: the name DNS Shield saw it looked up as, and when; country and network are
+        "unknown" (Blackbox never asks an outside service)."""
+        return self._get(_op("shields.network.address"), models.AddressInfo, ip=ip)
+
     def blocks(self, *, limit: int = 100) -> Page[models.BlockedName]:
         """The latest names the helper refused, newest first (at most *limit*, 300 at most)."""
         return self._list(_op("shields.network.blocks"), models.BlockedName, limit=limit)

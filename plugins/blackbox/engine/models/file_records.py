@@ -22,7 +22,8 @@ from .records import one_of
 class ProtectedItem:
     """One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and
     how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not
-    removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode."""
+    removable here); ``enforced``: refused, not only flagged, in Audit mode (the person's own items; a built-in one is
+    flagged there); ``enforcement``: the words it is enforced by, as File Shield's card shows them."""
 
     item: str
     kind: str = one_of("file", "folder", "pattern")
@@ -30,6 +31,7 @@ class ProtectedItem:
     hits: int = 0
     built_in: bool = False
     enforced: bool = False
+    enforcement: str = ""
 
 
 @dataclass(frozen=True)
@@ -86,7 +88,8 @@ class SandboxLaunch:
 @dataclass(frozen=True)
 class SandboxAgent:
     """One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it
-    is protected (in the sandbox, only its shells, or hooks only), with the note that says why."""
+    is protected: ``protection`` is the level (in the sandbox, only its shells, or hooks only) a program branches on,
+    ``protection_label`` its words as a page shows them, and ``protection_note`` says why."""
 
     id: str
     name: str
@@ -94,6 +97,7 @@ class SandboxAgent:
     sandboxed: bool = False
     launcher: bool = False
     protection: str = one_of("sandboxed", "shells", "hooks", default="hooks")
+    protection_label: str = ""
     protection_note: str = ""
 
 

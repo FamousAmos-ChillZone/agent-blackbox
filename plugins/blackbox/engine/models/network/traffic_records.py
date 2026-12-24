@@ -145,5 +145,20 @@ class NetworkTraffic:
     threats: int = 0
 
 
-__all__ = ["AppConnection", "AppTraffic", "Battery", "DiskUse", "MemoryUse", "NetworkInterface", "NetworkTraffic",
-           "SystemStatus"]
+@dataclass(frozen=True)
+class AddressInfo:
+    """What this machine knows of one address it talks to: the name DNS Shield saw it looked up as (``domain``, ""
+    when no lookup named it), when (``seen_at``, None when never), where that came from (``source``: "dns-shield" or
+    ""), and its ``country`` and ``network``: always "unknown" (no source, and asking an outside service would tell it
+    which addresses this machine talks to)."""
+
+    ip: str
+    domain: str = ""
+    seen_at: Optional[float] = None
+    source: str = ""
+    country: str = "unknown"
+    network: str = "unknown"
+
+
+__all__ = ["AddressInfo", "AppConnection", "AppTraffic", "Battery", "DiskUse", "MemoryUse", "NetworkInterface",
+           "NetworkTraffic", "SystemStatus"]

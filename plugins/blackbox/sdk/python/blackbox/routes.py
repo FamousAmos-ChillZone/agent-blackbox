@@ -104,6 +104,7 @@ ROUTES: tuple[Route, ...] = (
     Route('POST', '/api/v1/shields/network-shield/posture/fix', 'shields.network.posture_fix', ('owner',), 'PostureFixes', many=False, changes=True, may_hold=True),
     Route('POST', '/api/v1/shields/network-shield/posture/refresh', 'shields.network.posture_refresh', ('owner',), 'PostureRefreshRequested', many=False, changes=True, may_hold=False),
     Route('POST', '/api/v1/shields/network-shield/tamper-guard', 'shields.network.tamper_guard', ('owner',), 'TamperGuardState', many=False, changes=True, may_hold=True),
+    Route('GET', '/api/v1/shields/network-shield/address', 'shields.network.address', ('owner',), 'AddressInfo', many=False, changes=False, may_hold=False),
     Route('GET', '/api/v1/shields/network-shield/blocks', 'shields.network.blocks', ('owner',), 'BlockedName', many=True, changes=False, may_hold=False),
     Route('POST', '/api/v1/shields/network-shield/remote/sessions/end', 'shields.network.end_session', ('owner',), 'SessionEndRequested', many=False, changes=True, may_hold=False),
     Route('POST', '/api/v1/shields/network-shield/remote/block', 'shields.network.block_address', ('owner',), 'RemoteLock', many=False, changes=True, may_hold=False),

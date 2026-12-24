@@ -14,7 +14,7 @@ from .._record import _Record
 
 @dataclass(frozen=True)
 class ProtectedItem(_Record):
-    """One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode."""
+    """One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: refused, not only flagged, in Audit mode (the person's own items; a built-in one is flagged there); ``enforcement``: the words it is enforced by, as File Shield's card shows them."""
 
     _REQUIRED: ClassVar[frozenset[str]] = frozenset({"item", "kind"})
 
@@ -24,6 +24,7 @@ class ProtectedItem(_Record):
     hits: int = 0
     built_in: bool = False
     enforced: bool = False
+    enforcement: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
@@ -83,7 +84,7 @@ class SandboxLaunch(_Record):
 
 @dataclass(frozen=True)
 class SandboxAgent(_Record):
-    """One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected (in the sandbox, only its shells, or hooks only), with the note that says why."""
+    """One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected: ``protection`` is the level (in the sandbox, only its shells, or hooks only) a program branches on, ``protection_label`` its words as a page shows them, and ``protection_note`` says why."""
 
     _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id", "name"})
 
@@ -93,6 +94,7 @@ class SandboxAgent(_Record):
     sandboxed: bool = False
     launcher: bool = False
     protection: Literal["sandboxed", "shells", "hooks"] | str = 'hooks'
+    protection_label: str = ''
     protection_note: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 

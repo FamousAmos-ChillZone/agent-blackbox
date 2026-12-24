@@ -22,6 +22,7 @@ from typing import Any, Callable, Optional
 
 from ..front import FILES, call_api, quiet_context
 from ..shield_api import InstanceRef, RunningAgent
+from . import status
 from .changes import FileChange
 
 #: ``owner_of(row) -> InstanceRef | None`` — the agent instance a refusal's row belongs to (KI-588).
@@ -32,8 +33,8 @@ OwnerOf = Callable[[Any], Optional[InstanceRef]]
 @dataclass(frozen=True)
 class ProtectedItem:
     """One protected item: as the person wrote it (*item*), a ``file``, ``folder`` or ``pattern``, whether it
-    exists, its refusals so far; *built_in* when Blackbox protects it from install (not removable here), and
-    whether such a one is *enforced* (refused, not only flagged, in Audit mode)."""
+    exists, its refusals so far; *built_in* when Blackbox protects it from install (not removable here); whether it is
+    *enforced* (refused, not only flagged, in Audit mode) and the words it is enforced by (*enforcement*)."""
 
     item: str
     kind: str
@@ -41,6 +42,7 @@ class ProtectedItem:
     hits: int = 0
     built_in: bool = False
     enforced: bool = False
+    enforcement: str = ""
 
 
 @dataclass(frozen=True)
@@ -90,6 +92,7 @@ class SandboxAgent:
     launcher: bool
     protection: str
     protection_note: str = ""
+    protection_label: str = ""
 
 
 @dataclass(frozen=True)
@@ -121,10 +124,13 @@ def _get(name: str, params: dict[str, str], context: Any = None) -> dict[str, An
 
 
 def protected_items() -> tuple[ProtectedItem, ...]:
-    """The person's protected items, then the built-in ones (File Shield's ``protected`` read)."""
+    """The person's protected items, then the built-in ones (File Shield's ``protected`` read). WHY ``enforced`` and
+    the words are worked out here from ``built_in``: the old read keeps its shape (a built-in row's ``enforced`` is
+    its words) for an installed companion app the engine does not update; v1 gives the bool and the words apart."""
     return tuple(ProtectedItem(item=str(row["item"]), kind=str(row["kind"]), exists=bool(row.get("exists")),
                                hits=int(row.get("hits") or 0), built_in=bool(row.get("built_in")),
-                               enforced=bool(row.get("enforced")))
+                               enforced=not row.get("built_in"),
+                               enforcement=status.DEFAULTS_ENFORCED if row.get("built_in") else status.OWN_ENFORCED)
                  for row in _get("protected", {}).get("items") or ())
 
 
@@ -157,7 +163,8 @@ def sandbox_view() -> SandboxView:
         restart_note=str(view.get("restart_note") or ""),
         agents=tuple(SandboxAgent(id=str(row["id"]), name=str(row["name"]), commands=tuple(map(str, row["commands"])),
                                   sandboxed=bool(row["sandboxed"]), launcher=bool(row["launcher"]),
-                                  protection=str(row["protection"]), protection_note=str(row.get("protection_note") or ""))
+                                  protection=str(row["protection"]), protection_note=str(row.get("protection_note") or ""),
+                                  protection_label=str(row.get("protection_label") or ""))
                      for row in view.get("agents") or ()),
         coverage=tuple(SandboxLaunch(str(row["launch"]), bool(row["covered"]), str(row.get("how") or ""))
                        for row in view.get("coverage") or ()),

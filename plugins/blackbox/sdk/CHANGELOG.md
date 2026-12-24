@@ -18,6 +18,20 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- `bb.shields.network.address(ip)` (both clients; `GET /api/v1/shields/network-shield/address`, owner only): what
+  this machine knows of an address, the name DNS Shield saw it looked up as and when, in the shape the old
+  `address?ip=` read gave.
+- **Breaking:** `SandboxAgent.protection` (`bb.shields.files.sandbox()`) is the level its contract names, `sandboxed`,
+  `shells` or `hooks`, where it carried the words ("sandboxed (kernel-enforced)", …). The words are now
+  `protection_label`: show those, and branch on `protection`.
+- **Breaking (v1 only):** `ProtectedItem.enforced` now says what its contract says, refused and not only flagged in Audit
+  mode: True for the person's own items, False for the built-in ones. It was the other way round, a bool made from
+  the built-in rows' words. Each row carries those words as `enforcement` ("Refused in Block mode, flagged in Audit
+  mode", or "Refused in Audit and Block mode, …"): show them, rather than words of your own beside the bool. The old
+  read (`/api/shields/file-shield/api/protected`) keeps its shape, for companion apps already installed.
+- `AgentProcess` (`bb.agents.process(pid)`) says apart whether the process is running now (`exists`) and whether an
+  agent's session owns its pid (`owned`). `found` keeps its meaning, either of the two, so a pid a session still
+  names after its process ended no longer reads like a live one only through `found`.
 - **Breaking:** `PublicList.refused` is now a string, the reason the list's newest download was not taken ("" when
   none), where it was a bool that the engine filled with the shield's text turned to `true`. Code that tested it as a
   bool still works for "refused or not", but a check of `refused is True` (Python) or `=== true` (TypeScript) is

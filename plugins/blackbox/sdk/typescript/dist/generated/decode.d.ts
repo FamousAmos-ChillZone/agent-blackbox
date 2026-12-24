@@ -130,6 +130,7 @@ export declare function decodeFolderSet(body: unknown): m.FolderSet;
 export declare function decodeFolderClear(body: unknown): m.FolderClear;
 export declare function decodeOpenPlaceChange(body: unknown): m.OpenPlaceChange;
 export declare function decodeAgentStop(body: unknown): m.AgentStop;
+export declare function decodeAddressInfo(body: unknown): m.AddressInfo;
 export declare function decodeDiskUse(body: unknown): m.DiskUse;
 export declare function decodeMemoryUse(body: unknown): m.MemoryUse;
 export declare function decodeNetworkInterface(body: unknown): m.NetworkInterface;

@@ -94,6 +94,40 @@
         ],
         "type": "object"
       },
+      "AddressInfo": {
+        "description": "What this machine knows of one address it talks to: the name DNS Shield saw it looked up as (``domain``, \"\" when no lookup named it), when (``seen_at``, None when never), where that came from (``source``: \"dns-shield\" or \"\"), and its ``country`` and ``network``: always \"unknown\" (no source, and asking an outside service would tell it which addresses this machine talks to).",
+        "properties": {
+          "country": {
+            "type": "string"
+          },
+          "domain": {
+            "type": "string"
+          },
+          "ip": {
+            "type": "string"
+          },
+          "network": {
+            "type": "string"
+          },
+          "seen_at": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ip"
+        ],
+        "type": "object"
+      },
       "AddressUnblock": {
         "description": "Unblock one address (that waits for the person).",
         "properties": {
@@ -872,7 +906,7 @@
         "type": "object"
       },
       "AgentProcess": {
-        "description": "One process (the owner's): whose it is — the ``agent``, its ``instance`` and ``sub_agent``, the agent process ``agent_pid`` and its project ``folder`` — and what it is: its program ``path``, its code signer (``signer_kind``, ``signer``, ``team``; ``verified`` None when it could not be checked; ``notarised``), whether the kernel runs it in a sandbox and whether its program asks for App Sandbox (None: could not tell).",
+        "description": "One process (the owner's): whether it is running now (``exists``) and whether an agent's session owns its pid (``owned``; ``found`` is either, kept for callers written against it); whose it is — the ``agent``, its ``instance`` and ``sub_agent``, the agent process ``agent_pid`` and its project ``folder`` — and what it is: its program ``path``, its code signer (``signer_kind``, ``signer``, ``team``; ``verified`` None when it could not be checked; ``notarised``), whether the kernel runs it in a sandbox and whether its program asks for App Sandbox (None: could not tell). A pid a session still names after its process ended is ``owned`` and not ``exists``.",
         "properties": {
           "agent": {
             "type": "string"
@@ -890,6 +924,9 @@
               }
             ]
           },
+          "exists": {
+            "type": "boolean"
+          },
           "folder": {
             "type": "string"
           },
@@ -900,6 +937,9 @@
             "type": "string"
           },
           "notarised": {
+            "type": "boolean"
+          },
+          "owned": {
             "type": "boolean"
           },
           "path": {
@@ -4332,13 +4372,16 @@
         "type": "object"
       },
       "ProtectedItem": {
-        "description": "One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode.",
+        "description": "One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: refused, not only flagged, in Audit mode (the person's own items; a built-in one is flagged there); ``enforcement``: the words it is enforced by, as File Shield's card shows them.",
         "properties": {
           "built_in": {
             "type": "boolean"
           },
           "enforced": {
             "type": "boolean"
+          },
+          "enforcement": {
+            "type": "string"
           },
           "exists": {
             "type": "boolean"
@@ -4780,7 +4823,7 @@
         "type": "object"
       },
       "SandboxAgent": {
-        "description": "One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected (in the sandbox, only its shells, or hooks only), with the note that says why.",
+        "description": "One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected: ``protection`` is the level (in the sandbox, only its shells, or hooks only) a program branches on, ``protection_label`` its words as a page shows them, and ``protection_note`` says why.",
         "properties": {
           "commands": {
             "items": {
@@ -4803,6 +4846,9 @@
               "shells",
               "hooks"
             ],
+            "type": "string"
+          },
+          "protection_label": {
             "type": "string"
           },
           "protection_note": {
@@ -7974,10 +8020,12 @@
                   "agent": "",
                   "agent_pid": 0,
                   "app_sandbox": false,
+                  "exists": false,
                   "folder": "",
                   "found": false,
                   "instance": "",
                   "notarised": false,
+                  "owned": false,
                   "path": "",
                   "pid": 0,
                   "sandboxed": false,
@@ -13045,6 +13093,7 @@
                     {
                       "built_in": false,
                       "enforced": false,
+                      "enforcement": "",
                       "exists": false,
                       "hits": 0,
                       "item": "",
@@ -13136,6 +13185,7 @@
                     {
                       "built_in": false,
                       "enforced": false,
+                      "enforcement": "",
                       "exists": false,
                       "hits": 0,
                       "item": "",
@@ -13229,6 +13279,7 @@
                     {
                       "built_in": false,
                       "enforced": false,
+                      "enforcement": "",
                       "exists": false,
                       "hits": 0,
                       "item": "",
@@ -13409,6 +13460,7 @@
                       "launcher": false,
                       "name": "",
                       "protection": "sandboxed",
+                      "protection_label": "",
                       "protection_note": "",
                       "sandboxed": false
                     }
@@ -13514,6 +13566,57 @@
           }
         ],
         "summary": "Relaunch a GUI editor (cursor or windsurf) inside the sandbox.",
+        "tags": [
+          "shields"
+        ],
+        "x-blackbox-scopes": [
+          "owner"
+        ]
+      }
+    },
+    "/api/v1/shields/network-shield/address": {
+      "get": {
+        "operationId": "shields.network.address",
+        "parameters": [
+          {
+            "description": "The IP address (v4 or v6).",
+            "in": "query",
+            "name": "ip",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "country": "",
+                  "domain": "",
+                  "ip": "",
+                  "network": "",
+                  "seen_at": 0,
+                  "source": ""
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AddressInfo"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "ownerKey": []
+          }
+        ],
+        "summary": "What this machine knows of an address: the name DNS Shield saw it looked up as, and when (never an outside lookup).",
         "tags": [
           "shields"
         ],

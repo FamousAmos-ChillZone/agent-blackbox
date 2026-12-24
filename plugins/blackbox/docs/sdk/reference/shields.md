@@ -315,6 +315,7 @@ Example answer:
     {
       "built_in": false,
       "enforced": false,
+      "enforcement": "",
       "exists": false,
       "hits": 0,
       "item": "",
@@ -344,6 +345,7 @@ Example answer:
     {
       "built_in": false,
       "enforced": false,
+      "enforcement": "",
       "exists": false,
       "hits": 0,
       "item": "",
@@ -415,6 +417,7 @@ Example answer:
       "launcher": false,
       "name": "",
       "protection": "sandboxed",
+      "protection_label": "",
       "protection_note": "",
       "sandboxed": false
     }
@@ -471,6 +474,7 @@ Example answer:
     {
       "built_in": false,
       "enforced": false,
+      "enforcement": "",
       "exists": false,
       "hits": 0,
       "item": "",
@@ -629,6 +633,33 @@ Example answer:
   ],
   "next_cursor": "",
   "total": 0
+}
+```
+
+## `shields.network.address`
+
+`GET /api/v1/shields/network-shield/address`
+
+What this machine knows of an address: the name DNS Shield saw it looked up as, and when (never an outside lookup).
+
+- **Who may call it:** the person's own programs (owner)
+- **Changes Blackbox:** no, it only reads
+- **Answers:** [AddressInfo](records.md#addressinfo)
+
+| Parameter | In | Required | Type | What it is |
+|---|---|---|---|---|
+| `ip` | query | yes | text | The IP address (v4 or v6). |
+
+Example answer:
+
+```json
+{
+  "country": "",
+  "domain": "",
+  "ip": "",
+  "network": "",
+  "seen_at": 0,
+  "source": ""
 }
 ```
 

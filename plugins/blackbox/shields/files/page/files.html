@@ -129,9 +129,6 @@
   function shields() { return window.blackboxV1().then(function (engine) { return engine.shields; }); }   // /v1-loader.js
   function files() { return shields().then(function (all) { return all.files; }); }
   var SHIELD = "file-shield";
-  // How an item protected by default is enforced. WHY written here: v1 says only whether it is (`enforced`), and the
-  // page shows the words File Shield always showed beside one (shields/files/status.py DEFAULTS_ENFORCED).
-  var DEFAULTS_ENFORCED = "Refused in Block mode, flagged in Audit mode";
   // The engine's own words for a refused change (a v1 error carries its code); anything else (no answer) gets *fallback*.
   function refusal(error, fallback) { return error && typeof error.code === "string" && error.message ? String(error.message) : fallback; }
   function when(at) { try { return new Date(Number(at) * 1000).toLocaleString(); } catch (_) { return ""; } }
@@ -147,7 +144,7 @@
         var line = el("div", "row"), left = el("div");
         left.appendChild(el("div", "item", String(row.item)));
         if (row.built_in) {
-          left.appendChild(el("div", "muted", "Protected by default" + (row.enforced ? " · " + DEFAULTS_ENFORCED : "")));
+          left.appendChild(el("div", "muted", "Protected by default" + (row.enforcement ? " · " + row.enforcement : "")));
           line.appendChild(left); host.appendChild(line); return;
         }
         left.appendChild(el("div", "muted", (row.kind === "folder" ? "Folder" : "File") + (row.exists ? "" : " · not there yet") +
@@ -196,7 +193,7 @@
         line.appendChild(el("span", null, agent.name + " (" + agent.commands.join(", ") + ")"));
         var ready = agent.sandboxed && agent.launcher && (view.on_path || agent.id === "hermes");
         line.appendChild(el("span", "tag " + (ready ? "blocked" : ""),
-          agent.sandboxed && !ready ? "setting up…" : String(agent.protection || "hooks only")));
+          agent.sandboxed && !ready ? "setting up…" : String(agent.protection_label || agent.protection || "hooks only")));
         if (agent.protection_note) line.appendChild(el("span", "muted", agent.protection_note));
         host.appendChild(line);
       });

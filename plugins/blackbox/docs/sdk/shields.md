@@ -70,6 +70,7 @@ less waits for the person, and comes back as a held change (see
 |---|---|---|
 | `bb.shields.network.overview()` | `bb.shields.network.overview()` | the page's top: the protections in force, the helper's report (each protection active only when wanted and freshly reported), the threat graph's state, the busiest refused names, the shield's alerts, and whether an add-on is registered |
 | `bb.shields.network.blocks(limit=100)` | `bb.shields.network.blocks(limit)` | the latest names the helper refused, newest first |
+| `bb.shields.network.address(ip)` | `bb.shields.network.address(ip)` | what this machine knows of an address: the name DNS Shield saw it looked up as, and when; country and network are always `"unknown"` (Blackbox never asks an outside service) |
 | `bb.shields.network.exposure()` | `bb.shields.network.exposure()` | what is exposed on this machine: what listens for connections and what starts by itself (each with its program, risk, why and signer), and the tamper look |
 | `bb.shields.network.posture()` | `bb.shields.network.posture()` | how well this machine is set up: the score, each check (status, why, the fix, the System Settings link), the fixes wanted and applied |
 | `bb.shields.network.posture_fix(fix, apply=True)` | `bb.shields.network.postureFix(fix, apply)` | ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person) |

@@ -101,7 +101,7 @@ def threat_record(found: Any) -> models.ThreatMatch:
 
 def protected_record(item: Any) -> models.ProtectedItem:
     return models.ProtectedItem(item=item.item, kind=item.kind, exists=item.exists, hits=item.hits,
-                                built_in=item.built_in, enforced=item.enforced)
+                                built_in=item.built_in, enforced=item.enforced, enforcement=item.enforcement)
 
 
 def refusal_record(row: Any) -> models.FileRefusal:
@@ -120,7 +120,8 @@ def sandbox_record(view: Any) -> models.SandboxStatus:
         layers=tuple(models.SandboxLayer(layer=row.layer, enforced=row.enforced, note=row.note) for row in view.layers),
         agents=tuple(models.SandboxAgent(id=row.id, name=row.name, commands=row.commands, sandboxed=row.sandboxed,
                                          launcher=row.launcher, protection=row.protection,
-                                         protection_note=row.protection_note) for row in view.agents),
+                                         protection_label=row.protection_label, protection_note=row.protection_note)
+                     for row in view.agents),
         coverage=tuple(models.SandboxLaunch(launch=row.launch, covered=row.covered, how=row.how) for row in view.coverage),
         apps=tuple(models.SandboxApp(id=row.id, name=row.name, installed=row.installed, note=row.note)
                    for row in view.apps))
