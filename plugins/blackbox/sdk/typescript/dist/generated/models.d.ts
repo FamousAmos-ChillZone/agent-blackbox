@@ -1,6 +1,6 @@
-/** The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine). */
+/** The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine). A client answers ``off`` itself when no engine answers, and ``starting`` while the engine is in its start window. */
 export interface Health {
-    state: "on" | "degraded" | "off" | (string & {});
+    state: "on" | "degraded" | "off" | "starting" | (string & {});
     api?: string;
     engine_version?: string;
     home?: string;

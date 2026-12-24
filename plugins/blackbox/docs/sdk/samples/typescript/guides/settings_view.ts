@@ -1,6 +1,6 @@
 import * as blackbox from "@umanitek/blackbox";
 
-const bb = (await blackbox.connect()) as blackbox.Client;
+const bb = await blackbox.connect();
 
 const settings = await bb.settings.get();
 console.log("mode:", settings.mode);

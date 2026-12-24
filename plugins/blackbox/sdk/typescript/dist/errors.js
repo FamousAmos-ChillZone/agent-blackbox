@@ -69,6 +69,12 @@ export class EngineTimeout extends EngineUnavailable {
 export class EngineConnectionLost extends EngineUnavailable {
     static defaultCode = "engine_connection_lost";
 }
+/** Why a client `connect()` gave is not connected, by the error it caught (`whyNotRunning`): the errors that leave a
+ * client anyway. An engine that can not prove itself or is too old is an error of `connect()` instead. */
+export const NOT_CONNECTED_WHY = [
+    [EngineStarting, "starting"], [EngineNotRunning, "not running"], [EngineTimeout, "timed out"],
+    [EngineConnectionLost, "connection lost"]
+];
 export class EngineIdentityUnproven extends EngineUnavailable {
     static defaultCode = "engine_identity_unproven";
 }

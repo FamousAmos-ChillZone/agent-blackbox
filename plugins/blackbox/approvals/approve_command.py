@@ -148,6 +148,8 @@ def held_change(bb: Any, tty: TextIO, send: Callable[[], Any], *, asking: str, d
 
 #: What blackbox approve says when no engine answers.
 NOT_RUNNING = "Blackbox is not running, so nothing is waiting for your confirmation. Start it with: blackbox dashboard"
+#: Said instead of the not-running words while the engine is in its start window (it answers in a moment).
+STARTING = "Blackbox is starting: try again in a moment."
 
 
 def _owner_client(tty: TextIO, not_running: str = NOT_RUNNING) -> Any:
@@ -156,15 +158,16 @@ def _owner_client(tty: TextIO, not_running: str = NOT_RUNNING) -> Any:
     from ..kernel import bundled_sdk
     sdk = bundled_sdk.client()
     try:
-        bb = sdk.connect()
+        bb = bundled_sdk.connect()
     except sdk.errors.EngineTooOld as old:   # a running engine older than this command (restart it after an upgrade)
         print(f"Blackbox's running engine is older than this command: {old.message}. Restart it (blackbox dashboard) "
               "and try again.", file=tty)
         return None
     if not bb.running:
-        print(not_running, file=tty)
+        # WHY the reason connect() recorded, not health(): a second request to an engine that timed out waits again
+        print(STARTING if bb.why_not_running == "starting" else not_running, file=tty)
         return None
-    if not isinstance(bb, sdk.Client):
+    if bb.scope != "owner":   # a Client without a key this program may use: its owner calls would be refused
         print("blackbox approve needs Blackbox's owner key: run it as the person Blackbox protects, from your own terminal.", file=tty)
         return None
     return bb

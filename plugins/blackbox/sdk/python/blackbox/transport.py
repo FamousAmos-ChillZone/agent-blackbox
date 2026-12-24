@@ -24,6 +24,7 @@ proxy settings and follows no redirect, and only it lets the proof and the reque
 
 from __future__ import annotations
 
+import contextvars
 import email.utils
 import errno
 import http.client
@@ -32,6 +33,7 @@ import math
 import re
 import socket
 import time
+import uuid
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 from urllib.parse import urlencode
@@ -58,6 +60,14 @@ RETRY_AFTER_HEADER = "Retry-After"
 IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER = "Idempotency-Key", "Idempotent-Replayed"
 #: The longest wait a Retry-After is read as (a day): a larger or malformed value is no wait named.
 MAX_RETRY_AFTER = 86_400
+#: The key every change sent inside a client's ``idempotency_key()`` carries (None outside: each change gets its own).
+_CHANGE_KEY: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("blackbox_change_key", default=None)
+
+
+def new_idempotency_key() -> str:
+    """A fresh key for one change (a random UUID's 32 hex digits), sent as :data:`IDEMPOTENCY_KEY_HEADER`."""
+    return uuid.uuid4().hex
+
 #: Asked first on every connection; from the generated route table, like every other path (S1).
 HEALTH_PATH = next(route.path for route in ROUTES if route.operation == "health.get")
 #: Connect errors that mean nothing can be reached on the port (as good as refused).
@@ -142,6 +152,15 @@ class Transport:
         nonce = proof.new_nonce()
         answer = self._exchange(connection, "GET", f"{HEALTH_PATH}?{urlencode({'nonce': nonce})}", None,
                                 {**CLIENT_HEADERS, "Accept": "application/json"})
+        if answer.status != 200:
+            refused = errors.from_answer(answer.status, answer.body, base_url=errors.DEFAULT_ENGINE_URL,
+                                         request_id=answer.request_id, retry_after=answer.retry_after)
+            # WHY "starting" passes and nothing else does: inside its start window the engine has not taken its port,
+            # so it can sign for none and says so (503 engine_starting). That is "not yet", never "proven": no
+            # credential was sent, the next connection proves again. Its help link is the default engine's page,
+            # as every error from a program not yet proven (the identity errors' rule).
+            if isinstance(refused, errors.EngineStarting):
+                raise refused
         signed = answer.body.get("proof") if isinstance(answer.body, dict) else None
         if answer.status != 200 or not proof.verify(owner.key, nonce, owner.port, owner.instance_id, signed):
             raise errors.EngineIdentityUnproven(f"the program on port {self.port} could not prove it is the recorded "
@@ -216,4 +235,4 @@ def retry_after(value: Optional[str], *, now: Optional[float] = None) -> Optiona
 
 
 __all__ = ["CLIENT_HEADER", "CLIENT_HEADERS", "HELD", "LOOPBACK_HOSTS", "MAX_ANSWER_BYTES", "TOKEN_HEADER", "VERSION", "Answer", "OwnerProof", "Transport",
-           "retry_after"]
+           "new_idempotency_key", "retry_after"]

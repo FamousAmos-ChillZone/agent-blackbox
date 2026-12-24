@@ -25,8 +25,12 @@ export declare function readRecord(home: string): EngineRecord;
  * is then not supported, and the client says so (`ownerUnavailable`). */
 export declare const KEY_PERMISSIONS_CHECKABLE: boolean;
 export declare const NOT_SUPPORTED: string;
-/** The homes an owner client believes when it found the engine by asking the port (J14): `<HERMES_HOME>/blackbox`,
- * by default `~/.hermes/blackbox`. Any other home could be a program's own home and key; give `home` to use one. */
+/** The folder a Hermes root keeps its named profiles in: a profile runs with `HERMES_HOME=<root>/profiles/<name>`. */
+export declare const PROFILES_FOLDER = "profiles";
+/** The homes an owner client believes when it found the engine by asking the port (J14): `<root>/blackbox`, by default
+ * `~/.hermes/blackbox`. The root is `HERMES_HOME`, or for a named profile (`HERMES_HOME=<root>/profiles/<name>`) the root
+ * it belongs to: every profile shares the root's one engine (as the Python client's `expected_homes`). Any other home
+ * could be a program's own home and key; give `home` to use one. */
 export declare function expectedHomes(env: NodeJS.ProcessEnv): string[];
 /** The owner key in `home`, or "" when there is none this program may use: missing, refused, a link, not a regular
  * file, not this user's, or readable by others. The checks and the read use ONE descriptor (never the path twice). */

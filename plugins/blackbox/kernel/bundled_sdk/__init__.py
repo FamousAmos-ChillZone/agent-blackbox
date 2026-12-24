@@ -4,8 +4,8 @@
 Usage::
 
     sdk = bundled_sdk.client()
-    bb = sdk.connect()                 # never raises when no engine answers: bb.running is False then
-    if isinstance(bb, sdk.Client): bb.approvals.waiting()
+    bb = bundled_sdk.connect()         # this install's engine; never raises when no engine answers: bb.running is False
+    if bb.running and bb.scope == "owner": bb.approvals.waiting()   # owner calls need the key: scope says so
 
 WHY loaded under a private name (:data:`PACKAGE`) and never by putting its folder on ``sys.path``: a person may have
 another ``blackbox`` package installed (an older SDK, or something else by that name); the plugin must use the client
@@ -21,6 +21,7 @@ import sys
 import threading
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 
 PACKAGE = "blackbox_sdk_bundled"
 #: Where the client lives in the plugin folder (``attach`` copies it with the rest).
@@ -47,4 +48,16 @@ def client() -> ModuleType:
         return module
 
 
-__all__ = ["PACKAGE", "ROOT", "client"]
+def connect() -> Any:
+    """The bundled client connected to THIS install's engine: ``connect(home=constants.blackbox_home())``.
+
+    WHY the home is given, never found by asking the port: the plugin keeps one engine for every Hermes profile in
+    the main Hermes home (``constants.blackbox_home``), and its record names the port it took. Asking the default
+    port would find another program there, or nothing while the engine runs on another port. Returns what the
+    client's ``connect`` returns (a client, whose ``running`` says whether the engine answered)."""
+    from .. import constants   # imported when used: client() loads the SDK without reading any Hermes setting
+
+    return client().connect(home=constants.blackbox_home())
+
+
+__all__ = ["PACKAGE", "ROOT", "client", "connect"]

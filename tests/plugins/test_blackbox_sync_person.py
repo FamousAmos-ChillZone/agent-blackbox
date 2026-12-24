@@ -27,6 +27,7 @@ def _args(**given):
 
 
 class _Owner(sdk.Client):
+    scope = "owner"
     def __init__(self, states):
         self.states, self.asked = list(states), []
         self.threats, self.jobs = self, self
@@ -55,24 +56,24 @@ def here(monkeypatch):
                                                           (["failed"], False, 1)])
 def test_with_an_engine_the_sync_is_its_job(here, monkeypatch, states, require, code):
     owner = _Owner(states)
-    monkeypatch.setattr(sdk, "connect", lambda: owner)
+    monkeypatch.setattr(sdk, "connect", lambda **_: owner)
     assert person.person_sync(_args(require_rules=require)) == code and here == [] and owner.asked[0] == "sync"
 
 
 def test_without_an_engine_it_syncs_here(here, monkeypatch):
-    monkeypatch.setattr(sdk, "connect", lambda: type("Down", (), {"running": False})())
+    monkeypatch.setattr(sdk, "connect", lambda **_: type("Down", (), {"running": False})())
     assert person.person_sync(_args()) == 7 and len(here) == 1
 
 
 @pytest.mark.parametrize("flag", ["worker", "rebuild_store", "node_profile_only"])
 def test_the_worker_always_syncs_here(here, monkeypatch, flag):
-    monkeypatch.setattr(sdk, "connect", lambda: pytest.fail("the worker asked the engine"))
+    monkeypatch.setattr(sdk, "connect", lambda **_: pytest.fail("the worker asked the engine"))
     assert person.person_sync(_args(**{flag: True})) == 7
 
 
 def test_a_child_of_the_engine_syncs_here_even_without_the_flag(here, monkeypatch):
     monkeypatch.setattr(person, "_engine_is_an_ancestor", lambda: True)
-    monkeypatch.setattr(sdk, "connect", lambda: pytest.fail("the engine's child asked the engine"))
+    monkeypatch.setattr(sdk, "connect", lambda **_: pytest.fail("the engine's child asked the engine"))
     assert person.person_sync(_args()) == 7
 
 

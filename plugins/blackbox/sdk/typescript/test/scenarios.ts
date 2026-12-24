@@ -177,6 +177,23 @@ const scenarios: Record<string, () => Promise<void>> = {
     assert.equal((await (await connect({ onUnavailable: "block" })).check("bash")).decision, "block");
     await assert.rejects(bb.findings.recent(), EngineNotRunning);
   },
+  async connect_while_starting() {
+    const bb = await connect();   // the engine answers "starting": a client anyway, not yet running
+    assert.ok(bb instanceof Client);
+    assert.equal(bb.running, false);
+    assert.deepEqual((await bb.findings.recent()).items, []);   // the next call connects
+    assert.equal(bb.running, true);
+    assert.equal(bb.scope, "owner");
+  },
+  async owner_calls_without_a_usable_key() {
+    const bb = await connect();   // a plain connect(): the owner's program, but no key it may use
+    assert.ok(bb instanceof Client);
+    assert.equal(bb.scope, "agent");
+    assert.equal(bb.running, true);
+    await assert.rejects(bb.settings.get(), (error: unknown) => error instanceof NotAuthorized
+      && /no owner key this program may use/.test(error.message));
+    assert.equal((await bb.check("bash", { command: "ls" })).checked, true);   // what an agent may do still goes
+  },
   async reads_retried_checks_never() {
     const bb = await connect({ retryBackoffMs: 0 });
     assert.deepEqual((await bb.findings.recent()).items, []);

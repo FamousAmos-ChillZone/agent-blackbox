@@ -1,6 +1,6 @@
 import * as blackbox from "@umanitek/blackbox";
 
-const bb = (await blackbox.connect()) as blackbox.Client;
+const bb = await blackbox.connect();
 
 for (const agent of (await bb.agents.list()).items) {
   console.log(`${agent.name}: ${agent.protected ? "protected" : "not protected"}`);
