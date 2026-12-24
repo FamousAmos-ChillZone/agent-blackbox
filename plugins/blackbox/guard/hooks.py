@@ -171,7 +171,7 @@ def _judge(tool_name: str, args: Any, cwd: str = "", agent: str = "", act: bool 
         # a repository's run-later git settings, before the call (DEC-218); never for a judge-only ask
         outside = effects.before(action_context.working_folder()) if act else []
         rs, graph_evidence = graph_rules.detection_rules(cfg, tool_name, args)
-        notes: list[str] = []
+        notes: list[str] = [graph_evidence["unread"]] if graph_evidence.get("unread") else []
         active = shields.snapshot()   # every shield's mode, read once for this call
         raw = detection.refusing_unread(tool_name, lambda: raw_findings(cfg, rs, tool_name, args, active, notes), failure.broken)
         findings = [*reporting._flag_worthy(cfg, raw, active), *outside]
