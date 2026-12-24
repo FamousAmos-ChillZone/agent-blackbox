@@ -328,9 +328,9 @@ def test_a_real_connection_names_the_process_that_holds_it(tmp_path, monkeypatch
         if sys.platform.startswith("linux"):
             from plugins.blackbox.agent_hooks.observe.platform.linux import connections
             from tests.plugins.test_blackbox_linux_sender_fast_path import own_view
-            view, cgroups = own_view(tmp_path / "proc", holder.pid)
+            view = own_view(tmp_path / "proc", holder.pid)
             monkeypatch.setattr(asker_module.platform, "connection_owner",
-                                functools.partial(connections.connection_owner, proc_root=view, cgroup_root=cgroups))
+                                functools.partial(connections.connection_owner, proc_root=view))
         asker = who_asks(*ports)
         assert asker.pid == holder.pid and not asker.browser and not asker.may_pair
         assert f"(pid {holder.pid})" in asker.label

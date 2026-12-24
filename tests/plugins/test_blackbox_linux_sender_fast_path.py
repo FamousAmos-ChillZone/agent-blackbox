@@ -153,12 +153,6 @@ CGROUP = "_cgroup"   # where the built tables keep their /sys/fs/cgroup (inside 
 TEST_SCOPE = "/test.scope"
 
 
-@pytest.fixture(autouse=True)
-def _built_cgroups(tmp_path, monkeypatch):
-    """The lookup reads cgroup members from cgroup.procs: the built tables keep theirs beside the built /proc."""
-    monkeypatch.setattr(connections, "CGROUP_ROOT", str(tmp_path / CGROUP), raising=False)
-
-
 def _register(root, pid: int, parent: int, cgroup: str, readable: bool = True) -> None:
     """*pid*'s stat (its parent), cgroup line, children list (when *readable*), and its place in its
     parent's children list and its cgroup's cgroup.procs, as the kernel would show them."""
@@ -193,27 +187,26 @@ def _proc(root, pid: int, links: list[str], uid: int | None = None, parent: int 
 
 
 def test_the_one_holder_of_this_user_is_the_owner_and_two_is_could_not_tell(tmp_path, monkeypatch):
-    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
     _proc(tmp_path, 300, ["/dev/null", "socket:[555]"])
     _proc(tmp_path, 301, ["socket:[556]"])
     assert linux.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 300
     assert linux.connection_owner(40001, 9700, proc_root=str(tmp_path), uid=os.getuid() + 1) is None, "another user's: could not tell"
     _proc(tmp_path, 302, ["socket:[555]"])
     assert linux.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None, "shared across a fork: could not tell"
-    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: None)
+    monkeypatch.setattr(connections, "_connection_socket", lambda client, server: None)
     assert linux.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None, "no such connection"
     assert linux.connection_owner(0, 9700) is None
 
 
-def own_view(root, *pids: int, parent: dict[int, int] | None = None) -> tuple[str, str]:
-    """A /proc of only *pids* and a cgroup tree of only them: (proc root, cgroup root). Each process's
+def own_view(root, *pids: int, parent: dict[int, int] | None = None) -> str:
+    """A /proc of only *pids*: its root. Each process's
     descriptors and status are the kernel's real ones (links to /proc/<pid>); its parent (*parent*, else
     1), cgroup and children are built. WHY (CI, PR #75): on GitHub's runner a process of the same user
     related to the test (its ancestor or in its cgroup) can not be read, so the host's whole /proc
     rightly answers could-not-tell; a test of the real lookup must not depend on the machine it runs on.
     The rule for unreadable and hidden relatives is proven on built tables above."""
     parent = parent or {}
-    cgroups = root / CGROUP
     for pid in pids:
         folder = root / str(pid)
         folder.mkdir(parents=True)
@@ -224,7 +217,7 @@ def own_view(root, *pids: int, parent: dict[int, int] | None = None) -> tuple[st
         if parent.get(pid, 1) in pids and str(pid) not in (root / str(parent[pid]) / "task" / str(parent[pid]) / "children").read_text(encoding="ascii").split():
             with (root / str(parent[pid]) / "task" / str(parent[pid]) / "children").open("a", encoding="ascii") as listed:
                 listed.write(f"{pid} ")
-    return str(root), str(cgroups)
+    return str(root)
 
 
 @linux_only
@@ -243,10 +236,10 @@ def test_a_real_connection_s_client_end_belongs_to_the_process_holding_it(tmp_pa
                                 pass_fds=[client.fileno()]) for _ in range(2)]
     client.close()   # only the two children hold the client end now
     try:
-        one, one_cgroups = own_view(tmp_path / "one", holders[0].pid)
-        assert linux.connection_owner(*ports, proc_root=one, cgroup_root=one_cgroups) == holders[0].pid
-        two, two_cgroups = own_view(tmp_path / "two", holders[0].pid, holders[1].pid)
-        assert linux.connection_owner(*ports, proc_root=two, cgroup_root=two_cgroups) is None
+        one = own_view(tmp_path / "one", holders[0].pid)
+        assert linux.connection_owner(*ports, proc_root=one) == holders[0].pid
+        two = own_view(tmp_path / "two", holders[0].pid, holders[1].pid)
+        assert linux.connection_owner(*ports, proc_root=two) is None
     finally:
         for holder in holders:
             holder.communicate(b"", timeout=30)
@@ -254,16 +247,16 @@ def test_a_real_connection_s_client_end_belongs_to_the_process_holding_it(tmp_pa
             sock.close()
 
 
-def test_a_holder_of_this_user_that_can_not_be_looked_through_is_could_not_tell(tmp_path, monkeypatch):
-    """Review: an undumpable or hidden process of this user (its /proc folder root's, its fds
-    unreadable) holding the socket left a forked sibling named alone. It is this user's by the real
-    uid in its status, and an unreadable one makes the answer could-not-tell."""
-    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+def test_an_unreadable_process_of_this_user_never_stops_the_readable_holder_being_named(tmp_path, monkeypatch):
+    """Positive placement (security review; A3 refused): an undumpable process of this user (its /proc folder root's,
+    its fds unreadable) proves nothing either way, so it is ignored and the one readable holder is named. Before,
+    it made the answer could-not-tell, which refused the person's browser beside gpg-agent."""
+    monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
     _proc(tmp_path, 300, ["socket:[555]"])
     hidden = tmp_path / "301"
     (hidden).mkdir()
     (hidden / "status").write_text(f"Uid:\t{_uids(os.getuid())}\n", encoding="ascii")   # no fd folder: unreadable
-    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 300
     _proc(tmp_path, 302, ["socket:[555]"], uid=os.getuid() + 7)
     (hidden / "status").write_text(f"Uid:\t{_uids(os.getuid() + 7)}\n", encoding="ascii")
     assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 300, "another user's processes are not looked at"
@@ -273,7 +266,7 @@ def test_one_known_process_with_many_descriptors_still_gets_an_answer(tmp_path, 
     """BB-065 (live round): a runner past 4,096 descriptors that does not hold the connection read as
     could-not-tell, so the slow path ran on every event. One known process is looked through up to a
     much larger bound; past it, still could-not-tell, never a guessed answer."""
-    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
     _proc(tmp_path, 400, ["/dev/null"] * 5000)
     assert connections.holds_connection(400, 40001, 9700, proc_root=str(tmp_path)) is False
     monkeypatch.setattr(connections, "_MAX_FDS_ONE", 100)
@@ -301,7 +294,7 @@ def test_an_undumpable_process_that_could_not_share_the_socket_does_not_hide_the
     user's and undumpable, so the owner was never named and browser pairing was refused. A process
     that is neither the holder's ancestor nor its descendant, in another cgroup, could not have
     the socket by inheritance: it does not hide the holder."""
-    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
     _family(tmp_path, 900, 1, "/user.slice/user-1000.slice/user@1000.service/init.scope", ["socket:[1]"])   # systemd --user
     _family(tmp_path, 901, 900, "/user.slice/user-1000.slice/user@1000.service/init.scope")                 # (sd-pam): unreadable
     _family(tmp_path, 950, 900, "/user.slice/user-1000.slice/user@1000.service/app.slice/ssh-agent.service")  # ssh-agent: unreadable
@@ -310,11 +303,12 @@ def test_an_undumpable_process_that_could_not_share_the_socket_does_not_hide_the
 
 
 @pytest.mark.parametrize("relation", ["ancestor", "descendant", "same cgroup", "cgroup unreadable"])
-def test_an_undumpable_process_that_could_share_the_socket_still_makes_it_could_not_tell(tmp_path, monkeypatch, relation):
-    """An agent's undumpable process that made the connection and started a real browser with it
-    (inherited), or one of the browser's own children, could write on the browser's connection: the
-    owner stays could-not-tell, as before."""
-    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+def test_an_undumpable_process_that_could_share_the_socket_does_not_hide_the_readable_holder(tmp_path, monkeypatch, relation):
+    """Positive placement: an undumpable process related to the browser (its ancestor, its child, in its cgroup, or
+    with no cgroup to read) is ignored, and the browser, the one readable holder, is named. What this gives up,
+    stated (security review): an agent's undumpable process sharing the browser's connection is not seen; only an
+    agent outside Blackbox's sandbox can do that, and pairing by a typed code is its fix (BB-LINUX-113)."""
+    monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
     other = "/user.slice/user-1000.slice/user@1000.service/app.slice/other.scope"
     if relation == "ancestor":
         _family(tmp_path, 299, 1, other)
@@ -329,7 +323,7 @@ def test_an_undumpable_process_that_could_share_the_socket_still_makes_it_could_
         _family(tmp_path, 300, 1, BROWSER_SCOPE, ["socket:[555]"])
         _family(tmp_path, 301, 1, other)
         (tmp_path / "301" / "cgroup").unlink()
-    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None, relation
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 300, relation
 
 
 def _root(root, pid: int, parent: int, command: bytes, cgroup: str = "/system.slice/ssh.service") -> None:
@@ -358,7 +352,7 @@ def test_the_persons_ssh_session_the_dashboard_and_sd_pam_do_not_hide_the_asker(
     machine. Unreadable there: the dashboard itself, (sd-pam), and the sshd session the asker runs in.
     The dashboard is never the program that asks; the sshd session's parent is root's sshd, so it runs
     sshd's own code (an undumpable process keeps its code), which never hands a dashboard connection down."""
-    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
     _ssh_session(tmp_path)
     _family(tmp_path, 907, 1, "/user.slice/user-1000.slice/user@1000.service/init.scope", ["socket:[1]"])
     _family(tmp_path, 935, 907, "/user.slice/user-1000.slice/user@1000.service/init.scope")    # (sd-pam)
@@ -367,11 +361,11 @@ def test_the_persons_ssh_session_the_dashboard_and_sd_pam_do_not_hide_the_asker(
 
 
 @pytest.mark.parametrize("parent", ["init", "cron", "a title the person set"])
-def test_an_unreadable_ancestor_whose_parent_is_not_roots_sshd_still_makes_it_could_not_tell(tmp_path, monkeypatch, parent):
-    """An agent's undumpable process orphaned to init, run from the person's crontab, or under a parent
-    that only CALLS itself sshd (the person's own process) could have made the connection and started
-    the asker with it."""
-    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+def test_an_unreadable_ancestor_of_any_parent_does_not_hide_the_readable_holder(tmp_path, monkeypatch, parent):
+    """An undumpable ancestor orphaned to init, run from the person's crontab, or under a parent that only calls
+    itself sshd: under positive placement it is ignored whatever its parent, and the asker, the one readable holder,
+    is named (no rule tells the sshd session apart any more)."""
+    monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
     if parent == "init":
         _family(tmp_path, 1393, 1, SESSION)
     elif parent == "cron":
@@ -382,12 +376,12 @@ def test_an_unreadable_ancestor_whose_parent_is_not_roots_sshd_still_makes_it_co
         (tmp_path / "1380" / "cmdline").write_bytes(b"sshd: admin [priv]\x00")
         _family(tmp_path, 1393, 1380, SESSION)
     _family(tmp_path, 1400, 1393, SESSION, ["socket:[555]"])
-    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None, parent
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 1400, parent
 
 
 def test_the_sender_fast_path_reads_only_the_runners_own_descriptors(tmp_path, monkeypatch):
     """holds_connection asks about ONE known process: unreadable processes elsewhere never change it."""
-    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
     _ssh_session(tmp_path)
     _family(tmp_path, 935, 1, SESSION)
     assert connections.holds_connection(1400, 40001, 9700, proc_root=str(tmp_path)) is True
@@ -400,7 +394,7 @@ def test_a_related_process_past_the_scan_s_bound_is_read_whole_before_it_hides_t
     the scan's per-process bound (4,096) and so counted as unreadable: as the asker's ancestor it made
     every answer could-not-tell. A related process past that bound is read again up to the one-process
     bound: one that does not hold the socket does not hide the owner, one that does is a second holder."""
-    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
     links = ["/dev/null"] * 5000 + (["socket:[555]"] if holds_it else [])
     _family(tmp_path, 299, 1, BROWSER_SCOPE, links)
     _family(tmp_path, 300, 299, BROWSER_SCOPE, ["socket:[555]"])
@@ -413,7 +407,7 @@ def test_a_spent_re_read_budget_answers_could_not_tell_and_never_a_name(tmp_path
     descriptors in the session's cgroup, and each pairing would read up to 65,536 of each with no total,
     stalling the dashboard. One lookup's re-reads share one budget; once it is spent the answer is
     could-not-tell, never the holder's name."""
-    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
     monkeypatch.setattr(connections, "REREAD_BUDGET", budget)
     _family(tmp_path, 299, 1, BROWSER_SCOPE, ["/dev/null"] * 5000)        # the asker's parent, past the scan's bound
     _family(tmp_path, 300, 299, BROWSER_SCOPE, ["socket:[555]"])
@@ -423,37 +417,40 @@ def test_a_spent_re_read_budget_answers_could_not_tell_and_never_a_name(tmp_path
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
 @pytest.mark.parametrize("descriptors", [1, 5000], ids=["read by the scan", "read again past the scan's bound"])
-def test_a_holder_whose_descriptors_can_be_listed_but_not_read_is_could_not_tell(tmp_path, monkeypatch, descriptors):
-    """BB-LINUX-115 (review of 84000d0ebe): any readlink error was read as "closed meanwhile", so a related
-    process holding the socket whose fd folder can be listed but not read (mode 0444, or one toggling
-    PR_SET_DUMPABLE between the listing and the read) looked empty and the asker was named. Only a
-    descriptor that is really gone is skipped; any other error is could-not-tell."""
-    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+def test_a_process_whose_descriptors_are_listed_but_not_readable_is_ignored(tmp_path, monkeypatch, descriptors):
+    """BB-LINUX-115 made a listable-but-unreadable process (mode 0444, or one toggling PR_SET_DUMPABLE) could-not-tell
+    instead of "holds nothing"; under positive placement it is unreadable, so it is ignored, whether the scan or the
+    re-read past its bound meets the refused link, and the readable holder is named. It is never taken as holding
+    nothing to name ITSELF: a process whose links can not be read is never named."""
+    monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
     _family(tmp_path, 300, 1, BROWSER_SCOPE, ["socket:[555]"])
     _family(tmp_path, 301, 1, BROWSER_SCOPE, ["/dev/null"] * (descriptors - 1) + ["socket:[555]"])
     fd = tmp_path / "301" / "fd"
     fd.chmod(0o444)   # listable, its links not readable
     try:
+        assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 300
+        (tmp_path / "300" / "fd" / "0").unlink()   # the readable one no longer holds it: only the unreadable one does
         assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None
     finally:
         fd.chmod(0o755)
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
-def test_a_process_whose_status_can_not_be_read_is_not_taken_for_another_users(tmp_path, monkeypatch):
-    """The same shape (review of 84000d0ebe): a status that could not be read was taken for "another
-    user's, or gone", so a related holder was skipped. Only a process that is gone is skipped."""
-    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+def test_a_process_whose_status_can_not_be_read_is_ignored(tmp_path, monkeypatch):
+    """Whose a process is can not be told when its status can not be read (hidepid, a race): it is ignored like any
+    process that can not be read, and the readable holder is named; a process gone between the listing and the read
+    changes nothing."""
+    monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
     _family(tmp_path, 300, 1, BROWSER_SCOPE, ["socket:[555]"])
     _family(tmp_path, 301, 1, BROWSER_SCOPE, ["socket:[555]"])
     status = tmp_path / "301" / "status"
     status.chmod(0)
     try:
-        assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None
+        assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 300
     finally:
         status.chmod(0o644)
     (tmp_path / "302").mkdir()   # gone between the listing and the read: no status at all
-    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None   # 301 still holds it
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None   # 301 readable again: two holders
 
 
 # -- BB-LINUX-117: /proc mounted hidepid=1 (noaccess) or hidepid=2 (invisible) ----------------------------
@@ -496,21 +493,11 @@ def _hide(root, pids: list[int], mode: int) -> None:
             shutil.rmtree(root / str(pid))
 
 
-ON_A_SERVER = {   # (hidepid, layout) -> named?  (could-not-tell where a holder could hide)
-    **{(mode, "undumpable parent"): False for mode in (0, 1, 2)},
-    **{(mode, layout): True for mode in (0, 1, 2) for layout in ("plain service", "5,000-fd parent")},
-    (0, "ssh"): True,
-    # The person's sshd session process is the asker's ancestor and, under hidepid, can not be read, nor
-    # can its root parent: nothing then tells it from an agent's undumpable process in the same place.
-    (1, "ssh"): False, (2, "ssh"): False,
-}
-
-
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")
 @pytest.mark.parametrize("mode", [0, 1, 2], ids=["hidepid=0", "hidepid=1", "hidepid=2"])
 @pytest.mark.parametrize("layout", LAYOUTS)
 def test_pairing_on_a_server_answers_the_same_whatever_proc_hides(tmp_path, monkeypatch, mode, layout):
-    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
+    monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
     asker, hidden = _server(tmp_path, layout)
     _hide(tmp_path, hidden, mode)
     try:
@@ -519,16 +506,8 @@ def test_pairing_on_a_server_answers_the_same_whatever_proc_hides(tmp_path, monk
         for pid in hidden:
             if (tmp_path / str(pid)).exists():
                 (tmp_path / str(pid)).chmod(0o755)
-    assert owner == (asker if ON_A_SERVER[(mode, layout)] else None)
+    # Positive placement: whatever /proc hides, the hidden and unreadable processes (the person's undumpable ones,
+    # the sshd session, other users') are ignored, never a reason not to name the one readable holder.
+    assert owner == asker
 
 
-@pytest.mark.parametrize("unreadable", ["children", "cgroup.procs"])
-def test_relatives_that_can_not_be_listed_are_could_not_tell_never_none(tmp_path, monkeypatch, unreadable):
-    """A children list or cgroup.procs that can not be read is could-not-tell, never "no relatives"."""
-    monkeypatch.setattr(connections, "_connection_inode", lambda client, server: 555)
-    _family(tmp_path, 300, 1, SERVICE, ["socket:[555]"])
-    if unreadable == "children":
-        (tmp_path / "300" / "task" / "300" / "children").unlink()
-    else:
-        (tmp_path / CGROUP / SERVICE.lstrip("/") / "cgroup.procs").unlink()
-    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None
