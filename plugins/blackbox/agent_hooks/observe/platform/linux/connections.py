@@ -19,6 +19,8 @@ import os
 import socket
 import struct
 
+from .login_processes import users_own_manager
+
 PROC_ROOT = "/proc"
 
 #: netlink's sock_diag family, its message type, and the request / error flags (linux/sock_diag.h,
@@ -197,12 +199,15 @@ def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
     read is IGNORED, never named and never a reason the one readable holder is not named. Before, an unreadable
     process that could share the socket (by ancestry or cgroup) made the answer could-not-tell, and rules told the
     login's own unreadable processes apart (the ssh-agent, the person's service manager, setuid programs); each was
-    an attack surface and every login carries more of them. What this leaves, stated: an unreadable process that
-    holds a copy of the readable holder's connection (inherited, or taken back from an SCM_RIGHTS message) is not
-    seen; an agent can reach that only outside Blackbox's sandbox, and the fix for it is pairing proven by a code
-    the person types (BB-LINUX-113). With no readable holder the answer is could-not-tell: the v1 scope then answers
-    UNIDENTIFIED with a HIGH finding when the owner key was used. The root helper, which could read every process,
-    is not asked: it has no such query yet (DEC-393).
+    an attack surface and every login carries more of them. One exception
+    (review C1): an unreadable PARENT or CHILD of the one readable holder is where an inherited copy of the connection
+    sits, so it makes the answer could-not-tell (:func:`_an_unreadable_relative`), the person's own service manager
+    as the parent excepted. What this leaves, stated: an unreadable process holding a copy of the connection that is
+    neither (inherited through a parent that exited, or taken back from an SCM_RIGHTS message) is not seen; an agent
+    can reach that only outside Blackbox's sandbox, and the fix for it is pairing proven by a code the person types
+    (BB-LINUX-113). With no readable holder the answer is could-not-tell: the v1 scope then answers UNIDENTIFIED with
+    a HIGH finding when the owner key was used. The root helper, which could read every process, is not asked: it
+    has no such query yet (DEC-393 and its successor).
 
     The dashboard itself (this process) is never named (A1): it holds the server end of what it judges, and a
     client end it holds is its own call, never a program asking."""
@@ -211,19 +216,76 @@ def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
     except OSError:
         return None
     found: set[int] = set()
-    budget, looked = [REREAD_BUDGET], 0
+    budget, looked, read = [REREAD_BUDGET], 0, {}   # read: each looked-at pid's answer, for the relatives check
     for folder in folders:
         if _real_uid(folder) != uid or int(os.path.basename(folder)) == os.getpid():
             continue   # gone, another user's, whose it is unreadable, or the dashboard itself
         looked += 1
         if looked > MAX_PROCESSES:
             return None
-        holds = _looks_through(folder, wanted, budget)
+        holds = read[int(os.path.basename(folder))] = _looks_through(folder, wanted, budget)
         if holds == UNREAD:
             return None   # readable, but not read through: it may hold the socket too
         if holds:
             found.add(int(os.path.basename(folder)))
+    if len(found) == 1 and _an_unreadable_relative(next(iter(found)), wanted, proc_root, uid, budget, read):
+        return None
     return found
+
+
+def _ppid(pid: int, proc_root: str) -> int | None:
+    """*pid*'s parent (``stat``); None when it can not be read."""
+    try:
+        with open(os.path.join(proc_root, str(pid), "stat"), encoding="ascii", errors="replace") as stat:
+            return int(stat.read().rpartition(")")[2].split()[1])
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _children(pid: int, proc_root: str) -> list[int] | None:
+    """*pid*'s children, from every thread's ``task/<tid>/children``; None when any can not be read."""
+    try:
+        found: list[int] = []
+        for thread in os.listdir(os.path.join(proc_root, str(pid), "task")):
+            with open(os.path.join(proc_root, str(pid), "task", thread, "children"), encoding="ascii") as listed:
+                found += [int(child) for child in listed.read().split()]
+        return found
+    except (OSError, ValueError):
+        return None
+
+
+def _unreadable(pid: int, wanted: str, proc_root: str, uid: int, budget: list[int], read: dict) -> bool:
+    """Whether *pid* is a process of *uid*'s (or of an owner that can not be told) whose descriptors can not be read
+    through, or one this reader can not see at all (hidepid=2 hides the person's undumpable processes). The scan's
+    own answer for it (*read*) is used when there is one: a process is never read twice in one lookup."""
+    if pid in read:
+        return read[pid] in (None, UNREAD)
+    owner = _real_uid(os.path.join(proc_root, str(pid)))
+    if owner is None or owner == UNKNOWN_UID:
+        return True   # not there to this reader, or whose it is can not be told
+    if owner != uid:
+        return False  # another user's: not the person's program, never an agent's
+    return _looks_through(os.path.join(proc_root, str(pid)), wanted, budget) in (None, UNREAD)
+
+
+def _an_unreadable_relative(holder: int, wanted: str, proc_root: str, uid: int, budget: list[int], read: dict) -> bool:
+    """Whether the one readable *holder*'s parent or a child of it can not be read (review C1 of the positive placement).
+
+    WHY these two and nothing else: a socket reaches a second process by inheritance, so an agent outside the sandbox
+    can start an undumpable process detached (``systemd-run --user``, ``setsid``), have it open the connection and
+    then start the real browser as its child, which inherits the socket: the browser is then the one readable holder
+    while the agent writes on the connection. The holder's parent and children are where such a copy sits; any
+    other unreadable process (gpg-agent, the login's ssh-agent, a process in the same cgroup) stays ignored. The
+    one parent accepted while unreadable is the person's own service manager (:func:`users_own_manager`), the parent
+    of every program GNOME starts. Anything that can not be read here (the parent's stat, a children list) is
+    could-not-tell."""
+    parent = _ppid(holder, proc_root)
+    if parent is None:
+        return True
+    if parent > 1 and _unreadable(parent, wanted, proc_root, uid, budget, read) and not users_own_manager(parent, uid, proc_root):
+        return True
+    children = _children(holder, proc_root)
+    return children is None or any(_unreadable(child, wanted, proc_root, uid, budget, read) for child in children)
 
 
 def connection_owner(client_port: int, server_port: int, proc_root: str = PROC_ROOT, uid: int | None = None) -> int | None:

@@ -303,11 +303,12 @@ def test_an_undumpable_process_that_could_not_share_the_socket_does_not_hide_the
 
 
 @pytest.mark.parametrize("relation", ["ancestor", "descendant", "same cgroup", "cgroup unreadable"])
-def test_an_undumpable_process_that_could_share_the_socket_does_not_hide_the_readable_holder(tmp_path, monkeypatch, relation):
-    """Positive placement: an undumpable process related to the browser (its ancestor, its child, in its cgroup, or
-    with no cgroup to read) is ignored, and the browser, the one readable holder, is named. What this gives up,
-    stated (security review): an agent's undumpable process sharing the browser's connection is not seen; only an
-    agent outside Blackbox's sandbox can do that, and pairing by a typed code is its fix (BB-LINUX-113)."""
+def test_an_undumpable_parent_or_child_is_could_not_tell_and_any_other_is_ignored(tmp_path, monkeypatch, relation):
+    """Positive placement with its one exception (review C1): an undumpable PARENT or CHILD of the one readable holder
+    is where an inherited copy of the connection sits, so the answer is could-not-tell; an undumpable process merely
+    in the browser's cgroup, or with no cgroup to read, is ignored and the browser is named. What this gives up,
+    stated: an agent's undumpable process sharing the connection but neither (through a parent that exited, or an
+    SCM_RIGHTS message) is not seen; only an agent outside Blackbox's sandbox can do that (BB-LINUX-113)."""
     monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
     other = "/user.slice/user-1000.slice/user@1000.service/app.slice/other.scope"
     if relation == "ancestor":
@@ -323,7 +324,7 @@ def test_an_undumpable_process_that_could_share_the_socket_does_not_hide_the_rea
         _family(tmp_path, 300, 1, BROWSER_SCOPE, ["socket:[555]"])
         _family(tmp_path, 301, 1, other)
         (tmp_path / "301" / "cgroup").unlink()
-    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 300, relation
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == (None if relation in ("ancestor", "descendant") else 300), relation
 
 
 def _root(root, pid: int, parent: int, command: bytes, cgroup: str = "/system.slice/ssh.service") -> None:
@@ -361,10 +362,11 @@ def test_the_persons_ssh_session_the_dashboard_and_sd_pam_do_not_hide_the_asker(
 
 
 @pytest.mark.parametrize("parent", ["init", "cron", "a title the person set"])
-def test_an_unreadable_ancestor_of_any_parent_does_not_hide_the_readable_holder(tmp_path, monkeypatch, parent):
-    """An undumpable ancestor orphaned to init, run from the person's crontab, or under a parent that only calls
-    itself sshd: under positive placement it is ignored whatever its parent, and the asker, the one readable holder,
-    is named (no rule tells the sshd session apart any more)."""
+def test_an_unreadable_parent_under_any_parent_makes_it_could_not_tell(tmp_path, monkeypatch, parent):
+    """An undumpable PARENT of the asker, orphaned to init, run from the person's crontab, or under a parent that
+    only calls itself sshd, could have made the connection and started the asker with it (review C1 of the positive
+    placement): could-not-tell. The person's own sshd session is the asker's grandparent (its shell between), so a
+    real ssh login still names the asker (the ssh session test above)."""
     monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
     if parent == "init":
         _family(tmp_path, 1393, 1, SESSION)
@@ -376,7 +378,7 @@ def test_an_unreadable_ancestor_of_any_parent_does_not_hide_the_readable_holder(
         (tmp_path / "1380" / "cmdline").write_bytes(b"sshd: admin [priv]\x00")
         _family(tmp_path, 1393, 1380, SESSION)
     _family(tmp_path, 1400, 1393, SESSION, ["socket:[555]"])
-    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 1400, parent
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None, parent
 
 
 def test_the_sender_fast_path_reads_only_the_runners_own_descriptors(tmp_path, monkeypatch):
@@ -507,7 +509,8 @@ def test_pairing_on_a_server_answers_the_same_whatever_proc_hides(tmp_path, monk
             if (tmp_path / str(pid)).exists():
                 (tmp_path / str(pid)).chmod(0o755)
     # Positive placement: whatever /proc hides, the hidden and unreadable processes (the person's undumpable ones,
-    # the sshd session, other users') are ignored, never a reason not to name the one readable holder.
-    assert owner == asker
+    # the sshd session, other users') are ignored, never a reason not to name the one readable holder; but an
+    # undumpable PARENT of it is where an inherited copy sits (review C1), whatever /proc hides: could-not-tell.
+    assert owner == (None if layout == "undumpable parent" else asker)
 
 
