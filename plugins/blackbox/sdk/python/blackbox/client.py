@@ -43,11 +43,9 @@ retryable way; a change and a ``check()`` never are. Each retry waits what the e
 from __future__ import annotations
 
 import contextlib
-import contextvars
 import logging
 import os
 import threading
-import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterator, Literal, Mapping, Optional, overload
@@ -56,7 +54,7 @@ from . import discovery, errors, events, namespaces
 from ._engine_floor import API, HEALTH_PATH, MIN_ENGINE_VERSION, check_version, read_health
 from .errors import MAX_BACKOFF
 from .models import Health, Verdict
-from .transport import IDEMPOTENCY_KEY_HEADER, Answer, OwnerProof, Transport
+from .transport import _CHANGE_KEY, IDEMPOTENCY_KEY_HEADER, Answer, OwnerProof, Transport, new_idempotency_key
 
 if TYPE_CHECKING:
     from .agent import Agent
@@ -89,15 +87,6 @@ class ClientOptions:
             raise ValueError("on_unavailable is 'allow' or 'block'")
         if self.timeout <= 0 or self.read_retries < 0 or self.retry_backoff < 0 or self.retry_budget < 0:
             raise ValueError("timeout must be positive; read_retries, retry_backoff and retry_budget not negative")
-
-
-#: The key every change sent inside ``idempotency_key()`` carries (None outside: each change gets a key of its own).
-_CHANGE_KEY: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("blackbox_change_key", default=None)
-
-
-def new_idempotency_key() -> str:
-    """A fresh key for one change (a random UUID's 32 hex digits)."""
-    return uuid.uuid4().hex
 
 
 class _Link:

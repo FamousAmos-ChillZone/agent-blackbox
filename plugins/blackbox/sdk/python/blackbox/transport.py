@@ -24,6 +24,7 @@ proxy settings and follows no redirect, and only it lets the proof and the reque
 
 from __future__ import annotations
 
+import contextvars
 import email.utils
 import errno
 import http.client
@@ -32,6 +33,7 @@ import math
 import re
 import socket
 import time
+import uuid
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 from urllib.parse import urlencode
@@ -58,6 +60,14 @@ RETRY_AFTER_HEADER = "Retry-After"
 IDEMPOTENCY_KEY_HEADER, REPLAYED_HEADER = "Idempotency-Key", "Idempotent-Replayed"
 #: The longest wait a Retry-After is read as (a day): a larger or malformed value is no wait named.
 MAX_RETRY_AFTER = 86_400
+#: The key every change sent inside a client's ``idempotency_key()`` carries (None outside: each change gets its own).
+_CHANGE_KEY: contextvars.ContextVar[Optional[str]] = contextvars.ContextVar("blackbox_change_key", default=None)
+
+
+def new_idempotency_key() -> str:
+    """A fresh key for one change (a random UUID's 32 hex digits), sent as :data:`IDEMPOTENCY_KEY_HEADER`."""
+    return uuid.uuid4().hex
+
 #: Asked first on every connection; from the generated route table, like every other path (S1).
 HEALTH_PATH = next(route.path for route in ROUTES if route.operation == "health.get")
 #: Connect errors that mean nothing can be reached on the port (as good as refused).
@@ -225,4 +235,4 @@ def retry_after(value: Optional[str], *, now: Optional[float] = None) -> Optiona
 
 
 __all__ = ["CLIENT_HEADER", "CLIENT_HEADERS", "HELD", "LOOPBACK_HOSTS", "MAX_ANSWER_BYTES", "TOKEN_HEADER", "VERSION", "Answer", "OwnerProof", "Transport",
-           "retry_after"]
+           "new_idempotency_key", "retry_after"]
