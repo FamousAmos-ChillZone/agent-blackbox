@@ -25,19 +25,28 @@ type MacCode = typeof import("./platform/macos.ts");
 const osCode: { linux?: LinuxCode; darwin?: MacCode } = {};
 
 /**
- * Loads the OS code for *platform* (a `process.platform` value): this machine's is loaded with this module, another's
- * only when asked (a test that proves as another OS awaits it first). Nothing for an OS with none (Windows).
+ * Loads the OS code for *platform* (a `process.platform` value; this machine's by default). Nothing for an OS with none
+ * (Windows), and nothing when this copy does not hold it. `connect()` awaits this machine's, and so does the OpenClaw
+ * plugin before its first proof. The load also starts when this module loads, without waiting for it. A proof whose
+ * code is not loaded yet answers "could-not-tell" (`proveListener`), so a caller that proves right after importing the
+ * module awaits this first. A test that proves as another OS awaits that OS's.
  *
  * WHY loaded by name and never imported at the top: an install copies only its own OS's files (the plugin's
- * `kernel.os_layout`), so a static import of another OS's file breaks the whole client on every install
- *. The Python client's twin is `platform.for_platform`.
+ * `kernel.os_layout`), so a static import of another OS's file breaks the whole client on every install. WHY never
+ * awaited at the module's top level: a TypeScript plugin host may load the OpenClaw bundle with jiti's synchronous
+ * require, where a top-level await is a syntax error and the whole plugin would fail to load. The Python client's twin
+ * is `platform.for_platform`.
  */
-export async function loadPlatformCode(platform: string): Promise<void> {
-  if (platform === "linux") osCode.linux ??= await import("./platform/linux.ts");
-  else if (platform === "darwin") osCode.darwin ??= await import("./platform/macos.ts");
+export async function loadPlatformCode(platform: string = process.platform): Promise<void> {
+  try {
+    if (platform === "linux") osCode.linux ??= await import("./platform/linux.ts");
+    else if (platform === "darwin") osCode.darwin ??= await import("./platform/macos.ts");
+  } catch {
+    // Not in this copy (another OS's code): its proofs can not tell.
+  }
 }
 
-await loadPlatformCode(process.platform);
+void loadPlatformCode();   // started now, never awaited here (see above)
 
 export type ListenerProof = "proven" | "not-ours" | "could-not-tell" | "unchecked";
 /** How much later than its record the listener may have started (the record is written right after the bind). */
@@ -143,6 +152,11 @@ function proveOnLinux(port: number, record: Recorded, root?: string): ListenerPr
   return startHolds(record, linux.startedAt(owner, root), linux.startTicks(owner, root));
 }
 
+/**
+ * Whether the process listening on *port* is the engine recorded in *home* (module doc). Synchronous: the OS code it
+ * asks must already be loaded. `connect()` loads it, or await `loadPlatformCode()` first; until then the answer is
+ * "could-not-tell".
+ */
 export function proveListener(port: number, home: string | null = null, platform: string = process.platform,
                               env: NodeJS.ProcessEnv = process.env, root?: string,
                               now: () => number = Date.now): ListenerProof {

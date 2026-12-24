@@ -27,6 +27,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 from typing import Callable, Literal, Mapping, Optional, Sequence
 
 from . import discovery, errors
@@ -109,8 +110,19 @@ def _start_holds(record: _Recorded, unix_start: Optional[float], os_start: Optio
     return "proven" if os_start == record.dashboard_start else "not-ours"   # unreadable or another: reused
 
 
+def _os_code(sys_platform: str) -> Optional[ModuleType]:
+    """*sys_platform*'s OS code, None when this copy does not hold it: an install keeps only its own OS's, so a proof
+    as another OS has no code to ask and can not tell (the TypeScript client answers alike)."""
+    try:
+        return for_platform(sys_platform)
+    except ModuleNotFoundError:
+        return None
+
+
 def _prove_on_mac(port: int, record: _Recorded, now: Callable[[], float]) -> ListenerProof:
-    macos = for_platform("darwin")
+    macos = _os_code("darwin")
+    if macos is None:
+        return "could-not-tell"
     if not macos.lookup_installed(record.home):
         return "could-not-tell"   # U4: no lookup to ask is no proof, never "unchecked"
     # WHY kept, and keyed so: while the recorded listener runs it holds the port, so nothing else can take it; a new
@@ -135,7 +147,9 @@ def _prove_on_mac(port: int, record: _Recorded, now: Callable[[], float]) -> Lis
 
 
 def _prove_on_linux(port: int, record: _Recorded, root: Optional[str]) -> ListenerProof:
-    linux = for_platform("linux")
+    linux = _os_code("linux")
+    if linux is None:
+        return "could-not-tell"
     root = linux.PROC_ROOT if root is None else root
     owner = linux.listening_owner(port, root)
     if owner is None:
