@@ -171,3 +171,36 @@ def test_the_typescript_client_records_why_it_is_not_connected():
       await engine.close();
     """)
     assert seen == {"up": "", "starting": "starting", "down": "not running", "lost": "connection lost"}, seen
+
+
+def test_the_python_clients_reason_follows_a_later_call_that_can_not_connect():
+    """The reason is never stale (the code review): connected while the engine was starting, then the engine is gone
+    when the next call tries: the reason is what that call met."""
+    with FakeEngine() as engine:
+        engine.fail_next("health.get", times=STARTING_READS, status=503, retry_after=1, code="engine_starting")
+        bb = blackbox.connect(home=engine.home, read_retries=0)
+        assert bb.why_not_running == "starting"
+        engine.stop()
+        with pytest.raises(errors.EngineNotRunning):
+            bb.findings.recent()
+        assert bb.why_not_running == "not running"
+
+
+def test_the_typescript_clients_reason_follows_a_later_call_that_can_not_connect():
+    seen = _node(f"""
+      const {{ FakeEngine }} = await import({json.dumps(TS_TESTING)});
+      const engine = await FakeEngine.start();
+      engine.failNext("health.get", {STARTING_READS}, 503, 1, "engine_starting");
+      const bb = await engine.connect({{ readRetries: 0 }});
+      const first = bb.whyNotRunning;
+      await engine.stop();
+      try {{ await bb.findings.recent(); }} catch {{}}
+      console.log(JSON.stringify({{ first, then: bb.whyNotRunning }}));
+      await engine.close();
+    """)
+    assert seen == {"first": "starting", "then": "not running"}, seen
+
+
+def test_the_reasons_map_is_read_only():
+    with pytest.raises(TypeError):
+        errors.NOT_CONNECTED_WHY[errors.EngineNotRunning] = "something else"
