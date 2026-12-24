@@ -202,10 +202,13 @@ def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
     an attack surface and every login carries more of them. One exception
     (review C1): an unreadable PARENT or CHILD of the one readable holder is where an inherited copy of the connection
     sits, so it makes the answer could-not-tell (:func:`_an_unreadable_relative`), the person's own service manager
-    as the parent excepted. What this leaves, stated: an unreadable process holding a copy of the connection that is
-    neither (inherited through a parent that exited, or taken back from an SCM_RIGHTS message) is not seen; an agent
-    can reach that only outside Blackbox's sandbox, and the fix for it is pairing proven by a code the person types
-    (BB-LINUX-113). With no readable holder the answer is could-not-tell: the v1 scope then answers UNIDENTIFIED with
+    as the parent excepted. What this leaves, stated (the accepted residual, DEC-395): a copy of the
+    browser's connection held by an unsandboxed agent's process that is neither its parent nor its child is not
+    seen. Two ways get there: a DOUBLE FORK (the agent's undumpable process opens the connection, forks a middle
+    process that starts the browser and exits, so the browser is reparented and the agent's process is no longer its
+    parent), or an SCM_RIGHTS message (the copy sent to, or taken back by, a process of the agent's). An agent
+    inside Blackbox's sandbox can do neither to a browser outside it; the fix is pairing proven by a code the person
+    types (BB-LINUX-113). With no readable holder the answer is could-not-tell: the v1 scope then answers UNIDENTIFIED with
     a HIGH finding when the owner key was used. The root helper, which could read every process, is not asked: it
     has no such query yet (DEC-393 and its successor).
 
