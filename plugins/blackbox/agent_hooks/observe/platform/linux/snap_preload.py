@@ -20,6 +20,15 @@ and each condition is held by root or the kernel:
 
 A bare name (``libmozsandbox.so``, which Firefox's content processes add) is looked up along library paths
 the caller can set, so it is never accepted; nor is ``LD_AUDIT``.
+
+``LD_LIBRARY_PATH`` (follow-up (a)): it makes a program load a library from the folders it names before the
+system's, so it is injection too, and the snap's launcher sets it on every start (the snap's own library
+folders, and snapd's ``/var/lib/snapd/lib/gl`` and kin for the host's graphics drivers). It is the package's
+own only when the browser is a snap in this user namespace (as above) and every entry is a folder either
+under the snap's own folder on a read-only squashfs mount, or one of :data:`SNAPD_LIBRARY_FOLDERS` reached
+through folders that are all root's and writable by no one else; an empty entry (ld.so reads it as the
+working folder), a relative one, ``..`` or any ``$`` refuses. A folder that is not there can not be made by
+the person in either place, so it is no way in.
 """
 
 from __future__ import annotations
@@ -30,8 +39,11 @@ import re
 import stat
 
 PROC_ROOT = "/proc"
-#: The variable a snap's launcher sets; LD_AUDIT is never accepted.
+#: The variables a snap's launcher sets; LD_AUDIT is never accepted.
 PRELOAD = "LD_PRELOAD"
+LIBRARY_PATH = "LD_LIBRARY_PATH"
+#: snapd's own folders of the host's graphics libraries, which a snap's launcher puts first in LD_LIBRARY_PATH.
+SNAPD_LIBRARY_FOLDERS = ("/var/lib/snapd/lib/gl", "/var/lib/snapd/lib/gl32", "/var/lib/snapd/lib/glvnd", "/var/lib/snapd/lib/vulkan")
 #: A snap's program: ``/snap/<name>/<revision>/…`` (a store revision, or ``x<n>`` for one installed by hand).
 _SNAP_PROGRAM = re.compile(r"^(/snap/[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:_[a-z0-9]{1,10})?/x?\d+)/")
 #: The only variable ld.so fills in that an accepted entry may hold.
@@ -112,18 +124,72 @@ def _expansions(entry: str) -> list[str]:
     return [entry.replace(token, folder) for folder in _LIB_FOLDERS]
 
 
+def _held_by_root(root: str, path: str) -> bool:
+    """Whether every folder of *path* that exists, looked up under the process's *root*, is a folder owned by root
+    that no one else may write, reached with no symbolic link (the first one missing ends the walk: under a
+    folder like that, no one else can make it)."""
+    current = root
+    for part in [part for part in path.split("/") if part]:
+        current = os.path.join(current, part)
+        try:
+            found = os.lstat(current)
+        except FileNotFoundError:
+            return True
+        except OSError:
+            return False
+        if not stat.S_ISDIR(found.st_mode) or found.st_uid != PACKAGE_OWNER or found.st_mode & 0o022:
+            return False
+    return True
+
+
+def _library_path(value: str, folder: str, mounts: list[tuple[str, str, set[str]]], root: str) -> bool:
+    """Whether every entry of LD_LIBRARY_PATH *value* is the snap's own (module doc)."""
+    for entry in re.split(r"[:;]", value):
+        if not entry.startswith("/") or "$" in entry or ".." in entry.split("/"):
+            return False
+        if entry.rstrip("/") in SNAPD_LIBRARY_FOLDERS:
+            owned = _held_by_root(root, entry)
+        else:
+            in_the_snap = entry.startswith(folder) or entry.rstrip("/") + "/" == folder
+            owned = in_the_snap and _read_only_package(entry.rstrip("/"), mounts) and _root_folder(root, entry) is not False
+        if not owned:
+            return False
+    return True
+
+
+def _root_folder(root: str, path: str) -> bool | None:
+    """Whether *path* under the process's *root* is a folder reached with no symbolic link; None when it is not there."""
+    current = root
+    for part in [part for part in path.split("/") if part]:
+        current = os.path.join(current, part)
+        try:
+            found = os.lstat(current)
+        except FileNotFoundError:
+            return None
+        except OSError:
+            return False
+        if stat.S_ISLNK(found.st_mode):
+            return False
+    return stat.S_ISDIR(found.st_mode)
+
+
 def package_preload(pid: int, name: str, value: str, proc_root: str = PROC_ROOT) -> bool:
-    """Whether *value* of *name* in process *pid* is a preload its own snap package set (module doc)."""
-    if name != PRELOAD or not value:
+    """Whether *value* of loader variable *name* (LD_PRELOAD or LD_LIBRARY_PATH) in process *pid* is what its own
+    snap package set (module doc)."""
+    if name not in (PRELOAD, LIBRARY_PATH) or not value:
         return False
     own_users = _link(os.path.join(proc_root, "self", "ns", "user"))
     if not own_users or _link(os.path.join(proc_root, str(pid), "ns", "user")) != own_users:
         return False
     package = _SNAP_PROGRAM.match(_link(os.path.join(proc_root, str(pid), "exe")))
-    entries = [entry for entry in re.split(r"[:\s]+", value) if entry]
-    if not package or not entries:
+    if not package:
         return False
     folder, mounts, root = package.group(1) + "/", _mounts(pid, proc_root), os.path.join(proc_root, str(pid), "root")
+    if name == LIBRARY_PATH:
+        return _library_path(value, folder, mounts, root)
+    entries = [entry for entry in re.split(r"[:\s]+", value) if entry]
+    if not entries:
+        return False
     present = False
     for entry in entries:
         paths = _expansions(entry)
@@ -137,4 +203,4 @@ def package_preload(pid: int, name: str, value: str, proc_root: str = PROC_ROOT)
     return present
 
 
-__all__ = ["PACKAGE_OWNER", "PRELOAD", "SNAP_FILESYSTEM", "package_preload"]
+__all__ = ["LIBRARY_PATH", "PACKAGE_OWNER", "PRELOAD", "SNAPD_LIBRARY_FOLDERS", "SNAP_FILESYSTEM", "package_preload"]

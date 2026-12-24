@@ -26,6 +26,7 @@ Contracts:
 from __future__ import annotations
 
 import os
+import shutil
 
 import pytest
 
@@ -391,3 +392,74 @@ def test_a_parent_chain_that_loops_is_could_not_tell_and_never_hangs(lookup):
     walker.start()
     walker.join(timeout=20)
     assert answer == [None], "the walk did not end" if not answer else answer
+
+
+# --- LD_LIBRARY_PATH: injection, but the snap's own is the package's (follow-up a) ---------------------------
+
+#: The snap launcher's value on the test droplet (firefox rev 9387, x86_64), renumbered to the fixture's revision.
+SNAP_LIBRARY_PATH = ("/var/lib/snapd/lib/gl:/var/lib/snapd/lib/gl32:/snap/firefox/9387/usr/lib:/snap/firefox/9387/usr/lib/x86_64-linux-gnu:"
+                     "/snap/firefox/9387/gpu-2604/mesa-2604/usr/lib/x86_64-linux-gnu:/snap/firefox/9387/gpu-2604/mesa-2604/usr/lib/x86_64-linux-gnu/dri:"
+                     "/snap/firefox/9387/gnome-platform/usr/lib/x86_64-linux-gnu:/snap/firefox/9387/gnome-platform/usr/lib").replace("9387", "9383")
+
+
+@pytest.fixture
+def library_folders(browser):
+    """The folders the snap's LD_LIBRARY_PATH names, as the browser sees them: snapd's (root's, 0755) and the snap's."""
+    root = browser / "1600" / "root"
+    for entry in SNAP_LIBRARY_PATH.split(":"):
+        (root / entry.lstrip("/")).mkdir(parents=True, exist_ok=True)
+    for folder in ("var", "var/lib", "var/lib/snapd", "var/lib/snapd/lib", "var/lib/snapd/lib/gl", "var/lib/snapd/lib/gl32"):
+        os.chmod(root / folder, 0o755)
+    return browser
+
+
+def test_the_snaps_own_library_path_is_the_packages(library_folders):
+    assert _judged(library_folders, SNAP_LIBRARY_PATH, "LD_LIBRARY_PATH")
+    assert _judged(library_folders, "/snap/firefox/9383/usr/lib/not-there", "LD_LIBRARY_PATH"), "a missing folder on read-only squashfs"
+
+
+@pytest.mark.parametrize("value", [
+    "/home/person/.local/lib",                                   # the person's home
+    SNAP_LIBRARY_PATH + ":/tmp/x",                              # the snap's, plus one of an agent's
+    SNAP_LIBRARY_PATH + "::",                                   # an empty entry: the working folder
+    "usr/lib",                                                   # relative
+    "/snap/firefox/9383/usr/lib/../../../../home/person",
+    "$ORIGIN/lib",
+    "/snap/chromium/3000/usr/lib",                              # another snap
+])
+def test_any_other_library_path_still_refuses(library_folders, value):
+    assert not _judged(library_folders, value, "LD_LIBRARY_PATH"), value
+
+
+#: Each way snapd's own graphics folder can stop being root's alone: (browser's /proc) -> None.
+SNAPD_FOLDER_NOT_ROOTS = {
+    "writable by its group": lambda proc: os.chmod(proc / "1600" / "root" / "var/lib/snapd/lib/gl", 0o775),
+    "a link": lambda proc: (shutil.rmtree(proc / "1600" / "root" / "var/lib/snapd/lib/gl"),
+                            os.symlink("/home/person/gl", proc / "1600" / "root" / "var/lib/snapd/lib/gl")),
+    "a writable folder above it": lambda proc: os.chmod(proc / "1600" / "root" / "var/lib", 0o777),
+}
+
+
+@pytest.mark.parametrize("change", sorted(SNAPD_FOLDER_NOT_ROOTS))
+def test_snapds_folder_that_someone_else_can_change_refuses(library_folders, change):
+    SNAPD_FOLDER_NOT_ROOTS[change](library_folders)
+    assert not _judged(library_folders, SNAP_LIBRARY_PATH, "LD_LIBRARY_PATH"), change
+
+
+def test_a_library_path_on_a_program_that_is_no_snap_refuses(library_folders):
+    _replace_link(library_folders / "1600" / "exe", "/usr/lib/firefox/firefox")
+    assert not _judged(library_folders, SNAP_LIBRARY_PATH, "LD_LIBRARY_PATH")
+
+
+def test_pairing_reads_a_library_path_as_injection_but_not_the_snaps_own(library_folders, monkeypatch):
+    """(a), red on the base: a browser started with LD_LIBRARY_PATH naming the person's home folder paired; the
+    snap's own value with its own preload still pairs."""
+    carried = {"LD_PRELOAD": SNAP_PRELOAD, "LD_LIBRARY_PATH": SNAP_LIBRARY_PATH}
+    monkeypatch.setattr(asker.platform, "process_variable", lambda pid, name: carried.get(name, ""))
+    monkeypatch.setattr(asker, "_set_by_login_session", lambda pid, name, value: False)
+    monkeypatch.setattr(asker.platform, "package_preload",
+                        lambda pid, name, value: preload.package_preload(pid, name, value, proc_root=str(library_folders)), raising=False)
+    command = [f"{REVISION}/usr/lib/firefox/firefox"]
+    assert asker.automation_of([1600], command) == ""
+    carried["LD_LIBRARY_PATH"] = "/home/person/.local/lib"
+    assert asker.automation_of([1600], command) == "LD_LIBRARY_PATH"
