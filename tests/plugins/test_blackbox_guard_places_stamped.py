@@ -12,19 +12,11 @@ and is checked once per action.
 from __future__ import annotations
 
 import os
-import statistics
-import time
 
 import pytest
 
 from plugins.blackbox.detection.paths import guard_places
-
-#: A whole action's worth of word checks inside one judgement, the reading checked once: far under this (CPU seconds).
-ONE_ACTION_SECONDS = 0.05
-#: How many times the action is read; the median counts. WHY CPU time and a median: one wall-clock reading on a loaded
-#: bench read 52.7 ms for an action that takes about 10 ms alone, while a reading kept with no record (the 82 ms
-#: judgement BB-151 fixed) is over the bound on every repeat, so the median keeps the bound and drops the load.
-REPEATS = 5
+from plugins.blackbox.kernel.persistence_places import real_places
 
 
 @pytest.fixture
@@ -59,13 +51,26 @@ def test_a_new_hermes_profile_is_guarded_at_once(home):
     assert _reaches(guard_places.STARTS, profile)   # a folder that holds the new plugin folder
 
 
-def test_one_actions_word_checks_read_one_snapshot_cheaply(home):
+def _stamps_taken(monkeypatch, words: list[str]) -> int:
+    """How many stamps of the disk one action checking every one of *words* takes."""
+    taken, stamp = [0], real_places._stamp_now
+
+    def counted(*args, **kwargs):
+        taken[0] += 1
+        return stamp(*args, **kwargs)
+    monkeypatch.setattr(real_places, "_stamp_now", counted)
+    with guard_places.judging(guard_places.STARTS):
+        assert not any(guard_places.reaches(word) for word in words)
+    monkeypatch.setattr(real_places, "_stamp_now", stamp)
+    return taken[0]
+
+
+def test_one_actions_word_checks_read_one_snapshot(home, monkeypatch):
+    """An action of 200 words takes the stamps an action of one word takes: the reading is checked once per action,
+    never once per word. WHY a count, not a time: the word checks cost about 60 us each in CPU, and a loaded bench ran
+    them several times slower in CPU time as well (52.7 ms on the wall clock, 62-69 ms of CPU against a 50 ms bound,
+    for 12 ms alone), while the count does not move with the machine; without the snapshot it grows with every word."""
     words = [str(home / "project" / f"file-{n}.txt") for n in range(200)]
     _reaches(guard_places.STARTS, words[0])
-    took = []
-    for _ in range(REPEATS):
-        started = time.process_time()
-        with guard_places.judging(guard_places.STARTS):
-            assert not any(guard_places.reaches(word) for word in words)
-        took.append(time.process_time() - started)
-    assert statistics.median(took) < ONE_ACTION_SECONDS, f"{statistics.median(took) * 1000:.1f} ms (CPU) for 200 words: {took}"
+    one = _stamps_taken(monkeypatch, words[:1])
+    assert one and _stamps_taken(monkeypatch, words) == one
