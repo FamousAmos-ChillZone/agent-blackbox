@@ -105,13 +105,14 @@ def test_a_hit_found_while_downloading_still_stands(home, monkeypatch):
     assert not answer.known and answer.rules == {key: rule}
 
 
-def test_loaded_is_for_good_and_only_fresh_positive_evidence_holds(home):
+def test_loaded_is_for_good_and_loading_holds_until_a_completion_is_recorded(home):
     assert not first_load.still_loading(GRAPH)                                    # no record: as before
     assert first_load.note(GRAPH, pending=None, held=10) == ""                    # unknown writes nothing
     assert first_load.note(GRAPH, pending=0, held=0) == ""                        # the node has not looked yet
     assert first_load.note(GRAPH, pending=40, held=10, now=1_000.0) == first_load.LOADING
     assert first_load.still_loading(GRAPH, now=1_000.0 + first_load.FRESH_SECONDS - 1)
-    assert not first_load.still_loading(GRAPH, now=1_000.0 + first_load.FRESH_SECONDS + 1)   # nobody watching any more
+    assert first_load.still_loading(GRAPH, now=1_000.0 + first_load.FRESH_SECONDS + 1), (
+        "nobody watching any more is not done (LES-159): the watcher stopped, the download did not finish")
     assert not first_load.still_loading("did:dkg:another/graph", now=1_001.0)
     assert first_load.note(GRAPH, pending=0, held=50, now=2_000.0) == first_load.LOADED
     assert first_load.note(GRAPH, pending=3, held=50, now=2_100.0) == first_load.LOADED      # an update, not a first download
@@ -201,23 +202,46 @@ def test_a_machine_that_loaded_once_is_judged_normally_while_sync_reads_unknown(
         grants.reset()
 
 
-def test_the_fresh_mark_expires_unwatched_and_unknown_holds_it_only_for_a_bounded_time(home):
+def test_the_fresh_mark_holds_unwatched_and_unknown_until_a_completion_is_recorded(home):
+    """The review's residual on BB-PENDING-702925: a loading note older than an hour stopped counting, so a watcher that
+    stopped mid-download let every lookup read "not listed" an hour later though nothing finished. Only a recorded
+    completion ends a first load: the watcher seeing nothing left, or the sync's own finished record."""
     start = 1_000.0
     first_load.mark_fresh(GRAPH, now=start)
-    assert first_load.still_loading(GRAPH, now=start + first_load.FRESH_SECONDS - 1)
-    assert not first_load.still_loading(GRAPH, now=start + first_load.FRESH_SECONDS + 1)          # nobody watching: released
-    # Watched, but the node never states its backlog: kept loading, up to UNKNOWN_HOLD_SECONDS from the mark.
-    first_load.mark_fresh(GRAPH, now=start)
-    late = start + first_load.UNKNOWN_HOLD_SECONDS - first_load.REWRITE_SECONDS
-    for at in (start + first_load.REWRITE_SECONDS, start + first_load.FRESH_SECONDS / 2, late):
-        assert first_load.note(GRAPH, pending=None, held=25, now=at) == first_load.LOADING
-    assert first_load.still_loading(GRAPH, now=late + first_load.FRESH_SECONDS - 1)
-    after = start + first_load.UNKNOWN_HOLD_SECONDS + first_load.REWRITE_SECONDS
-    first_load.note(GRAPH, pending=None, held=25, now=after)                                      # no longer refreshed
-    assert not first_load.still_loading(GRAPH, now=after + first_load.FRESH_SECONDS)
-    # A known backlog is positive evidence and keeps refreshing; the first empty pass loads it for good.
-    assert first_load.note(GRAPH, pending=40, held=25, now=after) == first_load.LOADING
-    assert first_load.note(GRAPH, pending=0, held=2815, now=after + 60) == first_load.LOADED
+    assert first_load.still_loading(GRAPH, now=start + first_load.FRESH_SECONDS + 1)          # nobody watching: held
+    for at in (start + first_load.REWRITE_SECONDS, start + first_load.UNKNOWN_HOLD_SECONDS + first_load.REWRITE_SECONDS):
+        first_load.note(GRAPH, pending=None, held=25, now=at)                                  # the backlog unknown
+    assert first_load.still_loading(GRAPH, now=start + 2 * first_load.UNKNOWN_HOLD_SECONDS)   # unknown is never done
+
+
+def test_the_syncs_own_finished_record_ends_a_first_load_and_an_unfinished_one_never_does(home):
+    from plugins.blackbox.sync import state as sync_state
+    first_load.note(GRAPH, pending=2_739, held=76)
+    sync_state.write("partial", context_graph_id=GRAPH, assets=2_815, committed=76)
+    sync_state.write("done", context_graph_id=GRAPH, assets=2_815, committed=2_000)            # counts say: not all
+    assert first_load.still_loading(GRAPH), "a done record holding 2,000 of 2,815 is no completed download"
+    sync_state.write("done", context_graph_id=GRAPH, assets=2_815, committed=2_815)
+    assert not first_load.still_loading(GRAPH), "the sync's own completion ends the first load"
+
+
+def test_an_install_that_already_finished_a_sync_is_released_on_the_meters_next_beat(home, monkeypatch):
+    """An install from before this rule: its loading note went stale and its sync finished since, before the sync
+    recorded completions. The meter's beat reads the sync's last finished record and records the completion."""
+    import json as _json
+    from plugins.blackbox.sync import state as sync_state
+    first_load.note(GRAPH, pending=40, held=10, now=1_000.0)
+    (home / "authoritative-sync.json").write_text(_json.dumps(
+        {"status": "done", "context_graph_id": GRAPH, "updated_at": 5_000.0, "finished_at": 5_000.0, "pid": 1}),
+        encoding="utf-8")
+    assert sync_state.finished_at(sync_state.read_for_graph(GRAPH)) == 5_000.0
+    assert first_load.still_loading(GRAPH, now=9_000.0)
+    totals = ruleset.DownloadTotals(assets=565, triples=9_000_000)
+    monkeypatch.setattr(ruleset, "verified_download_totals", lambda client, cg, timeout=None: totals)
+    monkeypatch.setattr(ruleset, "verified_progress", lambda cg: None)
+    monkeypatch.setattr(the_meter, "read_recovery_backlog", lambda dkg_home, cg: None)   # the node says nothing
+    cfg = SimpleNamespace(context_graph_id=GRAPH, dkg_url="http://127.0.0.1:9320", dkg_home=str(home))
+    the_meter.read_sync_meter(cfg, node_reachable=True, verified_rules=0)
+    assert not first_load.still_loading(GRAPH), "a sync that finished after the note began is a recorded completion"
 
 
 def test_status_says_the_first_download_is_not_complete_instead_of_live(home, monkeypatch):
