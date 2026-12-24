@@ -16,13 +16,17 @@
  * folder others can write lets them swap what is inside), for a venv's `pyvenv.cfg` (`-I -S` does not stop Python
  * reading it), and for the interpreter's binary itself: it must hash as the install recorded it
  * (`interpreter_hashes`, the hook runner's own record). A root-owned sticky folder (`/tmp`) is the one shared folder
- * allowed above them: nobody else can replace what is in it. The Python client's `platform/macos.py` alike.
+ * allowed above them: nobody else can replace what is in it. A group write counts as nobody else's only when the group
+ * is this user's own private group, as Ubuntu's umask 002 leaves the person's folders (`owner_group.ts`). The Python
+ * client's `platform/macos.py` alike.
  */
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+
+import { ACCOUNT_FILES, type AccountFiles, personalGroup } from "./owner_group.ts";
 
 /** How long one lookup may take (it lists this user's processes' sockets: a few milliseconds, plus Python's start). */
 export const LOOKUP_TIMEOUT_MS = 2000;
@@ -71,21 +75,28 @@ function hashMatches(interpreter: string, want: string): boolean {
   }
 }
 
+/** Whether only this user (or root) may write what *found* describes: no group or other write, or a group write by
+ * this user's own private group on a file of theirs (`owner_group.ts`: Ubuntu's umask 002). */
+function writableOnlyByOwner(found: fs.Stats, files: AccountFiles): boolean {
+  if ((found.mode & 0o022) === 0) return true;
+  return (found.mode & 0o002) === 0 && found.uid === process.getuid?.() && personalGroup(found.gid, files);
+}
+
 /** A folder above a trusted file: this user's or root's and nobody else may write it, or root's sticky one. */
-function safeFolder(folder: string): boolean {
+function safeFolder(folder: string, files: AccountFiles): boolean {
   try {
     const found = fs.statSync(folder);
     const owner = found.uid === process.getuid?.() || found.uid === 0;
-    return owner && ((found.mode & 0o022) === 0 || (found.uid === 0 && (found.mode & 0o1000) !== 0));
+    return owner && (writableOnlyByOwner(found, files) || (found.uid === 0 && (found.mode & 0o1000) !== 0));
   } catch {
     return false;
   }
 }
 
 /** Every folder above *file*, up to the root, is a safe one. */
-function chainSafe(file: string): boolean {
+function chainSafe(file: string, files: AccountFiles): boolean {
   for (let folder = path.dirname(path.resolve(file)); ; folder = path.dirname(folder)) {
-    if (!safeFolder(folder)) return false;
+    if (!safeFolder(folder, files)) return false;
     if (path.dirname(folder) === folder) return true;
   }
 }
@@ -101,7 +112,7 @@ function lexists(file: string): boolean {
 }
 
 /** The interpreter, its link's folders and its binary's folders, a venv's pyvenv.cfg, and its binary's hash. */
-function interpreterTrusted(interpreter: string, want: string): boolean {
+function interpreterTrusted(interpreter: string, want: string, files: AccountFiles): boolean {
   let real: string;
   try {
     real = fs.realpathSync(interpreter);
@@ -109,15 +120,16 @@ function interpreterTrusted(interpreter: string, want: string): boolean {
     return false;
   }
   const configs = [path.join(path.dirname(interpreter), "pyvenv.cfg"), path.join(path.dirname(path.dirname(interpreter)), "pyvenv.cfg")];
-  return onlyOurs(interpreter) && chainSafe(interpreter) && chainSafe(real)
-    && configs.every((config) => !lexists(config) || onlyOurs(config)) && hashMatches(interpreter, want);
+  return onlyOurs(interpreter, files) && chainSafe(interpreter, files) && chainSafe(real, files)
+    && configs.every((config) => !lexists(config) || onlyOurs(config, files)) && hashMatches(interpreter, want);
 }
 
-/** Whether *file* (followed through links) belongs to this user or root and no group or other may write it. */
-function onlyOurs(file: string): boolean {
+/** Whether *file* (followed through links) belongs to this user or root and no group or other may write it (but this
+ * user's own private group: `writableOnlyByOwner`). */
+function onlyOurs(file: string, files: AccountFiles): boolean {
   try {
     const found = fs.statSync(file);
-    return (found.uid === process.getuid?.() || found.uid === 0) && (found.mode & 0o022) === 0;
+    return (found.uid === process.getuid?.() || found.uid === 0) && writableOnlyByOwner(found, files);
   } catch {
     return false;
   }
@@ -125,12 +137,12 @@ function onlyOurs(file: string): boolean {
 
 /** Whether this home has the hook runner's lookup and an interpreter recorded to run it, all of them files only this
  * user or root can change (module doc). */
-export function lookupInstalled(home: string): boolean {
+export function lookupInstalled(home: string, files: AccountFiles = ACCOUNT_FILES): boolean {
   const folder = path.join(home, "agent-hooks");
   const interpreter = recordedInterpreter(folder);
   return !!interpreter && fs.existsSync(path.join(folder, LOOKUP_FILE))
-    && [folder, path.join(folder, LOOKUP_FILE), path.join(folder, RECORD_FILE)].every(onlyOurs)
-    && chainSafe(path.join(folder, LOOKUP_FILE)) && interpreterTrusted(interpreter, recordedHash(folder, interpreter));
+    && [folder, path.join(folder, LOOKUP_FILE), path.join(folder, RECORD_FILE)].every((each) => onlyOurs(each, files))
+    && chainSafe(path.join(folder, LOOKUP_FILE), files) && interpreterTrusted(interpreter, recordedHash(folder, interpreter), files);
 }
 
 /** The lookup's answer for *args*: the last line it printed, parsed as JSON; null when it is not installed as

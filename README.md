@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,108 Python files, 166,053 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
+1,109 Python files, 166,132 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -939,7 +939,7 @@ plugins/blackbox/
 | `engine/` | 66 | 9,766 | `██████` |
 | `ruleset/` | 48 | 8,965 | `██████` |
 | `dashboard/` | 69 | 8,520 | `██████` |
-| `sdk/` | 61 | 8,081 | `█████` |
+| `sdk/` | 62 | 8,160 | `█████` |
 | `sync/` | 42 | 7,258 | `█████` |
 | `setup/` | 22 | 3,055 | `██` |
 | `guard/` | 20 | 2,802 | `██` |
@@ -2163,7 +2163,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 61 files · 8,081 lines</summary>
+<summary><b><code>sdk/</code></b> · 62 files · 8,160 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2216,6 +2216,7 @@ Click a module to open its file list.
 | `python/blackbox/platform/__init__.py` | The listener proof's OS code (``blackbox.listener``): who listens on a port and when it started, one module per OS |
 | `python/blackbox/platform/linux.py` | Who listens on a loopback TCP port, on Linux: the Python twin of the TypeScript client's ``src/platform/linux.ts`` |
 | `python/blackbox/platform/macos.py` | macOS: who listens on a port and when it started, asked of the hook runner's own lookup, as the TypeScript client's |
+| `python/blackbox/platform/owner_group.py` | Whether a group is the person's own user-private group: the one group a file of theirs may be writable by and still |
 | `python/blackbox/proof.py` | The engine's proof that it is the engine the record names, and the credential the client sends after it |
 | `python/blackbox/routes.py` | The v1 routes as the client knows them: each operation's method, path, scopes and whether it changes |
 | `python/blackbox/testing/__init__.py` | ``FakeEngine``: a test engine for the SDK's own tests and for developers' tests — no Blackbox install |
