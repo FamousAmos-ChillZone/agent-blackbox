@@ -178,25 +178,6 @@ const PAIRINGREQUEST_FIELDS = [
 export function decodePairingRequest(body) {
     return decodeWith(body, "PairingRequest", PAIRINGREQUEST_FIELDS);
 }
-const PERMISSION_FIELDS = [
-    ["capability", null],
-    ["mode", null],
-    ["agent", () => null],
-    ["project", () => null],
-];
-export function decodePermission(body) {
-    return decodeWith(body, "Permission", PERMISSION_FIELDS);
-}
-const PERMISSIONCHANGE_FIELDS = [
-    ["capability", null],
-    ["mode", null],
-    ["agents", () => []],
-    ["project", () => null],
-    ["ports", () => []],
-];
-export function decodePermissionChange(body) {
-    return decodeWith(body, "PermissionChange", PERMISSIONCHANGE_FIELDS);
-}
 const SHIELDROW_FIELDS = [
     ["icon", () => ""],
     ["state", () => ""],
@@ -1361,6 +1342,25 @@ const SANDBOXOPENED_FIELDS = [
 export function decodeSandboxOpened(body) {
     return decodeWith(body, "SandboxOpened", SANDBOXOPENED_FIELDS);
 }
+const PERMISSION_FIELDS = [
+    ["capability", null],
+    ["mode", null],
+    ["agent", () => null],
+    ["project", () => null],
+];
+export function decodePermission(body) {
+    return decodeWith(body, "Permission", PERMISSION_FIELDS);
+}
+const PERMISSIONCHANGE_FIELDS = [
+    ["capability", null],
+    ["mode", null],
+    ["agents", () => []],
+    ["project", () => null],
+    ["ports", () => []],
+];
+export function decodePermissionChange(body) {
+    return decodeWith(body, "PermissionChange", PERMISSIONCHANGE_FIELDS);
+}
 const ASKHELDBACK_FIELDS = [
     ["agent", () => ""],
     ["instance", () => ""],
@@ -2228,8 +2228,6 @@ export const DECODERS = {
     ApprovalChallenge: decodeApprovalChallenge,
     Pairing: decodePairing,
     PairingRequest: decodePairingRequest,
-    Permission: decodePermission,
-    PermissionChange: decodePermissionChange,
     ShieldRow: decodeShieldRow,
     ShieldSection: decodeShieldSection,
     ShieldOption: decodeShieldOption,
@@ -2331,6 +2329,8 @@ export const DECODERS = {
     ProtectRequest: decodeProtectRequest,
     OpenInSandbox: decodeOpenInSandbox,
     SandboxOpened: decodeSandboxOpened,
+    Permission: decodePermission,
+    PermissionChange: decodePermissionChange,
     AskHeldBack: decodeAskHeldBack,
     CataloguePermission: decodeCataloguePermission,
     PermissionRule: decodePermissionRule,

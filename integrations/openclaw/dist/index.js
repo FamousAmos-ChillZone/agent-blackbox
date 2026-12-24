@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:89016804067b96a170a15dccc944e748217df4204388268efa0e64bf4c7d1f49 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:c73902b9ce6840074ebeb7b8ba5787fb739fd12fd3551274889c63c2148b9c7f */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4260,25 +4260,6 @@ var PAIRINGREQUEST_FIELDS = [
 function decodePairingRequest(body) {
   return decodeWith(body, "PairingRequest", PAIRINGREQUEST_FIELDS);
 }
-var PERMISSION_FIELDS = [
-  ["capability", null],
-  ["mode", null],
-  ["agent", () => null],
-  ["project", () => null]
-];
-function decodePermission(body) {
-  return decodeWith(body, "Permission", PERMISSION_FIELDS);
-}
-var PERMISSIONCHANGE_FIELDS = [
-  ["capability", null],
-  ["mode", null],
-  ["agents", () => []],
-  ["project", () => null],
-  ["ports", () => []]
-];
-function decodePermissionChange(body) {
-  return decodeWith(body, "PermissionChange", PERMISSIONCHANGE_FIELDS);
-}
 var SHIELDROW_FIELDS = [
   ["icon", () => ""],
   ["state", () => ""],
@@ -5445,6 +5426,25 @@ var SANDBOXOPENED_FIELDS = [
 function decodeSandboxOpened(body) {
   return decodeWith(body, "SandboxOpened", SANDBOXOPENED_FIELDS);
 }
+var PERMISSION_FIELDS = [
+  ["capability", null],
+  ["mode", null],
+  ["agent", () => null],
+  ["project", () => null]
+];
+function decodePermission(body) {
+  return decodeWith(body, "Permission", PERMISSION_FIELDS);
+}
+var PERMISSIONCHANGE_FIELDS = [
+  ["capability", null],
+  ["mode", null],
+  ["agents", () => []],
+  ["project", () => null],
+  ["ports", () => []]
+];
+function decodePermissionChange(body) {
+  return decodeWith(body, "PermissionChange", PERMISSIONCHANGE_FIELDS);
+}
 var ASKHELDBACK_FIELDS = [
   ["agent", () => ""],
   ["instance", () => ""],
@@ -6312,8 +6312,6 @@ var DECODERS2 = {
   ApprovalChallenge: decodeApprovalChallenge,
   Pairing: decodePairing,
   PairingRequest: decodePairingRequest,
-  Permission: decodePermission,
-  PermissionChange: decodePermissionChange,
   ShieldRow: decodeShieldRow,
   ShieldSection: decodeShieldSection,
   ShieldOption: decodeShieldOption,
@@ -6415,6 +6413,8 @@ var DECODERS2 = {
   ProtectRequest: decodeProtectRequest,
   OpenInSandbox: decodeOpenInSandbox,
   SandboxOpened: decodeSandboxOpened,
+  Permission: decodePermission,
+  PermissionChange: decodePermissionChange,
   AskHeldBack: decodeAskHeldBack,
   CataloguePermission: decodeCataloguePermission,
   PermissionRule: decodePermissionRule,

@@ -60,8 +60,9 @@ from ._models.overview.activity import ActivityEntry, ActivityFinding
 from ._models.overview.overview import Overview, OverviewEnforcer, OverviewHealthItem
 from ._models.permission import (
     AgentStop, AskHeldBack, CataloguePermission, FolderClear, FolderRule, FolderSet,
-    NamedRule, OpenPlace, OpenPlaceChange, PermissionCatalogue, PermissionClear,
-    PermissionRule, RestartNeeded, ScopeAgent, UnreadRule,
+    NamedRule, OpenPlace, OpenPlaceChange, Permission, PermissionCatalogue,
+    PermissionChange, PermissionClear, PermissionRule, RestartNeeded, ScopeAgent,
+    UnreadRule,
 )
 from ._models.settings import (
     CategoryChange, CategorySetting, PromptTextDeleted, Settings, SettingsChange,
@@ -274,31 +275,6 @@ class PairingRequest(_Record):
 
     key: str = ""
     proof: str = ''
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class Permission(_Record):
-    """One capability's setting for an agent (or every agent) and a project (or every project)."""
-
-    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"capability", "mode"})
-
-    capability: str = ""
-    mode: Literal["allow", "ask", "block"] | str = ""
-    agent: Optional[str] = None
-    project: Optional[str] = None
-    extra: Mapping[str, object] = field(default_factory=dict)
-
-@dataclass(frozen=True)
-class PermissionChange(_Record):
-    """Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports`` (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added is a loosening."""
-
-    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"capability", "mode"})
-
-    capability: str = ""
-    mode: Literal["allow", "ask", "block"] | str = ""
-    agents: tuple[str, ...] = ()
-    project: Optional[str] = None
-    ports: tuple[int, ...] = ()
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

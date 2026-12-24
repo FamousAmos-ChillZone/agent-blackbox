@@ -212,29 +212,6 @@ export function decodePairingRequest(body: unknown): m.PairingRequest {
   return decodeWith(body, "PairingRequest", PAIRINGREQUEST_FIELDS) as unknown as m.PairingRequest;
 }
 
-const PERMISSION_FIELDS: readonly Field[] = [
-  ["capability", null],
-  ["mode", null],
-  ["agent", () => null],
-  ["project", () => null],
-];
-
-export function decodePermission(body: unknown): m.Permission {
-  return decodeWith(body, "Permission", PERMISSION_FIELDS) as unknown as m.Permission;
-}
-
-const PERMISSIONCHANGE_FIELDS: readonly Field[] = [
-  ["capability", null],
-  ["mode", null],
-  ["agents", () => []],
-  ["project", () => null],
-  ["ports", () => []],
-];
-
-export function decodePermissionChange(body: unknown): m.PermissionChange {
-  return decodeWith(body, "PermissionChange", PERMISSIONCHANGE_FIELDS) as unknown as m.PermissionChange;
-}
-
 const SHIELDROW_FIELDS: readonly Field[] = [
   ["icon", () => ""],
   ["state", () => ""],
@@ -1601,6 +1578,29 @@ export function decodeSandboxOpened(body: unknown): m.SandboxOpened {
   return decodeWith(body, "SandboxOpened", SANDBOXOPENED_FIELDS) as unknown as m.SandboxOpened;
 }
 
+const PERMISSION_FIELDS: readonly Field[] = [
+  ["capability", null],
+  ["mode", null],
+  ["agent", () => null],
+  ["project", () => null],
+];
+
+export function decodePermission(body: unknown): m.Permission {
+  return decodeWith(body, "Permission", PERMISSION_FIELDS) as unknown as m.Permission;
+}
+
+const PERMISSIONCHANGE_FIELDS: readonly Field[] = [
+  ["capability", null],
+  ["mode", null],
+  ["agents", () => []],
+  ["project", () => null],
+  ["ports", () => []],
+];
+
+export function decodePermissionChange(body: unknown): m.PermissionChange {
+  return decodeWith(body, "PermissionChange", PERMISSIONCHANGE_FIELDS) as unknown as m.PermissionChange;
+}
+
 const ASKHELDBACK_FIELDS: readonly Field[] = [
   ["agent", () => ""],
   ["instance", () => ""],
@@ -2632,8 +2632,6 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   ApprovalChallenge: decodeApprovalChallenge,
   Pairing: decodePairing,
   PairingRequest: decodePairingRequest,
-  Permission: decodePermission,
-  PermissionChange: decodePermissionChange,
   ShieldRow: decodeShieldRow,
   ShieldSection: decodeShieldSection,
   ShieldOption: decodeShieldOption,
@@ -2735,6 +2733,8 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   ProtectRequest: decodeProtectRequest,
   OpenInSandbox: decodeOpenInSandbox,
   SandboxOpened: decodeSandboxOpened,
+  Permission: decodePermission,
+  PermissionChange: decodePermissionChange,
   AskHeldBack: decodeAskHeldBack,
   CataloguePermission: decodeCataloguePermission,
   PermissionRule: decodePermissionRule,

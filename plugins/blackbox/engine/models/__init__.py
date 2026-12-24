@@ -39,13 +39,12 @@ from .notification_records import (DeliveredCursor, DeliveredMark, LeaseRequest,
                                    NotifierState)
 from .overview.overview_records import Overview, OverviewEnforcer, OverviewHealthItem
 from .permission_records import (AgentStop, AskHeldBack, CataloguePermission, FolderClear, FolderRule, FolderSet,
-                                 NamedRule, OpenPlace, OpenPlaceChange, PermissionCatalogue, PermissionClear,
-                                 PermissionRule, RestartNeeded, ScopeAgent, UnreadRule)
+                                 NamedRule, OpenPlace, OpenPlaceChange, Permission, PermissionCatalogue, PermissionChange,
+                                 PermissionClear, PermissionRule, RestartNeeded, ScopeAgent, UnreadRule)
 from .fields import BadRecord, read_record
 from .records import (ERROR_CODES, MODELS, Approval, ApprovalAnswer, ApprovalChallenge, Ask, AskAnswer, AskChoice,
                       AskRequest, CheckRequest, ErrorBody, Event, Finding, FreezeStatus, Health, HookAnswer, Job,
-                      ListingAccepted, NotificationPolicy, Pairing, PairingRequest, Permission, PermissionChange,
-                      ProtectionChange,
+                      ListingAccepted, NotificationPolicy, Pairing, PairingRequest, ProtectionChange,
                       ProtectionState, ShieldOption, ShieldRow, ShieldSection, ShieldStatus, SshAccessStatus, Verdict)
 from .fields import FieldFact, choices, fields_of, json_schema
 from .settings_records import CategoryChange, CategorySetting, PromptTextDeleted, Settings, SettingsChange
@@ -81,7 +80,7 @@ MODELS.update({model.__name__: model for model in (   # the File Shield page's r
     ProtectedItem, FileRefusal, FileChange, SandboxLayer, SandboxLaunch, SandboxAgent, SandboxApp, SandboxStatus,
     ProtectRequest, OpenInSandbox, SandboxOpened)})
 MODELS.update({model.__name__: model for model in (   # the permissions card's records (A2 F2)
-    AskHeldBack,
+    Permission, PermissionChange, AskHeldBack,
     CataloguePermission, PermissionRule, FolderRule, UnreadRule, OpenPlace, RestartNeeded, NamedRule, ScopeAgent,
     PermissionCatalogue, PermissionClear, FolderSet, FolderClear, OpenPlaceChange, AgentStop)})
 MODELS.update({model.__name__: model for model in (   # the Network Shield page's records (A4, §20)

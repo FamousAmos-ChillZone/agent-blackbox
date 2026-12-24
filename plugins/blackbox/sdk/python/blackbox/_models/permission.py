@@ -13,6 +13,31 @@ from .._record import _Record
 
 
 @dataclass(frozen=True)
+class Permission(_Record):
+    """One capability's setting for an agent (or every agent) and a project (or every project)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"capability", "mode"})
+
+    capability: str = ""
+    mode: Literal["allow", "ask", "block"] | str = ""
+    agent: Optional[str] = None
+    project: Optional[str] = None
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class PermissionChange(_Record):
+    """Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports`` (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added is a loosening."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"capability", "mode"})
+
+    capability: str = ""
+    mode: Literal["allow", "ask", "block"] | str = ""
+    agents: tuple[str, ...] = ()
+    project: Optional[str] = None
+    ports: tuple[int, ...] = ()
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
 class AskHeldBack(_Record):
     """A permission Blackbox stopped asking an agent instance about after several denials (it refuses them until ``until``): one line for the person, never another question."""
 
@@ -210,4 +235,4 @@ class AgentStop(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["AgentStop", "AskHeldBack", "CataloguePermission", "FolderClear", "FolderRule", "FolderSet", "NamedRule", "OpenPlace", "OpenPlaceChange", "PermissionCatalogue", "PermissionClear", "PermissionRule", "RestartNeeded", "ScopeAgent", "UnreadRule"]
+__all__ = ["AgentStop", "AskHeldBack", "CataloguePermission", "FolderClear", "FolderRule", "FolderSet", "NamedRule", "OpenPlace", "OpenPlaceChange", "Permission", "PermissionCatalogue", "PermissionChange", "PermissionClear", "PermissionRule", "RestartNeeded", "ScopeAgent", "UnreadRule"]
