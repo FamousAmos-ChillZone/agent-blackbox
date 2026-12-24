@@ -43,6 +43,7 @@ from dataclasses import dataclass
 from typing import Iterator, Optional
 
 from .....kernel import event_log
+from .....kernel.agent_hosts import UNKNOWN_AGENT, product_name
 from .model import PermissionRequest
 
 logger = logging.getLogger(__name__)
@@ -193,7 +194,8 @@ def _announce(kind: str, request: PermissionRequest, outcome: str = "") -> None:
     """Tell an event about *request*, as its agent and instance may read it: the agent type and the permission only,
     never the project, the agent's words or the owner's sentence (``Ask.text`` is the owner's alone). *outcome*: how
     an ``ask.answered`` closed (``event_log.OUTCOMES``)."""
-    event_log.emit(kind, request.id, f"{request.agent or 'An agent'} asks for {request.permission}",
+    named = product_name(request.agent) if request.agent else UNKNOWN_AGENT   # the words every surface shows
+    event_log.emit(kind, request.id, f"{named} asks for {request.permission}",
                    agent=request.agent, instance=request.instance, outcome=outcome)
 
 
