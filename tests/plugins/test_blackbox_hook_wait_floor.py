@@ -14,11 +14,12 @@ from __future__ import annotations
 
 import json
 import math
+import re
 
 import pytest
 
 from plugins.blackbox import agent_hooks, audit
-from plugins.blackbox.agent_hooks.protect import config_edit, hook_watch, judge_here
+from plugins.blackbox.agent_hooks.protect import config_edit, hook_watch, judge_here, own_files
 from plugins.blackbox.kernel import agent_hosts as hosts
 
 RUNNER = "/Users/admin/.hermes/blackbox/agent-hooks/python /Users/admin/.hermes/blackbox/agent-hooks/runner.py"
@@ -89,3 +90,47 @@ def test_the_hook_watch_puts_back_a_wait_lowered_below_the_floor_and_says_so(pro
 def test_the_floor_is_always_above_the_runners_budget_and_below_the_wait_blackbox_writes():
     assert config_edit.HOOK_WAIT_FLOOR_SECONDS > judge_here.BUDGET_SECONDS
     assert hosts.HOOK_WAIT_SECONDS >= config_edit.HOOK_WAIT_FLOOR_SECONDS
+
+
+def _written_waits(host, home) -> list[float]:
+    """Every wait, in seconds, Blackbox wrote for *host*'s pre-tool hook (config entries in the agent's
+    unit; a plugin's ``timeout:`` in milliseconds)."""
+    if host.hook_timeout is not None:
+        path = host.config_path(home)
+        found: list[float] = []
+
+        def walk(node):
+            if isinstance(node, dict):
+                if host.hook_timeout.key in node and "runner.py" in json.dumps(node):
+                    found.append(host.hook_timeout.seconds(node[host.hook_timeout.key]))
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+        walk(json.loads(path.read_text(encoding="utf-8")))
+        return found
+    return [int(ms) / 1000 for path in home.rglob("*") if path.is_file() and path.suffix in (".js", ".ts", "")
+            for ms in re.findall(r"timeout: (\d+)", path.read_text(encoding="utf-8", errors="replace"))]
+
+
+def test_every_agent_blackbox_hooks_waits_at_least_the_one_floor(tmp_path):
+    """One floor for every agent type: a config entry's wait and an agent plugin's own wait
+    (``own_files.PLUGIN_WAIT_MS``) alike — a plugin that stops waiting lets the tool run too."""
+    checked = {}
+    for host in hosts.HOSTS:
+        home = tmp_path / host.id
+        home.mkdir()
+        event = _pre_tool(host)
+        command = f"{RUNNER} {host.id} pre_tool u"
+        if host.style in ("nested", "flat"):
+            assert config_edit.install(host, home, {event: command}).ok, host.id
+        else:
+            invocations = {name: (["/py", "runner.py", host.id, kind, "u"], f"{RUNNER} {host.id} {kind} u")
+                           for name, kind in host.events.items()}
+            assert own_files.install(host, home, invocations).ok, host.id
+        checked[host.id] = _written_waits(host, home)
+    waits_none = [agent for agent, waits in checked.items() if not waits]
+    assert waits_none == ["windsurf"], checked   # Windsurf's hooks have no time limit to write
+    short = {agent: waits for agent, waits in checked.items() if any(wait < config_edit.HOOK_WAIT_FLOOR_SECONDS for wait in waits)}
+    assert not short, f"waits below the {config_edit.HOOK_WAIT_FLOOR_SECONDS} s floor: {short}"
