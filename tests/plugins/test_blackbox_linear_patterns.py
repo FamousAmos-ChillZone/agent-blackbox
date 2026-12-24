@@ -99,6 +99,21 @@ def _run_child(code: str) -> list[dict[str, Any]]:
     return [json.loads(line) for line in printed.splitlines()]
 
 
+def test_a_child_on_a_slow_machine_is_not_ended_while_it_uses_little_cpu(monkeypatch):
+    """The child's limit counts the CPU it uses, not the wall clock: the release lane on a loaded bench (1533 s against
+    the usual 650-1180 s) ended a child that needs about 60 CPU seconds when 200 wall seconds had passed. The wait
+    below stands for that load: wall time passing while the child uses no CPU."""
+    monkeypatch.setattr(sys.modules[__name__], "CHILD_SECONDS", 1)
+    lines = _run_child("import json, threading; threading.Event().wait(2); print(json.dumps({'where': 'done'}))")
+    assert lines == [{"where": "done"}]
+
+
+def test_a_child_that_spins_past_its_cpu_limit_is_ended_and_named(monkeypatch):
+    monkeypatch.setattr(sys.modules[__name__], "CHILD_SECONDS", 1)
+    with pytest.raises(pytest.fail.Exception, match="spinning"):
+        _run_child("import json; print(json.dumps({'where': 'spinning'}), flush=True)\nwhile True: pass")
+
+
 #: Commands judged whole (``guard.tool_call_verdict``), each a run of one piece: a substitution, a line, heredocs,
 #: wrappers, wrapper words among the arguments, and those around a read of a protected file.
 JUDGED = {"substitutions": "$(", "lines": "\n", "heredocs written": "cat > f <<A\n", "heredocs closed": "cat <<A\nx\nA\n",
