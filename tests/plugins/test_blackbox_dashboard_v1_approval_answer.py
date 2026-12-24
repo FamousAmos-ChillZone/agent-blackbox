@@ -99,7 +99,7 @@ def test_an_app_process_an_agent_drives_or_runs_can_not_answer(v1, driven):
     v1.caller["asker"] = v1.asker(**fields)
     answered = v1.client.post(f"/api/v1/approvals/{record['id']}/answer", headers={"X-Blackbox-Token": v1.bearer},
                               json={"approve": True, "proof": _proof(record)})
-    assert answered.status_code == 403
+    assert answered.status_code == (401 if driven == {"read": False} else 403)   # unplaced: no credential at all
     assert load_blackbox("approvals").STORE.state(record["id"]) == "waiting"
 
 

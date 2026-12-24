@@ -92,7 +92,7 @@ def test_a_proof_that_does_not_fit_pairs_nothing_and_holds_nothing(v1):
                                     {"agent": "claude-code"}, {"read": False}])
 def test_an_app_process_an_agent_drives_or_runs_pairs_nothing_and_holds_nothing(v1, driven):
     refused = v1.client.post("/api/v1/pairing", headers=_from(v1, **driven), json={"key": KEY.hex()})
-    assert refused.status_code == 403
+    assert refused.status_code == (401 if driven == {"read": False} else 403)   # unplaced: no credential at all
     assert v1.store.paired() is False and not v1.store.waiting()
 
 

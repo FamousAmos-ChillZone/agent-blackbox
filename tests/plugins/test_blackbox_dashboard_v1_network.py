@@ -162,7 +162,7 @@ def test_an_unidentified_caller_or_an_unread_owner_is_refused_freeze(v1):
     as_plain_program(v1)
     assert v1.client.post(BASE + "freeze", json={}).status_code in (401, 403)          # no owner key: unidentified
     v1.caller["asker"] = v1.asker(pid=0, program="", signer="", agent="", read=False)   # who asked could not be read
-    assert v1.client.post(BASE + "freeze", headers={"X-Blackbox-Token": v1.bearer}, json={}).status_code == 403
+    assert v1.client.post(BASE + "freeze", headers={"X-Blackbox-Token": v1.bearer}, json={}).status_code == 401
     assert v1.sent == []
 
 

@@ -148,11 +148,19 @@ def test_the_process_that_shows_the_notices_moves_the_cursor(app):
     assert _delivered(app, 1).json() == {"delivered": 1}
 
 
-@pytest.mark.parametrize("process", [(0, None, ""), (APP[0], None, APP[2])], ids=["no-process", "no-start-time"])
-def test_a_program_that_can_not_be_told_apart_is_refused(app, process):
+#: How v1 refuses each: a process nobody could place makes the owner bearer UNIDENTIFIED on every route (401, the
+#: stricter rule that replaced "such an owner reads"); a placed one with no start time is an owner v1 can not verify.
+REFUSED_AS = {"no-process": (401, "not_authorized"), "no-start-time": (403, "caller_unverified")}
+
+
+@pytest.mark.parametrize("process, case", [((0, None, ""), "no-process"), ((APP[0], None, APP[2]), "no-start-time")],
+                         ids=["no-process", "no-start-time"])
+def test_a_program_that_can_not_be_told_apart_is_refused(app, process, case):
     _publish(app)
-    for base in (V1, OLD):
-        for answer in (_lease(app, base, process), _delivered(app, 1, base, process)):
-            assert answer.status_code == 403, answer.text
-    assert _lease(app, V1, process).json()["error"]["code"] == "caller_unverified"
+    status, code = REFUSED_AS[case]
+    for answer in (_lease(app, V1, process), _delivered(app, 1, V1, process)):
+        assert answer.status_code == status, answer.text
+    for answer in (_lease(app, OLD, process), _delivered(app, 1, OLD, process)):
+        assert answer.status_code == 403, answer.text
+    assert _lease(app, V1, process).json()["error"]["code"] == code
     assert app.notify.holder() == "" and app.notify.delivered() == 0 and app.store.waiting() == []
