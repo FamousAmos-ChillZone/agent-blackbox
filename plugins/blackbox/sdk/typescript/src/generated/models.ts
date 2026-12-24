@@ -1178,7 +1178,7 @@ export interface SandboxLaunch {
   how?: string;
 }
 
-/** One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected (in the sandbox, only its shells, or hooks only), with the note that says why. */
+/** One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected: ``protection`` is the level (in the sandbox, only its shells, or hooks only) a program branches on, ``protection_label`` its words as a page shows them, and ``protection_note`` says why. */
 export interface SandboxAgent {
   id: string;
   name: string;
@@ -1186,6 +1186,7 @@ export interface SandboxAgent {
   sandboxed?: boolean;
   launcher?: boolean;
   protection?: "sandboxed" | "shells" | "hooks" | (string & {});
+  protection_label?: string;
   protection_note?: string;
 }
 

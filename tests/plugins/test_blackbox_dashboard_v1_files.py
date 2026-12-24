@@ -32,7 +32,8 @@ ROUTES = (("GET", "/api/v1/shields/file-shield/protected", None),
 SANDBOX = {"unavailable": "", "layers": [{"layer": "landlock", "enforced": "yes", "note": "the kernel enforces it"}],
            "profile": "/home/me/.blackbox/sandbox.sb", "on_path": True, "restart_note": "restart it after a change",
            "agents": [{"id": "codex", "name": "Codex", "commands": ["codex"], "sandboxed": True, "launcher": True,
-                       "protection": "sandboxed", "protection_note": "starts inside the sandbox"}],
+                       "protection": "sandboxed", "protection_label": "sandboxed (kernel-enforced)",
+                       "protection_note": "starts inside the sandbox"}],
            "coverage": [{"launch": "a terminal", "covered": True, "how": "~/.zshrc puts the launchers first"}],
            "apps": [{"id": "cursor", "name": "Cursor", "installed": False, "note": "opens inside the sandbox"}]}
 

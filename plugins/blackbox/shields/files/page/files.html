@@ -199,7 +199,7 @@
         line.appendChild(el("span", null, agent.name + " (" + agent.commands.join(", ") + ")"));
         var ready = agent.sandboxed && agent.launcher && (view.on_path || agent.id === "hermes");
         line.appendChild(el("span", "tag " + (ready ? "blocked" : ""),
-          agent.sandboxed && !ready ? "setting up…" : String(agent.protection || "hooks only")));
+          agent.sandboxed && !ready ? "setting up…" : String(agent.protection_label || agent.protection || "hooks only")));
         if (agent.protection_note) line.appendChild(el("span", "muted", agent.protection_note));
         host.appendChild(line);
       });

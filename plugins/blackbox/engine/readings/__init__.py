@@ -120,7 +120,8 @@ def sandbox_record(view: Any) -> models.SandboxStatus:
         layers=tuple(models.SandboxLayer(layer=row.layer, enforced=row.enforced, note=row.note) for row in view.layers),
         agents=tuple(models.SandboxAgent(id=row.id, name=row.name, commands=row.commands, sandboxed=row.sandboxed,
                                          launcher=row.launcher, protection=row.protection,
-                                         protection_note=row.protection_note) for row in view.agents),
+                                         protection_label=row.protection_label, protection_note=row.protection_note)
+                     for row in view.agents),
         coverage=tuple(models.SandboxLaunch(launch=row.launch, covered=row.covered, how=row.how) for row in view.coverage),
         apps=tuple(models.SandboxApp(id=row.id, name=row.name, installed=row.installed, note=row.note)
                    for row in view.apps))

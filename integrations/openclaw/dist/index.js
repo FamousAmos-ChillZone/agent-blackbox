@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:d084930ab13628597578d92305bebe6706c38960be8c363b2e9dc46dbd78bd82 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:68340360c8700911afa6f77c25c04105e58d761c250137e27bbb2b23fcd5b8ff */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -5400,6 +5400,7 @@ var SANDBOXAGENT_FIELDS = [
   ["sandboxed", () => false],
   ["launcher", () => false],
   ["protection", () => "hooks"],
+  ["protection_label", () => ""],
   ["protection_note", () => ""]
 ];
 function decodeSandboxAgent(body) {

@@ -1898,7 +1898,7 @@ A running agent that still has its old sandbox permissions: stopping it lets it 
 
 ## SandboxAgent
 
-One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected (in the sandbox, only its shells, or hooks only), with the note that says why.
+One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected: ``protection`` is the level (in the sandbox, only its shells, or hooks only) a program branches on, ``protection_label`` its words as a page shows them, and ``protection_note`` says why.
 
 | Field | Type | Always there |
 |---|---|---|
@@ -1907,6 +1907,7 @@ One coding agent: its commands, whether it is picked for the sandbox and its lau
 | `launcher` | true or false | no |
 | `name` | text | yes |
 | `protection` | `sandboxed` \| `shells` \| `hooks` | no |
+| `protection_label` | text | no |
 | `protection_note` | text | no |
 | `sandboxed` | true or false | no |
 

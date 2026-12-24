@@ -417,6 +417,7 @@ Example answer:
       "launcher": false,
       "name": "",
       "protection": "sandboxed",
+      "protection_label": "",
       "protection_note": "",
       "sandboxed": false
     }

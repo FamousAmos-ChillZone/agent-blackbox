@@ -1320,6 +1320,7 @@ const SANDBOXAGENT_FIELDS = [
     ["sandboxed", () => false],
     ["launcher", () => false],
     ["protection", () => "hooks"],
+    ["protection_label", () => ""],
     ["protection_note", () => ""],
 ];
 export function decodeSandboxAgent(body) {

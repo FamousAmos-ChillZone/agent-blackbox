@@ -91,6 +91,7 @@ class SandboxAgent:
     launcher: bool
     protection: str
     protection_note: str = ""
+    protection_label: str = ""
 
 
 @dataclass(frozen=True)
@@ -158,7 +159,8 @@ def sandbox_view() -> SandboxView:
         restart_note=str(view.get("restart_note") or ""),
         agents=tuple(SandboxAgent(id=str(row["id"]), name=str(row["name"]), commands=tuple(map(str, row["commands"])),
                                   sandboxed=bool(row["sandboxed"]), launcher=bool(row["launcher"]),
-                                  protection=str(row["protection"]), protection_note=str(row.get("protection_note") or ""))
+                                  protection=str(row["protection"]), protection_note=str(row.get("protection_note") or ""),
+                                  protection_label=str(row.get("protection_label") or ""))
                      for row in view.get("agents") or ()),
         coverage=tuple(SandboxLaunch(str(row["launch"]), bool(row["covered"]), str(row.get("how") or ""))
                        for row in view.get("coverage") or ()),

@@ -18,6 +18,9 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- **Breaking:** `SandboxAgent.protection` (`bb.shields.files.sandbox()`) is the level its contract names, `sandboxed`,
+  `shells` or `hooks`, where it carried the words ("sandboxed (kernel-enforced)", …). The words are now
+  `protection_label`: show those, and branch on `protection`.
 - **Breaking:** `ProtectedItem.enforced` now says what its contract says, refused and not only flagged in Audit
   mode: True for the person's own items, False for the built-in ones. It was the other way round, a bool made from
   the built-in rows' words. Each row carries those words as `enforcement` ("Refused in Block mode, flagged in Audit

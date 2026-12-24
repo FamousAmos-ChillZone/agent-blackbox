@@ -88,7 +88,8 @@ class SandboxLaunch:
 @dataclass(frozen=True)
 class SandboxAgent:
     """One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it
-    is protected (in the sandbox, only its shells, or hooks only), with the note that says why."""
+    is protected: ``protection`` is the level (in the sandbox, only its shells, or hooks only) a program branches on,
+    ``protection_label`` its words as a page shows them, and ``protection_note`` says why."""
 
     id: str
     name: str
@@ -96,6 +97,7 @@ class SandboxAgent:
     sandboxed: bool = False
     launcher: bool = False
     protection: str = one_of("sandboxed", "shells", "hooks", default="hooks")
+    protection_label: str = ""
     protection_note: str = ""
 
 

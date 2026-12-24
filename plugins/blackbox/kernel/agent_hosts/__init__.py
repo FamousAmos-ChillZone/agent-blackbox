@@ -75,6 +75,8 @@ def product_name(agent: str) -> str:
 PROTECTION_SANDBOXED = "sandboxed (kernel-enforced)"
 PROTECTION_SHELLS = "terminal tool sandboxed; execute_code hooks only"
 PROTECTION_HOOKS = "hooks only — a script it writes can still reach protected files"
+#: Each level's name, as a program branches on it (the v1 contract's ``protection``), and its words (``protection_label``).
+PROTECTION_LABELS = {"sandboxed": PROTECTION_SANDBOXED, "shells": PROTECTION_SHELLS, "hooks": PROTECTION_HOOKS}
 
 #: The decision recorded when Blackbox decided to stop an agent's action but its answer reached
 #: the agent's hook only after the hook's limit — the agent was NOT stopped (fail-open), so it is
@@ -353,5 +355,5 @@ _PACKAGES = tuple(package for one in HOSTS for package in one.packages)
 _COMMANDS = tuple(program for one in HOSTS for program in one.programs if program.islower())
 
 
-__all__ = ["BY_ID", "DECISION_TOO_LATE", "EVENTS", "HERMES_ID", "HERMES_NAME", "HOOK_WAIT_SECONDS", "HOSTS", "PLACEHOLDER_MARK", "PROTECTION_HOOKS", "PROTECTION_SANDBOXED", "PROTECTION_SHELLS", "TOOL_KINDS", "UNKNOWN_AGENT", "USER_BIN_DIRS",
+__all__ = ["BY_ID", "DECISION_TOO_LATE", "EVENTS", "HERMES_ID", "HERMES_NAME", "HOOK_WAIT_SECONDS", "HOSTS", "PLACEHOLDER_MARK", "PROTECTION_HOOKS", "PROTECTION_LABELS", "PROTECTION_SANDBOXED", "PROTECTION_SHELLS", "TOOL_KINDS", "UNKNOWN_AGENT", "USER_BIN_DIRS",
            "HookTimeout", "Host", "agent_installs", "hermes_catalog", "hook_callers", "hook_switches", "host", "installs", "instance_key", "is_agents_program", "keychain_items", "other_homes", "product_name", "runner_record", "session_key"]

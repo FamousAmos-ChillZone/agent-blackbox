@@ -74,7 +74,7 @@ class SandboxLaunch(_Record):
 
 @dataclass(frozen=True)
 class SandboxAgent(_Record):
-    """One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected (in the sandbox, only its shells, or hooks only), with the note that says why."""
+    """One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected: ``protection`` is the level (in the sandbox, only its shells, or hooks only) a program branches on, ``protection_label`` its words as a page shows them, and ``protection_note`` says why."""
 
     id: str = ""
     name: str = ""
@@ -82,6 +82,7 @@ class SandboxAgent(_Record):
     sandboxed: bool = False
     launcher: bool = False
     protection: Literal["sandboxed", "shells", "hooks"] | str = 'hooks'
+    protection_label: str = ''
     protection_note: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 

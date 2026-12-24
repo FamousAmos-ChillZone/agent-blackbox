@@ -1548,6 +1548,7 @@ const SANDBOXAGENT_FIELDS: readonly Field[] = [
   ["sandboxed", () => false],
   ["launcher", () => false],
   ["protection", () => "hooks"],
+  ["protection_label", () => ""],
   ["protection_note", () => ""],
 ];
 
