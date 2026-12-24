@@ -26,8 +26,10 @@ They describe the SDK as it ships with Blackbox.
     on macOS, a program the system's launcher or Terminal starts for an agent that was itself started from a
     terminal (the app the system holds responsible is the terminal, not the agent). Run agents in Blackbox's
     sandbox, where these programs stay the agent's.
-  - A program of the same user outside the sandbox can delay or drop events (each one counted and logged); in the
-    sandbox it can not reach them.
+  - A program of the same user outside the sandbox can change the event log itself (`events/log.jsonl`, and the
+    events waiting in `events/waiting/`, in Blackbox's home folder): it can hold events back, delete them or add
+    false ones, and Blackbox does not notice. Only an event Blackbox itself fails to write is counted and logged.
+    Inside the sandbox, the log is out of reach.
   - Another local program, with no owner key and not an agent's, may only ask whether Blackbox is running, read the
     threat graph's status and ask for a check ([`scope_refused`](errors/scope_refused.md) for the rest).
 - **Agents cannot loosen their own rules.** Code an agent runs may check, ask and read about
