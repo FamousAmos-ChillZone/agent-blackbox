@@ -20,14 +20,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Optional
 
 from . import models
-from .changes import Outcome, approval_record, through_approvals
+from .changes import Outcome, approval_record, judged_as, through_approvals
 
 if TYPE_CHECKING:   # imported lazily inside the functions
     from .. import approvals, shields
 
 FILES = "file-shield"
-PERMISSION_SET_ROUTE = f"/api/shields/{FILES}/api/permission-set"
-PERMISSION_ANSWER_ROUTE = f"/api/shields/{FILES}/api/permission-answer"
 #: The public answer to an ask, as the shield's choice (``always`` keeps its meaning: this agent in this project).
 CHOICES = {"once": "once", "agent": "agent", "all": "all", "always": "always", "deny": "keep-blocked"}
 #: The answers a ``project`` flag may keep to the ask's project (a lasting allow for an agent type or for every agent).
@@ -59,17 +57,18 @@ def set_permission(change: models.PermissionChange) -> Outcome:
         shields.set_permission(payload)
         return tuple(models.Permission(capability=change.capability, mode=change.mode, agent=agent,
                                        project=change.project) for agent in (change.agents or (None,)))
-    return through_approvals(PERMISSION_SET_ROUTE, payload, apply)
+    return through_approvals(judged_as("permissions.set"), payload, apply)
 
 
 def _ask(row: shields.front.OpenAsk, state: str = "waiting", *, owner: bool = True) -> models.Ask:
     """*row* as the public ask. WHY *owner*: the old ``permission-requests`` read is the owner's (it needs the session
     token), so its ``name``, ``cost``, ``agent_name``, ``project`` and ``text`` are left "" for an agent reading or
-    opening its own ask."""
+    opening its own ask. ``detail`` is the same sentence as ``text`` (what the person reads before answering), so it
+    is the owner's alone too: one dict holds every owner-only field, so no field can carry one to an agent."""
     mine = {"name": row.name, "cost": row.cost, "agent_name": row.agent_name, "project": row.project,
-            "text": row.text} if owner else {}
-    return models.Ask(id=row.id, agent=row.agent, capability=row.permission, what=row.what, state=state,
-                      asked_at=row.created, detail=row.text, project_choice=row.project_choice,
+            "text": row.text, "detail": row.text} if owner else {}
+    return models.Ask(id=row.id, agent=row.agent, capability=row.permission, what=row.claim or row.what, state=state,
+                      asked_at=row.created, project_choice=row.project_choice,
                       default=_OFFERED.get(row.default, ""),
                       answers=tuple(models.AskChoice(choice=_OFFERED[choice], label=label)
                                     for choice, label in row.answers if choice in _OFFERED), **mine)
@@ -86,11 +85,13 @@ def asks(agent: Optional[str] = None, instance: str = "") -> tuple[models.Ask, .
                  if agent is None or (bool(instance) and row.agent == agent and row.instance == instance))
 
 
-def ask(request: models.AskRequest, *, agent: str, pid: int, instance: str = "") -> models.Ask:
-    """Open *agent*'s ask (its process *pid* and its *instance* named from the connection, never from the request).
-    Raises :class:`NotAsked` when the capability is not on "ask" for it."""
+def ask(request: models.AskRequest, *, agent: str, pid: int, instance: str = "", folder: str = "") -> models.Ask:
+    """Open *agent*'s ask (its process *pid*, its *instance* and the *folder* it was started in named from the
+    connection, never from the request; the folder is the project the person reads). Raises :class:`NotAsked` when
+    the capability is not on "ask" for it."""
     from .. import shields
-    row = shields.request_permission(request.capability, agent=agent, what=request.what, pid=pid, instance=instance)
+    row = shields.request_permission(request.capability, agent=agent, what=request.what, pid=pid, instance=instance,
+                                     folder=folder)
     if row is None:
         raise NotAsked(request.capability)
     return _ask(row, owner=False)
@@ -109,7 +110,7 @@ def answer_ask(ask_id: str, answer: models.AskAnswer) -> Optional[Outcome]:
     def apply() -> models.Ask:
         shields.answer_permission(payload)
         return _ask(row, "denied" if answer.answer == "deny" else "allowed")
-    return through_approvals(PERMISSION_ANSWER_ROUTE, payload, apply)
+    return through_approvals(judged_as("permissions.answer"), payload, apply)
 
 
 def held_back() -> tuple[models.AskHeldBack, ...]:

@@ -77,7 +77,10 @@ def test_the_committed_typescript_decoders_are_what_the_source_generates():
 def test_the_typescript_client_decodes_an_answer_as_the_python_client_does():
     """The code-quality review, S2: an answer is decoded, never cast. A missing default is filled as the record's own
     default, nested records are decoded, a newer engine's extra field is kept, and a missing required field throws
-    EngineError, never an object that only claims the type. Checked against the Python client's from_json."""
+    EngineError, never an object that only claims the type. Checked against the Python client's from_json.
+
+    A missing map field (``Finding.fields``) is filled with an empty map, as Python fills it, never left undefined
+    (a ``() => {}`` default is an empty function body: it returns undefined)."""
     import sys
     sdk_python = str(TS.parent / "python")
     if sdk_python not in sys.path:
@@ -100,6 +103,8 @@ def test_the_typescript_client_decodes_an_answer_as_the_python_client_does():
     assert verdict["checked"] is python.checked and verdict["ask_id"] is None and verdict["reason"] == python.reason
     assert verdict["findings"][0]["tier"] == python.findings[0].tier and verdict["findings"][0]["blocking"] is False
     assert verdict["newer_field"] == 7 and python.extra == {"newer_field": 7}
+    assert python.findings[0].fields == {}
+    assert verdict["findings"][0].get("fields", "missing") == python.findings[0].fields
     assert shown["threw"] == "EngineError"
 
 

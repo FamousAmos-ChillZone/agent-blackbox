@@ -926,28 +926,28 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,093 Python files, 162,305 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,100 Python files, 163,448 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 210 | 30,252 | `████████████████████` |
-| `kernel/` | 144 | 19,006 | `█████████████` |
-| `detection/` | 89 | 14,899 | `██████████` |
+| `shields/` | 211 | 30,334 | `████████████████████` |
+| `kernel/` | 146 | 19,353 | `█████████████` |
+| `detection/` | 89 | 14,936 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
-| `agent_hooks/` | 58 | 11,792 | `████████` |
+| `agent_hooks/` | 58 | 11,887 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
-| `engine/` | 66 | 9,427 | `██████` |
+| `engine/` | 66 | 9,525 | `██████` |
 | `ruleset/` | 48 | 8,925 | `██████` |
-| `dashboard/` | 68 | 8,240 | `█████` |
-| `sdk/` | 60 | 7,460 | `█████` |
-| `sync/` | 41 | 7,108 | `█████` |
-| `setup/` | 22 | 3,025 | `██` |
-| `guard/` | 19 | 2,711 | `██` |
-| `attach/` | 15 | 2,550 | `██` |
-| `audit/` | 15 | 2,364 | `██` |
-| `approvals/` | 13 | 1,858 | `█` |
-| `notify/` | 12 | 1,621 | `█` |
-| `desktop/` | 4 | 896 | `█` |
+| `dashboard/` | 69 | 8,409 | `██████` |
+| `sdk/` | 60 | 7,480 | `█████` |
+| `sync/` | 41 | 7,129 | `█████` |
+| `setup/` | 22 | 3,060 | `██` |
+| `guard/` | 20 | 2,769 | `██` |
+| `attach/` | 15 | 2,549 | `██` |
+| `audit/` | 15 | 2,375 | `██` |
+| `approvals/` | 15 | 1,976 | `█` |
+| `notify/` | 12 | 1,657 | `█` |
+| `desktop/` | 4 | 913 | `█` |
 | `devtools/` | 2 | 683 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
@@ -963,7 +963,7 @@ plugins/blackbox/
 Click a module to open its file list.
 
 <details>
-<summary><b><code>guard/</code></b> · 19 files · 2,711 lines · The hooks. Every tool call and model request passes here first.</summary>
+<summary><b><code>guard/</code></b> · 20 files · 2,769 lines · The hooks. Every tool call and model request passes here first.</summary>
 
 | File | What it does |
 |---|---|
@@ -980,6 +980,7 @@ Click a module to open its file list.
 | `injection_sites.py` | The site a verified prompt injection was found on, as its own finding |
 | `judgement/__init__.py` | Every check one call goes through before it runs, in one list (read by ``guard.hooks._judge``) |
 | `judgement/failure.py` | What happens when a judgement did not finish: the call is refused, or Blackbox is broken and the person is told |
+| `judgement/for_caller.py` | Judging one tool call for a caller that is NOT the acting agent's own hook (``/api/guard/verdict`` |
 | `report_queue.py` | Report follow-up runs after the hook has answered, one finding set at a time |
 | `reporting.py` | What happens to findings once detection fires: filter, record, share |
 | `semantic_review.py` | Profile-bound, capacity-bounded semantic advisory work |
@@ -990,7 +991,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 89 files · 14,899 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 89 files · 14,936 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1143,7 +1144,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 210 files · 30,252 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 211 files · 30,334 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1273,6 +1274,7 @@ Click a module to open its file list.
 | `modes.py` | How the shields' registry reads one shield's mode (split from the package entry by the size alarm), and what a |
 | `network/__init__.py` | Network Shield — the second shield: this machine's network watched and guarded, and AI agents |
 | `network/addresses.py` | Which addresses a threat list may act on here: the publicly routable ones |
+| `network/alert_words.py` | Network Shield's words for each kind of alert: a short headline and what to do, both safe on a lock screen (never |
 | `network/api.py` | Network Shield's API — the core: what the shield decides, detects and is told |
 | `network/events.py` | Network Shield's events report: what it refused, told in plain words |
 | `network/helper.py` | Whether the system protection helper is on this machine — what DNS Shield, the Threat Firewall |
@@ -1442,7 +1444,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 41 files · 7,108 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 41 files · 7,129 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -1455,7 +1457,7 @@ Click a module to open its file list.
 | `core_snapshot.py` | One owned DKG snapshot job, with explicit configured-core or independent RPC trust |
 | `direct_preflight.py` | Validate direct graph mode before any sync side effect |
 | `managed_node.py` | The managed local DKG node: its sync settings, process and restarts |
-| `meter/__init__.py` | The dashboard's verified-sync meter — how much of Umanitek's verified threat |
+| `meter/__init__.py` | The verified-sync meter — how much of Umanitek's verified threat |
 | `meter/activity.py` | What the verified graph's sync is doing right now, in words the card shows (:func:`_sync_activity`): the |
 | `meter/download_counts.py` | How much of the verified graph this node holds — read in the background, never on a page poll |
 | `meter/graph_health.py` | How the verified graph's sync is going, as the Graph status card says it: the verified tier's state |
@@ -1491,7 +1493,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 15 files · 2,364 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 15 files · 2,375 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -1514,7 +1516,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 68 files · 8,240 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 69 files · 8,409 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1559,7 +1561,8 @@ Click a module to open its file list.
 | `plugin_api.py` | Blackbox's routes for Hermes Desktop: ``/api/plugins/blackbox/status``, ``/mode`` and the dashboard link |
 | `protection_routes/__init__.py` | The Protection page over HTTP: what agents tried against Blackbox, whether its record of that is |
 | `pulse_driver.py` | The community pulse keeps beating while the dashboard runs, browser or not |
-| `safe_payloads.py` | Making community- and graph-derived values safe to serve (the dashboard's one sanitizer) |
+| `request_body.py` | A request body read under a cap, before anything else reads it: the one reader every dashboard route that judges or |
+| `safe_payloads.py` | This node's outbound share ledger, made safe to serve: every string goes through the one sanitizer for |
 | `security_routes/__init__.py` | The Security page: ONE place to see and change how Blackbox protects you, each setting explained |
 | `server.py` | Standalone Blackbox dashboard — a tiny FastAPI app bound to loopback |
 | `session_gate/__init__.py` | Who gets the dashboard's change token: a browser the person paired, and Blackbox's own programs |
@@ -1590,7 +1593,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>attach/</code></b> · 15 files · 2,550 lines · Finds every local agent and wires protection into it.</summary>
+<summary><b><code>attach/</code></b> · 15 files · 2,549 lines · Finds every local agent and wires protection into it.</summary>
 
 | File | What it does |
 |---|---|
@@ -1743,7 +1746,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 144 files · 19,006 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 146 files · 19,353 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1819,6 +1822,7 @@ Click a module to open its file list.
 | `host_secrets/__init__.py` | Reading a credential the way Hermes hands it out — the one route for secrets |
 | `identity.py` | This node's reporting identity — the agent address it speaks for |
 | `json_values/__init__.py` | Reading numbers and lists out of JSON another component sent (a shield's endpoint, the system protection helper) |
+| `key_files/__init__.py` | The names of the key files Blackbox keeps in its home: ONE list, read by every module that writes one and by |
 | `linear_search/__init__.py` | Is this word followed by that one in the same stretch of text? Answered in time that follows the text |
 | `linear_search/foreign.py` | A pattern somebody else wrote (``pkill -f PATTERN``, ``awk '/PATTERN/'``), run only when it is cheap |
 | `linear_search/runs.py` | A pattern that can start at many places of one unbroken run of characters, searched from the first one only |
@@ -1847,6 +1851,7 @@ Click a module to open its file list.
 | `protected_defaults.py` | The protected paths Blackbox starts with: high-signal credential stores and Blackbox's own files |
 | `protection_stop/__init__.py` | The person's Stop: while the stopped mark is in Blackbox's home, protection is OFF — the coding |
 | `public_suffix/__init__.py` | The Public Suffix List — registrable domains and shared-hosting suffixes |
+| `query_values/__init__.py` | Reading the values a caller wrote in a request's query (``?cursor=40``): never trusted, so a value that is not |
 | `rdf_terms.py` | N-Triples terms and quads, with the DKG's literal-size limits enforced |
 | `redaction.py` | Redaction — THE one implementation that scrubs secret values out of text |
 | `remote_hosts/__init__.py` | Is an ssh destination clearly ANOTHER machine? |
@@ -1895,7 +1900,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 58 files · 11,792 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 58 files · 11,887 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1961,7 +1966,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 13 files · 1,858 lines</summary>
+<summary><b><code>approvals/</code></b> · 15 files · 1,976 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1973,6 +1978,8 @@ Click a module to open its file list.
 | `forget_agent_command.py` | ``blackbox forget-agent <name>``: the person re-trusts a developer's own agent |
 | `gate.py` | ``Gate``: what a caller outside the approvals package may do with the held changes — list |
 | `held.py` | One change held for the person, and what the paired companion app signs about it (moved out of:mod:`.store`) |
+| `judged_routes.py` | The routes a change is judged as: the ONE definition of each (the dashboard's own route for the change) |
+| `silencing.py` | The two changes by which Blackbox's notices stop reaching the person: another program shows them in its place, and |
 | `stop_command.py` | ``blackbox stop`` and ``blackbox start`` — the person's Stop from a terminal |
 | `store.py` | Pending approvals of changes that turn protection DOWN, and the paired companion app's key |
 | `system_prompt.py` | Confirming a held change WITHOUT a paired companion app: the operating system asks for the user's |
@@ -1982,7 +1989,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>desktop/</code></b> · 4 files · 896 lines</summary>
+<summary><b><code>desktop/</code></b> · 4 files · 913 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2031,7 +2038,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,427 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,525 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2116,7 +2123,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>notify/</code></b> · 12 files · 1,621 lines</summary>
+<summary><b><code>notify/</code></b> · 12 files · 1,657 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2149,7 +2156,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 60 files · 7,460 lines</summary>
+<summary><b><code>sdk/</code></b> · 60 files · 7,480 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2229,7 +2236,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>setup/</code></b> · 22 files · 3,025 lines</summary>
+<summary><b><code>setup/</code></b> · 22 files · 3,060 lines</summary>
 
 | File | What it does |
 |---|---|

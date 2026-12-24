@@ -166,7 +166,7 @@ class AskChoice(_Record):
 
 @dataclass(frozen=True)
 class Ask(_Record):
-    """An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none). The OWNER's alone ("" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in and File Shield's sentence for the person (``text``: "Codex in ~/shop wants to use Docker.", the host or item asked for quoted and capped)."""
+    """An agent asked for a permission it does not have; the person answers it. ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none). The OWNER's alone ("" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in, File Shield's sentence for the person (``text``: "Codex in ~/shop wants to use Docker.", the host or item asked for quoted and capped) and ``detail``, the text the person must read before answering."""
 
     _NESTED: ClassVar[dict[str, type]] = {"answers": AskChoice}
 
@@ -299,12 +299,13 @@ class Event(_Record):
     """One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip."""
 
     cursor: str = ""
-    kind: Literal["finding", "verdict.blocked", "ask.waiting", "ask.answered", "approval.waiting", "approval.done", "shield.changed", "protection.changed", "health.changed", "gap"] | str = ""
+    kind: Literal["finding", "ask.waiting", "ask.answered", "approval.waiting", "approval.done", "gap"] | str = ""
     at: float = 0.0
     ref: str = ''
     summary: str = ''
     gap_from: Optional[str] = None
     gap_to: Optional[str] = None
+    outcome: Literal["", "answered", "approved", "denied", "dropped", "expired"] | str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

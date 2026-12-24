@@ -37,10 +37,10 @@ Example answer:
 
 `POST /api/v1/notifications/delivered`
 
-The feed is shown up to seq: the delivered cursor moves forward only, never past the feed's top.
+The feed is shown up to seq: the delivered cursor moves forward only, never past the feed's top. Passing notices nobody has shown waits for the person, unless the program is one they let show them.
 
 - **Who may call it:** the person's own programs (owner)
-- **Changes Blackbox:** yes
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [DeliveredMark](records.md#deliveredmark)
 - **Answers:** [DeliveredCursor](records.md#deliveredcursor)
 
@@ -106,10 +106,10 @@ Example answer:
 
 `POST /api/v1/notifications/lease`
 
-Show the notifications for some seconds (at most 120; renew before it runs out, 0 gives it up): the plugin's own notifier is silent meanwhile, and a later claim takes the lease over.
+Show the notifications for some seconds (at most 120; renew before it runs out, 0 gives it up): the plugin's own notifier is silent meanwhile, and a later claim takes the lease over. The first claim of a program other than the paired companion app waits for the person; its renewals, and giving the lease up, do not.
 
 - **Who may call it:** the person's own programs (owner)
-- **Changes Blackbox:** yes
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [LeaseRequest](records.md#leaserequest)
 - **Answers:** [NotificationLease](records.md#notificationlease)
 

@@ -45,6 +45,8 @@ INTERPRETERS_KEY, HASHES_KEY = "interpreters", "interpreter_hashes"
 #: (``bounded_files.narrow_mode``). WHY: the listener proof refuses a runner folder or file a group or other may write
 #: (the SDK's macOS lookup check), so a person's umask 002 must not cost them the proof.
 FOLDER_MODE, FILE_MODE = 0o755, 0o644
+#: The hook launcher's mode: a script the agents' hooks execute (``agent_hooks._python``).
+LAUNCHER_MODE = 0o755
 #: The most bytes hashed of one binary (a standalone Python is tens of MB; nothing bigger is one).
 MAX_HASH_BYTES = 256 * 1024 * 1024
 

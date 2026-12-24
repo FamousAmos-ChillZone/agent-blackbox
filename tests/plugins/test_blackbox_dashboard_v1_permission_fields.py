@@ -191,7 +191,9 @@ def test_the_owner_reads_an_asks_name_cost_agent_name_project_and_text_as_the_sh
     assert shown["name"] and shown["cost"] and shown["text"].startswith("Codex in /Users/me/shop wants to use")
 
 
-def test_an_agent_reading_or_opening_its_own_ask_gets_none_of_the_owners_fields(v1, monkeypatch):
+def _agents_own_ask(v1, monkeypatch):
+    """One open ask of the agent's own instance, with every owner field filled; the next request is that agent's.
+    Answers what the agent reads (``permissions.requests``) and what opening it answers (``permissions.request``)."""
     shields, front = load_blackbox("shields"), load_blackbox("shields").front
     own = front.OpenAsk.of({"id": "r-1", "agent": "codex", "permission": "docker", "what": "build", "created": 5.0,
                             "instance": "codex:mine", "name": "Docker", "cost": "it can run any image",
@@ -202,12 +204,28 @@ def test_an_agent_reading_or_opening_its_own_ask_gets_none_of_the_owners_fields(
     as_agent(v1, "codex")
     (mine,) = v1.client.get("/api/v1/asks").json()["items"]
     opened = v1.client.post("/api/v1/asks", json={"capability": "docker", "what": "build"}).json()
+    return mine, opened
+
+
+def test_an_agent_reading_or_opening_its_own_ask_gets_none_of_the_owners_fields(v1, monkeypatch):
+    mine, opened = _agents_own_ask(v1, monkeypatch)
     for answer in (mine, opened):
         assert answer["id"] == "r-1" and {field: answer[field] for field in OWNER_ASK_FIELDS} == \
             dict.fromkeys(OWNER_ASK_FIELDS, ""), answer
     (owned,) = v1.client.get("/api/v1/asks", headers=_owner(v1)).json()["items"]
     assert (owned["name"], owned["agent_name"], owned["text"]) == ("Docker", "Codex", "Codex wants to use Docker.")
 
+
+def test_an_agents_ask_never_carries_the_owners_sentence_in_another_field(v1, monkeypatch):
+    """``detail`` held File Shield's sentence for the person (the owner-only ``text``) for every caller: an agent read
+    "Codex wants to use Docker." there. No field of an agent's ask, on either route, carries an owner-only value."""
+    mine, opened = _agents_own_ask(v1, monkeypatch)
+    owner_values = {"Docker", "it can run any image", "Codex", "/Users/me/shop", "Codex wants to use Docker."}
+    for answer in (mine, opened):
+        assert answer["detail"] == "", answer
+        assert not owner_values & {value for value in answer.values() if isinstance(value, str)}, answer
+    (owned,) = v1.client.get("/api/v1/asks", headers=_owner(v1)).json()["items"]
+    assert owned["detail"] == "Codex wants to use Docker."   # the owner still reads it before answering
 
 # -- the clients' set_folder / setFolder ------------------------------------------------------------------------------
 

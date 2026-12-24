@@ -552,7 +552,7 @@ A companion app's signed answer to a held change (the proof is made with its pai
 
 ## Ask
 
-An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none). The OWNER's alone ("" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in and File Shield's sentence for the person (``text``: "Codex in ~/shop wants to use Docker.", the host or item asked for quoted and capped).
+An agent asked for a permission it does not have; the person answers it. ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none). The OWNER's alone ("" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in, File Shield's sentence for the person (``text``: "Codex in ~/shop wants to use Docker.", the host or item asked for quoted and capped) and ``detail``, the text the person must read before answering.
 
 | Field | Type | Always there |
 |---|---|---|
@@ -646,7 +646,7 @@ The battery: how full (percent), whether it is plugged in, and the seconds left 
 
 ## BlockedAddress
 
-One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked).
+One address blocked from logging in: which, why, and until when (seconds since the epoch: every block has an end).
 
 | Field | Type | Always there |
 |---|---|---|
@@ -853,7 +853,8 @@ One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names wh
 | `cursor` | text | yes |
 | `gap_from` | text or null | no |
 | `gap_to` | text or null | no |
-| `kind` | `finding` \| `verdict.blocked` \| `ask.waiting` \| `ask.answered` \| `approval.waiting` \| `approval.done` \| `shield.changed` \| `protection.changed` \| `health.changed` \| `gap` | yes |
+| `kind` | `finding` \| `ask.waiting` \| `ask.answered` \| `approval.waiting` \| `approval.done` \| `gap` | yes |
+| `outcome` | `` \| `answered` \| `approved` \| `denied` \| `dropped` \| `expired` | no |
 | `ref` | text | no |
 | `summary` | text | no |
 
@@ -1751,7 +1752,7 @@ Whether the person stopped Blackbox (every agent's hooks then pass everything an
 
 ## PublicList
 
-One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), whether its new size is ``refused`` until the person accepts it, and the date of the copy in use.
+One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), ``refused``: why its newest download was not taken, beside the copy in use ("" none; a new size the person may accept), and the date of the copy in use.
 
 | Field | Type | Always there |
 |---|---|---|
@@ -1760,7 +1761,7 @@ One public blocklist: its id and name, how many names it holds, its ``problem`` 
 | `name` | text | no |
 | `names` | whole number | no |
 | `problem` | text | no |
-| `refused` | true or false | no |
+| `refused` | text | no |
 
 ## RemoteAccess
 

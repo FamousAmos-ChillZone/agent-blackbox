@@ -227,8 +227,9 @@ export declare class Approvals extends Namespace {
         proof?: string;
     }): Promise<Change<m.Pairing>>;
 }
-export declare class Agents extends Namespace {
-    list(): Promise<Page<m.Agent>>;
+/** The agent sessions a caller may read: code an agent runs gets only its own session and the sub-agents it started
+ * (the engine scopes every answer); the person's programs get every one, through `Agents`. */
+export declare class OwnAgents extends Namespace {
     /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
     instances(options?: {
         state?: "live" | "ended";
@@ -242,20 +243,23 @@ export declare class Agents extends Namespace {
         outcome?: "refused" | "too-late" | "stopped";
         kind?: "session" | "sub-agent" | "all";
     }): Promise<Page<m.AgentInstance>>;
-    /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
-    profile(agent: string, home: string, project?: string): Promise<m.AgentProfileDetail>;
-    /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
-    historyFacets(kind?: "session" | "sub-agent"): Promise<m.AgentHistoryFacets>;
+    instance(id: string): Promise<m.AgentInstance>;
     /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
     actions(id: string, options?: {
         limit?: number;
         cursor?: string | null;
     }): Promise<Page<m.AgentAction>>;
+}
+export declare class Agents extends OwnAgents {
+    list(): Promise<Page<m.Agent>>;
+    /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
+    profile(agent: string, home: string, project?: string): Promise<m.AgentProfileDetail>;
+    /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
+    historyFacets(kind?: "session" | "sub-agent"): Promise<m.AgentHistoryFacets>;
     /** Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running. */
     profiles(): Promise<Page<m.AgentProfile>>;
     /** One process: whose agent session it is, its program, its code signer and its sandbox. */
     process(pid: number): Promise<m.AgentProcess>;
-    instance(id: string): Promise<m.AgentInstance>;
     /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
     coverage(): Promise<Page<m.AgentCoverage>>;
     /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
@@ -404,20 +408,23 @@ export declare class Shields extends Namespace {
 /** The notifications a companion app shows instead of the plugin's own notifier: the feed, the delivery lease, the
  * delivered cursor and the notifier. Every call is the owner's; the policy (mutes, quiet hours, details) is read and
  * changed with `settings`. Hold the lease while showing (`lease(name, 30)`, renewed; `lease(name, 0)` when done), read
- * `feed({ waitSeconds: 25 })` and `markDelivered(feed.top)` once shown (the cursor never moves back). */
+ * `feed({ wait: 25 })` and `markDelivered(feed.top)` once shown (the cursor never moves back). */
 export declare class Notifications extends Namespace {
     /** The notices after `since` (default: after the delivered cursor, what nobody has shown yet), oldest first, at most
-     * `limit`; with `waitSeconds` (at most 25), the engine answers once one arrives or the time is up. */
+     * `limit`; with `wait` seconds (at most 25), the engine answers once one arrives or the time is up. */
     feed(options?: {
         since?: number;
         limit?: number;
-        waitSeconds?: number;
+        wait?: number;
     }): Promise<m.NotificationFeed>;
     /** `holder` (this app's name) shows the notifications for `seconds` (at most 120; 0 gives the lease up): the plugin's
-     * own notifier is silent meanwhile. A later claim by another app takes the lease over. */
-    lease(holder: string, seconds: number): Promise<m.NotificationLease>;
-    /** The feed is shown up to `seq`; the cursor moves forward only, never past the feed's top. */
-    markDelivered(seq: number): Promise<m.DeliveredCursor>;
+     * own notifier is silent meanwhile. A later claim by another app takes the lease over. The first claim waits for the
+     * person (`Change.approval`) unless this is the companion app they paired; once they confirmed it, this process renews
+     * at once. While it waits, Blackbox goes on showing the notifications. */
+    lease(holder: string, seconds: number): Promise<Change<m.NotificationLease>>;
+    /** The feed is shown up to `seq`; the cursor moves forward only, never past the feed's top. From a program that may not
+     * show the notifications, passing one nobody has shown waits for the person. */
+    markDelivered(seq: number): Promise<Change<m.DeliveredCursor>>;
     notifier(): Promise<m.NotifierState>;
     /** Hand one harmless notification to the system now; `sent` only when the system took it. */
     test(): Promise<m.NotificationTest>;

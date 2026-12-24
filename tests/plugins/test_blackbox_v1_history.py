@@ -181,12 +181,16 @@ def test_the_export_pages_through_the_dashboards_export_in_its_order_with_its_to
     assert item["instance"]["project"] == "project-11" and item["instance"]["cwd"] == ""
 
 
-def test_the_export_carries_no_prompt_text_so_no_secret_in_one_leaks(v1):
+def test_the_export_carries_no_prompt_text_so_no_secret_in_one_leaks(v1, monkeypatch):
     _instances(2)
+    # the switch lets Blackbox's own page read conversation text: v1's export still carries none
+    monkeypatch.setattr(load_blackbox("engine.conversation.setting"), "serving", lambda now=None: "this-dashboard")
     body = json.dumps(_export(v1))
     assert SECRET not in body and "zebra-quartz" not in body
     token = {"X-Blackbox-Token": v1.token}   # the dashboard page's session token
-    assert "zebra-quartz" in v1.client.post("/api/agent-instances/export", headers=token).text   # the dashboard's has it
+    # the dashboard's has it, for its own page while the switch allows (its gate's contracts:
+    # test_blackbox_dashboard_agent_instances_conversation_gate)
+    assert "zebra-quartz" in v1.client.post("/api/agent-instances/export", headers=token).text
 
 
 def test_an_agent_and_a_program_without_the_owner_key_can_not_export(v1):

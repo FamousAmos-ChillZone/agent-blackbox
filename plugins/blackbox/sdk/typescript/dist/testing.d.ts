@@ -77,8 +77,9 @@ export declare class FakeEngine {
     connect(options?: ConnectOptions): Promise<Client | AgentClient>;
     scriptCheck(verdict: m.Verdict): void;
     addFinding(finding: m.Finding): void;
-    /** Append one event to the log (the oldest beyond `maxEvents` are dropped) and wake long-polls. */
-    emit(kind: string, ref?: string, summary?: string): m.Event;
+    /** Append one event to the log (the oldest beyond `maxEvents` are dropped) and wake long-polls; `outcome`: how a
+     * closing one (`ask.answered`, `approval.done`) closed. */
+    emit(kind: string, ref?: string, summary?: string, outcome?: string): m.Event;
     /** The log is lost (as after a reinstall): a new epoch, nothing kept. Cursors from before get a gap. */
     resetEvents(): void;
     private wake;

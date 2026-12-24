@@ -322,8 +322,9 @@ export class Approvals extends Namespace {
   }
 }
 
-export class Agents extends Namespace {
-  list(): Promise<Page<m.Agent>> { return this.fetchPage(op("agents.list")); }
+/** The agent sessions a caller may read: code an agent runs gets only its own session and the sub-agents it started
+ * (the engine scopes every answer); the person's programs get every one, through `Agents`. */
+export class OwnAgents extends Namespace {
   /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
   instances(options: { state?: "live" | "ended"; limit?: number; cursor?: string | null; wait?: number; agent?: string;
     project?: string; since?: number; until?: number; outcome?: "refused" | "too-late" | "stopped";
@@ -332,6 +333,15 @@ export class Agents extends Namespace {
       cursor: options.cursor, wait: options.wait, agent: options.agent, project: options.project, since: options.since,
       until: options.until, outcome: options.outcome, kind: options.kind });
   }
+  instance(id: string): Promise<m.AgentInstance> { return this.fetchOne(op("agents.instance", id)); }
+  /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
+  actions(id: string, options: { limit?: number; cursor?: string | null } = {}): Promise<Page<m.AgentAction>> {
+    return this.fetchPage(op("agents.instance_actions", id), { limit: options.limit ?? 50, cursor: options.cursor });
+  }
+}
+
+export class Agents extends OwnAgents {
+  list(): Promise<Page<m.Agent>> { return this.fetchPage(op("agents.list")); }
   /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
   profile(agent: string, home: string, project?: string): Promise<m.AgentProfileDetail> {
     return this.fetchOne(op("agents.profile"), { agent, home, project });
@@ -340,15 +350,10 @@ export class Agents extends Namespace {
   historyFacets(kind: "session" | "sub-agent" = "session"): Promise<m.AgentHistoryFacets> {
     return this.fetchOne(op("agents.history_facets"), { kind });
   }
-  /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
-  actions(id: string, options: { limit?: number; cursor?: string | null } = {}): Promise<Page<m.AgentAction>> {
-    return this.fetchPage(op("agents.instance_actions", id), { limit: options.limit ?? 50, cursor: options.cursor });
-  }
   /** Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running. */
   profiles(): Promise<Page<m.AgentProfile>> { return this.fetchPage(op("agents.profiles")); }
   /** One process: whose agent session it is, its program, its code signer and its sandbox. */
   process(pid: number): Promise<m.AgentProcess> { return this.fetchOne(op("agents.process", Math.trunc(pid))); }
-  instance(id: string): Promise<m.AgentInstance> { return this.fetchOne(op("agents.instance", id)); }
   /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
   coverage(): Promise<Page<m.AgentCoverage>> { return this.fetchPage(op("agents.coverage")); }
   /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
@@ -519,18 +524,21 @@ export class Shields extends Namespace {
 /** The notifications a companion app shows instead of the plugin's own notifier: the feed, the delivery lease, the
  * delivered cursor and the notifier. Every call is the owner's; the policy (mutes, quiet hours, details) is read and
  * changed with `settings`. Hold the lease while showing (`lease(name, 30)`, renewed; `lease(name, 0)` when done), read
- * `feed({ waitSeconds: 25 })` and `markDelivered(feed.top)` once shown (the cursor never moves back). */
+ * `feed({ wait: 25 })` and `markDelivered(feed.top)` once shown (the cursor never moves back). */
 export class Notifications extends Namespace {
   /** The notices after `since` (default: after the delivered cursor, what nobody has shown yet), oldest first, at most
-   * `limit`; with `waitSeconds` (at most 25), the engine answers once one arrives or the time is up. */
-  feed(options: { since?: number; limit?: number; waitSeconds?: number } = {}): Promise<m.NotificationFeed> {
-    return this.fetchOne(op("notifications.feed"), { since: options.since, limit: options.limit ?? 100, wait: options.waitSeconds || undefined });
+   * `limit`; with `wait` seconds (at most 25), the engine answers once one arrives or the time is up. */
+  feed(options: { since?: number; limit?: number; wait?: number } = {}): Promise<m.NotificationFeed> {
+    return this.fetchOne(op("notifications.feed"), { since: options.since, limit: options.limit ?? 100, wait: options.wait || undefined });
   }
   /** `holder` (this app's name) shows the notifications for `seconds` (at most 120; 0 gives the lease up): the plugin's
-   * own notifier is silent meanwhile. A later claim by another app takes the lease over. */
-  lease(holder: string, seconds: number): Promise<m.NotificationLease> { return this.post(op("notifications.lease"), { holder, seconds }); }
-  /** The feed is shown up to `seq`; the cursor moves forward only, never past the feed's top. */
-  markDelivered(seq: number): Promise<m.DeliveredCursor> { return this.post(op("notifications.delivered"), { seq }); }
+   * own notifier is silent meanwhile. A later claim by another app takes the lease over. The first claim waits for the
+   * person (`Change.approval`) unless this is the companion app they paired; once they confirmed it, this process renews
+   * at once. While it waits, Blackbox goes on showing the notifications. */
+  lease(holder: string, seconds: number): Promise<Change<m.NotificationLease>> { return this.change(op("notifications.lease"), { holder, seconds }); }
+  /** The feed is shown up to `seq`; the cursor moves forward only, never past the feed's top. From a program that may not
+   * show the notifications, passing one nobody has shown waits for the person. */
+  markDelivered(seq: number): Promise<Change<m.DeliveredCursor>> { return this.change(op("notifications.delivered"), { seq }); }
   notifier(): Promise<m.NotifierState> { return this.fetchOne(op("notifications.notifier")); }
   /** Hand one harmless notification to the system now; `sent` only when the system took it. */
   test(): Promise<m.NotificationTest> { return this.post(op("notifications.test"), {}); }

@@ -7,7 +7,7 @@ from typing import Dict, List
 
 import pytest
 
-from plugins.blackbox.dashboard import graph_pages
+from plugins.blackbox.ruleset import browse_page
 from plugins.blackbox.kernel.store import StoreAnswer, StoreClient
 from plugins.blackbox.ruleset import compiler, live, one_rule
 from plugins.blackbox.ruleset.live import browse
@@ -129,27 +129,27 @@ class _LiveRuleset(compiler.Ruleset):
 def test_the_public_page_puts_compiled_small_tiers_first_then_the_live_tiers():
     rs = _LiveRuleset(BrowseStore(GRAPHS), verified_scope=SCOPE_WITH_COUNTS)
     compiled = [{"identifier": "injection:one", "category": "injection", "severity": "high", "name": "One"}]
-    response = graph_pages.public_tier_response(rs, compiled, needle="", category="", ecosystem="", offset=0, limit=3)
+    response = browse_page.public_tier_response(rs, compiled, needle="", category="", ecosystem="", offset=0, limit=3)
     assert [t["identifier"] for t in response["threats"]] == ["injection:one", "dep:npm:wallet-security-checker@2.0.3",
                                                               "dep:npm:avnjs@*"]
     assert response["total"] == 5 and response["partial"] is True
     assert response["category_totals"] == {"injection": 1, "dependency": 2, "ioc": 2}
     assert response["ecosystem_totals"] == {"npm": 2} and "live_unavailable" not in response
-    later = graph_pages.public_tier_response(rs, compiled, needle="", category="", ecosystem="", offset=3, limit=10)
+    later = browse_page.public_tier_response(rs, compiled, needle="", category="", ecosystem="", offset=3, limit=10)
     assert [t["category"] for t in later["threats"]] == ["ioc", "ioc"] and later["partial"] is False
 
 
 def test_the_public_page_says_when_the_live_tiers_are_unavailable():
     rs = _LiveRuleset(BrowseStore(GRAPHS, fail="http 503"), verified_scope=SCOPE_WITH_COUNTS)
-    response = graph_pages.public_tier_response(rs, [], needle="y", category="", ecosystem="", offset=0, limit=5)
+    response = browse_page.public_tier_response(rs, [], needle="y", category="", ecosystem="", offset=0, limit=5)
     assert response["threats"] == [] and response["live_unavailable"] == "http 503"
 
 
 def test_a_ruleset_without_a_scope_answers_from_the_compiled_entries_alone():
     compiled = [{"identifier": "dep:npm:a@1", "category": "dependency", "severity": "high", "name": "A"}]
-    response = graph_pages.public_tier_response(compiler.Ruleset(), compiled, needle="", category="", ecosystem="",
+    response = browse_page.public_tier_response(compiler.Ruleset(), compiled, needle="", category="", ecosystem="",
                                                 offset=0, limit=5)
-    assert response == graph_pages.tier_response("public", compiled, 0, 5)
+    assert response == browse_page.tier_response("public", compiled, 0, 5)
 
 
 # ------------------------------------------------------------------ one rule, one identifier

@@ -37,7 +37,8 @@ DESCRIPTIONS = {
     "agent_cannot_change": "An agent may ask and read about itself, never change Blackbox's settings or permissions.",
     "read_only_view": ("This is the dashboard's read-only view: it shows what Blackbox sees and changes nothing. Open the "
                        "dashboard on the machine itself to change it."),
-    "caller_unverified": "Blackbox could not tell whether the asking program is an agent's, so it may read but not change.",
+    "caller_unverified": ("Blackbox could not tell which program is asking, or whether it is an agent's, so it may not "
+                          "use this."),
     "agent_not_trusted": ("This agent name is bound to another program, or is not registered yet (only the person's own "
                           "programs, with the owner key, register a name). Blackbox does not trust the label until the "
                           "person re-trusts it."),

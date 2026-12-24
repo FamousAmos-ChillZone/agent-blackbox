@@ -23,11 +23,7 @@ from typing import Any, Callable, Mapping, Optional
 
 from . import models, readings
 from ..kernel.json_values import count, json_list, json_map, json_rows, moment, moment_or, whole
-from .changes import Outcome, through_approvals
-
-#: The dashboard route each write is judged as (the approval gate's key for Network Shield's judges).
-NETWORK_API = "/api/shields/network-shield/api/"
-
+from .changes import Outcome, judged_as, through_approvals
 
 def _read(name: str) -> Mapping[str, Any]:
     from .. import shields
@@ -122,7 +118,7 @@ def freeze() -> models.FreezeStatus:
 def _lists(found: Any) -> tuple[models.PublicList, ...]:
     return json_rows(lambda row: models.PublicList(id=str(row.get("id") or ""), name=str(row.get("name") or ""),
                                    names=whole(row.get("names")), problem=str(row.get("problem") or ""),
-                                   refused=bool(row.get("refused")), copy_date=str(row.get("copy_date") or "")), found)
+                                   refused=str(row.get("refused") or ""), copy_date=str(row.get("copy_date") or "")), found)
 
 
 def lists() -> tuple[models.PublicList, ...]:
@@ -251,13 +247,17 @@ def _remote_lock(answer: Any) -> models.RemoteLock:
 
 # -- the writes (each through the approval gate) ----------------------------------------------------------------------
 
-def _write(name: str, body: dict, read: Callable[[Any], Any]) -> Outcome:
-    """Apply Network Shield write *name* with *body* once the approval gate lets it (an approval never binds a field
-    the shield keeps out of it, such as a release code: ``approvals.decide``)."""
+def _write(operation: str, body: dict, read: Callable[[Any], Any]) -> Outcome:
+    """Apply v1 *operation* with *body* once the approval gate lets it: the Network Shield write its row is judged as
+    (an approval never binds a field the shield keeps out of it, such as a release code: ``approvals.decide``)."""
+    from .. import approvals
+    route = judged_as(operation)
+    _shield, name = approvals.shield_write(route) or ("", "")
+
     def apply() -> Any:
         from .. import shields
         return read(shields.front.network_write(name, body))
-    return through_approvals(NETWORK_API + name, body, apply)
+    return through_approvals(route, body, apply)
 
 
 def ssh_settings(change: models.SshSettingsChange) -> Outcome:
@@ -266,20 +266,20 @@ def ssh_settings(change: models.SshSettingsChange) -> Outcome:
         body["level"] = change.level
     if change.remove_unreadable:
         body["remove_unreadable"] = list(change.remove_unreadable)
-    return _write("ssh-settings", body, lambda view: ssh_record(json_map(view)))
+    return _write("shields.network.ssh_settings", body, lambda view: ssh_record(json_map(view)))
 
 
 def approve_key(change: models.SshKeyApproval) -> Outcome:
     body = {"fingerprint": change.fingerprint, "users": list(change.users), **({"label": change.label} if change.label else {})}
-    return _write("ssh-key-approve", body, lambda view: ssh_record(json_map(view)))
+    return _write("shields.network.approve_key", body, lambda view: ssh_record(json_map(view)))
 
 
 def unapprove_key(change: models.SshKeyChoice) -> Outcome:
-    return _write("ssh-key-unapprove", {"fingerprint": change.fingerprint}, lambda view: ssh_record(json_map(view)))
+    return _write("shields.network.unapprove_key", {"fingerprint": change.fingerprint}, lambda view: ssh_record(json_map(view)))
 
 
 def remove_key(change: models.SshKeyRemoval) -> Outcome:
-    return _write("ssh-key-remove", {"user": change.user, "fingerprint": change.fingerprint},
+    return _write("shields.network.remove_key", {"user": change.user, "fingerprint": change.fingerprint},
                   lambda answer: models.SshKeyRemovalRequested(requested=bool(json_map(answer).get("requested"))))
 
 
@@ -291,7 +291,7 @@ CLIENT_FREEZE_LEVEL = "trusted"
 def freeze_machine(change: models.Freeze) -> Outcome:
     """Freeze this machine now at the trusted level (tightening: it applies at once, never held)."""
     body = {"level": CLIENT_FREEZE_LEVEL, "reason": change.reason, "auto_release_seconds": change.auto_release_seconds}
-    return _write("freeze", body, lambda state: freeze_record(json_map(state)))
+    return _write("shields.network.freeze_machine", body, lambda state: freeze_record(json_map(state)))
 
 
 def unfreeze(change: models.Unfreeze) -> Outcome:
@@ -306,11 +306,11 @@ def unfreeze(change: models.Unfreeze) -> Outcome:
     elif change.by == "organisation":
         body.update(signature_hex=change.signature_hex, command_id=change.command_id, expires_at=change.expires_at,
                     machine_id=change.machine_id)
-    return _write("unfreeze", body, lambda state: freeze_record(json_map(state)))
+    return _write("shields.network.unfreeze", body, lambda state: freeze_record(json_map(state)))
 
 
 def accept_list_size(change: models.ListSizeAcceptance) -> Outcome:
-    return _write("list-accept-size", {"list": change.list}, _lists)
+    return _write("shields.network.accept_list_size", {"list": change.list}, _lists)
 
 
 def remote_settings(change: models.RemoteSettingsChange) -> Outcome:
@@ -322,44 +322,44 @@ def remote_settings(change: models.RemoteSettingsChange) -> Outcome:
                                            ("block_minutes", change.brute_force_block_minutes)) if value is not None}
     if rules:
         body["brute_force"] = rules   # the shield's own body: it merges, checks each range and judges looser rules
-    return _write("remote-settings", body, _remote_lock)
+    return _write("shields.network.remote_settings", body, _remote_lock)
 
 
 def end_session(change: models.SessionEnd) -> Outcome:
     """Ask the system protection helper to end a live remote session (it only protects more: applies at once; a
     session that already ended is the shield's own 404)."""
-    return _write("end-session", {"session_id": change.session_id},
+    return _write("shields.network.end_session", {"session_id": change.session_id},
                   lambda answer: models.SessionEndRequested(requested=bool(json_map(answer).get("requested")),
                                                             session_id=str(json_map(answer).get("session_id") or "")))
 
 
 def block_address(change: models.AddressBlock) -> Outcome:
     """Refuse an address inbound for some minutes (it only protects more: applies at once)."""
-    return _write("block-address", {"ip": change.ip, "minutes": change.minutes}, _remote_lock)
+    return _write("shields.network.block_address", {"ip": change.ip, "minutes": change.minutes}, _remote_lock)
 
 
 def posture_fix(change: models.PostureFix) -> Outcome:
     """Ask for a one-click fix or its undo (undoing a fix the person wanted waits for the person: the shield's judge)."""
-    return _write("posture-fix", {"fix": change.fix, "apply": change.apply},
+    return _write("shields.network.posture_fix", {"fix": change.fix, "apply": change.apply},
                   lambda answer: models.PostureFixes(wanted=tuple(str(each) for each in json_list(json_map(answer).get("wanted")))))
 
 
 def posture_refresh() -> Outcome:
     """Ask the system protection helper for a fresh posture look (at once)."""
-    return _write("posture-refresh", {},
+    return _write("shields.network.posture_refresh", {},
                   lambda answer: models.PostureRefreshRequested(refresh=count(json_map(answer).get("refresh"))))
 
 
 def tamper_guard(change: models.TamperGuardChange) -> Outcome:
     """Switch the tamper guard on (at once) or off (while it is on, that waits for the person: the shield's judge)."""
-    return _write("tamper-guard", {"on": change.on}, lambda answer: models.TamperGuardState(on=bool(json_map(answer).get("on"))))
+    return _write("shields.network.tamper_guard", {"on": change.on}, lambda answer: models.TamperGuardState(on=bool(json_map(answer).get("on"))))
 
 
 def unblock(change: models.AddressUnblock) -> Outcome:
-    return _write("unblock-address", {"ip": change.ip}, _remote_lock)
+    return _write("shields.network.unblock", {"ip": change.ip}, _remote_lock)
 
 
-__all__ = ["CLIENT_FREEZE_LEVEL", "NETWORK_API", "accept_list_size", "approve_key", "block_address", "end_session",
+__all__ = ["CLIENT_FREEZE_LEVEL", "accept_list_size", "approve_key", "block_address", "end_session",
            "exposure", "freeze", "freeze_machine", "freeze_record", "lists", "overview", "posture", "posture_fix",
            "posture_refresh", "recent_blocks", "remote", "remote_settings", "remove_key", "ssh", "ssh_record",
            "ssh_settings", "system", "tamper_guard", "traffic", "unapprove_key", "unblock", "unfreeze"]

@@ -6,7 +6,7 @@ The installer runs ``python -m plugins.blackbox.setup.elevate install|uninstall`
 security review of DEC-354): an AI agent running as the person must not raise a real administrator dialog, change
 what root runs while the dialog waits, or replay a click.
 
-* **A ticket, once** (``kernel.root_ticket``, :func:`run`): the dashboard's Set up writes a single-use ticket in Blackbox's
+* **A ticket, once, with the click's secret** (``kernel.root_ticket``, :func:`run`): the dashboard's Set up writes a single-use ticket in Blackbox's
   home after its asker check (no agent-started browser), bound to the action and to the helper's version and
   checksum from the release manifest, for ``root_ticket.TICKET_SECONDS``. A run takes it first by renaming it away, so it is
   used up whatever happens next: a cancelled dialog is never asked again on the same click.
@@ -25,7 +25,7 @@ The dialog is the kernel's (``kernel.admin_prompt.run_fixed``). The password nev
 
 Usage::
 
-    root_ticket.issue("install")                        # the dashboard's Set up, after its asker check
+    ticket, secret = root_ticket.issue("install")       # the dashboard's Set up, after its asker check
     code, said = elevate.run("install", parents=lambda: agent_hooks.process_asker(os.getpid()), env=os.environ)
     python -m plugins.blackbox.setup.elevate install    # what the installer runs (exit code: the root step's)
 """
@@ -36,7 +36,7 @@ import contextlib
 import hashlib
 import os
 from pathlib import Path
-from typing import Callable, Iterator, Mapping
+from typing import Callable, Iterator, Mapping, Optional
 
 from ...kernel import admin_prompt, constants, root_ticket, system_helper
 from ...kernel.root_ticket import ACTIONS, HELPER_NAME, Release
@@ -79,12 +79,29 @@ def download_folder() -> Path:
     return _folder() / "helper-download"
 
 
+def _account_key_folder() -> Optional[Path]:
+    """The folder root writes the plan key to: below the account's home as the password database names it, and only
+    when ``$HOME`` names the same one (None otherwise, or on an OS with no such reader yet). WHY (the security review,
+    finding 3): ``$HOME`` is the caller's to set, and root would hand the key that signs the helper's plans to it."""
+    reader = system_helper.account_key_folder
+    found = reader() if reader is not None else None
+    if not isinstance(found, Path) or os.path.realpath(found) != os.path.realpath(system_helper.user_key_folder()):
+        return None
+    return found
+
+
+def _key_folder_refusal(action: str) -> str:
+    if action != "install" or _account_key_folder() is not None:
+        return ""
+    return "the key folder is not this account's own (its home in the system's account list, and $HOME, must agree)"
+
+
 def _words(action: str, helper: Release) -> list[str]:
     """The words after ``ROOT_SCRIPT`` for *action*: ``$0`` .. ``$n`` of the root script (its download, the manifest's
-    sha, the action; for install the key folder and this person's uid)."""
+    sha, the action; for install the account's own key folder and this person's uid)."""
     words = [HELPER_NAME, str(download_folder() / HELPER_NAME), helper.sha256, action]
     if action == "install":
-        words += ["--key-for", str(system_helper.user_key_folder()), "--owner", str(os.getuid())]   # windows-footgun: ok -- macOS and Linux only
+        words += ["--key-for", str(_account_key_folder()), "--owner", str(os.getuid())]   # windows-footgun: ok -- macOS and Linux only
     return words
 
 
@@ -119,12 +136,13 @@ def _download_refusal(helper: Release) -> str:
 
 
 def _parents_refusal(parents: Callable[[], object]) -> str:
+    """Why who asks may not run the root step, by the one rule (``agent_hooks.Asker``: ``placed``, ``acting_agent``)."""
     asker = parents()
     if not getattr(asker, "pid", 0):
         return "Blackbox could not tell which program started this step"
-    if getattr(asker, "agent", "") or getattr(asker, "scope", ""):
+    if getattr(asker, "acting_agent", ""):
         return "an AI agent started this step"
-    return "" if getattr(asker, "read", False) else "Blackbox could not read which programs started this step"
+    return "" if getattr(asker, "placed", False) else "Blackbox could not read which programs started this step"
 
 
 @contextlib.contextmanager
@@ -156,20 +174,22 @@ def _prompt(action: str, helper: Release) -> str:
             f"(checksum {helper.sha256[:12]}…). Type your password to allow it.")
 
 
-def run(action: str, *, parents: Callable[[], object], env: Mapping[str, str],
+def run(action: str, *, parents: Callable[[], object], env: Mapping[str, str], secret: str = "",
         say: Callable[[str], None] = lambda text: None) -> tuple[int, str]:
     """Run the root step for *action* through the system's dialog (``kernel.admin_prompt.run_fixed``, called here and
     nowhere else: the choke point) — see the module doc: ``(exit code, what to say)``. *say* gets the line the person
-    reads just before the window opens (the setup log the page shows)."""
+    reads just before the window opens (the setup log the page shows). *secret*: the click's, from the inherited pipe
+    (``root_ticket.read_secret``). Who asks is judged first, so an agent behind the run can not spend the click."""
     with _one_dialog() as mine:
         if not mine:
             _audit("refused", action=action, reason="already open")
             return REFUSED, "A password window for Blackbox's system protection is already open."
         helper = root_ticket.release()
-        why = (root_ticket.take(action, helper) if action in ACTIONS else f"not an action: {action}") \
+        why = ("" if action in ACTIONS else f"not an action: {action}") or _parents_refusal(parents) \
+            or _key_folder_refusal(action) or root_ticket.take(action, helper, secret) \
             or next((f"{name} names another helper; it is honoured only at a terminal" for name in REFUSED_VARIABLES
                      if env.get(name)), "") \
-            or _parents_refusal(parents) or _download_refusal(helper) \
+            or _download_refusal(helper) \
             or ("" if admin_prompt.FIXED_DIALOG else "this system has no password dialog Blackbox can use")
         if why:
             _audit("refused", action=action, reason=why)

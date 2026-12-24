@@ -25,14 +25,12 @@ FIRST_KEY, SECOND_KEY, PROGRAMS_KEY = bytes([1] * 32), bytes([2] * 32), bytes([7
 
 class StandIn(CompanionPin):
     """The real pin file in *home*; each program's signature read from :data:`PROGRAMS` (``unreadable``: none can
-    be checked), and every alarm and notice kept."""
+    be checked), and every alarm kept."""
 
     def __init__(self, home, unreadable: bool = False) -> None:
         super().__init__(home=lambda: home)
         self.unreadable, self.alarms = unreadable, []
         self.alarm = lambda program, why: self.alarms.append((program, why))
-        self.notices: list[tuple[str, str]] = []
-        self.notice = lambda program, what: self.notices.append((program, what))
 
     def caller(self, program: Optional[str], *_running) -> Caller:
         if not program:

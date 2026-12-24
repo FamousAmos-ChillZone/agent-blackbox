@@ -32,10 +32,7 @@ def _refusals(call: Call) -> Any:
 
 
 def _changes(call: Call) -> Any:
-    try:
-        found = call.front.file_changes(cursor=call.query.get("cursor") or "")
-    except ValueError as bad:
-        return answers.error(call.request, 400, "invalid_request", str(bad))
+    found = call.front.file_changes(cursor=call.query.get("cursor") or "")   # a bad cursor: 400 (v1_routes._endpoint)
     return answers.page(found.items, found.next_cursor)
 
 

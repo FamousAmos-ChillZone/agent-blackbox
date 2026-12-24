@@ -12,10 +12,18 @@ tools' arguments, and every spelling resolved to the canonical path) — with tw
 they are built in (the person cannot drop them from a list) and a finding refuses in every mode.
 
 * :func:`builtin_patterns` — the helper's key folder (``kernel.system_helper.user_key_folder``),
-  the key files in Blackbox's data folders (:data:`KEY_FILES`) and the Set up click's single-use ticket
-  for setup's root step (``kernel.root_ticket``, DEC-355). Blackbox's records beside
+  the key files in Blackbox's data folders (:data:`KEY_FILES`), each key file Blackbox keeps in its home by
+  its own path (``kernel.key_files.IN_HOME``), the Set up click's single-use ticket for setup's root step
+  (``kernel.root_ticket``, DEC-355), and the agent records folder: every agent's timeline with the prompt text the
+  person kept (``kernel.protected_defaults.AGENT_TIMELINES``: no agent reads another's). Blackbox's records beside
   them (findings, audit) stay readable.
-* :func:`reads_a_secret` — the evidence when a call reaches one, else ``""``.
+* :func:`reads_a_secret` — the evidence when a call reaches one, else ``""``: by the path a call
+  names, and by a key file's name in the code an interpreter runs (:data:`_IN_PIECES`).
+
+The code check is a reading of text: a script that makes a key file's name some other way at run time
+(characters joined from a list, a decoded string) is not seen. For an agent in the sandbox the operating
+system denies the read itself (``shields.files.sandbox`` reads :func:`builtin_patterns`); a hooks-only
+agent has the hooks alone.
 
 A whole-folder read of a folder holding one (``tar czf x.tgz ~/.hermes``, ``grep -r BEGIN ~``) is
 a read of the key; a ``find -name '*.md' -exec …`` is not.
@@ -33,7 +41,7 @@ import re
 from typing import Any
 
 from ..command_line import heredocs
-from ...kernel import config, constants, root_ticket, system_helper
+from ...kernel import config, constants, key_files, protected_defaults, root_ticket, system_helper
 from . import guard_places, protected
 
 EVIDENCE = "a read of Blackbox's keys"
@@ -51,10 +59,29 @@ ADVICE = ("Blackbox's key files sign its records and the system protection helpe
 #: node's keystore, wallets and API token (the names setup/uninstall backs up as NODE_KEY_FILES).
 #: ``auth*.token``: every node token, as the installer reads them (auth.token and auth*.token; FIX-0893).
 KEY_FILES = ("*.pem", "*.key", "*.p12", "agent-keystore.json", "wallets.json", "wallets.key", "auth*.token")
-#: Code that names one of the keys in pieces (``"Application Support", "Blackbox", "helper"``) —
-#: the paths code builds piece by piece are not seen by the path reading.
-_IN_PIECES = re.compile(r"plan\.key|Blackbox\W{1,8}helper|(?:reporter|curator)_key\.pem|agent-keystore\.json|wallets\.key",
-                        re.IGNORECASE)
+#: The longest run of quotes, pluses, commas and spaces between two words of a key file's name in code
+#: (``'dashboard-change' + '.key'``): bounded, so the pattern stays linear in the text it reads.
+_GAP = 7
+
+
+def _spelled_in_code(name: str) -> str:
+    """*name* as code may spell it in pieces: its words in order, each pair joined by a short run that holds one of
+    the name's own separators (``-``, ``_``, ``.``), so ``"dashboard-" + "change.key"`` and ``os.path.join(h,
+    "dashboard-change.key")`` match and ``"dashboard viewer"`` does not. A name whose stem ends in ``key``
+    (``reporter_key.pem``) keeps its extension: ``reporter_key`` alone is an ordinary variable; any other is matched
+    by its stem, so a script that adds the extension from a variable is still seen."""
+    stem = name.rpartition(".")[0] or name   # only the last extension: ``root_a.enc.pem`` is ``root_a.enc``
+    words = [word for word in re.split(r"[-_.]", stem if not stem.lower().endswith("key") else name) if word]
+    gap = rf"[\W_]{{0,{_GAP}}}[-_.][\W_]{{0,{_GAP}}}"
+    return gap.join(re.escape(word) for word in words)
+
+
+#: Code that names one of the keys in pieces (``"Application Support", "Blackbox", "helper"``, ``p + "/dashboard-change.key"``)
+#: — the paths code builds piece by piece are not seen by the path reading. Every key file in Blackbox's home is
+#: named from ``kernel.key_files`` (the one list its writers read, LES-137).
+_IN_PIECES = re.compile("|".join((
+    r"plan\.key|Blackbox\W{1,8}helper|(?:reporter|curator)_key\.pem|agent-keystore\.json|wallets\.key",
+    *dict.fromkeys(_spelled_in_code(relative.rpartition("/")[2]) for relative in key_files.IN_HOME))), re.IGNORECASE)
 
 
 def builtin_patterns() -> tuple[str, ...]:
@@ -64,13 +91,23 @@ def builtin_patterns() -> tuple[str, ...]:
 
 
 def _read_patterns() -> tuple[str, ...]:
-    """Only folders that exist: a Mac with no helper has no key to keep, and archiving its
-    ``Application Support`` must not be refused for a key that is not there."""
+    """The helper's key folders and the data folders' key files only where they exist: a Mac with no helper has no key
+    to keep, and archiving its ``Application Support`` must not be refused for a key that is not there. The agent
+    records folder always: it lives in Blackbox's own home, and it must be closed before its first record."""
     key_folders = [str(folder) for folder in system_helper.user_key_folders()]
-    folders = (str(constants.blackbox_home()), *config.node_homes())
+    home = str(constants.blackbox_home())
+    folders = (home, *config.node_homes())
     ticket = root_ticket.ticket_file()   # the Set up click's (DEC-355): holding it is the click; taken, it is renamed
-    return (*(folder for folder in key_folders if os.path.isdir(folder)), str(ticket), str(ticket.with_name("root-ticket.taken-*.json")),
-            *(os.path.join(folder, name) for folder in dict.fromkeys(folders) if os.path.isdir(folder) for name in KEY_FILES))
+    # WHY each key file by its own path too: the sandbox reads a ``*`` as one folder, so ``<home>/*.pem`` did not
+    # deny the curator node's keys in ``curate/`` (the security review); a named file needs no folder to exist yet.
+    own_keys = [os.path.join(home, *relative.split("/")) for relative in key_files.IN_HOME] if os.path.isdir(home) else []
+    # Other agents' records (sweep 10), listed WHETHER OR NOT the folder exists yet (review CI1): a first session can
+    # start before the first record is written, and its profile must already deny the folder made after it.
+    records = str(constants.blackbox_home().joinpath(*protected_defaults.AGENT_TIMELINES))
+    return (*(folder for folder in key_folders if os.path.isdir(folder)), records, str(ticket),
+            str(ticket.with_name("root-ticket.taken-*.json")),
+            *(os.path.join(folder, name) for folder in dict.fromkeys(folders) if os.path.isdir(folder) for name in KEY_FILES),
+            *own_keys)
 
 
 _PATTERNS = guard_places.Kept(_read_patterns)

@@ -61,8 +61,11 @@ export declare class AgentClient implements ns.Requester {
     readonly events: Events;
     readonly permissions: ns.AgentPermissions;
     readonly threats: ns.Threats;
+    /** Its own session (an agent's client); the person's client narrows it to every session (`ns.Agents`). */
+    readonly agents: ns.OwnAgents;
     /** @internal Build it with `connect()`. */
     constructor(link: unknown);
+    protected makeAgents(): ns.OwnAgents;
     protected makePermissions(): ns.AgentPermissions;
     protected makeThreats(): ns.Threats;
     get home(): string | null;
@@ -131,6 +134,7 @@ export declare class Client extends AgentClient {
     readonly threats: ns.OwnerThreats;
     /** @internal Build it with `connect()`. */
     constructor(link: unknown);
+    protected makeAgents(): ns.Agents;
     protected admit(method: string, path: string): void;
     protected makePermissions(): ns.Permissions;
     protected makeThreats(): ns.OwnerThreats;

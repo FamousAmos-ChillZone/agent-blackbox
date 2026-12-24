@@ -153,16 +153,17 @@ def test_v1_passes_the_browser_boundary_without_the_raw_token_but_not_a_foreign_
     assert foreign.status_code == 403
 
 
-def test_an_owner_whose_ancestry_can_not_be_read_may_read_but_not_change(v1):
-    """Security review P1: the owner credential from a process whose parents can not be read is owner for READS only; a
-    change answers "could not tell" (``caller_unverified``) — it may come from an agent S1 would have caught."""
+def test_the_owner_key_from_a_process_whose_ancestry_can_not_be_read_is_no_credential(v1):
+    """The security review's HIGH on S1 (it replaced P1's "such an owner reads"): the owner credential from a process
+    whose parents can not be read, or from no process found at all, is UNIDENTIFIED on every route — reads included
+    (the placement contracts and their HIGH finding: test_blackbox_dashboard_v1_owner_key_placement)."""
     v1.caller["asker"] = v1.asker(pid=4245, program="/x", signer="", agent="", read=False)
     headers = {"X-Blackbox-Token": v1.bearer}
-    assert v1.client.get("/api/v1/findings", headers=headers).status_code == 200
+    assert v1.client.get("/api/v1/findings", headers=headers).status_code == 401
     change = v1.client.post("/api/v1/agents/rescan", json={}, headers=headers)
-    assert change.status_code == 403 and change.json()["error"]["code"] == "caller_unverified"
+    assert change.status_code == 401 and change.json()["error"]["code"] == "not_authorized"
     v1.caller["asker"] = v1.asker(pid=0, program="", signer="", agent="", read=True)   # no process found at all
-    assert v1.client.post("/api/v1/agents/rescan", json={}, headers=headers).json()["error"]["code"] == "caller_unverified"
+    assert v1.client.post("/api/v1/agents/rescan", json={}, headers=headers).json()["error"]["code"] == "not_authorized"
 
 
 def _unresolved_v1_routes(app) -> list[str]:

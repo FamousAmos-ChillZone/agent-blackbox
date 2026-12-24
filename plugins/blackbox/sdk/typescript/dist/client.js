@@ -182,15 +182,19 @@ export class AgentClient {
     events;
     permissions;
     threats;
+    /** Its own session (an agent's client); the person's client narrows it to every session (`ns.Agents`). */
+    agents;
     #link;
     /** @internal Build it with `connect()`. */
     constructor(link) {
         this.#link = link;
         this.findings = new ns.Findings(this);
         this.events = new Events(this);
+        this.agents = this.makeAgents();
         this.permissions = this.makePermissions();
         this.threats = this.makeThreats();
     }
+    makeAgents() { return new ns.OwnAgents(this); }
     makePermissions() { return new ns.AgentPermissions(this); }
     makeThreats() { return new ns.Threats(this); }
     get home() { return this.#link.home; }
@@ -335,7 +339,6 @@ export class AgentClient {
 export class Client extends AgentClient {
     settings;
     approvals;
-    agents;
     shields;
     jobs;
     protection;
@@ -347,7 +350,6 @@ export class Client extends AgentClient {
         super(link);
         this.settings = new ns.Settings(this);
         this.approvals = new ns.Approvals(this);
-        this.agents = new ns.Agents(this);
         this.shields = new ns.Shields(this);
         this.jobs = new ns.Jobs(this);
         this.protection = new ns.Protection(this);
@@ -355,6 +357,7 @@ export class Client extends AgentClient {
         this.activity = new ns.Activity(this);
         this.overview = new ns.Overview(this);
     }
+    makeAgents() { return new ns.Agents(this); }
     admit(method, path) {
         if (this.scope === "owner" || !ns.ownerOnly(method, path))
             return;

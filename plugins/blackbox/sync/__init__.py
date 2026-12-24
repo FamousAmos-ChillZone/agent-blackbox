@@ -21,7 +21,7 @@ import argparse
 from pathlib import Path
 
 from . import background, meter, node_service, progress, state
-from .background import GraphStatus, graph_source_count, person_sync, ruleset_sync_counts, run_once, start_background, threat_status
+from .background import GraphStatus, community_rule_count, graph_source_count, person_sync, ruleset_sync_counts, run_once, start_background, threat_status
 from .node_service import LAUNCHD_LABELS, SYSTEMD_UNITS, SYSTEM_UNIT_DIR, WINDOWS_TASKS
 from .core_snapshot import CEILING_SECONDS as WAIT_CEILING_SECONDS   # the longest a moving sync is watched
 from ..kernel import health
@@ -40,6 +40,7 @@ __all__ = [
     "GraphStatus",
     "background",
     "cmd_sync",
+    "community_rule_count",
     "disk_floor_check",
     "graph_source_count",
     "is_node_process",

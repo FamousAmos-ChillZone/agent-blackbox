@@ -205,6 +205,8 @@ export class AgentClient implements ns.Requester {
   readonly events: Events;
   readonly permissions: ns.AgentPermissions;
   readonly threats: ns.Threats;
+  /** Its own session (an agent's client); the person's client narrows it to every session (`ns.Agents`). */
+  readonly agents: ns.OwnAgents;
   readonly #link: Link;
 
   /** @internal Build it with `connect()`. */
@@ -212,10 +214,12 @@ export class AgentClient implements ns.Requester {
     this.#link = link as Link;
     this.findings = new ns.Findings(this);
     this.events = new Events(this);
+    this.agents = this.makeAgents();
     this.permissions = this.makePermissions();
     this.threats = this.makeThreats();
   }
 
+  protected makeAgents(): ns.OwnAgents { return new ns.OwnAgents(this); }
   protected makePermissions(): ns.AgentPermissions { return new ns.AgentPermissions(this); }
   protected makeThreats(): ns.Threats { return new ns.Threats(this); }
 
@@ -345,7 +349,7 @@ export class AgentClient implements ns.Requester {
 export class Client extends AgentClient {
   readonly settings: ns.Settings;
   readonly approvals: ns.Approvals;
-  readonly agents: ns.Agents;
+  declare readonly agents: ns.Agents;
   readonly shields: ns.Shields;
   readonly jobs: ns.Jobs;
   readonly protection: ns.Protection;
@@ -360,7 +364,6 @@ export class Client extends AgentClient {
     super(link);
     this.settings = new ns.Settings(this);
     this.approvals = new ns.Approvals(this);
-    this.agents = new ns.Agents(this);
     this.shields = new ns.Shields(this);
     this.jobs = new ns.Jobs(this);
     this.protection = new ns.Protection(this);
@@ -369,6 +372,7 @@ export class Client extends AgentClient {
     this.overview = new ns.Overview(this);
   }
 
+  protected override makeAgents(): ns.Agents { return new ns.Agents(this); }
   protected override admit(method: string, path: string): void {
     if (this.scope === "owner" || !ns.ownerOnly(method, path)) return;
     const why = this.ownerUnavailable || `no owner key this program may use in ${this.home}`;

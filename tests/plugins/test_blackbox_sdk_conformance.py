@@ -1,7 +1,8 @@
 """The conformance suite: every client (Python, TypeScript) passes the same scenarios against every engine
 target (the Python and TypeScript FakeEngines and the REAL v1 app), so neither client nor engine can drift
 (engine SDK design §5.5; P7 client side). Every scenario runs on the real engine too, except those named in
-:data:`NOT_ON_THE_REAL_ENGINE` with the reason.
+:data:`NOT_ON_THE_REAL_ENGINE` with the reason. The real target serves Blackbox's own app, so it is marked
+``integration`` and runs on the test VM only (``-m integration``); the fake targets run in every default run.
 
 Each scenario has three parts: ``SETUP`` puts the engine in a state, the client runs the scenario (Python:
 :data:`PYTHON`; TypeScript: ``plugins/blackbox/sdk/typescript/test/scenarios.ts``, same name), and
@@ -664,15 +665,17 @@ class TypeScriptFake:
 
 
 class RealEngine:
-    """The REAL dashboard app serving /api/v1 on a free 127.0.0.1 port, in a temp Blackbox home (P4a).
+    """The REAL dashboard app serving /api/v1, in the test's own process (a scenario's setup stands in for parts of
+    it), through the one real-engine helper (``_real_engine.ServedApp``: a free loopback port, no start-up loops,
+    refused outside a test marked ``integration``), in the test's temp Blackbox home (P4a).
 
-    Isolation (LES-120): ``lifespan="off"`` — none of the dashboard's start-up loops (sync, notifier, observer) run;
-    the home is a temp folder. The caller is pinned to a plain program: the test runner may itself descend from a
-    coding agent, and who asks is tested apart (``test_blackbox_dashboard_v1``). It serves the scenarios in
-    :data:`REAL_SCENARIOS`; the rest need routes later parts serve (P4b+), and join as they land."""
+    Every attribute a scenario replaces goes through *monkeypatch* (:meth:`patch`), and so does ``BLACKBOX_HOME``:
+    pytest puts all of it back after the test. The caller is pinned to a plain program: the test runner may itself
+    descend from a coding agent, and who asks is tested apart (``test_blackbox_dashboard_v1``). It serves the
+    scenarios in :data:`REAL_SCENARIOS`; the rest need routes later parts serve (P4b+), and join as they land."""
 
-    def __init__(self, scenario: str):
-        self.scenario = scenario
+    def __init__(self, scenario: str, home: Path, monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest):
+        self.scenario, self.home, self._monkeypatch, self._request = scenario, home, monkeypatch, request
         self.impostor_tokens: list[str] = []
         self.tokens_seen: list[str] = []
         self.calls: list[tuple[str, str]] = []     # (operation, "") per request, as the fake records them
@@ -680,20 +683,20 @@ class RealEngine:
         self.clients: list[str] = []               # each request's Blackbox-Client header, as the fakes record it
         self._failures: dict[str, list] = {}       # operation -> [times left, status, retry_after, code] (fail_next)
         self._impostor = None
-        self.undo: list[tuple[object, str, object]] = []   # (object, attribute, original), restored on exit
+
+    def patch(self, target: object, name: str, value: object) -> None:
+        """Replace ``target.name`` with *value* for this test (pytest puts the original back)."""
+        self._monkeypatch.setattr(target, name, value)
 
     def __enter__(self) -> RealEngine:
-        import socket
-        import tempfile
-        import uvicorn
         from _blackbox_loader import load_blackbox
-        self.home = Path(tempfile.mkdtemp(prefix="blackbox-real-"))
-        self._saved = os.environ.get("BLACKBOX_HOME")
-        os.environ["BLACKBOX_HOME"] = str(self.home)
+        from _real_engine import ServedApp
+        self.home.mkdir(parents=True, exist_ok=True)
+        self._monkeypatch.setenv("BLACKBOX_HOME", str(self.home))
         v1_routes = load_blackbox("dashboard.v1_routes")
         asker = load_blackbox("agent_hooks").Asker
-        self._pinned = (v1_routes.scope, v1_routes.scope.asker_of)
-        v1_routes.scope.asker_of = lambda _request: asker(pid=1, program=REAL_PROGRAM, signer="", agent="", read=True)
+        self.patch(v1_routes.scope, "asker_of",
+                   lambda _request: asker(pid=1, program=REAL_PROGRAM, signer="", agent="", read=True))
         app = load_blackbox("dashboard.server").create_app()
         seen, calls, failures, clients = self.tokens_seen, self.calls, self._failures, self.clients
 
@@ -715,24 +718,14 @@ class RealEngine:
                                     status_code=failing[1], headers=wait)
             return await call_next(request)
 
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 0))
-            self.port = probe.getsockname()[1]
-        self._server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=self.port, lifespan="off",
-                                                     log_level="error"))
-        self._thread = threading.Thread(target=self._server.run, daemon=True)
-        self._thread.start()
-        started = threading.Event()
-        while not self._server.started and self._thread.is_alive():
-            started.wait(0.01)
-        v1_routes.publish(app, self.port)
+        self._served = ServedApp(app, v1_routes.publish, self._request)
+        self.port = self._served.port
         self.key = app.state.change_token
         REAL_SETUP.get(self.scenario, lambda engine: None)(self)
         return self
 
     def stop(self) -> None:
-        self._server.should_exit = True
-        self._thread.join(timeout=10)
+        self._served.stop()
 
     def fail_next(self, operation: str, *, times: int = 1, status: int = 503, retry_after=None, code=None) -> None:
         """As the fake's: the next *times* requests for *operation* answer *status* (with a Retry-After of
@@ -759,8 +752,8 @@ class RealEngine:
     def max_events(self, value: int) -> None:
         from _blackbox_loader import load_blackbox
         log = load_blackbox("kernel.event_log")
-        self._limits = getattr(self, "_limits", (log.MAX_EVENTS, log.TRIM_EVERY))
-        log.MAX_EVENTS, log.TRIM_EVERY = int(value), 1   # trim on every event, as the fake keeps only the newest
+        self.patch(log, "MAX_EVENTS", int(value))
+        self.patch(log, "TRIM_EVERY", 1)   # trim on every event, as the fake keeps only the newest
 
     def swap_in_impostor(self) -> None:
         from blackbox.testing import impostor
@@ -769,24 +762,10 @@ class RealEngine:
         self._impostor = impostor.start_impostor(self.port, self)
 
     def __exit__(self, *_exc) -> None:
-        if self._thread.is_alive():
-            self.stop()
+        self._served.__exit__()
         if self._impostor is not None:
             self._impostor.shutdown()
             self._impostor.server_close()
-        module, original = self._pinned
-        module.asker_of = original
-        for target, name, value in reversed(self.undo):   # what a scenario's setup replaced, put back
-            setattr(target, name, value)
-        if hasattr(self, "_limits"):
-            from _blackbox_loader import load_blackbox
-            log = load_blackbox("kernel.event_log")
-            log.MAX_EVENTS, log.TRIM_EVERY = self._limits
-        if self._saved is None:
-            os.environ.pop("BLACKBOX_HOME", None)
-        else:
-            os.environ["BLACKBOX_HOME"] = self._saved
-        shutil.rmtree(self.home, ignore_errors=True)
 
 
 def _real_unproven(engine) -> None:
@@ -817,8 +796,7 @@ def _register(engine, *names: str) -> None:
     from _blackbox_loader import load_blackbox
     custom = load_blackbox("engine.custom_agents")
     # The pinned asker (pid 1) runs a script: this file (T1: a name binds to the script, not the interpreter alone).
-    engine.undo.append((custom, "command_of", custom.command_of))
-    custom.command_of = lambda pid: ([REAL_PROGRAM, __file__], "/")
+    engine.patch(custom, "command_of", lambda pid: ([REAL_PROGRAM, __file__], "/"))
     for name in names:
         assert custom.decide(f"custom:{name}", scope="owner", program=REAL_PROGRAM, signer="", pid=1).agent == f"custom:{name}"
 
@@ -829,13 +807,12 @@ def _stand_in_verdict(engine, decision: str = "", message: str = "") -> None:
     from _blackbox_loader import load_blackbox
     guard = load_blackbox("guard")
     engine.judged_as = []
-    engine.undo.append((guard, "tool_call_verdict", guard.tool_call_verdict))
 
     def judged(tool_name="", args=None, cwd="", agent="", **_):
         engine.judged_as.append(agent)
         engine.checked.append({"args": dict(args or {}), "cwd": cwd, "agent": agent})
         return {"findings": [], "blocked": [], "decision": decision, "message": message, "notes": []}
-    guard.tool_call_verdict = judged
+    engine.patch(guard, "tool_call_verdict", judged)
 
 
 def _real_label(engine) -> None:
@@ -864,9 +841,8 @@ def _real_owner_reads(engine) -> None:
     _stand_in_verdict(engine, "block", "stopped")
     _real_findings("f-0", "f-1", "f-2")(engine)
     sync = load_blackbox("sync")
-    engine.undo.append((sync, "threat_status", sync.threat_status))
     # WHY never the real one wrapped: it may ask a local node, and the test machine's own node is never touched.
-    sync.threat_status = lambda *_args, **_kw: sync.GraphStatus("synced", 0, 0, time.time())
+    engine.patch(sync, "threat_status", lambda *_args, **_kw: sync.GraphStatus("synced", 0, 0, time.time()))
 
 
 def _real_as_agent(engine) -> None:
@@ -874,8 +850,8 @@ def _real_as_agent(engine) -> None:
     names ``docker``, which asks by default: the real engine takes a request only for a capability on Ask."""
     from _blackbox_loader import load_blackbox
     v1_routes, asker = load_blackbox("dashboard.v1_routes"), load_blackbox("agent_hooks").Asker
-    v1_routes.scope.asker_of = lambda _request: asker(pid=1, program="/usr/bin/claude", signer="", agent="claude-code",
-                                                      read=True)
+    engine.patch(v1_routes.scope, "asker_of", lambda _request: asker(pid=1, program="/usr/bin/claude", signer="",
+                                                                     agent="claude-code", read=True))
 
 
 def _real_after_owner(engine) -> None:
@@ -886,16 +862,22 @@ def _real_after_owner(engine) -> None:
 def _real_person(answer: str):
     """The held scenarios on the real engine: the saved mode is Block (so Audit is held by the real judge), and a
     daemon thread stands in for the person, answering the first change held in the real store — approved as the
-    password prompt approves it, or refused as a paired app's signed "deny" refuses it."""
+    password prompt approves it, or refused as a paired app's signed "deny" refuses it. WHY it waits for the client's
+    first ``approvals.get``: a person answers only once the app showed them the change, i.e. after the client got its
+    428; answering the moment the change is kept raced the 428 (a held change is now also announced as an event)."""
     def setup(engine) -> None:
         from _blackbox_loader import load_blackbox
         assert load_blackbox("kernel.settings").write_settings({"mode": "block"})["ok"]
         approvals = load_blackbox("approvals")
+        asked, read = threading.Event(), approvals.GATE.get
+
+        def get(request_id):
+            asked.set()
+            return read(request_id)
+        engine.patch(approvals.GATE, "get", get)   # put back after the test
 
         def person() -> None:
-            pause, deadline = threading.Event(), time.monotonic() + 20
-            while time.monotonic() < deadline and not approvals.STORE.waiting():
-                pause.wait(0.01)
+            asked.wait(20)
             held = approvals.STORE.waiting()[0]
             if answer == "approved":
                 approvals.STORE.approve_confirmed(held.id)
@@ -1026,13 +1008,14 @@ def test_the_client_meets_the_contract(engine, client, scenario, monkeypatch):
         AFTER.get(scenario, lambda _fake: None)(fake)
 
 
+@pytest.mark.integration   # it serves Blackbox's own app: the test VM only (-m integration), never a default run
 @pytest.mark.parametrize("client", list(CLIENTS.values()))
 @pytest.mark.parametrize("scenario", REAL_SCENARIOS)
-def test_the_client_meets_the_contract_on_the_real_engine(client, scenario, monkeypatch):
+def test_the_client_meets_the_contract_on_the_real_engine(client, scenario, monkeypatch, tmp_path, request):
     """The third target: the real dashboard app serving /api/v1 (P4a scenarios; more join with each part)."""
     for name in ("BLACKBOX_HOME", "BLACKBOX_PORT", "HTTP_PROXY", "http_proxy"):
         monkeypatch.delenv(name, raising=False)
-    with RealEngine(scenario) as real:
+    with RealEngine(scenario, tmp_path / "blackbox", monkeypatch, request) as real:
         client(real, scenario)
         REAL_AFTER.get(scenario, lambda _engine: None)(real)
 

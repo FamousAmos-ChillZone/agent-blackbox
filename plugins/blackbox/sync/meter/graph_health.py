@@ -11,7 +11,7 @@ import threading
 from typing import Any, Callable, Mapping, Optional
 
 from .. import state as sync_state
-from ..background import graph_source_count
+from ..background import community_rule_count, graph_source_count
 from ..progress import read_durable_progress
 from .activity import _sync_activity
 from .sync_labels import _community_progress, _is_hidden_swm_catchup_error, not_subscribed_activity, verified_sync_label
@@ -90,9 +90,7 @@ def _blackbox_sync_health(
         "ready_percent": _BLACKBOX_READY_PERCENT,
         "overdue_after_seconds": int(overdue_after),
         "stalled_after_seconds": int(_BLACKBOX_STALLED_SYNC_SEC),
-        "last_success_at": (
-            transfer.get("updated_at") if transfer_status == "done" else None
-        ),
+        "last_success_at": sync_state.finished_at(transfer),   # the last finished sync's, kept across a later failure
     }
 
     if not node_reachable:
@@ -179,7 +177,7 @@ def graph_progress(cfg: Any, rs: Any, counts: Mapping[str, Any], probe: Mapping[
     transfer running (as the dashboard's code did). Moved from the dashboard's ``graph_status`` as is."""
     g = probe
     public = graph_source_count(rs, "public")
-    community = len(getattr(rs, "community", {}) or {})
+    community = community_rule_count(rs)
 
     total_rules = sum(int(v or 0) for v in counts.values())
     catchup = g.get("catchup") if isinstance(g.get("catchup"), dict) else {}

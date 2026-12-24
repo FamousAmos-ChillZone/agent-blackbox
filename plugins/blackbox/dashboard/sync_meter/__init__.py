@@ -1,5 +1,5 @@
 """The dashboard's verified-sync meter route: ``GET /api/verified-sync``, one cached reading per
-:data:`CACHE_SECONDS`, fed to :data:`WATCH` and carrying the sync's phase.
+``meter.CACHE_SECONDS``, fed to ``meter.WATCH`` and carrying the sync's phase.
 
 The meter itself (what it reads and how it combines the three numbers) is ``sync.meter``; this module
 registers its route and answers the dashboard process's own questions about it (:func:`current_state`,
@@ -18,30 +18,11 @@ from . import lookup_alarm   # the finding when the threat graph cannot answer (
 
 logger = logging.getLogger(__name__)
 
-#: The meter's names, as this module served them before the move (its importers read them from here). Its own route
-#: and accessors read ``meter``'s at the call, so the reading they show is ``meter``'s.
-STALL_SECONDS = meter.STALL_SECONDS
-WATCH = meter.WATCH
-CountReading = meter.CountReading
-DownloadCountReader = meter.DownloadCountReader
-GraphSizeAnchor = meter.GraphSizeAnchor
-SyncMeter = meter.SyncMeter
-SyncProgress = meter.SyncProgress
-SyncProgressWatch = meter.SyncProgressWatch
-build_sync_meter = meter.build_sync_meter
-live_over_older_read = meter.live_over_older_read
-lookup_status = meter.lookup_status
-read_sync_meter = meter.read_sync_meter
-sync_phase = meter.sync_phase
-verified_graph_still_arriving = meter.verified_graph_still_arriving
-
-CACHE_SECONDS = meter.CACHE_SECONDS
-
 
 def register_sync_meter_routes(app: Any, *, load_config: Callable[[], Any],
                                node_reachable: Callable[[Any], bool],
                                verified_rules: Callable[[Any], int],
-                               count_reader: Optional[DownloadCountReader] = None,
+                               count_reader: Optional[meter.DownloadCountReader] = None,
                                graph_ready: Optional[Callable[[Any], bool]] = None) -> Callable[[], dict[str, Any]]:
     """Add ``GET /api/verified-sync`` to *app* (a FastAPI app); returns the handler.
 
@@ -49,7 +30,7 @@ def register_sync_meter_routes(app: Any, *, load_config: Callable[[], Any],
     ``use_reader`` so the engine reads the same one): it feeds ``WATCH`` and carries the sync's phase.
     *node_reachable* is the server's cached liveness probe (never blocks); *verified_rules* maps cfg → the compiled
     verified-rule count; *count_reader* (default: a new background ``DownloadCountReader``) holds the node's
-    downloaded count, read only while *graph_ready* (default *node_reachable*, BB-124). Readings are cached for ``CACHE_SECONDS`` behind one lock, so concurrent polls trigger one node
+    downloaded count, read only while *graph_ready* (default *node_reachable*, BB-124). Readings are cached for ``meter.CACHE_SECONDS`` behind one lock, so concurrent polls trigger one node
     query, not one each.
     """
     reader = meter.MeterReader(counts=count_reader)
@@ -74,7 +55,7 @@ _READER = _ReaderHolder()
 
 def current_state() -> str:
     """The meter's ``state`` now (``synced`` / ``syncing`` / ``unknown`` / ``counting`` / ``unavailable``), from the
-    cached reading (at most one node query per :data:`CACHE_SECONDS`); ``unavailable`` before the
+    cached reading (at most one node query per ``meter.CACHE_SECONDS``); ``unavailable`` before the
     dashboard registered the meter or when it cannot be read. Shield pages ask this."""
     if _READER.handler is None:
         return "unavailable"
@@ -98,23 +79,4 @@ def first_sync_state() -> str:
     return meter.WATCH.first_sync()
 
 
-__all__ = [
-    "STALL_SECONDS",
-    "WATCH",
-    "CountReading",
-    "DownloadCountReader",
-    "GraphSizeAnchor",
-    "SyncMeter",
-    "SyncProgress",
-    "SyncProgressWatch",
-    "build_sync_meter",
-    "current_state",
-    "first_sync_state",
-    "live_over_older_read",
-    "lookup_alarm",
-    "lookup_status",
-    "read_sync_meter",
-    "register_sync_meter_routes",
-    "sync_phase",
-    "verified_graph_still_arriving",
-]
+__all__ = ["current_state", "first_sync_state", "lookup_alarm", "register_sync_meter_routes"]

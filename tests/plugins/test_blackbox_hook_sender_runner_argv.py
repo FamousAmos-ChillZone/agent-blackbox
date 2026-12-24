@@ -28,6 +28,7 @@ from __future__ import annotations
 import pytest
 
 from plugins.blackbox.agent_hooks.observe import sender
+from tests.waiting import wait_until
 
 
 @pytest.fixture
@@ -110,16 +111,23 @@ def _base_python() -> str:
 
 def test_a_virtual_environments_interpreter_is_not_believed(runner, tmp_path):
     """Bypass (b), with real processes: a venv's ``bin/python`` is recorded by the kernel as its BASE
-    interpreter, so only argv[0] tells them apart; the launcher's own run is believed."""
+    interpreter, so only argv[0] tells them apart; the launcher's own run is believed.
+
+    WHY the runner says it runs and then waits for its input to close (BB-145): ``Popen`` returns while the kernel is
+    still starting the program (Linux: the new program's path, but an empty argv), and a runner that ends at once can be
+    a zombie before it is read. A real sender is read while it runs, holding its connection."""
     import subprocess
+    from pathlib import Path
     psutil = pytest.importorskip("psutil")
     base = _base_python()
     subprocess.run([base, "-m", "venv", "--without-pip", str(tmp_path / "venv")], check=True, capture_output=True, timeout=120)
     believed = frozenset({base})
     hashes = {base: __import__("plugins.blackbox.kernel.agent_hosts", fromlist=["x"]).runner_record.digest(base)}
+    Path(runner).write_text("import os, sys\nopen(f'{__file__}.{os.getpid()}', 'x').close()\nsys.stdin.read()\n", encoding="utf-8")
     for python, expected in ((str(tmp_path / "venv" / "bin" / "python"), False), (base, True)):
         process = subprocess.Popen([python, "-I", "-S", runner, "claude-code", "pre_tool"], stdin=subprocess.PIPE)
         try:
+            wait_until(Path(f"{runner}.{process.pid}").exists, timeout=60, what=f"the runner started by {python}")
             seen = psutil.Process(process.pid)
             argv, exe = seen.cmdline(), seen.exe()
         finally:

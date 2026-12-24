@@ -55,7 +55,7 @@ const FINDING_FIELDS = [
     ["project", () => ""],
     ["matched", () => ""],
     ["evidence", () => ""],
-    ["fields", () => { }],
+    ["fields", () => ({})],
     ["key", () => ""],
     ["blocking", () => false],
     ["rank", () => 0],
@@ -88,7 +88,7 @@ export function decodeVerdict(body) {
 }
 const CHECKREQUEST_FIELDS = [
     ["tool", null],
-    ["args", () => { }],
+    ["args", () => ({})],
     ["cwd", () => ""],
     ["agent", () => null],
 ];
@@ -388,6 +388,7 @@ const EVENT_FIELDS = [
     ["summary", () => ""],
     ["gap_from", () => null],
     ["gap_to", () => null],
+    ["outcome", () => ""],
 ];
 export function decodeEvent(body) {
     return decodeWith(body, "Event", EVENT_FIELDS);
@@ -420,7 +421,7 @@ const ERRORBODY_FIELDS = [
     ["doc_url", () => ""],
     ["request_id", () => ""],
     ["retryable", () => false],
-    ["details", () => { }],
+    ["details", () => ({})],
     ["param", () => ""],
 ];
 export function decodeErrorBody(body) {
@@ -452,7 +453,7 @@ const SETTINGS_FIELDS = [
     ["record_prompt_text", () => false],
     ["history_days", () => 30],
     ["categories", () => [], decodeCategorySetting],
-    ["category_labels", () => { }],
+    ["category_labels", () => ({})],
     ["protected_paths", () => []],
     ["default_protected_paths", () => []],
     ["discover", () => true],
@@ -1643,7 +1644,7 @@ const PUBLICLIST_FIELDS = [
     ["name", () => ""],
     ["names", () => 0],
     ["problem", () => ""],
-    ["refused", () => false],
+    ["refused", () => ""],
     ["copy_date", () => ""],
 ];
 export function decodePublicList(body) {
@@ -1814,7 +1815,7 @@ const ENFORCERSTATUS_FIELDS = [
     ["cut_active", () => false],
     ["ssh_lockdown_active", () => false],
     ["remote_lock_active", () => false],
-    ["errors", () => { }],
+    ["errors", () => ({})],
     ["pf_enabled", () => null],
     ["resolver_ok", () => null],
     ["cut_total", () => 0],

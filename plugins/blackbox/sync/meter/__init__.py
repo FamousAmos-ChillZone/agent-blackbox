@@ -1,4 +1,4 @@
-"""The dashboard's verified-sync meter — how much of Umanitek's verified threat
+"""The verified-sync meter — how much of Umanitek's verified threat
 graph this node holds, measured against the graph's real size.
 
 Three numbers, each from the place that actually knows it:
@@ -115,7 +115,7 @@ class GraphSizeAnchor:
 
     Holds the pass stamp (``RecoveryBacklog.logged_at``) and the download
     count seen at the first reading after that pass. One instance lives for
-    the dashboard process (:func:`register_sync_meter_routes`); one lock
+    the process (:class:`MeterReader` holds it); one lock
     guards it. Pattern: a small Memento of the last pass.
 
     Usage::

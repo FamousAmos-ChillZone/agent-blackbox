@@ -4,7 +4,7 @@ Registered by :func:`.server.create_app` through :func:`register_community_route
 Everything comes from ONE verified community read (R0d), which the server
 hands in as *community_read* (the cached :class:`..community.CommunityRead`,
 stale-while-revalidate, never blocking a request). Every community-authored
-string is served through :func:`.safe_payloads.safe_text`.
+string is served through ``ruleset.browse_page.safe_text``.
 
 * ``GET /api/community-stats`` — contributing machines (``contributing_agents``), corroboration, health.
 * ``GET /api/reports`` — the corroboration board + this node's outbound ledger.
@@ -31,7 +31,8 @@ from .. import community as _community   # the community page's counts and their
 from . import operator_health, trust_routes
 from .lifecycle import on_shutdown, on_startup
 from .pulse_driver import PulseDriver
-from .safe_payloads import safe_identifier, safe_text, sanitized_ledger
+from ..ruleset import browse_page
+from .safe_payloads import sanitized_ledger
 
 
 @dataclass(frozen=True)
@@ -97,7 +98,7 @@ def community_stats_payload(verified_reports: VerifiedReportsRead, settings: Opt
     cfg = engine.Wiring.settings_now(settings)
     rs = ruleset.peek(cfg)
     graph = str(getattr(cfg, "context_graph_id", "") or "")   # the community lives in the verified graph's shared memory
-    status = MEMBERSHIP_STATUS.read(cfg) if graph else None
+    status = _community.MEMBERSHIP_STATUS.read(cfg) if graph else None
     counts = _community.page.page_counts(cfg, rs, verified_reports(cfg) if graph else [], status)
     ledger = sanitized_ledger(1)
     stats = {
@@ -117,8 +118,8 @@ def community_stats_payload(verified_reports: VerifiedReportsRead, settings: Opt
         "contributing_agents": counts["contributing_agents"],
         # which graph this node joined and whether it is connected yet (2026-10-12: a new
         # install saw "some community graph" and a "not authorized" log line with no explanation)
-        "graph": safe_text(graph.rsplit("/", 1)[-1], 80) if graph else None,
-        "graph_id": safe_text(graph, 200) if graph else None,
+        "graph": browse_page.safe_text(graph.rsplit("/", 1)[-1], 80) if graph else None,
+        "graph_id": browse_page.safe_text(graph, 200) if graph else None,
         "join_state": counts["join_state"],
         "join_text": counts["join_text"],
         # has the graph's owner admitted this node (2026-10-21: the founder asked for a
@@ -150,10 +151,10 @@ def reports_payload(verified_reports: VerifiedReportsRead, limit: int, settings:
     outbound = []
     for row in sanitized_ledger(limit):
         rule = compiled.get(row["identifier"]) or {}
-        outbound.append({**row, "stage": safe_text(rule.get("stage"), 16), "stage_reason": safe_text(rule.get("stageReason"), 200)})
+        outbound.append({**row, "stage": browse_page.safe_text(rule.get("stage"), 16), "stage_reason": browse_page.safe_text(rule.get("stageReason"), 200)})
     # Most-reported threats by distinct VERIFIED signers (R0d).
     board = [
-        {"identifier": safe_identifier(t["identifier"]), "reporters": t["reporters"], "severity": safe_text(t["severity"], 16)}
+        {"identifier": browse_page.safe_identifier(t["identifier"]), "reporters": t["reporters"], "severity": browse_page.safe_text(t["severity"], 16)}
         for t in community.most_reported_threats(verified_reports(cfg), limit)
     ]
     return {
@@ -176,16 +177,16 @@ def community_statements_payload(community_read: CommunityReadSource, settings: 
     return {
         "configured": True,
         "available": True,
-        "disputes": [{"identifier": safe_identifier(d.identifier), "who": safe_text(d.reporter, 64),
-                      "signer": safe_text(d.author[:16], 16), "when": safe_text(d.day, 16),
-                      "why": safe_text(d.reason, 32)} for d in read.disputes[:_MAX_ROWS]],
-        "retractions": [{"identifier": safe_identifier(r.identifier), "who": safe_text(r.reporter, 64),
-                         "signer": safe_text(r.author[:16], 16), "when": safe_text(r.day, 16)}
+        "disputes": [{"identifier": browse_page.safe_identifier(d.identifier), "who": browse_page.safe_text(d.reporter, 64),
+                      "signer": browse_page.safe_text(d.author[:16], 16), "when": browse_page.safe_text(d.day, 16),
+                      "why": browse_page.safe_text(d.reason, 32)} for d in read.disputes[:_MAX_ROWS]],
+        "retractions": [{"identifier": browse_page.safe_identifier(r.identifier), "who": browse_page.safe_text(r.reporter, 64),
+                         "signer": browse_page.safe_text(r.author[:16], 16), "when": browse_page.safe_text(r.day, 16)}
                         for r in read.retractions[:_MAX_ROWS]],
-        "digests": [{"who": safe_text(d.reporter, 64), "signer": safe_text(d.author[:16], 16), "week": safe_text(d.week, 12),
+        "digests": [{"who": browse_page.safe_text(d.reporter, 64), "signer": browse_page.safe_text(d.author[:16], 16), "week": browse_page.safe_text(d.week, 12),
                      "threats": len(d.entries), "counted": read.curator.is_counted(d.author)}
                     for d in read.digests[:_MAX_ROWS]],
-        "heat": [{"identifier": safe_identifier(h.identifier), "week": safe_text(h.week, 12), "agents": h.agents,
+        "heat": [{"identifier": browse_page.safe_identifier(h.identifier), "week": browse_page.safe_text(h.week, 12), "agents": h.agents,
                   "digests": h.digests} for h in sorted(read.heat.values(), key=lambda h: -h.agents)[:_MAX_ROWS]],
         "held_back": int(read.held_back),
         "pending_tombstones": int(read.pending_tombstones),
@@ -201,21 +202,16 @@ def _curator_payload(view: Any) -> dict[str, Any]:
         "trusted": True,
         "manifest": {"root_epoch": manifest.root_epoch, "version": manifest.version,
                      "keys": len(manifest.curator_keys), "threshold": manifest.threshold},
-        "verdicts": [{"identifier": safe_identifier(identifier), "verdict": record.kind.value.split(".", 1)[1],
-                      "when": safe_text(record.day, 16), "why": safe_text(record.field("reason"), 32),
+        "verdicts": [{"identifier": browse_page.safe_identifier(identifier), "verdict": record.kind.value.split(".", 1)[1],
+                      "when": browse_page.safe_text(record.day, 16), "why": browse_page.safe_text(record.field("reason"), 32),
                       "keys": len(record.signers)} for identifier, record in list(view.verdicts.items())[:_MAX_ROWS]],
-        "counted_authors": [{"address": safe_text(a.address, 64), "class": a.author_class, "org": safe_text(a.org, 64),
+        "counted_authors": [{"address": browse_page.safe_text(a.address, 64), "class": a.author_class, "org": browse_page.safe_text(a.org, 64),
                              "expires": a.expires} for a in list(view.counted.values())[:_MAX_ROWS]],
-        "backlog": ({"lanes": safe_text(view.backlog.field("lanes"), 16), "until": safe_text(view.backlog.field("until"), 16)}
+        "backlog": ({"lanes": browse_page.safe_text(view.backlog.field("lanes"), 16), "until": browse_page.safe_text(view.backlog.field("until"), 16)}
                     if view.backlog else None),
-        "away": [{"key": safe_text(r.field("key")[:16], 16), "from": safe_text(r.field("from"), 16),
-                  "until": safe_text(r.field("until"), 16)} for r in view.away[:_MAX_ROWS]],
+        "away": [{"key": browse_page.safe_text(r.field("key")[:16], 16), "from": browse_page.safe_text(r.field("from"), 16),
+                  "until": browse_page.safe_text(r.field("until"), 16)} for r in view.away[:_MAX_ROWS]],
     }
-
-
-#: Moved to ``community.page`` (the dashboard's and v1's): bound here under the names its callers read.
-MembershipStatusCache = _community.page.MembershipStatusCache
-MEMBERSHIP_STATUS = _community.page.MEMBERSHIP_STATUS
 
 
 def _envelope_proof(signed_text: str) -> dict[str, Any]:
@@ -228,10 +224,10 @@ def _envelope_proof(signed_text: str) -> dict[str, Any]:
     envelope = signing.from_text(signed_text or "")
     if envelope is None or not envelope.signatures:
         return {}
-    return {"signer": "ed25519:" + safe_text(envelope.signatures[0].signer, 80),
+    return {"signer": "ed25519:" + browse_page.safe_text(envelope.signatures[0].signer, 80),
             "fingerprint": "sha256:" + signing.content_id(envelope),
-            "network": safe_text(envelope.environment, 80), "graph": safe_text(envelope.graph, 200),
-            "day": safe_text(envelope.payload.get("day"), 16), "schema": int(envelope.schema_version)}
+            "network": browse_page.safe_text(envelope.environment, 80), "graph": browse_page.safe_text(envelope.graph, 200),
+            "day": browse_page.safe_text(envelope.payload.get("day"), 16), "schema": int(envelope.schema_version)}
 
 
 def _node_network(cfg: Any) -> dict[str, str]:
@@ -243,7 +239,7 @@ def _node_network(cfg: Any) -> dict[str, str]:
     except Exception:   # fail open: the proof still shows the raw network id
         return {}
     return {"id": str(status.get("networkId") or ""),
-            "name": safe_text(status.get("networkName") or status.get("networkConfig"), 80)}
+            "name": browse_page.safe_text(status.get("networkName") or status.get("networkConfig"), 80)}
 
 
 def _named(proof: dict[str, Any], network: dict[str, str]) -> dict[str, Any]:
@@ -269,18 +265,18 @@ def threat_proof_payload(identifier: str, tier: str, verified_reports: VerifiedR
 
     cfg = engine.Wiring.settings_now(settings)
     network = _node_network(cfg)
-    out: dict[str, Any] = {"identifier": safe_identifier(identifier), "tier": tier}
+    out: dict[str, Any] = {"identifier": browse_page.safe_identifier(identifier), "tier": tier}
     if tier == "community":
         reports = [r for r in verified_reports(cfg) if r.identifier == identifier]
-        out["reports"] = [{**_named(_envelope_proof(r.signed), network), "reporter": safe_text(r.reporter, 64),
+        out["reports"] = [{**_named(_envelope_proof(r.signed), network), "reporter": browse_page.safe_text(r.reporter, 64),
                            "verified": True} for r in reports]
         rule = (getattr(ruleset.peek(cfg), "community", {}) or {}).get(identifier) or {}
-        out["counted"] = safe_text(rule.get("counted"), 8)
-        out["unlisted"] = safe_text(rule.get("unlistedReporters"), 8)
-        out["disputed"] = safe_text(rule.get("disputed"), 8)
+        out["counted"] = browse_page.safe_text(rule.get("counted"), 8)
+        out["unlisted"] = browse_page.safe_text(rule.get("unlistedReporters"), 8)
+        out["disputed"] = browse_page.safe_text(rule.get("disputed"), 8)
         return out
     shares = [row for row in audit.read_share_ledger(limit=500) if row.get("identifier") == identifier]
-    out["shares"] = [{"ts": safe_text(row.get("ts"), 32), "outcome": safe_text(row.get("outcome") or
+    out["shares"] = [{"ts": browse_page.safe_text(row.get("ts"), 32), "outcome": browse_page.safe_text(row.get("outcome") or
                       ("accepted" if row.get("ok") else "failed"), 32)} for row in shares[:5]]
     live = next((report for report in community.keep_alive.LiveReportStore().all() if report.identifier == identifier), None)
     signed = next((q.get("object", "") for q in (live.quads if live else ()) if q.get("predicate", "").endswith("signedStatement")), "")

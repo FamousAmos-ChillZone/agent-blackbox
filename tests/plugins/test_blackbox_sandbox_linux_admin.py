@@ -186,10 +186,10 @@ def test_a_session_without_a_password_dialog_is_said_plainly(machine, monkeypatc
     assert code == 127 and "no password dialog" in output and admin.YOURSELF in output
 
 
-@pytest.mark.skipif(not __import__("sys").platform.startswith("linux"), reason="the facade loads Linux's module on Linux")
-def test_the_platform_facade_hands_the_admin_broker_linuxs_runner():
-    from plugins.blackbox.shields.files.sandbox import platform
-    assert getattr(platform, "run_as_admin", None) is admin.run_as_admin
+@pytest.mark.skipif(not __import__("sys").platform.startswith("linux"), reason="the kernel loads Linux's runner on Linux")
+def test_the_admin_broker_gets_linuxs_runner():
+    from plugins.blackbox.shields.files.sandbox.brokered import admin as broker
+    assert broker.run_as_admin is admin.run_as_admin
 
 
 def test_a_dialog_nobody_answers_is_closed_and_never_said_to_have_run_nothing_c6(machine, monkeypatch):
@@ -278,10 +278,10 @@ def test_only_the_persons_no_reads_as_cancelled(code, output):
     assert admin.admin_dialog_cancelled(code, output) is False
 
 
-@pytest.mark.skipif(not __import__("sys").platform.startswith("linux"), reason="the facade loads Linux's module on Linux")
-def test_the_platform_facade_hands_the_broker_linuxs_cancel_reading():
-    from plugins.blackbox.shields.files.sandbox import platform
-    assert platform.admin_dialog_cancelled is admin.admin_dialog_cancelled
+@pytest.mark.skipif(not __import__("sys").platform.startswith("linux"), reason="the kernel loads Linux's runner on Linux")
+def test_the_admin_broker_gets_linuxs_cancel_reading():
+    from plugins.blackbox.shields.files.sandbox.brokered import admin as broker
+    assert broker.dialog_cancelled is admin.admin_dialog_cancelled
 
 
 
@@ -320,14 +320,14 @@ def test_polkits_refusal_is_the_persons_no_whichever_code_pkexec_gives(code):
 @pytest.mark.parametrize("argv", [["nice", "sudo", "id"], ["cp", "/etc/hostname", "{agent}/x"], ["./install.sh"], ["true", "a  b"]],
                          ids=["nice sudo", "a path in the agent's folder", "not the system's program", "padding"])
 def test_the_broker_hears_every_refusal_before_anyone_is_asked_k4(machine, argv):
-    """K4: the broker runs ``platform.admin_refusal`` BEFORE Blackbox's question; on Linux it is this runner's own
+    """K4: the broker runs ``kernel.admin_prompt.admin_refusal`` BEFORE Blackbox's question; on Linux it is this runner's own
     refusal, so the person is never asked about a command the runner would refuse."""
     words = [word.format(agent=machine["agent"]) for word in argv]
     assert admin.admin_refusal(words, "…", str(machine["agent"])) != ""
     assert admin.admin_refusal(["id", "-u"], "…", str(machine["agent"])) == ""
 
 
-@pytest.mark.skipif(not __import__("sys").platform.startswith("linux"), reason="the facade loads Linux's module on Linux")
-def test_the_platform_facade_hands_the_broker_linuxs_refusal_k4():
-    from plugins.blackbox.shields.files.sandbox import platform
-    assert platform.admin_refusal is admin.admin_refusal
+@pytest.mark.skipif(not __import__("sys").platform.startswith("linux"), reason="the kernel loads Linux's runner on Linux")
+def test_the_admin_broker_gets_linuxs_refusal_k4():
+    from plugins.blackbox.shields.files.sandbox.brokered import admin as broker
+    assert broker.platform_refusal is admin.admin_refusal

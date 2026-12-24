@@ -74,7 +74,8 @@ def test_the_page_reads_only_v1_and_draws_its_records(tmp_path, monkeypatch):
     assert "me · laptop" in keys and "SHA256:k1" in keys and "button Approve" in keys and "not approved" in keys
     assert "In from 192.0.2.4 · me · publickey" in _text(drawn, "ssh-sessions")
     assert "A key logged in" in _text(drawn, "ssh-events")
-    assert "URLhaus — using the copy from 2026-12-20 (1200 names)" in _text(drawn, "lists")
+    assert ("URLhaus — using the copy from 2026-12-20 (1200 names); the newest was not taken: "
+            "it held 2000 names, fewer than 2500") in _text(drawn, "lists")
     assert "203.0.113.9 · failed logins" in _text(drawn, "remote-blocked")
     assert "203.0.113.9 · 6 failed · root" in _text(drawn, "remote-failed")
     assert "Auto-block is ON" in _text(drawn, "remote-status")

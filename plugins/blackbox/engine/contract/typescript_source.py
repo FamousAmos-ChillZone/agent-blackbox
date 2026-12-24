@@ -121,11 +121,17 @@ def _default(fact: models.FieldFact) -> str:
     return json.dumps(list(fact.default) if isinstance(fact.default, tuple) else fact.default)
 
 
+def _arrow_value(value: str) -> str:
+    """*value* as an arrow function's result: an object literal is wrapped, since `() => {}` is an empty function
+    BODY (it returns undefined) while `() => ({})` returns an empty map."""
+    return f"({value})" if value.startswith("{") else value
+
+
 def _decoder(name: str, model: type) -> str:
     """One record's decoder: its field table, read by ``decodeWith`` (a table, so no decoder grows a branch per field)."""
     rows = []
     for fact in models.fields_of(model):
-        fallback = "null" if fact.required else f"() => {_default(fact)}"
+        fallback = "null" if fact.required else f"() => {_arrow_value(_default(fact))}"
         decode = f", decode{fact.inner.__name__}" if fact.kind == "record" else ""
         rows.append(f"  [{json.dumps(fact.name)}, {fallback}{decode}],")
     return "\n".join(["", f"const {name.upper()}_FIELDS: readonly Field[] = [", *rows, "];", "",

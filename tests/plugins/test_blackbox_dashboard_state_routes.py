@@ -11,7 +11,8 @@ So the token is NOT the line between the person and a local program; the approva
 * ``ANSWERS`` — it computes an answer and records nothing as the person's or an agent's;
 * ``PROVEN`` — it records, but only what its sender is proven to be (DEC-144: the hook runner);
 * ``APPROVAL`` — a step of the approval itself, each proven by the person (password, root, paired key);
-* ``OWN_DATA`` — the person's own data or session (a privacy right, a notification lease), no protection;
+* ``OWN_DATA`` — the person's own data or session (a privacy right, a test notification), no protection;
+* ``IN_HANDLER`` — an old route whose handler asks the engine, which holds it through the approvals store as v1's does;
 * ``OPEN`` — a known finding not fixed yet, named by its record, so it is never forgotten;
 * ``V1`` — a ``/api/v1`` route: its caller is decided per request by the v1 scope resolver (an agent changes
   nothing but its own ask; a change that can lower protection is held for the person in its handler, through the
@@ -27,8 +28,8 @@ import pytest
 from plugins.blackbox.approvals import gated
 from plugins.blackbox.dashboard import server
 
-GATED, STRENGTHENS, ANSWERS, PROVEN, APPROVAL, OWN_DATA, OPEN, V1 = (
-    "gated", "strengthens", "answers", "proven", "approval", "own-data", "open", "v1")
+GATED, STRENGTHENS, ANSWERS, PROVEN, APPROVAL, OWN_DATA, IN_HANDLER, OPEN, V1 = (
+    "gated", "strengthens", "answers", "proven", "approval", "own-data", "in-handler", "open", "v1")
 
 #: Every state-changing route, its class and why.
 ROUTES = {
@@ -68,12 +69,12 @@ ROUTES = {
     "/api/notifications/allow": (OWN_DATA, "asks the system for permission to notify"),
     "/api/notifications/settings": (OWN_DATA, "opens the system's notification settings"),
     "/api/notifications/test": (OWN_DATA, "sends a test notification"),
-    "/api/notifications/lease": (OWN_DATA, "which process shows notifications"),
-    "/api/notifications/delivered": (OWN_DATA, "marks a notification shown"),
+    "/api/notifications/lease": (IN_HANDLER, "which process shows notifications: a program the person did not confirm is held"),
+    "/api/notifications/delivered": (IN_HANDLER, "passing notifications nobody has shown is held"),
     "/api/v1/notifications/allow": (OWN_DATA, "asks the system for permission to notify (owner only, DEC-298)"),
     "/api/v1/notifications/test": (OWN_DATA, "sends a test notification (owner only)"),
-    "/api/v1/notifications/lease": (OWN_DATA, "which process shows notifications (owner only)"),
-    "/api/v1/notifications/delivered": (OWN_DATA, "marks a notification shown; the cursor never moves back (owner only)"),
+    "/api/v1/notifications/lease": (V1, "which process shows notifications: held for the person (owner only)"),
+    "/api/v1/notifications/delivered": (V1, "passes unshown notifications: held for the person (owner only)"),
     "/api/agent-model/nous": (OWN_DATA, "starts the person's own sign-in in their browser"),
     "/api/agent-model/nous/cancel": (OWN_DATA, "cancels that sign-in"),
     "/api/agent-model/key": (OPEN, "private security finding (2026-12-13): a token holder can replace the agent's API key "

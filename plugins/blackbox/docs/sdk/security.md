@@ -15,8 +15,17 @@ They describe the SDK as it ships with Blackbox.
 - **The engine decides who is asking.** On every request it decides whether the caller is the
   person's own program (owner), code an agent runs (agent), or another local program. A name a
   caller gives about itself does not count.
-  - An owner program whose process Blackbox cannot place (its parents can not be read) may read, but not change
-    anything ([`caller_unverified`](errors/caller_unverified.md)).
+  - The owner key from a process Blackbox cannot place (none found, or its parents can not be read) counts as no
+    credential at all ([`not_authorized`](errors/not_authorized.md)), and Blackbox records a HIGH finding: it could
+    not tell that program from one an agent started.
+  - Code an agent starts and detaches (a double fork, `nohup`, a system launcher) still counts as that agent when it
+    runs inside the agent's sandbox (Linux) or under the agent's app (macOS), and the owner key used from it is
+    recorded as a HIGH finding. A line of parents too deep to read to its top counts as unread.
+  - Two cases this can not tell, so the sandbox is the real boundary for them: on Linux, an agent running WITHOUT
+    Blackbox's sandbox that starts a program and detaches it (nothing is left that ties the program to the agent);
+    on macOS, a program the system's launcher or Terminal starts for an agent that was itself started from a
+    terminal (the app the system holds responsible is the terminal, not the agent). Run agents in Blackbox's
+    sandbox, where these programs stay the agent's.
   - Another local program, with no owner key and not an agent's, may only ask whether Blackbox is running, read the
     threat graph's status and ask for a check ([`scope_refused`](errors/scope_refused.md) for the rest).
 - **Agents cannot loosen their own rules.** Code an agent runs may check, ask and read about
@@ -39,6 +48,25 @@ They describe the SDK as it ships with Blackbox.
 a wall. What stops an agent is Blackbox's own hooks and sandbox, which work whether or not anyone
 calls the SDK. Do not build a security boundary on `check()`
 ([Verdicts and failures](concepts.md#a-check-is-a-promise-not-a-wall)).
+
+## How the key file is kept from agents
+
+The owner credential is a file in Blackbox's home, readable only by the person's own user
+(`dashboard-change.key`, with the read-only view's key and Blackbox's other key files beside it).
+An agent runs as that same user, so the file's mode alone does not keep it from an agent. Two
+layers do:
+
+- **The hooks refuse a read by pattern.** A tool call, shell command or piece of code that names
+  one of Blackbox's key files, by its path or by its name built in pieces in a script, is refused
+  in every mode, Audit included. A whole-folder read of a folder that holds one (an archive, a
+  recursive search) is refused too. This is a reading of the call's text: a script that makes the
+  name some other way at run time can still get past it.
+- **Only the agent sandbox stops the read outright.** For an agent Blackbox runs in its sandbox,
+  the operating system denies every read of these files, whatever the code does. An agent that
+  runs with hooks only, and no sandbox, is held back by the hooks alone.
+
+So connect agents through the sandbox wherever you can. A credential bound to signed code, which
+an agent's own code could not present even after reading the file, is planned for after 1.10.0.
 
 ## What your program must do
 

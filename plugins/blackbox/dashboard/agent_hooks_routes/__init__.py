@@ -5,7 +5,9 @@
 * ``POST /api/agent-hooks/event`` — one event from the hook runner: a ``pre_tool`` answered with
   the guard's verdict ``{"decision": "allow" | "block", "message"}`` first, on its own threads
   (:data:`HOOK_THREADS`), and recorded right after on the recorder thread (KI-552). 400 for a
-  malformed event; 503 when it could not be judged (the runner then lets the agent continue).
+  malformed event; 503 when it could not be judged here. The runner then judges the event itself
+  (``agent_hooks.protect.judge_here``): a tool call, a prompt or a tool's output is judged locally,
+  a tool call not judged in time is refused, and any other event goes on unjudged.
 * ``POST /api/agent-hooks/protection`` ``{"kind": <agent id>, "enabled": bool}`` — install or
   remove an agent's hooks (Protect / Stop protecting, on the dashboard or in a companion app).
 
@@ -225,7 +227,7 @@ def register(app: Any, swr: Cache) -> None:
             return JSONResponse(answer, headers=NO_CACHE)
         except (ValueError, RecursionError) as exc:
             return JSONResponse({"error": str(exc)[:200]}, status_code=400, headers=NO_CACHE)
-        except Exception:   # health: allow BLE001 -- "could not judge": 503, the runner lets the agent continue
+        except Exception:   # health: allow BLE001 -- "could not judge": 503, the runner judges it locally
             agent = body.get("agent") if isinstance(body, dict) else ""
             if agent in agent_hooks.KINDS:
                 agent_hooks.note_error(agent)
