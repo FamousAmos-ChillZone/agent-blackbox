@@ -58,3 +58,14 @@ def test_refused_unknown_and_applied():
 def test_the_judge_always_holds_a_re_trust():
     verdict = approvals.judge(approvals.CUSTOM_FORGET_ROUTE, {"name": "my-bot"}, approvals.Current())
     assert verdict.reasons and "custom:my-bot" in str(verdict.reasons[0])
+
+
+def test_a_re_trust_still_held_when_the_wait_ends_is_not_forgotten():
+    """``Change.wait`` returns the change still held when its timeout passes first: the command says it was not
+    forgotten and why, and exits non-zero (the whole-branch review: it said "Forgotten" and exited 0)."""
+    held = _Change(False)
+    held.then = held          # the wait ran out: the same held change comes back
+    out = io.StringIO()
+    assert command.forget_agent("my-bot", out, bb=_Owner(held)) == 1 and held.waited
+    assert "Forgotten" not in out.getvalue()
+    assert "Not forgotten" in out.getvalue() and "stays bound" in out.getvalue()

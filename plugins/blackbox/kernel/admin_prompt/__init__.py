@@ -51,8 +51,12 @@ admin_dialog_cancelled: Callable[[int, str], bool] = getattr(HERE, "admin_dialog
 ADMIN_LOG_NOTE: str = getattr(HERE, "ADMIN_LOG_NOTE", "")
 #: macOS's ``osascript`` (the dialog's program, and the sandbox's AppleScript runner's), "" on another OS.
 OSASCRIPT: str = getattr(HERE, "OSASCRIPT", "")
+#: ``() -> path``: the system's own pkexec (setuid, held by root, in the system's folders), "" where there is none (Linux's;
+#: "" on every other OS). WHY one definition: a dialog that runs a ``pkexec`` found on PATH can be answered by any
+#: program of that name placed earlier on it (``approvals.system_prompt``, the person's confirmation).
+system_pkexec: Callable[[], str] = getattr(HERE, "system_pkexec", lambda: "")
 #: The most output a run through the dialog keeps (macOS's; None, no cut, on an OS that does not cut it).
 MAX_OUTPUT_CHARS: Optional[int] = getattr(HERE, "MAX_OUTPUT_CHARS", None)
 
 __all__ = ["ADMIN_LOG_NOTE", "FIXED_DIALOG", "MAX_OUTPUT_CHARS", "OSASCRIPT", "admin_dialog_cancelled", "admin_refusal", "run_as_admin",
-           "run_fixed"]
+           "run_fixed", "system_pkexec"]

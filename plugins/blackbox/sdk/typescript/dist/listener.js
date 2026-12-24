@@ -51,7 +51,7 @@ function dashboardRecord(home, port) {
     }
 }
 /** The record for *port*: in *home* when given, else in the homes the SDK's discovery expects (`BLACKBOX_HOME`, then
- * `<HERMES_HOME>/blackbox`) — an engine record first in every home, then a dashboard record. */
+ * `<HERMES_HOME>/blackbox`, a profile's folded to its root's) — an engine record first in every home, then a dashboard record. */
 function recordFor(port, home, env) {
     const homes = homesFor(home, env);
     for (const candidate of homes) {

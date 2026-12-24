@@ -1,0 +1,173 @@
+"""What a client says about its engine across a lost connection and the engine's start window, in both clients.
+
+The review of the connect changes: an owner client that connected normally read ``scope == "agent"`` once its
+connection dropped (the drop cleared the key, and only the connect-while-down path remembered a key waits), and
+``health()`` raised while the engine was starting instead of saying so. Blackbox's own commands then said "not
+running" for an engine that was only starting.
+
+Contracts, for the Python and the TypeScript client alike, against the test engine:
+* an owner client stays ``scope == "owner"`` after its connection drops, as before it, so a caller never takes an
+  owner for an agent because the engine restarted;
+* ``health()`` while the engine is in its start window answers ``state == "starting"``, never raises;
+* ``blackbox status`` and ``blackbox approve`` say an engine that is starting is starting, not that it is not running;
+* ``connect()`` records why it is not connected (``why_not_running`` / ``whyNotRunning``: "" while connected, else
+  "starting", "not running", "timed out" or "connection lost"), and status and approve read that reason, never a second
+  request: an engine that timed out once makes them say it is not running and return, never a traceback after a second
+  full timeout.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from _node_check import node
+
+SDK = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "sdk"
+if str(SDK / "python") not in sys.path:
+    sys.path.insert(0, str(SDK / "python"))
+
+import blackbox
+from blackbox import errors
+from blackbox.testing import FakeEngine
+
+TS_TESTING = (SDK / "typescript" / "dist" / "testing.js").as_uri()
+TS_ERRORS = (SDK / "typescript" / "dist" / "errors.js").as_uri()
+#: How many health reads the start window answers "starting": the connect, then the client's own health().
+STARTING_READS = 3
+
+
+def _node(script: str) -> dict:
+    done = subprocess.run([node(), "--input-type=module", "-e", script], capture_output=True, text=True, timeout=90,
+                          check=False)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout.strip().splitlines()[-1])
+
+
+def test_the_python_owner_client_stays_the_owner_after_its_connection_drops():
+    with FakeEngine() as engine:
+        bb = blackbox.connect(home=engine.home, read_retries=0)
+        assert bb.running and bb.scope == "owner"
+        engine.stop()
+        with pytest.raises(errors.EngineNotRunning):
+            bb.findings.recent()
+        assert bb.running is False and bb.scope == "owner"
+
+
+def test_the_typescript_owner_client_stays_the_owner_after_its_connection_drops():
+    seen = _node(f"""
+      const {{ FakeEngine }} = await import({json.dumps(TS_TESTING)});
+      const {{ EngineNotRunning }} = await import({json.dumps(TS_ERRORS)});
+      const engine = await FakeEngine.start();
+      const bb = await engine.connect({{ readRetries: 0 }});
+      const before = bb.scope;
+      await engine.stop();
+      let lost = false;
+      try {{ await bb.findings.recent(); }} catch (error) {{ lost = error instanceof EngineNotRunning; }}
+      console.log(JSON.stringify({{ before, lost, running: bb.running, after: bb.scope }}));
+      await engine.close();
+    """)
+    assert seen == {"before": "owner", "lost": True, "running": False, "after": "owner"}, seen
+
+
+def test_the_python_clients_health_says_the_engine_is_starting():
+    with FakeEngine() as engine:
+        engine.fail_next("health.get", times=STARTING_READS, status=503, retry_after=1, code="engine_starting")
+        bb = blackbox.connect(home=engine.home)
+        assert bb.running is False
+        assert bb.health().state == "starting"
+
+
+def test_the_typescript_clients_health_says_the_engine_is_starting():
+    seen = _node(f"""
+      const {{ FakeEngine }} = await import({json.dumps(TS_TESTING)});
+      const engine = await FakeEngine.start();
+      try {{
+        engine.failNext("health.get", {STARTING_READS}, 503, 1, "engine_starting");
+        const bb = await engine.connect();
+        console.log(JSON.stringify({{ running: bb.running, state: (await bb.health()).state }}));
+      }} finally {{ await engine.close(); }}
+    """)
+    assert seen == {"running": False, "state": "starting"}, seen
+
+
+class _NotConnected:
+    """A client connect() gave without a connection, for *why*; asking it anything more raises, as a second request to
+    an engine that timed out would (after its own full timeout)."""
+
+    running, scope = False, "owner"
+
+    def __init__(self, why: str) -> None:
+        self.why_not_running = why
+
+    def health(self):
+        raise errors.EngineTimeout("a second request: the engine did not answer in time")
+
+
+class _Tty:
+    def __init__(self) -> None:
+        self.text = ""
+
+    def write(self, text: str) -> int:
+        self.text += text
+        return len(text)
+
+    def flush(self) -> None:
+        pass
+
+
+def _status_and_approve(monkeypatch, capsys, client) -> tuple[str, str]:
+    from _blackbox_loader import load_blackbox
+    cli = load_blackbox("cli")
+    command = load_blackbox("approvals.approve_command")
+    sdk = load_blackbox("kernel.bundled_sdk").client()
+    monkeypatch.setattr(sdk, "connect", lambda **_: client)
+    assert cli._print_engine() is None
+    tty = _Tty()
+    assert command._owner_client(tty) is None
+    return capsys.readouterr().out, tty.text
+
+
+def test_status_and_approve_say_a_starting_engine_is_starting(monkeypatch, capsys):
+    status, approve = _status_and_approve(monkeypatch, capsys, _NotConnected("starting"))
+    assert "starting" in status and "not running" not in status
+    assert "starting" in approve and "not running" not in approve
+
+
+@pytest.mark.parametrize("why", ["timed out", "connection lost", "not running"])
+def test_status_and_approve_read_why_without_a_second_request(monkeypatch, capsys, why):
+    status, approve = _status_and_approve(monkeypatch, capsys, _NotConnected(why))
+    assert "not running" in status and "Blackbox is not running" in approve
+
+
+def test_the_python_client_records_why_it_is_not_connected():
+    with FakeEngine() as engine:
+        live = blackbox.connect(home=engine.home, read_retries=0)   # connected before the start window below
+        assert live.why_not_running == ""
+        engine.fail_next("health.get", times=STARTING_READS, status=503, retry_after=1, code="engine_starting")
+        assert blackbox.connect(home=engine.home).why_not_running == "starting"
+        engine.stop()
+        assert blackbox.connect(home=engine.home).why_not_running == "not running"
+        with pytest.raises(errors.EngineNotRunning):
+            live.findings.recent()
+        assert live.why_not_running == "connection lost"
+
+
+def test_the_typescript_client_records_why_it_is_not_connected():
+    seen = _node(f"""
+      const {{ FakeEngine }} = await import({json.dumps(TS_TESTING)});
+      const engine = await FakeEngine.start();
+      const live = await engine.connect({{ readRetries: 0 }});   // connected before the start window below
+      const up = live.whyNotRunning;
+      engine.failNext("health.get", {STARTING_READS}, 503, 1, "engine_starting");
+      const starting = (await engine.connect()).whyNotRunning;
+      await engine.stop();
+      const down = (await engine.connect()).whyNotRunning;
+      try {{ await live.findings.recent(); }} catch {{}}
+      console.log(JSON.stringify({{ up, starting, down, lost: live.whyNotRunning }}));
+      await engine.close();
+    """)
+    assert seen == {"up": "", "starting": "starting", "down": "not running", "lost": "connection lost"}, seen

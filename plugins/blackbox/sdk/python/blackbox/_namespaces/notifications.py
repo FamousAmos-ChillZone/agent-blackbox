@@ -34,7 +34,7 @@ def policy_body(policy: models.NotificationPolicyChange | models.NotificationPol
 class Notifications(_Namespace):
     """The notifications feed, the delivery lease, the delivered cursor and the notifier."""
 
-    def feed(self, since: Optional[int] = None, limit: int = 100, wait: float = 0) -> models.NotificationFeed:
+    def feed(self, *, since: Optional[int] = None, limit: int = 100, wait: float = 0) -> models.NotificationFeed:
         """The notices after *since* (default: after the delivered cursor, what nobody has shown yet), oldest first, at
         most *limit*; with *wait* seconds (at most 25), the engine answers once one arrives or the time is up."""
         return self._get(_op("notifications.feed"), models.NotificationFeed, since=since, limit=limit,

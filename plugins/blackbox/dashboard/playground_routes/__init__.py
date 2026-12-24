@@ -10,7 +10,7 @@
 * ``GET /api/playground/local`` — this node's sandbox tests as findings rows, as local
   activity and as Agent activity entries; in sandbox mode the dashboard lists them beside
   the real findings, in the Local tab and in Agent activity, tagged SANDBOX, and alerts on
-  new ones the way it alerts on real findings (Amos, 2026-10-27) — counts stay the real ones;
+  new ones the way it alerts on real findings (product decision, 2026-10-27) — counts stay the real ones;
 * ``POST /api/playground/run`` ``{"kind": "domain"}`` — run one sandbox test
   (:func:`playground.run_test`); 409 with a plain reason when it cannot run;
 * ``GET /api/playground/wallets`` — the shields' wallet tests for this machine (every

@@ -15,7 +15,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Callable, Optional, TypedDict
 from .. import audit, detection, overrides, shields
-from ..kernel import action_context, agent_hosts, config as config_mod, constants
+from ..kernel import action_context, agent_hosts, config as config_mod, constants, persistence_places
 from ..kernel.config import BlackboxConfig
 from . import api_request, background, graph_rules
 from . import injection_sites
@@ -165,7 +165,8 @@ def _judge(tool_name: str, args: Any, cwd: str = "", agent: str = "", act: bool 
     command names by a relative path is the one there; a folder rule scoped to an agent is its own).
     *act* False: judge only — no git-settings snapshot is taken (a caller that holds no token, and so is
     not this agent's own hook, must never reset the take-back of DEC-218)."""
-    with config_mod.one_entry_read(), action_context.working_in(cwd, agent):   # one read: config, shields, watch rules, permissions
+    # one read: config, shields, watch rules, permissions; and one snapshot of the places' stamps (BB-151: one per block re-stamped them ~10x)
+    with config_mod.one_entry_read(), action_context.working_in(cwd, agent), persistence_places.one_snapshot():
         cfg = _config()
         # a repository's run-later git settings, before the call (DEC-218); never for a judge-only ask
         outside = effects.before(action_context.working_folder()) if act else []

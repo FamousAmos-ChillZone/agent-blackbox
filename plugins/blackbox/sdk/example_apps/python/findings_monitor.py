@@ -19,7 +19,7 @@ def main() -> None:
 
     bb = blackbox.connect()
     try:   # where "now" is, taken before saying we watch: nothing that comes after is missed
-        start = bb.events.read("now").next_cursor
+        start = bb.events.read(cursor="now").next_cursor
     except blackbox.errors.EngineUnavailable:
         print("Blackbox is not running yet; waiting for it.", flush=True)
         start = "now"

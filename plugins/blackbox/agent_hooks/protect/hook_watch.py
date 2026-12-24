@@ -76,8 +76,11 @@ def _sha(path: Path) -> str:
         return ""
 
 
-#: A Blackbox plugin's wait for the runner, as ``own_files`` writes it (``spawnSync(…, timeout: <ms>)``).
-_PLUGIN_WAIT = re.compile(r"\btimeout: (\d{1,9})\b")
+#: A Blackbox plugin's wait for the runner: the ``timeout`` of the runner call itself, as ``own_files``' templates
+#: write it (``spawnSync(argv[0], argv.slice(1), { …, timeout: <ms> })``). WHY only that call: any other timeout in
+#: the file is not the wait, and a shorter one would be rewritten and said on every look. A template whose call
+#: changes shape stops matching, and the upgrade test of ``test_blackbox_hook_wait_floor`` fails.
+_PLUGIN_WAIT = re.compile(r"spawnSync\(argv\[0\], argv\.slice\(1\), \{[^{}\n]{0,200}?\btimeout: (\d{1,9}) \}\)")
 #: The most of one of Blackbox's hook files read for its wait (they are a few KiB).
 MAX_WAIT_READ_BYTES = 256 * 1024
 #: The agent styles whose hook files are Blackbox's own (the rest: a config Blackbox adds entries to).

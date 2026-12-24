@@ -60,7 +60,7 @@ def test_the_python_client_sends_every_field_of_the_changes_the_screens_make():
     catalogue = _Recording({})
     Permissions(catalogue).accept_open_place(row="r-7")
     assert catalogue.sent[-1][3] == {"path": "", "row": "r-7"}
-    settings = _Recording({})
+    settings = _Recording({"mode": "block"})   # a Settings answer carries its required mode
     Settings(settings).update(auto_attach=False, record_prompt_text=True, history_days=30)
     assert settings.sent[-1][3] == {"auto_attach": False, "record_prompt_text": True, "history_days": 30}
 

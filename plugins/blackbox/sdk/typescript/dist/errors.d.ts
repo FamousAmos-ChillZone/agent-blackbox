@@ -69,6 +69,9 @@ export declare class EngineTimeout extends EngineUnavailable {
 export declare class EngineConnectionLost extends EngineUnavailable {
     static defaultCode: string;
 }
+/** Why a client `connect()` gave is not connected, by the error it caught (`whyNotRunning`): the errors that leave a
+ * client anyway. An engine that can not prove itself or is too old is an error of `connect()` instead. */
+export declare const NOT_CONNECTED_WHY: ReadonlyArray<readonly [new (...args: never[]) => BlackboxError, string]>;
 export declare class EngineIdentityUnproven extends EngineUnavailable {
     static defaultCode: string;
 }

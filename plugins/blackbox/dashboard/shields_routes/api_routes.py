@@ -178,6 +178,9 @@ HELPER_V1_TARGETS = {
 
 
 def _refused(refusal: shields.ShieldApiError) -> Any:
+    """A shield endpoint's refusal in its own shape, ``{"error": "<message>"}``. WHY not the v1 envelope, also on the
+    root helper's v1 rows this module answers (:func:`_delegate`): the root helper reads this shape, and an installed
+    helper is not updated with the engine, so the shape stays (decided in the 1.10 review)."""
     from fastapi.responses import JSONResponse
     return JSONResponse({"error": refusal.message}, status_code=refusal.status, headers=NO_CACHE)
 

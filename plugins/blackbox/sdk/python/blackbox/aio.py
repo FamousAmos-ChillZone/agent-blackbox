@@ -102,7 +102,7 @@ class AsyncChange(Generic[_Record]):
         """True when the engine answered with the first outcome of a change sent before with the same key."""
         return self._change.replayed
 
-    async def wait(self, timeout: float = 120.0, poll_every: float = POLL_SECONDS) -> AsyncChange:
+    async def wait(self, *, timeout: float = 120.0, poll_every: float = POLL_SECONDS) -> AsyncChange:
         """:meth:`pages.Change.wait`, awaited: the change resent and applied once the person said yes; ApprovalDenied /
         ApprovalExpired when they said no or it ran out; this held change again when *timeout* passes first."""
         if not self._change.waits:

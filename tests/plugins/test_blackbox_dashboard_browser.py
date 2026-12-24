@@ -230,7 +230,7 @@ def test_the_dashboard_renders_clean_at_desktop_and_phone_widths(served, tmp_pat
             assert not check["horizontalOverflow"], (width, check)
         sections = view["sections"]
         assert "REVOKED" in sections["health-strip"] and "BACKLOG" in sections["health-strip"], (width, sections["health-strip"])
-        # The Community graph section was removed (Amos, 2026-10-10); the tier tab and tiles remain.
+        # The Community graph section was removed (product decision, 2026-10-10); the tier tab and tiles remain.
         assert sections["community-panel-present"] is False, width
         assert sections["tab-community"] and sections["tab-community"].split()[-1].isdigit()
         # The summary tiles are filled from /api/community-stats (they sat on "—" before).

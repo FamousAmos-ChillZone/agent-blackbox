@@ -39,7 +39,7 @@ log = logging.getLogger("blackbox.events")
 
 
 #: What an events page says when asked to page itself: the log never ends, so its cursor is followed by a stream.
-FOLLOW_EVENTS = ("the event log never ends: follow it with bb.events.stream(cursor), or ask "
+FOLLOW_EVENTS = ("the event log never ends: follow it with bb.events.stream(cursor=cursor), or ask "
                  "bb.events.read(cursor=page.next_cursor)")
 
 class EventStream:
@@ -127,7 +127,7 @@ class Subscription:
 class Events(_Namespace):
     """What happens in the engine, in order (an agent sees only its own asks)."""
 
-    def read(self, cursor: Optional[str] = None, *, kinds: Optional[Iterable[str]] = None,
+    def read(self, *, cursor: Optional[str] = None, kinds: Optional[Iterable[str]] = None,
              wait: float = 0) -> Page[models.Event]:
         """One page after *cursor* (None: the oldest kept; "now": only what comes next). Raises when the
         engine is away (a stream waits instead)."""
@@ -136,7 +136,7 @@ class Events(_Namespace):
         return _page(self._c.request("GET", PATH, query=query, timeout=float(wait) + self._c.options.timeout),
                      models.Event, instead=FOLLOW_EVENTS)
 
-    def stream(self, cursor: Optional[str] = None, *, kinds: Optional[Iterable[str]] = None,
+    def stream(self, *, cursor: Optional[str] = None, kinds: Optional[Iterable[str]] = None,
                wait: float = MAX_WAIT_SECONDS) -> EventStream:
         """Every event after *cursor*, forever (iterate it; ``close()`` ends it)."""
         return EventStream(self._c, cursor, kinds, wait)

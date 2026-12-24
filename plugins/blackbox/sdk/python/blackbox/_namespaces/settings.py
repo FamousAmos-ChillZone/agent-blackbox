@@ -65,7 +65,7 @@ class Settings(_Namespace):
         ``agents.prompt_text``."""
         return models.PromptTextDeleted.from_json(self._send(_op("settings.delete_prompt_text"), body={}).body)
 
-    def export_history(self, limit: int = 10, cursor: Optional[str] = None) -> Page[models.ExportedInstance]:
+    def export_history(self, *, limit: int = 10, cursor: Optional[str] = None) -> Page[models.ExportedInstance]:
         """The person's agent history to keep, a page at a time (oldest first; ``total`` is how many instances; walk
         it with ``iter_all()``): each instance and its timeline, never a prompt's text."""
         return self._list(_op("settings.export_history"), models.ExportedInstance, limit=limit, cursor=cursor)

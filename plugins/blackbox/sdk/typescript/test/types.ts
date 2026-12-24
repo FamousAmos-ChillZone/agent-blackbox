@@ -4,6 +4,7 @@
  */
 
 import { connect, type AgentClient, type Client } from "../src/index.ts";
+import type { FakeEngine } from "../src/testing.ts";
 
 export async function theDocumentedOwnerUsageTypeChecks(): Promise<void> {
   const bb: Client = await connect();
@@ -16,6 +17,15 @@ export async function anAgentClientHasNoOwnerNamespaces(): Promise<AgentClient> 
   // @ts-expect-error an agent client has no settings
   void agent.settings;
   return agent;
+}
+
+export async function aFakeEnginesConnectIsTypedAsConnectIs(fake: FakeEngine, flag: boolean): Promise<Client | AgentClient> {
+  const bb: Client = await fake.connect();
+  await bb.settings.get();
+  const agent = await fake.connect({ asAgent: true });
+  // @ts-expect-error an agent client has no settings
+  void agent.settings;
+  return fake.connect({ asAgent: flag });
 }
 
 export async function aPlainBooleanTypeChecksAsEither(flag: boolean): Promise<Client | AgentClient> {

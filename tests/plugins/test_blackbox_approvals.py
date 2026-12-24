@@ -323,7 +323,7 @@ def headless_linux(monkeypatch):
         return SimpleNamespace(returncode=127, stdout=b"",
                                stderr=b"Error executing command as another user: No authentication agent found.\n")
     monkeypatch.setattr(system_prompt.platform, "system", lambda: "Linux")
-    monkeypatch.setattr(system_prompt.shutil, "which", lambda name: "/usr/bin/pkexec" if name == "pkexec" else None)
+    monkeypatch.setattr(system_prompt.admin_prompt, "system_pkexec", lambda: "/usr/bin/pkexec")   # the system's own
     monkeypatch.setattr(system_prompt.subprocess, "run", pkexec)
     monkeypatch.setattr(system_prompt, "NO_PROMPT_SEEN", threading.Event(), raising=False)
     return ran
@@ -345,7 +345,7 @@ def test_a_prompt_that_could_not_be_shown_leaves_the_terminal_approval_open(dash
 def test_a_refused_prompt_still_counts_as_the_one_attempt(dashboard, monkeypatch):
     client, applied, approvals = dashboard
     monkeypatch.setattr(system_prompt.platform, "system", lambda: "Linux")
-    monkeypatch.setattr(system_prompt.shutil, "which", lambda name: "/usr/bin/pkexec" if name == "pkexec" else None)
+    monkeypatch.setattr(system_prompt.admin_prompt, "system_pkexec", lambda: "/usr/bin/pkexec")   # the system's own
     monkeypatch.setattr(system_prompt, "NO_PROMPT_SEEN", threading.Event(), raising=False)
     for code, said in ((126, b""), (127, b"Error executing command as another user: Not authorized\n")):
         monkeypatch.setattr(system_prompt.subprocess, "run", lambda argv, _c=code, _s=said, **k: SimpleNamespace(returncode=_c, stdout=b"", stderr=_s))

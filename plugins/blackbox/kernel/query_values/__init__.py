@@ -4,6 +4,8 @@ what the parameter takes is refused with the parameter's name, never read as som
 Usage::
 
     page_offset(query.get("cursor"))      # 0 when absent; the whole number of ASCII digits; BadQueryValue otherwise
+    finite_number(query.get("wait"), "wait")              # 0.0 when absent; a finite number; BadQueryValue otherwise
+    finite_numbers(query, "limit", "wait")                # {"limit": 20.0, "wait": 0.0}; refused at the first bad one
 
     try:
         offset = page_offset(cursor)
@@ -13,12 +15,15 @@ Usage::
 WHY ASCII digits and not ``str.isdigit``: ``"²".isdigit()`` is True but ``int("²")`` raises, so a check by
 ``isdigit`` lets through a value its own ``int`` then fails on. WHY a ceiling: ``int`` refuses text past 4,300
 digits, so a longer cursor is read as :data:`CEILING` (``kernel.whole_numbers``), past every page, and answered.
+WHY finite: ``float("nan")`` and ``"inf"`` parse; a NaN wait never reaches a long-poll's deadline (a thread spun on a
+GET any page or agent can send) and ``int(inf)`` raises, so a number that is not finite is refused like text.
 Standard library only, like the rest of the kernel.
 """
 
 from __future__ import annotations
 
-from typing import Optional
+import math
+from typing import Mapping, Optional
 
 from ..whole_numbers import whole_number
 
@@ -45,4 +50,24 @@ def page_offset(cursor: Optional[str], param: str = "cursor") -> int:
     return found
 
 
-__all__ = ["CEILING", "BadQueryValue", "page_offset"]
+def finite_number(text: Optional[str], param: str) -> float:
+    """*text* as a finite number: 0.0 when it is None or "" (the parameter left out), the number when it parses and
+    is finite. Raises :class:`BadQueryValue` naming *param* for text, ``nan``, ``inf`` or an overflow (``1e999``)."""
+    if not text:
+        return 0.0
+    try:
+        number = float(text)
+    except ValueError:
+        number = math.nan
+    if not math.isfinite(number):
+        raise BadQueryValue(param, f"{param} is a finite number")
+    return number
+
+
+def finite_numbers(query: Mapping[str, str], *names: str) -> dict[str, float]:
+    """The query's *names*, each as :func:`finite_number` reads it (0.0 when absent). Raises :class:`BadQueryValue`
+    naming the first that is not a finite number."""
+    return {name: finite_number(query.get(name), name) for name in names}
+
+
+__all__ = ["CEILING", "BadQueryValue", "finite_number", "finite_numbers", "page_offset"]

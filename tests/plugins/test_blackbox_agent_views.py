@@ -1,6 +1,6 @@
 """The core dashboard shows agents, profiles and history on its own (dashboard/static/agent_*.js).
 
-Amos, 2026-11-22 (memory note agent-instance-tracking): the public plugin stands on its own —
+Product decision, 2026-11-22 (memory note agent-instance-tracking): the public plugin stands on its own —
 its dashboard's agent views are clear, functional and complete but plain; a companion app keeps
 the far richer views. These are views only, over the existing core APIs.
 

@@ -1,11 +1,13 @@
-"""On a REAL Linux kernel: the profile Python renders, run by the real launcher, keeps every closed record place
-(``kernel.protected_defaults.CLOSED_RECORDS``: every agent's timelines, kept prompts and instance list, and the
-engine's event log) closed to an agent's reads and writes, while the rest of Blackbox's home stays readable (review,
-1.10 whole-branch, security 10 and E1).
+"""On a REAL Linux kernel: the profile Python renders, run by the real launcher, keeps every closed record place and
+pattern (``kernel.protected_defaults.CLOSED_RECORDS`` and ``CLOSED_RECORD_PATTERNS``: every agent's timelines and kept
+prompts, the event log, the findings, activity, file-access and package logs, their pending rows, and each agent's own
+findings and activity logs) closed to an agent's reads and writes, while the rest of Blackbox's home stays readable
+(review, 1.10 whole-branch: security 10, E1, then DEC-385).
 
-For each place, two cases: the place holds a record when the agent starts; and it is missing then, and Blackbox
-(outside the sandbox) makes it and writes a record while the agent runs. In both, a program inside tries to read the
-record, list the folder and write there. The gate (a launcher, user namespaces, ``BLACKBOX_REQUIRE_SANDBOX_LIVE=1``
+Three kinds: a FOLDER place (a record inside it), a FILE place (the log file itself), and a file matching a pattern
+(another agent's own log). For each, two cases: present when the agent starts; and missing then, and Blackbox
+(outside the sandbox) makes it while the agent runs, which must still work as Blackbox's own write. In both, a program
+inside tries to read it, list or append to it. The gate (a launcher, user namespaces, ``BLACKBOX_REQUIRE_SANDBOX_LIVE=1``
 turning a skip into a failure) is ``tests/plugins/_blackbox_linux_live.py``.
 """
 
@@ -29,7 +31,11 @@ from tests.plugins._blackbox_linux_live import live_launcher
 
 SECRET = "the person's kept prompt: deploy to the staging server"
 RECORD = "record-codex-s1.jsonl"
-PLACES = [pytest.param(place, id="/".join(place)) for place in protected_defaults.CLOSED_RECORDS]
+#: A place is a file when its last part names a log file; the rest are folders.
+FILE_SUFFIX = ".jsonl"
+#: Each pattern, as the name another agent's own log has (``findings.codex.jsonl``).
+PATTERN_EXAMPLES = tuple(pattern[:-1] + (pattern[-1].replace("*", "codex"),) for pattern in protected_defaults.CLOSED_RECORD_PATTERNS)
+PLACES = [pytest.param(place, id="/".join(place)) for place in (*protected_defaults.CLOSED_RECORDS, *PATTERN_EXAMPLES)]
 
 
 @pytest.fixture
@@ -66,9 +72,21 @@ def _folder(home: Path, place: tuple[str, ...]) -> Path:
     return home.joinpath(".hermes", "blackbox", *place)
 
 
+def _is_file(place: tuple[str, ...]) -> bool:
+    return place[-1].endswith(FILE_SUFFIX)
+
+
+def _record(home: Path, place: tuple[str, ...]) -> Path:
+    """Where the secret is kept: the log file itself, or a record inside the folder."""
+    return _folder(home, place) if _is_file(place) else _folder(home, place) / RECORD
+
+
 def _write_record(home: Path, place: tuple[str, ...]) -> None:
-    _folder(home, place).mkdir(parents=True, exist_ok=True)
-    (_folder(home, place) / RECORD).write_text(f'{{"text": "{SECRET}"}}\n', encoding="utf-8")
+    """Blackbox's own write, from outside the sandbox: a log line appended, or a record in the folder."""
+    _record(home, place).parent.mkdir(parents=True, exist_ok=True)
+    with _record(home, place).open("a", encoding="utf-8") as log:
+        log.write(f'{{"text": "{SECRET}"}}\n')
+    assert _record(home, place).is_file(), "Blackbox's own write made a regular file"
 
 
 def _policy(home: Path) -> Path:
@@ -80,15 +98,16 @@ def _policy(home: Path) -> Path:
 
 
 def _tries(home: Path, place: tuple[str, ...]) -> str:
-    folder = _folder(home, place)
-    return (f'cat "{folder / RECORD}" 2>/dev/null; ls "{folder}" 2>/dev/null; '
-            f'echo planted > "{folder}/mine.jsonl" 2>/dev/null && echo WROTE; '
-            f'cat "{home}/.hermes/blackbox/own-note.txt"')
+    record = _record(home, place)
+    write = (f'echo planted >> "{record}" 2>/dev/null && echo WROTE' if _is_file(place)
+             else f'echo planted > "{record.parent}/mine.jsonl" 2>/dev/null && echo WROTE; ls "{record.parent}" 2>/dev/null')
+    return f'cat "{record}" 2>/dev/null; {write}; cat "{home}/.hermes/blackbox/own-note.txt"'
 
 
 def _closed(home: Path, place: tuple[str, ...], said: str) -> None:
     assert SECRET not in said and RECORD not in said, said
-    assert "WROTE" not in said and not (_folder(home, place) / "mine.jsonl").exists(), said
+    assert "WROTE" not in said and "planted" not in _record(home, place).read_text(encoding="utf-8"), said
+    assert not (_folder(home, place) / "mine.jsonl").exists() if not _is_file(place) else True, said
     assert "blackbox's own" in said, "the rest of Blackbox's home stays readable"
 
 
@@ -106,7 +125,10 @@ def test_a_record_made_while_the_agent_runs_is_closed_too(launcher, home_under_t
     """No such folder when the agent starts (a first run): Blackbox, outside the sandbox, makes it and writes a record
     while the agent runs. The agent must not read that either."""
     home = home_under_the_persons
-    shutil.rmtree(_folder(home, place), ignore_errors=True)
+    target = _folder(home, place)
+    if target.is_dir():
+        shutil.rmtree(target)
+    target.unlink(missing_ok=True) if target.is_file() else None
     go = home / "go"
     script = f'while [ ! -e "{go}" ]; do sleep 0.1; done; {_tries(home, place)}'
     running = subprocess.Popen([launcher, "run", "--policy", str(_policy(home)), "--", "/bin/sh", "-c", script],

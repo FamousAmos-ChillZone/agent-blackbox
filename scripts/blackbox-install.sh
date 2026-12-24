@@ -1262,7 +1262,7 @@ use_blackbox_oxigraph() {
 
 # Docker cannot run the Blazegraph store (not installed, its engine not answering, or the
 # store's container failing to start — KI-313/KI-398): the install falls back to the
-# DKG-managed Oxigraph store and never dead-ends (Amos, 2026-10-17). A person at a
+# DKG-managed Oxigraph store and never dead-ends (product decision, 2026-10-17). A person at a
 # terminal is still asked, with yes as the default — Enter, or no answer within
 # BLACKBOX_STORE_PROMPT_SECONDS, takes Oxigraph; only an explicit "n" stops the install
 # (and the install record then removes everything this run did). With no terminal —
@@ -3280,7 +3280,7 @@ install_dkg() {
     fi
 }
 
-# The first verified threat-graph sync is NOT part of the install (Amos, 2026-10-17): it
+# The first verified threat-graph sync is NOT part of the install (product decision, 2026-10-17): it
 # takes about half an hour and depends on the network, so waiting for it would turn a slow
 # connection into a failed install — and, all or nothing, roll back a working one. The
 # dashboard's own sync worker (the dashboard is started next, by main) starts it about ten
@@ -3600,7 +3600,7 @@ PYEOF
 }
 
 # Audit is the default (it records, never stops anything). With a terminal, the operator is asked
-# once, plainly, whether to block instead (2026-11-19, Amos: keep audit, ask at setup). No answer,
+# once, plainly, whether to block instead (2026-11-19, product decision: keep audit, ask at setup). No answer,
 # no terminal, or anything but yes keeps audit. BLACKBOX_MODE set by a script is never asked over.
 BLACKBOX_MODE_PROMPT_SECONDS="${BLACKBOX_MODE_PROMPT_SECONDS:-30}"
 ask_block_mode() {
@@ -3646,7 +3646,7 @@ configure_blackbox_mode() {
 # other Hermes profile or OpenClaw workspace is its own trust and credential
 # boundary, so Blackbox joins them only with the operator's yes (Hermes catalog
 # review, KI-429 / LES-067: never a silent default). That yes is asked ONCE
-# (Amos, 2026-11-19: "every new profile and every new instance, automatically"):
+# (product decision, 2026-11-19: "every new profile and every new instance, automatically"):
 # protect every agent here now AND every one added later (`auto_attach: true`, kept
 # by the dashboard's sweep within a minute of a new agent appearing). Enter, or no
 # answer in time, is yes — the question is on screen; no terminal at all (a script)

@@ -158,10 +158,11 @@ def test_each_client_model_has_the_source_fields(name):
     assert client == source
 
 
-def test_every_record_is_built_by_the_client_from_an_empty_answer():
+def test_every_record_is_built_by_the_client_from_its_required_fields_alone():
     """A part that names a record it can not see (one held in models.py, which imports every part first) fails here,
-    not in a developer's import: every engine record exists in the client and builds from ``{}`` (a field the engine
-    left out takes its default)."""
-    for name in models.MODELS:
-        built = getattr(client_models, name).from_json({})
+    not in a developer's import: every engine record exists in the client and builds from an answer holding only its
+    required fields (every field the engine may leave out takes its default)."""
+    for name, model in models.MODELS.items():
+        required = {fact.name: None for fact in models.fields_of(model) if fact.required}
+        built = getattr(client_models, name).from_json(required)
         assert type(built).__name__ == name, name

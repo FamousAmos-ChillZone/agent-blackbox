@@ -926,26 +926,26 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,101 Python files, 163,561 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
+1,104 Python files, 164,694 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 211 | 30,334 | `████████████████████` |
-| `kernel/` | 146 | 19,381 | `█████████████` |
-| `detection/` | 89 | 14,938 | `██████████` |
-| `curate/` | 88 | 14,850 | `██████████` |
-| `agent_hooks/` | 58 | 11,887 | `████████` |
+| `shields/` | 211 | 30,335 | `████████████████████` |
+| `kernel/` | 149 | 20,006 | `█████████████` |
+| `detection/` | 89 | 14,973 | `██████████` |
+| `curate/` | 88 | 14,848 | `██████████` |
+| `agent_hooks/` | 58 | 11,892 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
-| `engine/` | 66 | 9,524 | `██████` |
+| `engine/` | 66 | 9,551 | `██████` |
 | `ruleset/` | 48 | 8,939 | `██████` |
-| `dashboard/` | 69 | 8,409 | `██████` |
-| `sdk/` | 60 | 7,426 | `█████` |
+| `dashboard/` | 69 | 8,455 | `██████` |
+| `sdk/` | 60 | 7,797 | `█████` |
 | `sync/` | 41 | 7,129 | `█████` |
-| `setup/` | 22 | 3,060 | `██` |
-| `guard/` | 20 | 2,777 | `██` |
+| `setup/` | 22 | 3,064 | `██` |
+| `guard/` | 20 | 2,778 | `██` |
 | `attach/` | 15 | 2,549 | `██` |
 | `audit/` | 15 | 2,398 | `██` |
-| `approvals/` | 15 | 1,974 | `█` |
+| `approvals/` | 15 | 1,992 | `█` |
 | `notify/` | 12 | 1,657 | `█` |
 | `desktop/` | 4 | 913 | `█` |
 | `devtools/` | 2 | 683 | `█` |
@@ -963,7 +963,7 @@ plugins/blackbox/
 Click a module to open its file list.
 
 <details>
-<summary><b><code>guard/</code></b> · 20 files · 2,777 lines · The hooks. Every tool call and model request passes here first.</summary>
+<summary><b><code>guard/</code></b> · 20 files · 2,778 lines · The hooks. Every tool call and model request passes here first.</summary>
 
 | File | What it does |
 |---|---|
@@ -991,7 +991,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 89 files · 14,938 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 89 files · 14,973 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1144,7 +1144,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 211 files · 30,334 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 211 files · 30,335 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1196,7 +1196,7 @@ Click a module to open its file list.
 | `files/sandbox/permissions/requests.py` | Permission requests: an agent inside the sandbox wanted a permission it does not have, and the |
 | `files/sandbox/permissions/section.py` | The person's sandbox permissions in the config: ``plugins.entries.blackbox.agent_sandbox`` |
 | `files/sandbox/places.py` | What an agent sandbox refuses, worked out once for every operating system (no OS calls here) |
-| `files/sandbox/platform/__init__.py` | The operating-system seam of the agent sandbox: one module per OS (per-OS structure, Amos |
+| `files/sandbox/platform/__init__.py` | The operating-system seam of the agent sandbox: one module per OS (per-OS structure, product decision |
 | `files/sandbox/platform/linux/__init__.py` | Layer 2 on Linux: the agent sandbox is ``blackbox-sandbox`` (the helper crate's second program |
 | `files/sandbox/platform/linux/agent_placeholders.py` | The "no hooks" form of every closed file an agent or Hermes reads (security finding, HIGH |
 | `files/sandbox/platform/linux/apps.py` | GUI editors (Cursor, Windsurf) relaunched inside the sandbox on Linux. An Electron |
@@ -1516,7 +1516,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 69 files · 8,409 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 69 files · 8,455 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1640,7 +1640,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>curate/</code></b> · 88 files · 14,850 lines · The curator node's tooling.</summary>
+<summary><b><code>curate/</code></b> · 88 files · 14,848 lines · The curator node's tooling.</summary>
 
 | File | What it does |
 |---|---|
@@ -1747,7 +1747,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 146 files · 19,381 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 149 files · 20,006 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1807,6 +1807,7 @@ Click a module to open its file list.
 | `dkg_version.py` | DKG runtime compatibility required by Blackbox recovery |
 | `engine_link/__init__.py` | The stable link an engine is run through, and paths written through it rather than past it |
 | `event_log/__init__.py` | The engine's event log: what happened, in order, for ``GET /api/v1/events`` |
+| `event_log/waiting.py` | Events that could not go into the log yet, one small file each |
 | `health/__init__.py` | Operator health — ONE health item for both surfaces |
 | `health/admission.py` | The normal wait for admission right after opting in to community sharing |
 | `health/community_authority.py` | Operator alarms about the COMMUNITY authority |
@@ -1840,6 +1841,7 @@ Click a module to open its file list.
 | `persistence_places/git_settings.py` | git's settings that run something later — the ONE list every layer reads |
 | `persistence_places/hermes_plugins.py` | Where Hermes loads plugin code from: closed to an agent's writes by the hooks and the sandbox |
 | `persistence_places/package_settings.py` | Build tools' and package managers' settings the person's next build or install obeys |
+| `persistence_places/real_places.py` | The persistence places as the system resolves them, and the hooks' reading of them kept until |
 | `persistence_places/run_later.py` | The settings files the person's tools run code from later, and what DEC-080 decided for each group |
 | `persistence_places/schedules.py` | The commands that leave a job in a persistence place without naming its file — the half of |
 | `persistence_places/shell_lines.py` | Which lines written into a shell startup file deserve a second look |
@@ -1860,6 +1862,7 @@ Click a module to open its file list.
 | `root_owned/__init__.py` | Whether a path is out of a sandboxed agent's reach because ROOT holds it (shared by the sandbox's POSIX ports and |
 | `root_ticket/__init__.py` | One click's permission for setup's one root step: the single-use TICKET the dashboard's Set up writes |
 | `scan_windows/__init__.py` | The parts of a long text a scan reads — ONE rule for every scanner (secrets, injection |
+| `secret_compare/__init__.py` | Comparing a secret a caller presents (a token, a proof, a signature, a nonce) with the one expected: the ONE way |
 | `session_token/__init__.py` | The dashboard's change token, where Blackbox's OWN programs read it — never through the dashboard — and the |
 | `settings.py` | Read/write the user-tunable Blackbox detection policy |
 | `shell_path/__init__.py` | A folder Blackbox puts FIRST on the person's PATH, through one marked block in their shell |
@@ -1901,7 +1904,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 58 files · 11,887 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 58 files · 11,892 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1967,7 +1970,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 15 files · 1,974 lines</summary>
+<summary><b><code>approvals/</code></b> · 15 files · 1,992 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2039,7 +2042,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,524 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,551 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2157,7 +2160,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 60 files · 7,426 lines</summary>
+<summary><b><code>sdk/</code></b> · 60 files · 7,797 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2237,7 +2240,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>setup/</code></b> · 22 files · 3,060 lines</summary>
+<summary><b><code>setup/</code></b> · 22 files · 3,064 lines</summary>
 
 | File | What it does |
 |---|---|

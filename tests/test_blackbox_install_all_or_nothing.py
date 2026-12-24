@@ -1,6 +1,6 @@
 """All or nothing: an install either finishes completely or leaves the machine as it was.
 
-Amos, 2026-10-17: a one-line install on a Mac stopped half-way (Docker Desktop never came up,
+Product decision, 2026-10-17: a one-line install on a Mac stopped half-way (Docker Desktop never came up,
 no terminal to accept the built-in store) and left Hermes installed with no Blackbox in it.
 These tests run the installer's real install-record, rollback, pre-flight and store-port
 functions in a sandbox HOME, break the install on purpose, and check what is left.

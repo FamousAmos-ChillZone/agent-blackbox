@@ -52,7 +52,7 @@ jobs:
         # rdflib backs the in-memory graph store five Blackbox tests stand in for the
         # node with; the plugin never imports it. Hermes' lock pulls it only through the
         # text-to-speech extra, so it is installed here (same version as uv.lock) rather
-        # than by editing Hermes' pyproject (upstream-first, Amos 2026-10-28).
+        # than by editing Hermes' pyproject (upstream-first, product decision 2026-10-28).
         # pyoxigraph runs the node store's own query planner, so the store-plan tests
         # (test_blackbox_lane_store_plans.py) can fail a cross join (LES-334); it moves
         # with the DKG node's Oxigraph version (0.5.8 in DKG 10.1.2), never on its own.
