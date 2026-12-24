@@ -1724,12 +1724,13 @@ One file or folder, written from ``~/`` or ``/`` (never the whole disk, the home
 
 ## ProtectedItem
 
-One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode.
+One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: refused, not only flagged, in Audit mode (the person's own items; a built-in one is flagged there); ``enforcement``: the words it is enforced by, as File Shield's card shows them.
 
 | Field | Type | Always there |
 |---|---|---|
 | `built_in` | true or false | no |
 | `enforced` | true or false | no |
+| `enforcement` | text | no |
 | `exists` | true or false | no |
 | `hits` | whole number | no |
 | `item` | text | yes |

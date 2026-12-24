@@ -32,8 +32,8 @@ OwnerOf = Callable[[Any], Optional[InstanceRef]]
 @dataclass(frozen=True)
 class ProtectedItem:
     """One protected item: as the person wrote it (*item*), a ``file``, ``folder`` or ``pattern``, whether it
-    exists, its refusals so far; *built_in* when Blackbox protects it from install (not removable here), and
-    whether such a one is *enforced* (refused, not only flagged, in Audit mode)."""
+    exists, its refusals so far; *built_in* when Blackbox protects it from install (not removable here); whether it is
+    *enforced* (refused, not only flagged, in Audit mode) and the words it is enforced by (*enforcement*)."""
 
     item: str
     kind: str
@@ -41,6 +41,7 @@ class ProtectedItem:
     hits: int = 0
     built_in: bool = False
     enforced: bool = False
+    enforcement: str = ""
 
 
 @dataclass(frozen=True)
@@ -124,7 +125,7 @@ def protected_items() -> tuple[ProtectedItem, ...]:
     """The person's protected items, then the built-in ones (File Shield's ``protected`` read)."""
     return tuple(ProtectedItem(item=str(row["item"]), kind=str(row["kind"]), exists=bool(row.get("exists")),
                                hits=int(row.get("hits") or 0), built_in=bool(row.get("built_in")),
-                               enforced=bool(row.get("enforced")))
+                               enforced=row.get("enforced") is True, enforcement=str(row.get("enforcement") or ""))
                  for row in _get("protected", {}).get("items") or ())
 
 

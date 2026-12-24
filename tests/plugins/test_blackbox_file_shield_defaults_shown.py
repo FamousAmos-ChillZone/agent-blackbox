@@ -29,7 +29,7 @@ def test_a_fresh_install_lists_the_default_protected_paths_as_built_in():
     assert {"~/.ssh/*", ".env", "*.pem", "~/.aws/credentials"} <= set(built_in)
     assert built_in["*.pem"]["kind"] == "pattern"
     # Says what is enforced: a default path is flagged, not refused, in Audit mode.
-    assert "flagged in Audit" in built_in["*.pem"]["enforced"]
+    assert "flagged in Audit" in built_in["*.pem"]["enforcement"] and built_in["*.pem"]["enforced"] is False
     with pytest.raises(ShieldApiError) as refused:   # not File Shield's to remove
         api.unprotect(None, {"path": "~/.aws/credentials"})
     assert refused.value.status == 400 and "by default" in str(refused.value)

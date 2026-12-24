@@ -103,22 +103,25 @@ def protected_view(_context: Any, _params: Mapping[str, str] | None = None) -> d
     person's own first, then the ones Blackbox protects from install (``built_in``: the engine's
     ``protected_paths``, enforced whatever File Shield's switch says; not removable here). WHY
     (BBD-018): a fresh install read "Nothing protected yet" while ``~/.ssh``, ``.env`` and key files
-    were already protected. A built-in row carries ``enforced`` (:data:`.status.DEFAULTS_ENFORCED`):
-    unlike the person's own items it is flagged, not refused, in Audit mode."""
+    were already protected. Each row says in words how it is enforced (``enforcement``) and whether Audit mode
+    refuses it too (``enforced``): the person's own items are (:data:`.status.OWN_ENFORCED`), a built-in one is only
+    flagged there (:data:`.status.DEFAULTS_ENFORCED`)."""
     counts: dict[str, int] = {}
     for hit in events.hits(limit=MAX_HITS):
         counts[hit["item"]] = counts.get(hit["item"], 0) + 1
     current = mode_module.current()
     return {"enabled": current.enabled,
             "items": [{"item": item, "kind": "folder" if is_folder(item) else "file",
-                       "exists": os.path.lexists(os.path.expanduser(item)), "hits": counts.get(getattr(item, "place", item), 0)}
+                       "exists": os.path.lexists(os.path.expanduser(item)), "hits": counts.get(getattr(item, "place", item), 0),
+                       "enforced": True, "enforcement": status.OWN_ENFORCED}
                       for item in current.options.get(mode_module.OPT_PROTECTED, ())] + built_in_items()}
 
 
 def built_in_items() -> list[dict[str, Any]]:
     """One row per path the engine protects from install (a name pattern such as ``*.pem`` is ``pattern``)."""
     return [{"item": item, "kind": "pattern" if any(mark in item for mark in "*?[") else "folder" if is_folder(item) else "file",
-             "exists": True, "hits": 0, "built_in": True, "enforced": status.DEFAULTS_ENFORCED} for item in load_blackbox_config().protected_paths]
+             "exists": True, "hits": 0, "built_in": True, "enforced": False,
+             "enforcement": status.DEFAULTS_ENFORCED} for item in load_blackbox_config().protected_paths]
 
 
 def protect(_context: ShieldContext, body: Mapping[str, Any]) -> dict[str, Any]:

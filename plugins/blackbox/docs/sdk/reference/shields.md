@@ -315,6 +315,7 @@ Example answer:
     {
       "built_in": false,
       "enforced": false,
+      "enforcement": "",
       "exists": false,
       "hits": 0,
       "item": "",
@@ -344,6 +345,7 @@ Example answer:
     {
       "built_in": false,
       "enforced": false,
+      "enforcement": "",
       "exists": false,
       "hits": 0,
       "item": "",
@@ -471,6 +473,7 @@ Example answer:
     {
       "built_in": false,
       "enforced": false,
+      "enforcement": "",
       "exists": false,
       "hits": 0,
       "item": "",

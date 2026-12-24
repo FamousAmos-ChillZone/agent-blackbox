@@ -1018,7 +1018,7 @@ export interface ShieldEvent {
     event_id?: string;
     sandbox?: boolean;
 }
-/** One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode. */
+/** One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: refused, not only flagged, in Audit mode (the person's own items; a built-in one is flagged there); ``enforcement``: the words it is enforced by, as File Shield's card shows them. */
 export interface ProtectedItem {
     item: string;
     kind: "file" | "folder" | "pattern" | (string & {});
@@ -1026,6 +1026,7 @@ export interface ProtectedItem {
     hits?: number;
     built_in?: boolean;
     enforced?: boolean;
+    enforcement?: string;
 }
 /** One refusal: when, what kind, the protected ``item`` and the ``path`` asked for, the ``route`` it was reached by, the agent, its tool and the decision, and the agent ``instance`` (and ``sub_agent``) it belongs to ("" unknown). */
 export interface FileRefusal {

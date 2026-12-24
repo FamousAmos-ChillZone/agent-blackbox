@@ -101,7 +101,7 @@ def threat_record(found: Any) -> models.ThreatMatch:
 
 def protected_record(item: Any) -> models.ProtectedItem:
     return models.ProtectedItem(item=item.item, kind=item.kind, exists=item.exists, hits=item.hits,
-                                built_in=item.built_in, enforced=item.enforced)
+                                built_in=item.built_in, enforced=item.enforced, enforcement=item.enforcement)
 
 
 def refusal_record(row: Any) -> models.FileRefusal:

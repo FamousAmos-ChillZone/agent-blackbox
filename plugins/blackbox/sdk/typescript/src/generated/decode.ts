@@ -1483,6 +1483,7 @@ const PROTECTEDITEM_FIELDS: readonly Field[] = [
   ["hits", () => 0],
   ["built_in", () => false],
   ["enforced", () => false],
+  ["enforcement", () => ""],
 ];
 
 export function decodeProtectedItem(body: unknown): m.ProtectedItem {

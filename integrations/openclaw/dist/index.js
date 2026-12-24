@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:34f518b005134a786821ec2926cc7336f291e793a765498958c5e85eead78e2f */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:d084930ab13628597578d92305bebe6706c38960be8c363b2e9dc46dbd78bd82 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -5344,7 +5344,8 @@ var PROTECTEDITEM_FIELDS = [
   ["exists", () => false],
   ["hits", () => 0],
   ["built_in", () => false],
-  ["enforced", () => false]
+  ["enforced", () => false],
+  ["enforcement", () => ""]
 ];
 function decodeProtectedItem(body) {
   return decodeWith(body, "ProtectedItem", PROTECTEDITEM_FIELDS);

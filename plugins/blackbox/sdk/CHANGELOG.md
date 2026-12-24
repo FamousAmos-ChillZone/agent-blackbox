@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- **Breaking:** `ProtectedItem.enforced` now says what its contract says, refused and not only flagged in Audit
+  mode: True for the person's own items, False for the built-in ones. It was the other way round, a bool made from
+  the built-in rows' words. Each row carries those words as `enforcement` ("Refused in Block mode, flagged in Audit
+  mode", or "Refused in Audit and Block mode, …"): show them, rather than words of your own beside the bool.
 - `AgentProcess` (`bb.agents.process(pid)`) says apart whether the process is running now (`exists`) and whether an
   agent's session owns its pid (`owned`). `found` keeps its meaning, either of the two, so a pid a session still
   names after its process ended no longer reads like a live one only through `found`.

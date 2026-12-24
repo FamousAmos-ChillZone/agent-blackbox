@@ -1265,6 +1265,7 @@ const PROTECTEDITEM_FIELDS = [
     ["hits", () => 0],
     ["built_in", () => false],
     ["enforced", () => false],
+    ["enforcement", () => ""],
 ];
 export function decodeProtectedItem(body) {
     return decodeWith(body, "ProtectedItem", PROTECTEDITEM_FIELDS);

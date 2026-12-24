@@ -22,7 +22,8 @@ from .records import one_of
 class ProtectedItem:
     """One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and
     how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not
-    removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode."""
+    removable here); ``enforced``: refused, not only flagged, in Audit mode (the person's own items; a built-in one is
+    flagged there); ``enforcement``: the words it is enforced by, as File Shield's card shows them."""
 
     item: str
     kind: str = one_of("file", "folder", "pattern")
@@ -30,6 +31,7 @@ class ProtectedItem:
     hits: int = 0
     built_in: bool = False
     enforced: bool = False
+    enforcement: str = ""
 
 
 @dataclass(frozen=True)
