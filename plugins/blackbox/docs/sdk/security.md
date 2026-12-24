@@ -49,6 +49,17 @@ a wall. What stops an agent is Blackbox's own hooks and sandbox, which work whet
 calls the SDK. Do not build a security boundary on `check()`
 ([Verdicts and failures](concepts.md#a-check-is-a-promise-not-a-wall)).
 
+## What agents may not read
+
+An agent can not read what Blackbox recorded about agents (the findings and activity logs, the event log, each
+agent's records) or its local rule map. It asks the engine instead: `hermes blackbox status` for the counts, and
+`hermes blackbox lookup <value>` for one package, domain or address at a time, which the engine limits for an agent.
+
+One case follows from that. A sandboxed agent's hook asks the engine first. Only when the engine does not answer does
+the hook judge the call itself, and inside the sandbox it can not read the rule map, so it judges without the threat
+graph's rules. The local checks still run (Blackbox's own files, protected paths, startup places, keys). The agent can
+not cause this from inside the sandbox: it can not stop or signal the engine.
+
 ## How the key file is kept from agents
 
 The owner credential is a file in Blackbox's home, readable only by the person's own user
