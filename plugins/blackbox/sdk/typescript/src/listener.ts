@@ -16,6 +16,7 @@
 
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { debuglog } from "node:util";
 
 import * as discovery from "./discovery.ts";
 
@@ -23,6 +24,7 @@ type LinuxCode = typeof import("./platform/linux.ts");
 type MacCode = typeof import("./platform/macos.ts");
 /** The OS code loaded so far, by `process.platform` value (`loadPlatformCode`). */
 const osCode: { linux?: LinuxCode; darwin?: MacCode } = {};
+const debug = debuglog("blackbox");
 
 /**
  * Loads the OS code for *platform* (a `process.platform` value; this machine's by default). Nothing for an OS with none
@@ -41,8 +43,11 @@ export async function loadPlatformCode(platform: string = process.platform): Pro
   try {
     if (platform === "linux") osCode.linux ??= await import("./platform/linux.ts");
     else if (platform === "darwin") osCode.darwin ??= await import("./platform/macos.ts");
-  } catch {
-    // Not in this copy (another OS's code): its proofs can not tell.
+  } catch (error) {
+    // Not in this copy (another OS's code): its proofs can not tell. Any other failure (an error in this OS's own
+    // file) fails safe too, its proofs can not tell, and is logged so it is seen (NODE_DEBUG=blackbox).
+    const code = (error as { code?: unknown } | null)?.code;
+    if (code !== "ERR_MODULE_NOT_FOUND") debug("listener: %s's OS code failed to load: %s", platform, error);
   }
 }
 

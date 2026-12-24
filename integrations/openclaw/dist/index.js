@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:49cea07250e5a146b301824fb4e5b02d193fc44fc7dc8de0f2e94fab7a140f58 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9694a90f59639f34f042b50c72bd9ad330bae1e10ce2639743ebcdb4228ab4c7 */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -4343,14 +4343,19 @@ function readOwnerKey(home) {
 // ../../plugins/blackbox/sdk/typescript/dist/listener.js
 import * as fs5 from "node:fs";
 import * as path4 from "node:path";
+import { debuglog } from "node:util";
 var osCode = {};
+var debug = debuglog("blackbox");
 async function loadPlatformCode(platform = process.platform) {
   try {
     if (platform === "linux")
       osCode.linux ??= await Promise.resolve().then(() => (init_linux(), linux_exports));
     else if (platform === "darwin")
       osCode.darwin ??= await Promise.resolve().then(() => (init_macos(), macos_exports));
-  } catch {
+  } catch (error) {
+    const code = error?.code;
+    if (code !== "ERR_MODULE_NOT_FOUND")
+      debug("listener: %s's OS code failed to load: %s", platform, error);
   }
 }
 void loadPlatformCode();

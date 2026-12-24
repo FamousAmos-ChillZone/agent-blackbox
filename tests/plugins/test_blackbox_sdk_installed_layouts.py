@@ -131,6 +131,36 @@ def test_the_typescript_clients_build_loads_from_each_oss_installed_copy(tmp_pat
         "proof": "unchecked" if system == "win32" else "could-not-tell"}
 
 
+_BROKEN_CHILD = r"""
+const [dist, home, port] = process.argv.slice(1);
+const sdk = await import(new URL("file://" + dist + "/index.js").href);
+await sdk.loadPlatformCode("linux");
+await sdk.loadPlatformCode("darwin");
+console.log(JSON.stringify({ linux: sdk.proveListener(Number(port), home, "linux"),
+                             darwin: sdk.proveListener(Number(port), home, "darwin") }));
+"""
+
+
+def test_an_error_in_this_oss_own_code_fails_safe_and_is_logged_while_another_oss_missing_code_is_not(tmp_path):
+    """Linux's copy, its own platform file broken: both proofs can not tell, only the broken file is logged."""
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node is not installed")
+    dist = _sdk_copy(tmp_path, "linux") / "sdk" / "typescript" / "dist"
+    (dist / "platform" / "linux.js").write_text('throw new Error("a broken platform file");\n', encoding="utf-8")
+    recorded = tmp_path / "recorded"
+    (recorded / "agent-hooks").mkdir(parents=True)
+    (recorded / "agent-hooks" / "dashboard.json").write_text(json.dumps({"port": PORT, "pid": 1, "start": 1}),
+                                                             encoding="utf-8")
+    env = {**_clean_env(tmp_path / "home"), "NODE_DEBUG": "blackbox"}
+    done = subprocess.run([node, "--input-type=module", "-e", _BROKEN_CHILD, str(dist), str(recorded), str(PORT)],
+                          check=False, capture_output=True, text=True, env=env, timeout=120)
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert json.loads(done.stdout.strip().splitlines()[-1]) == {"linux": "could-not-tell", "darwin": "could-not-tell"}
+    assert "linux's OS code failed to load" in done.stderr and "a broken platform file" in done.stderr, done.stderr
+    assert "darwin's OS code" not in done.stderr, "another OS's code is missing by design: nothing to log"
+
+
 _CLI_CHILD = r"""
 import argparse, contextlib, io, sys
 sys.path[:0] = [sys.argv[1], sys.argv[2]]
