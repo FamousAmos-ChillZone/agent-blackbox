@@ -170,6 +170,30 @@ REREAD_BUDGET = 100_000
 UNREAD = "unread"
 
 
+#: ``/proc/<pid>/task/<tid>/stat`` states of a thread that has exited: zombie, dead.
+ENDED_STATES = frozenset("ZX")
+
+
+def _ended(folder: str) -> bool:
+    """Whether the process at *folder* has exited: EVERY thread in its ``task`` folder is a zombie or dead. Such a
+    process holds no descriptor (the kernel releases its files before it becomes a zombie), yet its ``fd`` folder
+    refuses (EACCES: no memory map left), which read as an unreadable process (live round 2026-12-24: a browser's
+    exited helpers, not yet reaped, made the paired tab's owner key read as unplaced).
+
+    WHY every thread and not the process's own state: a group leader can exit while its other threads run on and
+    hold the file table; that leader shows "Z" too, and must stay unreadable. Anything that can not be read is
+    not ended."""
+    try:
+        threads = os.listdir(os.path.join(folder, "task"))
+        states = []
+        for thread in threads:
+            with open(os.path.join(folder, "task", thread, "stat"), encoding="ascii", errors="replace") as stat:
+                states.append(stat.read().rpartition(")")[2].split()[0])
+    except (OSError, IndexError):
+        return False
+    return bool(states) and all(state in ENDED_STATES for state in states)
+
+
 def _looks_through(folder: str, wanted: str, budget: list[int]) -> bool | str | None:
     """Whether the readable process at *folder* holds *wanted*: True / False; None when it can not be read at all (its
     descriptor folder or a link refused: undumpable, another credential); :data:`UNREAD` when it is readable but holds
@@ -177,6 +201,8 @@ def _looks_through(folder: str, wanted: str, budget: list[int]) -> bool | str | 
     holds = _holds_socket(os.path.join(folder, "fd"), wanted)
     if holds is not None:
         return holds
+    if _ended(folder):
+        return False   # exited, not yet reaped: it holds no descriptor (its fd folder refuses all the same)
     try:
         count = len(os.listdir(os.path.join(folder, "fd")))
     except OSError:
@@ -248,7 +274,7 @@ def _ppid(pid: int, proc_root: str) -> int | None:
 
 
 #: How many times one read of a process's children starts again when one of its threads ended while it was read.
-CHILDREN_READS = 3
+CHILDREN_READS = 8
 
 
 def _children(pid: int, proc_root: str) -> list[int] | None:
@@ -310,12 +336,16 @@ def _an_unreadable_relative(holder: int, wanted: str, proc_root: str, uid: int, 
     doubted = [child for child in children if _unreadable(child, wanted, proc_root, uid, budget, read)]
     if not doubted:
         return False
-    # A child that can not be read may have ENDED between the scan and now (a browser's short-lived helpers): one that
-    # is no longer the holder's child on a fresh read held nothing. A hidden or undumpable child stays listed, and
-    # stays could-not-tell (the C1 residual). A child still listed is judged again, never from the scan's answer.
+    # A child that can not be read may have ENDED between the scan and now (a browser's short-lived helpers). It is
+    # judged again, never from the scan's answer, and only then is the holder's children list read again: a child the
+    # kernel no longer lists there has ended (reaped) and held nothing. A hidden or undumpable child stays listed and
+    # stays could-not-tell (the C1 residual). WHY this order: a child reaped between a re-listing and its judgement
+    # has no status, which reads like a hidden one.
+    still = [child for child in doubted if _unreadable(child, wanted, proc_root, uid, budget, {})]
+    if not still:
+        return False
     again = _children(holder, proc_root)
-    return again is None or any(child in again and _unreadable(child, wanted, proc_root, uid, budget, {})
-                                for child in doubted)
+    return again is None or any(child in again for child in still)
 
 
 def connection_owner(client_port: int, server_port: int, proc_root: str = PROC_ROOT, uid: int | None = None) -> int | None:
