@@ -15,7 +15,7 @@ import secrets
 import threading
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator, Optional, TypeVar
-from ..kernel import agent_hosts, constants, event_log
+from ..kernel import agent_hosts, constants, event_log, protected_defaults
 from ..kernel.bounded_files import append_line, atomic_write, file_lock, read_jsonl
 from . import tamper
 
@@ -77,7 +77,7 @@ _LOGS_LOCK_WAIT_S = 0.5
 #: Beside the logs: records written while another process held the lock, one file each, named
 #: ``<log name>.<pid>.<random>``. No trim touches them; the next writer holding the lock moves
 #: them into their log (:func:`_merge_pending`).
-_PENDING_DIR = ".pending-records"
+_PENDING_DIR = protected_defaults.PENDING_RECORDS[-1]   # a kernel closed record (no agent reads it)
 #: The most side files one locked append moves in (keeps one append bounded; the rest wait).
 _PENDING_MERGE_MAX = 64
 
@@ -89,6 +89,28 @@ def _home() -> Path:
     except Exception:  # pragma: no cover - defensive
         pass
     return home
+
+
+def log_file(place: tuple[str, ...], framework: str = "") -> Path:
+    """The log at the kernel's *place* (``protected_defaults.AGENT_FINDINGS`` or ``AGENT_AUDIT``, both closed records no
+    agent reads) in the current home; with *framework*, that agent's own beside it (``findings.<framework>.jsonl``,
+    matched by ``protected_defaults.CLOSED_RECORD_PATTERNS``)."""
+    *folders, name = place
+    if framework:
+        stem, _, extension = name.rpartition(".")
+        name = f"{stem}.{framework}.{extension}"
+    return _home().joinpath(*folders, name)
+
+
+def _each_agents(place: tuple[str, ...]) -> list[tuple[Path, str]]:
+    """Every other agent's own log beside *place*'s, with the agent the file name gives (``unknown`` when it gives none)."""
+    out: list[tuple[Path, str]] = []
+    own = log_file(place)
+    stem = own.name.rpartition(".")[0]
+    for extra in sorted(own.parent.glob(f"{stem}.*.jsonl")):   # a missing folder globs to nothing
+        parts = extra.name.split(".")
+        out.append((extra, parts[1] if len(parts) == 3 else "unknown"))
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -276,31 +298,12 @@ def _findings_files() -> list[tuple[Path, str]]:
     OpenClaw) sharing the same blackbox home. Framework is taken from each
     finding line when present, else the filename.
     """
-    home = _home()
-    out: list[tuple[Path, str]] = [(home / "findings.jsonl", "hermes")]
-    try:
-        for extra in sorted(home.glob("findings.*.jsonl")):
-            # findings.<framework>.jsonl → framework from the middle segment.
-            parts = extra.name.split(".")
-            fw = parts[1] if len(parts) == 3 else "unknown"
-            out.append((extra, fw))
-    except Exception:  # pragma: no cover - defensive
-        pass
-    return out
+    return [(log_file(protected_defaults.AGENT_FINDINGS), "hermes"), *_each_agents(protected_defaults.AGENT_FINDINGS)]
 
 
 def _audit_files() -> list[tuple[Path, str]]:
     """Return routine audit logs for Hermes and every attached framework."""
-    home = _home()
-    out: list[tuple[Path, str]] = [(home / "audit.jsonl", "hermes")]
-    try:
-        for extra in sorted(home.glob("audit.*.jsonl")):
-            parts = extra.name.split(".")
-            fw = parts[1] if len(parts) == 3 else "unknown"
-            out.append((extra, fw))
-    except Exception:  # pragma: no cover - defensive
-        pass
-    return out
+    return [(log_file(protected_defaults.AGENT_AUDIT), "hermes"), *_each_agents(protected_defaults.AGENT_AUDIT)]
 
 
 def _load_jsonl(path: Path, default_event: str) -> list[dict[str, Any]]:
