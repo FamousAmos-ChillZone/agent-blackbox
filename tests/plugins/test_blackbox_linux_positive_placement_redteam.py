@@ -128,36 +128,34 @@ def _own_view(root, *pids: int) -> str:
 
 
 @linux_only
-def test_live_an_scm_rights_hand_off_names_the_receiver_not_the_sender(tmp_path):
-    """LIVE: the agent (this process) opens the connection and passes its client fd to a child over SCM_RIGHTS,
-    then closes its own copy. connection_owner names the CHILD — the receiver — the one readable holder. A
-    child detached from the agent's tree (double fork to init) would then be judged with no agent ancestor; here
-    we prove the placement follows the socket to the receiver, the core of the hand-off."""
+def test_live_an_scm_rights_hand_off_names_the_receiver(tmp_path):
+    """LIVE: the agent (this process) opens the connection and passes its client fd to a child over SCM_RIGHTS
+    (socket.send_fds / recv_fds), then closes its own copy. connection_owner names the CHILD — the receiver,
+    the one readable holder. A child detached from the agent's tree (double fork to init) would then be judged
+    with no agent ancestor; this proves the placement follows the socket to the receiver."""
     import subprocess
     server = socket.socket(); server.bind(("127.0.0.1", 0)); server.listen(1)
     client = socket.create_connection(server.getsockname())
     accepted, _ = server.accept()
     ports = (client.getsockname()[1], server.getsockname()[1])
     parent_sock, child_sock = socket.socketpair()
-    # A child that receives one fd over SCM_RIGHTS and holds it open until told to stop (stdin close).
-    code = ("import socket,sys,array,os\n"
+    code = ("import socket,sys\n"
             "s=socket.fromfd(3,socket.AF_UNIX,socket.SOCK_STREAM)\n"
-            "_,anc,_,_=s.recvmsg(1,socket.CMSG_LEN(array.array('i',[0]).itemsize))\n"
-            "fds=array.array('i'); [fds.frombytes(c[2]) for c in anc]\n"
-            "sys.stderr.write('got\\n'); sys.stderr.flush()\n"
+            "msg,fds,_,_=socket.recv_fds(s,1,1)\n"
+            "sys.stderr.write('got %d\\n'%len(fds)); sys.stderr.flush()\n"
             "sys.stdin.read()\n")
     child = subprocess.Popen([sys.executable, "-c", code], stdin=subprocess.PIPE, stderr=subprocess.PIPE,
                              pass_fds=[child_sock.fileno()])
     try:
-        import array
-        parent_sock.sendmsg([b"x"], [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [client.fileno()]))])
-        if child.stderr.readline().strip() != b"got":
-            _require("BLACKBOX_REQUIRE_SOCK_DIAG", "the child did not receive the fd")
+        socket.send_fds(parent_sock, [b"x"], [client.fileno()])
+        line = child.stderr.readline().strip()
+        if not line.startswith(b"got 1"):
+            _require("BLACKBOX_REQUIRE_SOCK_DIAG", f"the child did not receive the fd ({line!r})")
         client.close()   # the agent drops its own copy; now only the child holds the connection
-        got = linux.connection_owner(*ports, proc_root=_own_view(tmp_path / "v", child.pid))
-        if got is None and connections._loopback_socket(*ports) is None:
+        if connections._loopback_socket(*ports) is None:
             _require("BLACKBOX_REQUIRE_SOCK_DIAG", "sock_diag could not name the connection here")
-        assert got == child.pid, "the SCM_RIGHTS receiver must be named as the holder"
+        assert linux.connection_owner(*ports, proc_root=_own_view(tmp_path / "v", child.pid)) == child.pid, (
+            "the SCM_RIGHTS receiver must be named as the holder")
     finally:
         child.communicate(b"", timeout=30)
         for sock in (parent_sock, child_sock, accepted, server):
@@ -166,20 +164,23 @@ def test_live_an_scm_rights_hand_off_names_the_receiver_not_the_sender(tmp_path)
 
 @linux_only
 def test_live_two_real_holders_is_could_not_tell(tmp_path):
-    """LIVE: when the sender and an inheriting child both hold the connection, there are two readable holders
-    -> could-not-tell (None), as the fork case must be."""
+    """LIVE: two children both inherit the connection's fd, so there are two readable holders of this user ->
+    could-not-tell (None), as the fork case must be. (The test process is not counted among them: connection_owner
+    never names the dashboard's own pid.)"""
     import subprocess
     server = socket.socket(); server.bind(("127.0.0.1", 0)); server.listen(1)
     client = socket.create_connection(server.getsockname())
     accepted, _ = server.accept()
     ports = (client.getsockname()[1], server.getsockname()[1])
-    child = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE,
-                             pass_fds=[client.fileno()])   # the child inherits (holds) the same fd
+    one = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE, pass_fds=[client.fileno()])
+    two = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE, pass_fds=[client.fileno()])
     try:
+        client.close()   # the two children are the only holders of this user that connection_owner may name
         if connections._loopback_socket(*ports) is None:
             _require("BLACKBOX_REQUIRE_SOCK_DIAG", "sock_diag could not name the connection here")
-        assert linux.connection_owner(*ports, proc_root=_own_view(tmp_path / "v", os.getpid(), child.pid)) is None
+        assert linux.connection_owner(*ports, proc_root=_own_view(tmp_path / "v", one.pid, two.pid)) is None
     finally:
-        child.communicate(b"", timeout=30)
-        for sock in (client, accepted, server):
+        for child in (one, two):
+            child.communicate(b"", timeout=30)
+        for sock in (accepted, server):
             sock.close()
