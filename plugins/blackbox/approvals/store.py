@@ -34,7 +34,6 @@ Usage::
 
 from __future__ import annotations
 
-import hmac
 import secrets
 import threading
 import time
@@ -43,6 +42,7 @@ from contextlib import contextmanager
 from typing import Callable, Iterator, Optional
 
 from ..kernel import event_log
+from ..kernel.secret_compare import same_secret
 from .companion import Caller, CompanionPin, bound_to, named
 from .held import Held, answer_message, body_digest, decoded_key, fingerprint, kind_of, pair_message, sign
 
@@ -113,7 +113,7 @@ class Approvals:
         if key is None:
             return False
         with self._locked():
-            proved = self._key is not None and hmac.compare_digest(str(proof), sign(self._key, pair_message(key_hex)))
+            proved = self._key is not None and same_secret(str(proof), sign(self._key, pair_message(key_hex)))
             if proof and not proved:
                 return False
             accepted, refused = self._admit(key.hex().encode(), proved, caller)
@@ -161,7 +161,7 @@ class Approvals:
             return None
         if caller.outdated:   # an older build of the person's own app: told to update, never asked about (CH1)
             return None
-        if proof and (current is None or not hmac.compare_digest(str(proof), sign(current, pair_message(key_hex)))):
+        if proof and (current is None or not same_secret(str(proof), sign(current, pair_message(key_hex)))):
             return None
         pin = self.companion.saved() if caller.enforced else None
         replaces = pin is not None and caller.identity is not None and caller.identity != pin
@@ -239,7 +239,7 @@ class Approvals:
             if held is None or held.approved_at is not None or self._key is None:
                 return False
             expected = sign(self._key, answer_message("approve" if approve else "deny", held))
-            if not hmac.compare_digest(str(proof), expected):
+            if not same_secret(str(proof), expected):
                 return False
             if approve:
                 held.approved_at = self._clock()
