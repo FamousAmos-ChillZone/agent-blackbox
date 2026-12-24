@@ -8,7 +8,8 @@ import the plugin, so it has its own ``proof.same``. (The TypeScript client alre
 
 Contracts:
 * ``proof.verify`` answers False for a proof outside ASCII, and still True for the right one;
-* ``proof.same`` compares two strings as UTF-8 bytes in constant time;
+* ``proof.same`` compares two strings as UTF-8 bytes in constant time, a lone surrogate included (a proof holding one
+  is refused, never a UnicodeEncodeError);
 * the Python test engine answers a token header outside ASCII as it answers any wrong token, never a 500.
 """
 
@@ -32,6 +33,14 @@ NOT_ASCII = "é" * 64
 def test_a_proof_outside_ascii_is_refused_not_raised():
     assert proof.verify(KEY, NONCE, PORT, INSTANCE, NOT_ASCII) is False
     assert proof.verify(KEY, NONCE, PORT, INSTANCE, proof.sign(KEY, NONCE, PORT, INSTANCE)) is True
+
+
+def test_a_proof_holding_a_lone_surrogate_is_refused_not_raised():
+    """JSON can carry a lone surrogate ("\\ud800") that UTF-8 can not encode: a program answering one must make verify()
+    answer False (so connect() raises EngineIdentityUnproven), never a UnicodeEncodeError (the kernel's same_secret
+    encodes with "surrogatepass" for the same reason)."""
+    assert proof.verify(KEY, NONCE, PORT, INSTANCE, "\ud800") is False
+    assert proof.same("\ud800", "\ud800") and not proof.same("\ud800", "\ud801")
 
 
 def test_same_compares_strings_as_bytes():
