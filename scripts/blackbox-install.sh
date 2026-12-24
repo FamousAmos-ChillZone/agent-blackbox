@@ -4624,7 +4624,7 @@ install_rewritten_files() {
     printf '%s\n' "$HERMES_HOME/config.yaml" "$HERMES_HOME/.env" "$HERMES_HOME/plugins/blackbox" \
         "$BLACKBOX_DKG_HOME/config.json" "$BLACKBOX_DKG_HOME/.blackbox-auto-update-off" \
         "$BLACKBOX_DKG_CLI_DIR/package.json" "$BLACKBOX_DKG_CLI_DIR/package-lock.json" \
-        "$BLACKBOX_HOME/bin/Blackbox" "$BLACKBOX_HOME/bin/Blackbox Node" \
+        "$BLACKBOX_HOME/bin/Blackbox" "$BLACKBOX_HOME/bin/Blackbox Node" "$BLACKBOX_HOME/bin/Blackbox Read Front" \
         "$BLACKBOX_HOME/notifier" \
         "$BLACKBOX_HOME/store-read-front.json" "$BLACKBOX_HOME/store-read-front.expected"   # write_service_launcher; install_native_notifier (its Blackbox.app); register_read_front_service
     for label in $BLACKBOX_LAUNCHD_LABELS; do
@@ -5787,19 +5787,21 @@ register_read_front_service() {
     local os
     os="$(uname -s 2>/dev/null)"
     [ "$os" = Darwin ] || [ "$os" = Linux ] || return 0
-    local python="${VENV_DIR:-}/bin/python" plugin_dir="${BLACKBOX_PLUGIN_DIR:-$REPO_DIR/plugins/blackbox}" root
+    local plugin_dir="${BLACKBOX_PLUGIN_DIR:-$REPO_DIR/plugins/blackbox}"
     local label="$BLACKBOX_READ_FRONT_LAUNCHD_LABEL" port="$BLACKBOX_READ_FRONT_PORT" plist written
     local node_uid="" check="launchctl print gui/$(id -u)/$BLACKBOX_READ_FRONT_LAUNCHD_LABEL"
-    if [ ! -x "$python" ] || [ ! -f "$plugin_dir/sync/read_front/__main__.py" ]; then
-        warn "store read front not registered (no Blackbox Python or plugin here); lookups keep asking the node's store"
+    # WHY through hermes (BBD-025), as the dashboard runs: the recorded hermes runs the engine's code in every
+    # layout. A venv's python found none in an engine that ships its own interpreter (a bare tools/python its
+    # hermes launcher starts with the code on PYTHONPATH and a site bootstrap): `No module named 'plugins'`, so
+    # neither the front nor its proof ever ran. Neither launch puts a working folder on the import path (a venv's
+    # hermes starts from its script's folder; the bundled launcher runs -P), so a json.py planted where it starts
+    # never runs inside the front (BB-045).
+    if [ -z "${HERMES_BIN:-}" ] || [ ! -x "$HERMES_BIN" ] || [ ! -f "$plugin_dir/sync/read_front/command.py" ]; then
+        warn "store read front not registered (no hermes or Blackbox plugin here); lookups keep asking the node's store"
         return 0
     fi
-    root="$(cd "$plugin_dir/../.." && pwd)"   # the folder that holds plugins/blackbox: `-m plugins.blackbox…` runs from it
-    # WHY -P (BB-045): without it the working folder comes first on the import path, so a json.py or
-    # a package folder made in the root shadows the standard library inside the front. With it the
-    # root's code comes only through the venv's editable install, by the names the install mapped.
     if [ "$os" = Linux ]; then
-        node_uid="$(register_read_front_unit "$python" "$root" "$port")" || return 0
+        node_uid="$(register_read_front_unit "$port")" || return 0
         check="systemctl --user status $BLACKBOX_READ_FRONT_UNIT"
         [ -z "$node_uid" ] || check="systemctl status $BLACKBOX_READ_FRONT_UNIT"
     else
@@ -5812,9 +5814,8 @@ register_read_front_service() {
 <plist version="1.0"><dict>
   <key>Label</key><string>$label</string>
   <key>ProgramArguments</key><array>
-    <string>$(xml_escape "$python")</string><string>-P</string><string>-m</string><string>plugins.blackbox.sync.read_front</string><string>$port</string>
+    <string>$(xml_escape "$(write_service_launcher "Blackbox Read Front" "$HERMES_BIN" "$HOME/.local/bin/hermes")")</string><string>blackbox</string><string>read-front</string><string>serve</string><string>$port</string>
   </array>
-  <key>WorkingDirectory</key><string>$(xml_escape "$root")</string>
   <key>EnvironmentVariables</key><dict>
     <key>HERMES_HOME</key><string>$(xml_escape "$HERMES_HOME")</string>
     <key>BLACKBOX_HOME</key><string>$(xml_escape "$BLACKBOX_HOME")</string>
@@ -5841,51 +5842,11 @@ FRONTPLIST
             fi
         fi
     fi
-    if (cd "$root" && HERMES_HOME="$HERMES_HOME" BLACKBOX_HOME="$BLACKBOX_HOME" BLACKBOX_DKG_HOME="$BLACKBOX_DKG_HOME" \
-        "$python" -P - "$port" "$BLACKBOX_DKG_HOME" "$BLACKBOX_READ_FRONT_PROOF_WAIT_SECONDS" "$node_uid" <<'PYEOF'
-import os
-import stat
-import sys
-import time
-
-from plugins.blackbox.kernel import constants, store
-from plugins.blackbox.sync import read_front
-
-port, dkg_home, wait = int(sys.argv[1]), sys.argv[2], float(sys.argv[3])
-node_uid = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4] else None
-deadline = time.monotonic() + wait
-why = store.prove_front(port, dkg_home)
-while why and time.monotonic() < deadline:   # launchd starts it in the background: give it its first seconds
-    time.sleep(1)
-    why = store.prove_front(port, dkg_home)
-if why:
-    print(why, file=sys.stderr)
-    sys.exit(1)
-read_front.enable(port, node_uid)
-if os.geteuid() == 0:
-    # A root install wrote the record and mark root-owned, owner-only: the person's readers must read
-    # them, so they go to the Blackbox home's owner. Through a descriptor opened without following a
-    # link, and never a file with a second hard link: the folder is the person's (and an agent's) to
-    # write, and a path swapped between a check and a root chown would hand them any file (review).
-    home = constants.blackbox_home()
-    owner = os.stat(home)
-    for name in (store.READ_FRONT_RECORD, store.FRONT_EXPECTED_MARK):
-        # The front IS in service by now: a file changed under the step (an agent deleted the mark,
-        # or put a link there) is said on its own, never read as "the front was not proven".
-        try:
-            descriptor = os.open(home / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        except OSError as exc:
-            print(f"the read front's {name} could not be handed to the person ({exc.strerror}); "
-                  "re-run the installer", file=sys.stderr)
-            continue
-        try:
-            found = os.fstat(descriptor)
-            if stat.S_ISREG(found.st_mode) and found.st_nlink == 1 and found.st_uid == 0:
-                os.fchown(descriptor, owner.st_uid, owner.st_gid)
-        finally:
-            os.close(descriptor)
-PYEOF
-    ); then
+    # The proof through the same command the service runs (BBD-025): it waits for the front to answer a fresh nonce
+    # with this node's proof, then writes its record and install mark (and, as root, hands them to the person).
+    if HERMES_HOME="$HERMES_HOME" BLACKBOX_HOME="$BLACKBOX_HOME" BLACKBOX_DKG_HOME="$BLACKBOX_DKG_HOME" \
+        PYTHONPYCACHEPREFIX="$(blackbox_pycache)" "$HERMES_BIN" blackbox read-front prove "$port" \
+        --dkg-home "$BLACKBOX_DKG_HOME" --wait "$BLACKBOX_READ_FRONT_PROOF_WAIT_SECONDS" ${node_uid:+--node-uid "$node_uid"}; then
         # What this machine enforces is said, never more (BB-LINUX-072, LES-166): on macOS the sandbox
         # profile closes the store's ports itself; on Linux that is the root helper's per-agent rule,
         # which switches on once a front is in service — so it is claimed only while the helper is
@@ -5918,8 +5879,15 @@ PYEOF
 # ProtectSystem, ProtectHome) "requires unprivileged user namespaces support" (systemd.exec(5)),
 # which AppArmor refuses on Ubuntu 23.10+ unless a profile allows it — the unit could fail to
 # start at all; NoNewPrivileges needs no namespace.
+# The command: the recorded hermes (BBD-025, as register_read_front_service says) in a user unit, run as the person.
+# THE ONE EXCEPTION to that launch definition, the system unit: it runs as the node's user with the person's home
+# read-only (ProtectHome=read-only), where hermes refuses to start (it keeps install state in HERMES_HOME), and a
+# hermes run as that user would leave lock files the person's own hermes can not write. A system unit exists only
+# on a Linux root install, which always has the real venv (the only engine shipping its own interpreter is the
+# macOS companion's), so it runs the environment's own python, from the install root, with -P (BB-045). Its
+# command is started in a plain venv by test_blackbox_install_read_front_layouts.py, so it can not rot.
 register_read_front_unit() {
-    local python="$1" root="$2" port="$3" unit_dir user uid="" hardening
+    local port="$1" unit_dir user uid="" hardening start workdir=""
     local name="$BLACKBOX_READ_FRONT_UNIT" written
     local -a ctl
     if [ -f "$BLACKBOX_SYSTEMD_DIR/blackbox-dkg.service" ]; then
@@ -5930,6 +5898,13 @@ register_read_front_unit() {
             warn "store read front not registered: the node's service is a system one, so its front needs the installer run as root" >&2
             return 1
         fi
+        local python="${VENV_DIR:-}/bin/python" plugin_dir="${BLACKBOX_PLUGIN_DIR:-$REPO_DIR/plugins/blackbox}"
+        if [ ! -x "$python" ]; then
+            warn "store read front not registered: its system service needs the environment's own python, not found here" >&2
+            return 1
+        fi
+        workdir="WorkingDirectory=$(cd "$plugin_dir/../.." && pwd)"
+        start="\"$python\" -P -m plugins.blackbox.sync.read_front $port"
         hardening="NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
@@ -5938,6 +5913,7 @@ RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 UMask=0077"
     elif [ -f "$HOME/.config/systemd/user/blackbox-dkg.service" ]; then
         unit_dir="$HOME/.config/systemd/user"; ctl=(systemctl --user)
+        start="\"$HERMES_BIN\" blackbox read-front serve $port"
         hardening="NoNewPrivileges=yes
 UMask=0077"
     else
@@ -5953,12 +5929,12 @@ After=blackbox-dkg.service
 [Service]
 Type=simple
 ${user:+User=$user}
-WorkingDirectory=$root
+$workdir
 Environment="HERMES_HOME=$HERMES_HOME"
 Environment="BLACKBOX_HOME=$BLACKBOX_HOME"
 Environment="BLACKBOX_DKG_HOME=$BLACKBOX_DKG_HOME"
 Environment="PYTHONPYCACHEPREFIX=$(blackbox_pycache)"
-ExecStart="$python" -P -m plugins.blackbox.sync.read_front $port
+ExecStart=$start
 $hardening
 Restart=always
 RestartSec=5

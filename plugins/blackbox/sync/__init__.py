@@ -29,6 +29,7 @@ from ..kernel.config import load_blackbox_config
 from ..kernel.dkg_client import DkgClient
 from .command import cmd_sync as _sync_with_node
 from .progress import read_durable_progress, read_recovery_backlog
+from .read_front import add_read_front_parser
 from .snapshot_readiness import defaults as snapshot_defaults, validate_requested_profile as validate_snapshot_profile
 
 __all__ = [
@@ -38,6 +39,7 @@ __all__ = [
     "WAIT_CEILING_SECONDS",
     "WINDOWS_TASKS",
     "GraphStatus",
+    "add_read_front_parser",
     "background",
     "cmd_sync",
     "community_rule_count",

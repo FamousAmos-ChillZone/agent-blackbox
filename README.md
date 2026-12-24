@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,105 Python files, 165,123 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
+1,106 Python files, 165,226 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -940,7 +940,7 @@ plugins/blackbox/
 | `ruleset/` | 48 | 8,939 | `██████` |
 | `dashboard/` | 69 | 8,463 | `██████` |
 | `sdk/` | 61 | 7,876 | `█████` |
-| `sync/` | 41 | 7,129 | `█████` |
+| `sync/` | 42 | 7,235 | `█████` |
 | `setup/` | 22 | 3,055 | `██` |
 | `guard/` | 20 | 2,778 | `██` |
 | `attach/` | 15 | 2,549 | `██` |
@@ -1444,7 +1444,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 41 files · 7,129 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 42 files · 7,235 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -1477,6 +1477,7 @@ Click a module to open its file list.
 | `progress.py` | Read durable-sync progress emitted by the managed DKG daemon |
 | `read_front/__init__.py` | The store read front: a query-only relay between every Blackbox reader and the node's store |
 | `read_front/__main__.py` | ``python -m plugins.blackbox.sync.read_front [port]`` — the read front's service entry |
+| `read_front/command.py` | ``blackbox read-front``: the read front's service entry and the installer's proof step, run through Blackbox's |
 | `read_front/keywords.py` | What the SPARQL parser reads as keywords in a query: a small lexer for the read front's SERVICE check |
 | `read_front/policy.py` | What the read front lets through: one SPARQL query, and nothing else |
 | `read_front/server.py` | The read front's relay and its supervision |
