@@ -19,11 +19,12 @@ const HEADER: &str = "# blackbox-sandbox policy 1\n# test. sha256:0123456789abcd
 const PATIENCE: Duration = Duration::from_secs(5);
 /// How long an agent may take to start: the launcher's longest designed wait for its network rules, then a margin
 /// for a loaded machine. WHY the launcher's wait (BB-LINUX-128): on a machine where the system protection helper
-/// is installed and alive, a scoped launcher waits up to `scope::READY_WAIT` + `scope::ALIVE_WAIT` for the
-/// helper's rules for its policy before it starts the agent, and the helper never binds a test policy's digest, so
-/// every scoped test agent there starts that late. A 10 s deadline failed every such test with "did not start".
+/// is installed and alive, a scoped launcher waits for the helper's rules for its policy before it starts the agent,
+/// at most the longer of `scope::READY_WAIT` and `scope::ALIVE_WAIT` (both measured from the start, `scope::wait_ready`;
+/// 15 s today), and the helper never binds a test policy's digest, so every scoped test agent there starts that late.
+/// A 10 s deadline failed every such test with "did not start".
 fn start_patience() -> Duration {
-    scope::READY_WAIT + scope::ALIVE_WAIT + Duration::from_secs(10)
+    scope::READY_WAIT.max(scope::ALIVE_WAIT) + Duration::from_secs(10)
 }
 
 fn namespaces_work() -> bool {
