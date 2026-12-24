@@ -16,7 +16,7 @@
 //   -> last line: OUT {"banners": html, "cards": html, "overlay": html, "settings": html (#set-shields),
 //                      "text": {banners, cards, overlay, settings, dialog}, "calls": [...], "toasts": [[text, kind], ...],
 //                      "posted": [[url, body], ...] (deps.postJSON), "errors": [...]}
-// The v1 loader is index.html's own `var v1Promise` and `function v1()`, run in the page's context: shields.js is
+// The v1 loader is the page's one /v1-loader.js and index.html's `function v1()`, run in the page's context: shields.js is
 // mounted as index.html mounts it, with that v1 and index.html's esc and shortWhen. The page's /approvals.js runs
 // first, as index.html loads it: it wraps fetch, so a held change (428) opens its dialog.
 import { readFileSync } from "node:fs";
@@ -157,7 +157,9 @@ vm.createContext(context);
 vm.runInContext(readFileSync(new URL("../../plugins/blackbox/dashboard/static/approvals.js", import.meta.url), "utf8"), context,
                 { filename: "approvals.js", ...DYNAMIC });
 const page = readFileSync(indexPath, "utf8");
-const prelude = ["var v1Promise = null;", "function v1() {", "function esc(s) {", "function shortWhen(ts) {", "var READ_ONLY_VIEW_MESSAGE = "]
+vm.runInContext(readFileSync(new URL("../../plugins/blackbox/dashboard/static/v1_loader.js", import.meta.url), "utf8"), context,
+                { filename: "v1_loader.js", ...DYNAMIC });
+const prelude = ["function v1() {", "function esc(s) {", "function shortWhen(ts) {", "var READ_ONLY_VIEW_MESSAGE = "]
   .map((start) => block(page, start)).join("\n");
 context.__posted = posted;
 context.__toasts = toasts;

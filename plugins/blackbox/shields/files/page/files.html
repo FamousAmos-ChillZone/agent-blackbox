@@ -117,6 +117,7 @@
     <div id="tested" class="muted">Reading the attack table…</div>
   </section>
 </main>
+<script src="/v1-loader.js"></script>
 <script src="/approvals.js"></script>
 <script src="/permission-card.js"></script>
 <script>
@@ -125,14 +126,7 @@
   function getJSON(name) { return fetch(name, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
   // Every live read and change goes through the engine's v1 API (engine SDK: the File Shield page's move), through the
   // dashboard's v1 client, loaded on first use and kept; a failed load is asked again next time.
-  var clientReady = null;
-  function shields() {
-    if (!clientReady) {
-      clientReady = import("/v1-client.js").then(function (client) { return client.engine().shields; })
-        .catch(function (error) { clientReady = null; throw error; });
-    }
-    return clientReady;
-  }
+  function shields() { return window.blackboxV1().then(function (engine) { return engine.shields; }); }   // /v1-loader.js
   function files() { return shields().then(function (all) { return all.files; }); }
   var SHIELD = "file-shield";
   // How an item protected by default is enforced. WHY written here: v1 says only whether it is (`enforced`), and the

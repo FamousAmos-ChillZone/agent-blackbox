@@ -66,6 +66,7 @@ VIEWER_OLD_READS = (
     OldRead("/vendor/{name}"),                     # the vendored graph-drawing bundle (an allowlist)
     OldRead("/browser-pair.js"),                   # the pairing card every page loads first (no token in it)
     OldRead("/v1-client.js"),                      # the page's v1 client (the view's screens read v1 through it)
+    OldRead("/v1-loader.js"),                      # the one loader of that client every page and script uses
     OldRead("/sdk/core/{name:path}"),              # the shared SDK core the v1 client loads (an allowlist)
     OldRead("/docs/errors/{code}"),                # the v1 error codes' help pages (read_only_view's among them)
     OldRead("/shields.js"),                        # the shields' cards and banners code

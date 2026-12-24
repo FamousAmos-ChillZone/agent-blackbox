@@ -45,7 +45,7 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node runs the page's own c
 #: the page's own fetch helpers too: the page before the move (which used them) runs the same way — its red proof.
 BLOCKS = ["function $(", "function esc(", "function fwLabel(", "function getJSON(", "var __bbToken", "function getSessionToken(",
           "var READ_ONLY_VIEW_MESSAGE", "function postJSON(", "var attachTargets", "function renderAttachTargets(",
-          "var v1Promise", "function v1(", "function attachRow(", "function scanAttachTargets(", "var ATTACH_REFUSED",
+          "function v1(", "function attachRow(", "function scanAttachTargets(", "var ATTACH_REFUSED",
           "var ATTACH_HELD", "function attachRefusal(", "function attachSelected(",
           "function openAttachModal(", "function closeAttachModal(", "var agentsRefreshBusy", "var RESCAN_CHECK_MS",
           "function rescanFinished(", "function refreshAgents("]
