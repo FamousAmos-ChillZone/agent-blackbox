@@ -224,6 +224,22 @@ def test_a_failed_engage_says_so_and_frees_the_button(v1, tmp_path, monkeypatch)
     assert _network(v1)["enabled"] is False
 
 
+def test_engage_refused_by_the_read_only_view_says_changes_are_off_here(v1, tmp_path, monkeypatch):
+    """Review FOLLOW: Engage lost the read-only view's words; a refusal there said only "Couldn't engage X."."""
+    _events(monkeypatch)
+    name = _network(v1)["name"]
+
+    def read_only(request, real):   # the read-only view refuses every change
+        if request["method"] == "POST":
+            return {"status": 403, "body": {"error": {"code": "read_only_view", "message": "this view changes nothing"}}}
+        return real()
+    out = _render(v1, tmp_path, [{"click": ["data-shield-engage", "network-shield"]}], alter=read_only)
+    [(text, kind)] = out["toasts"]
+    assert kind == "err" and text.startswith("Changes are switched off in this view") and name not in text
+    button = out["banners"].split('data-shield-engage="network-shield"', 1)[1].split("</button>", 1)[0]
+    assert "disabled" not in button and f"Engage {name}" in button
+
+
 def test_a_page_link_that_is_not_a_local_path_is_never_drawn(v1, tmp_path, monkeypatch):
     """Review of ee49544983: the server serves a shield's page only as a plain local path; the page checks it too, as
     it checks a logo, so a page link that points elsewhere never becomes a link."""

@@ -157,7 +157,8 @@ vm.createContext(context);
 vm.runInContext(readFileSync(new URL("../../plugins/blackbox/dashboard/static/approvals.js", import.meta.url), "utf8"), context,
                 { filename: "approvals.js", ...DYNAMIC });
 const page = readFileSync(indexPath, "utf8");
-const prelude = ["var v1Promise = null;", "function v1() {", "function esc(s) {", "function shortWhen(ts) {"].map((start) => block(page, start)).join("\n");
+const prelude = ["var v1Promise = null;", "function v1() {", "function esc(s) {", "function shortWhen(ts) {", "var READ_ONLY_VIEW_MESSAGE = "]
+  .map((start) => block(page, start)).join("\n");
 context.__posted = posted;
 context.__toasts = toasts;
 // deps.getJSON and deps.postJSON only record (never answer): the cards, events and Engage go through v1.
@@ -165,6 +166,7 @@ vm.runInContext(prelude + `
   var shieldsUI, __deps = {
     esc: esc, v1: v1, shortWhen: shortWhen, openSettings: function () {}, lockScroll: function () {}, unlockScroll: function () {},
     onSettingsChange: function () {}, toast: function (text, kind) { __toasts.push([text, kind]); },
+    readOnlyText: function () { return READ_ONLY_VIEW_MESSAGE; },   // as index.html mounts it
     postJSON: function (url, body) { __posted.push([url, body]); return new Promise(function () {}); },
     getJSON: function (url) { __posted.push(["GET " + url, null]); return new Promise(function () {}); }
   };`, context, { filename: "index.html", ...DYNAMIC });
