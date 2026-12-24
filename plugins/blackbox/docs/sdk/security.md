@@ -33,7 +33,10 @@ They describe the SDK as it ships with Blackbox.
   - While the dashboard is not running, each sandboxed agent's hook events that could not be recorded wait in
     `~/.cache/blackbox/hook-spool/` until the dashboard is back and records them. They hold the agent's tool calls
     with their arguments; a prompt's text is never written there. That folder is shared, so in that window other
-    sandboxed agents of the same person can read them. A sealed spool for each agent instance comes later.
+    sandboxed agents of the same person can read them. The folder is also writable inside the sandbox, so sandboxed
+    agents can change or delete those events: a changed one is judged again when it is replayed; a deleted refusal
+    is reported on Linux, where the system journal holds its mark, but on macOS and Windows, which have no such
+    journal, it is lost unnoticed. A sealed spool for each agent instance comes later.
   - Another local program, with no owner key and not an agent's, may only ask whether Blackbox is running, read the
     threat graph's status and ask for a check ([`scope_refused`](errors/scope_refused.md) for the rest).
 - **Agents cannot loosen their own rules.** Code an agent runs may check, ask and read about
