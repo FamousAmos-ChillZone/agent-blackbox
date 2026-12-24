@@ -116,3 +116,26 @@ def test_an_unreadable_child_that_ended_is_not_a_reason_to_doubt(tmp_path, monke
 def test_an_unreadable_child_still_listed_is_could_not_tell(tmp_path, monkeypatch):
     _fake(tmp_path, child_listed_again=True, monkeypatch=monkeypatch)
     assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path), uid=UID) is None
+
+
+def _zombie(root, *, live_thread: bool) -> None:
+    """CHILD (of HOLDER) has exited: its fd folder refuses, as the kernel's does for a zombie. Its leader thread is a
+    zombie; with *live_thread* another of its threads runs on and holds the file table."""
+    for tid, state in [(CHILD, "Z")] + ([(CHILD + 1, "S")] if live_thread else []):
+        (root / str(CHILD) / "task" / str(tid)).mkdir(parents=True, exist_ok=True)
+        (root / str(CHILD) / "task" / str(tid) / "stat").write_text(f"{tid} (x) {state} {HOLDER} 1 1 0\n", encoding="ascii")
+
+
+def test_an_unreadable_child_that_is_a_zombie_holds_nothing(tmp_path, monkeypatch):
+    """Live round 2026-12-24: most doubted children were zombies (exited, not yet reaped): no descriptor is left,
+    yet ``/proc/<pid>/fd`` refuses. Every thread a zombie: the holder is named."""
+    _fake(tmp_path, child_listed_again=True, monkeypatch=monkeypatch)
+    _zombie(tmp_path, live_thread=False)
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path), uid=UID) == HOLDER
+
+
+def test_a_zombie_leader_whose_other_thread_runs_stays_could_not_tell(tmp_path, monkeypatch):
+    """A group leader can exit while another thread runs on with the file table, the socket included: still unreadable."""
+    _fake(tmp_path, child_listed_again=True, monkeypatch=monkeypatch)
+    _zombie(tmp_path, live_thread=True)
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path), uid=UID) is None
