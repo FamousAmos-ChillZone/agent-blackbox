@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import secrets
 import threading
 import time
@@ -41,6 +42,8 @@ KINDS = ("finding", "ask.waiting", "ask.answered", "approval.waiting", "approval
 MAX_EVENTS = 5000
 #: Trim when this many events were added since (trimming rewrites the file).
 TRIM_EVERY = 500
+#: How much of the log's end is read to find its last line; a longer line is looked for in twice as much, and so on.
+TAIL_BYTES = 4096
 #: The longest wait for the lock (another process appending) before the event is kept in :mod:`.waiting` instead.
 #: WHY no longer: an agent's hook waits here; a kept event is first in line at the next lock, so nobody starves.
 LOCK_SECONDS = 0.5
@@ -101,8 +104,41 @@ def _read_head() -> tuple[str, int]:
     return "e" + secrets.token_hex(4), 0
 
 
-def _append(events: list[dict], epoch: str) -> None:
-    append_line(folder() / "log.jsonl", "\n".join(json.dumps(event) for event in events), mode=0o600)
+def _row(line: bytes) -> Optional[dict]:
+    try:
+        row = json.loads(line)
+    except (ValueError, RecursionError):
+        return None
+    return row if isinstance(row, dict) else None
+
+
+def _log_end(epoch: str) -> tuple[int, bool]:
+    """(the seq of the log's last whole line, 0 when it has none of *epoch*; whether the log ends in a torn line).
+    WHY: a writer can die between its line and the head, and the head's seq alone would then be given out twice."""
+    try:
+        with (folder() / "log.jsonl").open("rb") as log:
+            size = log.seek(0, os.SEEK_END)
+            look = TAIL_BYTES
+            while True:
+                start = max(0, size - look)
+                log.seek(start)
+                whole, newline, rest = log.read(size - start).rpartition(b"\n")
+                lines = whole.split(b"\n") if newline else []
+                for line in reversed(lines if start == 0 else lines[1:]):   # the first may be half a line
+                    row = _row(line)
+                    if row is not None:
+                        return (row["seq"] if row.get("epoch") == epoch and isinstance(row.get("seq"), int) else 0), bool(rest)
+                if start == 0:
+                    return 0, bool(rest)
+                look *= 2
+    except FileNotFoundError:
+        return 0, False
+
+
+def _append(events: list[dict], epoch: str, *, torn: bool = False) -> None:
+    """Write *events* and the head, and trim. *torn*: the log ends in half a line, which *events* must not continue."""
+    lines = "\n".join(json.dumps(event) for event in events)
+    append_line(folder() / "log.jsonl", "\n" + lines if torn else lines, mode=0o600)
     seq = events[-1]["seq"]
     atomic_write(folder() / "head.json", json.dumps({"epoch": epoch, "seq": seq}), mode=0o600)
     if seq // TRIM_EVERY > (events[0]["seq"] - 1) // TRIM_EVERY:
@@ -114,18 +150,17 @@ def _write(*events: dict) -> list[dict]:
     """Put the kept events (one pass of them), then *events*, in the log; return *events* as written, or [] when older
     kept events still wait: a newer one never goes before them. Call it under the lock."""
     epoch, seq = _head()
+    last, torn = _log_end(epoch)
     kept, more = waiting.entries(folder(), KINDS)
     events = () if more else events
     fresh = [event for _path, event in kept]
-    if kept:   # a writer may have died, or the disk refused, between the log line and the head or the file's removal
-        rows = [row for row in read_jsonl(folder() / "log.jsonl") if row.get("epoch") == epoch]
-        written = {row.get("entry") for row in rows}
+    if kept:   # a writer may have died, or the disk refused, between the log line and the file's removal
+        written = {row.get("entry") for row in read_jsonl(folder() / "log.jsonl") if row.get("epoch") == epoch}
         fresh = [event for event in fresh if event["entry"] not in written]
-        seq = max(seq, rows[-1]["seq"] if rows else 0)
     numbered = [{**event, "epoch": epoch, "seq": place, "cursor": f"{epoch}.{place}"}
-                for place, event in enumerate([*fresh, *events], seq + 1)]
+                for place, event in enumerate([*fresh, *events], max(seq, last) + 1)]
     if numbered:
-        _append(numbered, epoch)
+        _append(numbered, epoch, torn=torn)
     for path, _event in kept:
         waiting.remove(path)
     return numbered[len(fresh):]
