@@ -159,6 +159,7 @@ class AgentClient:
         self._link = link
         self.findings = namespaces.Findings(self)
         self.events = events.Events(self)
+        self.agents = namespaces.OwnAgents(self)   # its own session (the person's client: every one)
         self.permissions = self._permissions()
         self.threats = self._threats()
 

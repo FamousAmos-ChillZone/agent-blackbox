@@ -224,8 +224,9 @@ export declare class Approvals extends Namespace {
         proof?: string;
     }): Promise<Change<m.Pairing>>;
 }
-export declare class Agents extends Namespace {
-    list(): Promise<Page<m.Agent>>;
+/** The agent sessions a caller may read: code an agent runs gets only its own session and the sub-agents it started
+ * (the engine scopes every answer); the person's programs get every one, through `Agents`. */
+export declare class OwnAgents extends Namespace {
     /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
     instances(options?: {
         state?: "live" | "ended";
@@ -239,20 +240,23 @@ export declare class Agents extends Namespace {
         outcome?: "refused" | "too-late" | "stopped";
         kind?: "session" | "sub-agent" | "all";
     }): Promise<Page<m.AgentInstance>>;
-    /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
-    profile(agent: string, home: string, project?: string): Promise<m.AgentProfileDetail>;
-    /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
-    historyFacets(kind?: "session" | "sub-agent"): Promise<m.AgentHistoryFacets>;
+    instance(id: string): Promise<m.AgentInstance>;
     /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
     actions(id: string, options?: {
         limit?: number;
         cursor?: string | null;
     }): Promise<Page<m.AgentAction>>;
+}
+export declare class Agents extends OwnAgents {
+    list(): Promise<Page<m.Agent>>;
+    /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
+    profile(agent: string, home: string, project?: string): Promise<m.AgentProfileDetail>;
+    /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
+    historyFacets(kind?: "session" | "sub-agent"): Promise<m.AgentHistoryFacets>;
     /** Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running. */
     profiles(): Promise<Page<m.AgentProfile>>;
     /** One process: whose agent session it is, its program, its code signer and its sandbox. */
     process(pid: number): Promise<m.AgentProcess>;
-    instance(id: string): Promise<m.AgentInstance>;
     /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
     coverage(): Promise<Page<m.AgentCoverage>>;
     /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */

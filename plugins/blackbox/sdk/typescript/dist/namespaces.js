@@ -279,14 +279,23 @@ export class Approvals extends Namespace {
         return this.change(op("approvals.pair"), { key: String(key), proof: String(options.proof ?? "") });
     }
 }
-export class Agents extends Namespace {
-    list() { return this.fetchPage(op("agents.list")); }
+/** The agent sessions a caller may read: code an agent runs gets only its own session and the sub-agents it started
+ * (the engine scopes every answer); the person's programs get every one, through `Agents`. */
+export class OwnAgents extends Namespace {
     /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
     instances(options = {}) {
         return this.fetchPage(op("agents.instances"), { state: options.state ?? "live", limit: options.limit ?? 20,
             cursor: options.cursor, wait: options.wait, agent: options.agent, project: options.project, since: options.since,
             until: options.until, outcome: options.outcome, kind: options.kind });
     }
+    instance(id) { return this.fetchOne(op("agents.instance", id)); }
+    /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
+    actions(id, options = {}) {
+        return this.fetchPage(op("agents.instance_actions", id), { limit: options.limit ?? 50, cursor: options.cursor });
+    }
+}
+export class Agents extends OwnAgents {
+    list() { return this.fetchPage(op("agents.list")); }
     /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
     profile(agent, home, project) {
         return this.fetchOne(op("agents.profile"), { agent, home, project });
@@ -295,15 +304,10 @@ export class Agents extends Namespace {
     historyFacets(kind = "session") {
         return this.fetchOne(op("agents.history_facets"), { kind });
     }
-    /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
-    actions(id, options = {}) {
-        return this.fetchPage(op("agents.instance_actions", id), { limit: options.limit ?? 50, cursor: options.cursor });
-    }
     /** Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running. */
     profiles() { return this.fetchPage(op("agents.profiles")); }
     /** One process: whose agent session it is, its program, its code signer and its sandbox. */
     process(pid) { return this.fetchOne(op("agents.process", Math.trunc(pid))); }
-    instance(id) { return this.fetchOne(op("agents.instance", id)); }
     /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
     coverage() { return this.fetchPage(op("agents.coverage")); }
     /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */

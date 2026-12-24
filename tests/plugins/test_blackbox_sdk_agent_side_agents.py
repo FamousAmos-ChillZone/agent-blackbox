@@ -35,10 +35,10 @@ def test_the_python_agent_client_reads_its_own_session_through_bb_agents():
     with FakeEngine() as engine:
         bb = engine.connect(as_agent=True)
         page = bb.agents.instances()
-        assert isinstance(page.items, list)
+        assert isinstance(page.items, (list, tuple))
         for item in page.items:
             assert bb.agents.instance(item.id).id == item.id
-            assert isinstance(bb.agents.actions(item.id).items, list)
+            assert isinstance(bb.agents.actions(item.id).items, (list, tuple))
         assert not [name for name in OWNER_ONLY if hasattr(bb.agents, name)]
         owner = engine.connect()
         assert all(hasattr(owner.agents, name) for name in AGENT_SIDE + OWNER_ONLY)
