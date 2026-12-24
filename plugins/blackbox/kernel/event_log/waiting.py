@@ -8,7 +8,7 @@ Usage::
 
     event["entry"] = new_entry()                 # when it happens: its place in line
     keep(folder, event)                          # OSError when it can not be written
-    for path, event in entries(folder): ...      # the oldest first; call it under the log's lock
+    found, more = entries(folder, KINDS)         # [(path, event)], the oldest first; call it under the log's lock
 
 An entry's name sorts by when it happened, and one process never hands out the same or an earlier moment twice, so a
 writer's events stay in its order. The log keeps the name with the event: a file whose writer died before removing it
@@ -24,11 +24,16 @@ import secrets
 import threading
 import time
 from pathlib import Path
+from typing import Collection
 
-from ..bounded_files import atomic_write
+from ..bounded_files import atomic_write, read_small_text
 
 _FOLDER = "waiting"
 _SUFFIX = ".json"
+#: The largest kept event, written or read (an event is some hundred bytes).
+MAX_ENTRY_BYTES = 64 * 1024
+#: The most kept events one holder of the lock writes: the others wait for the lock meanwhile.
+MAX_PER_PASS = 500
 _lock = threading.Lock()
 _last_moment = 0
 logger = logging.getLogger(__name__)
@@ -43,8 +48,12 @@ def new_entry() -> str:
 
 
 def keep(folder: Path, event: dict) -> None:
-    """Keep *event* (its ``entry`` names it) until someone holds the log's lock. Written whole, for the owner only."""
-    atomic_write(folder / _FOLDER / (event["entry"] + _SUFFIX), json.dumps(event), mode=0o600)
+    """Keep *event* (its ``entry`` names it) until someone holds the log's lock. Written whole, for the owner only.
+    ``OSError`` when it can not be written, or is larger than :func:`entries` reads."""
+    text = json.dumps(event)   # ASCII: its characters are its bytes
+    if len(text) > MAX_ENTRY_BYTES:
+        raise OSError(f"the event is larger than {MAX_ENTRY_BYTES} bytes")
+    atomic_write(folder / _FOLDER / (event["entry"] + _SUFFIX), text, mode=0o600)
 
 
 def _names(folder: Path) -> list[str]:
@@ -59,31 +68,40 @@ def kept_names(folder: Path) -> tuple[str, ...]:
     return tuple(_names(folder))
 
 
-def entries(folder: Path) -> list[tuple[Path, dict]]:
-    """Every kept event with its file, the oldest first. One that can not be read stays for the next time, with a
-    warning; one that is no event (only something other than Blackbox writes that) is set aside under another name."""
-    found = []
+def entries(folder: Path, kinds: Collection[str]) -> tuple[list[tuple[Path, dict]], bool]:
+    """The oldest kept events with their files, at most :data:`MAX_PER_PASS`, and whether more may be waiting. A file is
+    read as a small regular file, never through a link: one that can not be read so stays, with a warning. One that is
+    no event of a kind in *kinds* (only something other than this Blackbox writes that) is set aside under another name."""
+    found: list[tuple[Path, dict]] = []
     for name in _names(folder):
+        if len(found) >= MAX_PER_PASS:
+            return found, True
         path = folder / _FOLDER / name
-        try:
-            event = json.loads(path.read_text(encoding="utf-8-sig"))
-            if not isinstance(event, dict) or event.get("entry") != name.removesuffix(_SUFFIX):
-                raise ValueError("not an event this log kept")
-        except FileNotFoundError:
+        text = read_small_text(str(path), MAX_ENTRY_BYTES, nofollow=True)
+        if text is None:
+            logger.warning("blackbox: a kept event (%s) can not be read: refused, too large, or no regular file", name)
             continue
-        except OSError as failure:
-            logger.warning("blackbox: a kept event (%s) can not be read yet: %s", name, failure)
-        except ValueError as failure:
-            logger.warning("blackbox: a kept event (%s) is damaged and was set aside: %s", name, failure)
-            _set_aside(path)
-        else:
+        event = _event(text)
+        if event.get("entry") == name.removesuffix(_SUFFIX) and event.get("kind") in kinds:
             found.append((path, event))
-    return found
+        else:
+            logger.warning("blackbox: a kept file (%s) holds no event this log writes and was set aside", name)
+            _set_aside(path, text)
+    return found, False
 
 
-def _set_aside(path: Path) -> None:
+def _event(text: str) -> dict:
+    """The JSON object *text* holds, or an empty one."""
     try:
-        atomic_write(path.with_suffix(".damaged"), path.read_bytes(), mode=0o600)
+        event = json.loads(text)
+    except (ValueError, RecursionError):
+        return {}
+    return event if isinstance(event, dict) else {}
+
+
+def _set_aside(path: Path, text: str) -> None:
+    try:
+        atomic_write(path.with_suffix(".damaged"), text, mode=0o600)
         os.unlink(path)
     except OSError as failure:
         logger.warning("blackbox: a damaged kept event (%s) could not be set aside: %s", path.name, failure)

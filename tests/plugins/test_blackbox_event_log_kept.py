@@ -10,6 +10,8 @@ Contracts:
 - it comes before anything its writer said later, once, also when a writer died before removing its file;
 - a reader that can not get the lock either says nothing is new, and its cursor still leads to the event;
 - a kept file that can not be read, or is damaged, holds nothing up and never makes a waiting reader spin;
+- a kept file is read only as a small regular file, never through a link, and only a known kind reaches the log;
+- one pass writes a bounded number of kept events, and a newer event never goes before those still waiting;
 - an event that comes between a long poll's read and its wait ends the wait;
 - an event that can not be kept either is counted and logged.
 """
@@ -17,6 +19,7 @@ Contracts:
 from __future__ import annotations
 
 import collections
+import json
 import logging
 import os
 import subprocess
@@ -203,3 +206,56 @@ def test_an_event_that_comes_right_after_the_read_ends_the_wait(log, tmp_path, m
     monkeypatch.setattr(facade.threading, "Event", NoPause)
     page = facade.Engine(tmp_path / "bb", port=1).events_after(cursor=cursor, wait=20.0)
     assert [event.ref for event in page.items] == ["a-1"]
+
+
+def _plant(log, name: str, **fields) -> Path:
+    """A file in the waiting folder that names itself as the log's own would (what something else could write there)."""
+    path = log.folder() / "waiting" / f"{name}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    event = {"entry": name, "kind": "finding", "at": 1.0, "ref": name, "summary": "", "agent": "", "instance": "", **fields}
+    path.write_text(json.dumps(event), encoding="utf-8")
+    return path
+
+
+def test_a_link_in_the_waiting_folder_is_never_followed(log, tmp_path):
+    outside = _plant(log, "0-link").rename(tmp_path / "outside.json")
+    try:
+        (log.folder() / "waiting" / "0-link.json").symlink_to(outside)
+    except OSError:
+        pytest.skip("this account can not make a link")
+    log.emit("finding", "f-1")
+    assert _refs(log.after("")) == ["f-1"] and outside.exists()
+
+
+def test_a_kept_file_past_the_size_limit_is_not_read_and_one_so_large_is_never_kept(log, caplog):
+    _plant(log, "0-large", summary="x" * 200_000)
+    log.emit("finding", "f-1")
+    assert _refs(log.after("")) == ["f-1"]
+    with _held(log), caplog.at_level(logging.WARNING):
+        log.emit("finding", "r" * 200_000)
+    assert "LOST" in caplog.text
+
+
+def test_a_kept_event_of_an_unknown_kind_never_reaches_the_log(log, caplog):
+    planted = _plant(log, "0-forged", kind="gap")
+    with caplog.at_level(logging.WARNING):
+        log.emit("finding", "f-1")
+    assert [event["kind"] for event in log.after("").items] == ["finding"]
+    assert "0-forged" in caplog.text and not planted.exists()
+    assert log.emit("no.such.kind", "f-2") is None and _refs(log.after("")) == ["f-1"]
+
+
+def test_a_pass_writes_a_bounded_number_and_a_new_event_waits_its_turn(log, monkeypatch):
+    monkeypatch.setattr(log.waiting, "MAX_PER_PASS", 2, raising=False)
+    with _held(log):
+        for n in range(5):
+            log.emit("finding", f"f-{n}")
+    assert log.emit("finding", "f-5") is None                 # f-0 and f-1 are written; f-5 comes after f-4
+    seen, before = [], log.stamp()
+    page = log.after("")
+    while page.items:
+        assert log.stamp() != before                          # what is left wakes a waiting reader
+        seen += _refs(page)
+        before = log.stamp()
+        page = log.after(page.next_cursor)
+    assert seen == [f"f-{n}" for n in range(6)]

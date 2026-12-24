@@ -33,6 +33,10 @@ from .. import constants
 from ..bounded_files import append_line, atomic_write, file_lock, read_json_object, read_jsonl
 from . import waiting
 
+#: The kinds the engine writes, each from the one place that makes it happen (BB-142): a finding (``audit``), an
+#: agent's ask opened or answered (File Shield's request store), a change held for the person or answered
+#: (``approvals``). ``gap`` is no written kind: a reader gets it.
+KINDS = ("finding", "ask.waiting", "ask.answered", "approval.waiting", "approval.done")
 #: The events kept; older ones are gone (a reader behind them gets a gap).
 MAX_EVENTS = 5000
 #: Trim when this many events were added since (trimming rewrites the file).
@@ -107,9 +111,11 @@ def _append(events: list[dict], epoch: str) -> None:
 
 
 def _write(*events: dict) -> list[dict]:
-    """Put every kept event, then *events*, in the log; return *events* as written. Call it under the lock."""
+    """Put the kept events (one pass of them), then *events*, in the log; return *events* as written, or [] when older
+    kept events still wait: a newer one never goes before them. Call it under the lock."""
     epoch, seq = _head()
-    kept = waiting.entries(folder())
+    kept, more = waiting.entries(folder(), KINDS)
+    events = () if more else events
     fresh = [event for _path, event in kept]
     if kept:   # a writer may have died, or the disk refused, between the log line and the head or the file's removal
         rows = [row for row in read_jsonl(folder() / "log.jsonl") if row.get("epoch") == epoch]
@@ -128,15 +134,20 @@ def _write(*events: dict) -> list[dict]:
 def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "", instance: str = "") -> Optional[dict]:
     """Append one event; return it, or None when it is not in the log yet (it is kept, and gets its cursor when the
     next writer or reader puts it there) or is lost (a warning says so). *agent* is the agent type, *instance* the
-    agent instance's session key it is about ("" when none): an agent reads only its own instance's events (U1)."""
+    agent instance's session key it is about ("" when none): an agent reads only its own instance's events (U1). A
+    kind not in :data:`KINDS` is refused (None, a warning): the contract names only what is sent."""
+    if kind not in KINDS:
+        logger.warning("blackbox: an event of unknown kind %r was not written", kind)
+        return None
     event = {"entry": waiting.new_entry(), "kind": str(kind), "at": time.time(), "ref": str(ref),
              "summary": str(summary)[:300], "agent": str(agent), "instance": str(instance)[:200]}
     try:
         folder().mkdir(parents=True, exist_ok=True)
         with file_lock(folder() / "lock", timeout_s=LOCK_SECONDS) as held:
-            if held:
-                return _write(event)[0]
-        reason = "the event log stayed locked"
+            written = _write(event) if held else []
+        if written:
+            return written[0]
+        reason = "older kept events go first" if held else "the event log stayed locked"
     except OSError as failure:
         reason = str(failure)
     _keep(event, reason)
@@ -212,4 +223,4 @@ def stamp() -> Any:
         return None, kept
 
 
-__all__ = ["MAX_EVENTS", "TRIM_EVERY", "Page", "after", "emit", "folder", "stamp"]
+__all__ = ["KINDS", "MAX_EVENTS", "TRIM_EVERY", "Page", "after", "emit", "folder", "stamp"]
