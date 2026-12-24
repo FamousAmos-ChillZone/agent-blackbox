@@ -259,9 +259,26 @@ def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
         # (BB-LINUX-PENDING-6a354f): any program holding many files (an editor, a build) refused every pairing.
         if holds is True:
             found.add(int(os.path.basename(folder)))
+    found = _without_own_forks(found, proc_root)
     if len(found) == 1 and _an_unreadable_relative(next(iter(found)), wanted, proc_root, uid, budget, read):
         return None
     return found
+
+
+def _without_own_forks(found: set[int], proc_root: str) -> set[int]:
+    """*found* without each holder that is a child of another holder running the SAME program file (``exe``: device
+    and inode): a fork of it, between its fork and its exec, holding the parent's descriptors until the exec closes
+    them. WHY (live round 2026-12-24): a browser starts helpers all the time, and under load a child sits in that
+    window long enough to make every read see two holders. The child runs the holder's own code, so it is the
+    holder's copy, not a second caller. A holder that is no such child, or whose program can not be read, stays."""
+    def program(pid: int) -> tuple[int, int] | None:
+        try:
+            facts = os.stat(os.path.join(proc_root, str(pid), "exe"))
+        except OSError:
+            return None
+        return facts.st_dev, facts.st_ino
+    return {pid for pid in found if not ((parent := _ppid(pid, proc_root)) in found and parent != pid
+                                         and program(pid) is not None and program(pid) == program(parent))}
 
 
 def _ppid(pid: int, proc_root: str) -> int | None:
