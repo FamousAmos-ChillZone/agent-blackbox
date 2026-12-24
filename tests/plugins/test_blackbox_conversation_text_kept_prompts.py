@@ -1,7 +1,7 @@
 """A prompt the person chose to keep, read through v1 (DEC-290 kind B, design §16.6; privacy review R1), on the real app and
 the real instance store. Contracts, in the read's order:
 
-* an agent is refused; an owner whose ancestry could not be read gets ``caller_unverified``;
+* an agent is refused; the owner key from a process whose ancestry could not be read is no credential (``not_authorized``);
 * the person's switch decides as for a finding's conversation: ``off`` is ``conversation_text_off``;
 * the entry is named by its timeline id (``agent_hooks.entry_id``, as v1's timeline gives it), never a place;
 * it is served only while prompt-text recording is on (the switch never serves what the person stopped keeping):
@@ -91,7 +91,7 @@ def test_the_switch_and_the_caller_refuse_as_for_a_findings_conversation(v1, mon
     assert off.status_code == 403 and off.json()["error"]["code"] == "conversation_text_off"
     _on(monkeypatch)
     unverified = _read(v1, prompt, verified=False)
-    assert unverified.status_code == 403 and unverified.json()["error"]["code"] == "caller_unverified"
+    assert unverified.status_code == 401 and unverified.json()["error"]["code"] == "not_authorized"
     as_agent(v1)
     assert v1.client.get(f"/api/v1/agents/instances/{KEY}/prompts?entry={prompt}").status_code == 403
     assert _read_rows() == []

@@ -18,6 +18,8 @@ OWNER, AGENT, UNIDENTIFIED, VIEWER = "owner", "agent", "unidentified", "viewer"
 #: The header a change may carry so that, sent again, it is applied once (the v1 router keeps its first answer), and
 #: the one form a key takes (a UUID's hex fits).
 IDEMPOTENCY_KEY, IDEMPOTENCY_KEY_FORM = "Idempotency-Key", r"[A-Za-z0-9_.:-]{8,128}"
+#: The shields whose writes the v1 rows are judged as (``Route.judged_as``): their ids, as the shield registry has them.
+_NETWORK_SHIELD, _FILE_SHIELD = "network-shield", "file-shield"
 _OWNER = (OWNER,)
 _OWNER_AGENT = (OWNER, AGENT)
 _ANYONE = (OWNER, AGENT, UNIDENTIFIED)
@@ -41,7 +43,12 @@ class Param:
 @dataclass(frozen=True)
 class Route:
     """One v1 operation. ``response``/``request`` name records in ``engine.models``; ``many`` answers
-    ``{"items": [...], "next_cursor": ...}`` instead of one record."""
+    ``{"items": [...], "next_cursor": ...}`` instead of one record.
+
+    ``judged_as`` (a changing row only) is the route the approvals gate judges its change as (``approvals``' own
+    constants or ``approvals.shield_route``): the engine reads it from this row (``changes.judged_as``), so it is
+    named once, and ``may_hold`` must be ``approvals.gated(judged_as)`` (a test holds the two together). It is the
+    engine's own: no generated client or spec carries it."""
 
     method: str
     path: str
@@ -56,6 +63,7 @@ class Route:
     may_hold: bool = False
     params: tuple[Param, ...] = ()
     internal: bool = False
+    judged_as: str = ""
 
 
 #: What an internal row answers instead of a record: the shield's own bytes, sent exactly as built.

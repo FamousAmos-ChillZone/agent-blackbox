@@ -1373,7 +1373,7 @@
         "type": "object"
       },
       "Ask": {
-        "description": "An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to (\"\" when none). The OWNER's alone (\"\" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in and File Shield's sentence for the person (``text``: \"Codex in ~/shop wants to use Docker.\", the host or item asked for quoted and capped).",
+        "description": "An agent asked for a permission it does not have; the person answers it. ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to (\"\" when none). The OWNER's alone (\"\" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in, File Shield's sentence for the person (``text``: \"Codex in ~/shop wants to use Docker.\", the host or item asked for quoted and capped) and ``detail``, the text the person must read before answering.",
         "properties": {
           "agent": {
             "type": "string"
@@ -1581,7 +1581,7 @@
         "type": "object"
       },
       "BlockedAddress": {
-        "description": "One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked).",
+        "description": "One address blocked from logging in: which, why, and until when (seconds since the epoch: every block has an end).",
         "properties": {
           "ip": {
             "type": "string"
@@ -2137,15 +2137,22 @@
           "kind": {
             "enum": [
               "finding",
-              "verdict.blocked",
               "ask.waiting",
               "ask.answered",
               "approval.waiting",
               "approval.done",
-              "shield.changed",
-              "protection.changed",
-              "health.changed",
               "gap"
+            ],
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "",
+              "answered",
+              "approved",
+              "denied",
+              "dropped",
+              "expired"
             ],
             "type": "string"
           },
@@ -4388,7 +4395,7 @@
         "type": "object"
       },
       "PublicList": {
-        "description": "One public blocklist: its id and name, how many names it holds, its ``problem`` (\"\" none), whether its new size is ``refused`` until the person accepts it, and the date of the copy in use.",
+        "description": "One public blocklist: its id and name, how many names it holds, its ``problem`` (\"\" none), ``refused``: why its newest download was not taken, beside the copy in use (\"\" none; a new size the person may accept), and the date of the copy in use.",
         "properties": {
           "copy_date": {
             "type": "string"
@@ -4406,7 +4413,7 @@
             "type": "string"
           },
           "refused": {
-            "type": "boolean"
+            "type": "string"
           }
         },
         "required": [
@@ -9378,6 +9385,7 @@
                       "gap_from": "",
                       "gap_to": "",
                       "kind": "finding",
+                      "outcome": "",
                       "ref": "",
                       "summary": ""
                     }
@@ -10396,6 +10404,24 @@
             },
             "description": "OK"
           },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
           "default": {
             "$ref": "#/components/responses/Error"
           }
@@ -10405,7 +10431,7 @@
             "ownerKey": []
           }
         ],
-        "summary": "The feed is shown up to seq: the delivered cursor moves forward only, never past the feed's top.",
+        "summary": "The feed is shown up to seq: the delivered cursor moves forward only, never past the feed's top. Passing notices nobody has shown waits for the person, unless the program is one they let show them.",
         "tags": [
           "notifications"
         ],
@@ -10542,6 +10568,24 @@
             },
             "description": "OK"
           },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
           "default": {
             "$ref": "#/components/responses/Error"
           }
@@ -10551,7 +10595,7 @@
             "ownerKey": []
           }
         ],
-        "summary": "Show the notifications for some seconds (at most 120; renew before it runs out, 0 gives it up): the plugin's own notifier is silent meanwhile, and a later claim takes the lease over.",
+        "summary": "Show the notifications for some seconds (at most 120; renew before it runs out, 0 gives it up): the plugin's own notifier is silent meanwhile, and a later claim takes the lease over. The first claim of a program other than the paired companion app waits for the person; its renewals, and giving the lease up, do not.",
         "tags": [
           "notifications"
         ],
@@ -10787,6 +10831,24 @@
               }
             },
             "description": "OK"
+          },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -13835,7 +13897,7 @@
                       "name": "",
                       "names": 0,
                       "problem": "",
-                      "refused": false
+                      "refused": ""
                     }
                   ],
                   "next_cursor": "",
@@ -13929,7 +13991,7 @@
                       "name": "",
                       "names": 0,
                       "problem": "",
-                      "refused": false
+                      "refused": ""
                     }
                   ],
                   "next_cursor": "",

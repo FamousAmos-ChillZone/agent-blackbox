@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping, Optional
@@ -114,7 +115,8 @@ def _check(call: Call) -> Any:
     if label.refusal:   # a malformed label names the field; a refused caller is no field's fault
         return answers.error(call.request, *label.refusal, param="agent" if label.refusal[1] == "invalid_request" else "")
     try:
-        return answers.ok(call.front.check(request, agent=label.agent, owner_view=caller.scope == OWNER))
+        return answers.ok(call.front.check(request, agent=label.agent, owner_view=caller.scope == OWNER,
+                                           own_cwd=caller.asker.cwd if caller.asker else ""))
     except Exception:   # Blackbox itself is broken: answer 503, the asker's fail-open policy decides (design §4.8)
         logger.exception("blackbox: the engine could not judge a v1 check")
         return answers.error(call.request, 503, "engine_unavailable", "the engine could not judge this call")
@@ -133,6 +135,13 @@ def own_instance(call: Call) -> str:
     only its own instance's findings and events (security review U1)."""
     from ... import agent_hooks
     return agent_hooks.instance_of(call.caller.agent, call.caller.pid) if call.caller.scope == AGENT else ""
+
+
+def launch_folder(call: Call) -> str:
+    """The folder the calling agent was started in ("" for the owner, and when it can not be told): the project an
+    agent's ask names for the person (review, security 9), read from the connection's process, never from the body."""
+    from ... import agent_hooks
+    return agent_hooks.launch_folder(call.caller.pid, call.caller.agent) if call.caller.scope == AGENT else ""
 
 
 def _findings_recent(call: Call) -> Any:
@@ -242,20 +251,31 @@ INSTANCE_STATES = ("live", "ended")
 MAX_PID = 4_194_304
 
 
-def _numbers(call: Call, *names: str) -> Optional[dict[str, float]]:
-    """The query's *names* as numbers (0 when absent); None when one is not a number."""
-    try:
-        return {name: float(call.query.get(name) or 0) for name in names}
-    except ValueError:
-        return None
+def _numbers(call: Call, *names: str) -> tuple[dict[str, float], str]:
+    """The query's *names* as finite numbers (0 when absent), and "" — or the name of the first that is not one.
+    WHY finite: ``float("nan")`` and ``"inf"`` parse; a NaN wait never reaches the long-poll's deadline (a dashboard
+    thread spun on a GET open to agents) and ``int(inf)`` raised a 500 (the review of the v1 routes, finding A)."""
+    numbers: dict[str, float] = {}
+    for name in names:
+        try:
+            number = float(call.query.get(name) or 0)
+        except ValueError:
+            return numbers, name
+        if not math.isfinite(number):
+            return numbers, name
+        numbers[name] = number
+    return numbers, ""
 
 
 def _agent_instances(call: Call) -> Any:
     from ...engine import instances
     state = call.query.get("state") or "live"
-    numbers = _numbers(call, "limit", "wait", "since", "until")
-    if state not in INSTANCE_STATES or numbers is None:
-        return answers.error(call.request, 400, "invalid_request", "state is live or ended; limit, wait, since and until are numbers")
+    if state not in INSTANCE_STATES:
+        return answers.error(call.request, 400, "invalid_request", "state is live or ended", param="state")
+    numbers, bad = _numbers(call, "limit", "wait", "since", "until")
+    if bad:
+        return answers.error(call.request, 400, "invalid_request", "limit, wait, since and until are finite numbers",
+                             param=bad)
     filters = instances.HistoryFilters(agent=call.query.get("agent") or "", project=call.query.get("project") or "",
                                        since=numbers["since"], until=numbers["until"], outcome=call.query.get("outcome") or "",
                                        kind=call.query.get("kind") or "session")
@@ -278,9 +298,9 @@ def _agent_history_facets(call: Call) -> Any:
 
 @served_to(OWNER, AGENT)
 def _agent_actions(call: Call) -> Any:
-    numbers = _numbers(call, "limit")
-    if numbers is None:
-        return answers.error(call.request, 400, "invalid_request", "limit is a number", param="limit")
+    numbers, bad = _numbers(call, "limit")
+    if bad:
+        return answers.error(call.request, 400, "invalid_request", "limit is a finite number", param=bad)
     found = call.front.agent_actions(call.ident, limit=int(numbers["limit"] or 50), cursor=call.query.get("cursor"),
                                      agent=own_agent(call), instance=own_instance(call))
     return answers.page(found.items, found.next_cursor) if found else answers.error(call.request, 404, "not_found", "no such agent instance")

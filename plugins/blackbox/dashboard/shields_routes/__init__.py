@@ -17,7 +17,11 @@ imports the dashboard), and served through the server's stale-while-revalidate c
 (``[ShieldEvent.as_json()]``, newest first; 404 for an id no shield is registered as),
 sanitised once here too. Its text is the operator's OWN logs (redacted when logged), so it
 is cleaned and clamped but not defanged — ``backup.tgz`` stays ``backup.tgz`` — and the
-``identifier`` goes through ``safe_identifier``, the token the page hands back.
+``identifier`` goes through ``safe_identifier``, the token the page hands back. An event's ``asked`` (the request
+in the conversation just before the agent acted: the person's own words, DEC-290) goes out only through the old
+activity reads' gate (``activity_routes.shown``): to Blackbox's own page, while the conversation-text switch allows it,
+after the read's audit row is written; anyone else gets it emptied, every event otherwise whole (the security review).
+No story quotes it (R5), so the story stays.
 
 ``GET /shields/{id}`` is the shield's explainer page, which reads everything else by
 RELATIVE address: its prose (``/shields/{id}/content.json``), its tested attack
@@ -45,7 +49,8 @@ Usage::
     shields_routes.attacks_payload("trader")  # -> the page's table with its browser-folder rows
 """
 
-from __future__ import annotations
+# No ``from __future__ import annotations``: FastAPI must see the events route's ``Request`` annotation as the class
+# itself, and that class is imported inside ``register`` (as ``api_routes`` does).
 
 import logging
 from collections import Counter
@@ -54,7 +59,7 @@ from typing import Any, Callable, Optional
 
 from ... import audit, engine, shields
 from ...kernel.display_safety import EVENT_TEXT_CHARS, local_url as _local_url, strip_controls
-from ..safe_payloads import safe_identifier, safe_text
+from ...ruleset import browse_page
 from .viewer_cards import viewer_cards as viewer_cards   # the read-only view's cards (v1_routes.VIEWER_OLD_READS)
 
 logger = logging.getLogger(__name__)
@@ -65,6 +70,8 @@ STATUS_TTL_SECONDS = 2.0
 MAX_CARD_TEXT = 1000
 #: The longest text an event carries (its story: the asked request, escaped, plus the prose).
 MAX_EVENT_TEXT = EVENT_TEXT_CHARS
+#: Where an event carries the person's request (``ShieldEvent.asked``): what the conversation gate empties.
+REQUEST_KEYS = frozenset({"asked"})
 #: A card's ``logo`` and ``page``: a path on this dashboard (``/shields/trader/packs/metamask/logo.svg``),
 #: served as is or not at all.
 LOCAL_PATHS = ("logo", "page")
@@ -122,7 +129,7 @@ def with_shields(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def _card_text(value: str) -> str:
-    return safe_text(value, MAX_CARD_TEXT)
+    return browse_page.safe_text(value, MAX_CARD_TEXT)
 
 
 def _local_text(value: str) -> str:
@@ -132,13 +139,13 @@ def _local_text(value: str) -> str:
 
 def sanitised(value: Any, text: Callable[[str], str] = _card_text) -> Any:
     """*value* (plain JSON) with every string passed through *text* (by default
-    ``safe_payloads.safe_text`` — the dashboard's one sanitiser), except a ``logo`` or a
+    ``ruleset.browse_page.safe_text`` — the dashboard's one sanitiser), except a ``logo`` or a
     ``page``, each a local path kept only when it is one (defanging would break it), and an ``identifier``,
     which goes through ``safe_identifier``; keys are the record's own field names."""
     if isinstance(value, str):
         return text(value)
     if isinstance(value, dict):
-        return {key: _local_url(item) if key in LOCAL_PATHS else safe_identifier(item) if key == "identifier"
+        return {key: _local_url(item) if key in LOCAL_PATHS else browse_page.safe_identifier(item) if key == "identifier"
                 else sanitised(item, text) for key, item in value.items()}
     if isinstance(value, list):
         return [sanitised(item, text) for item in value]
@@ -236,7 +243,10 @@ def register(app: Any, swr: Cache) -> None:
     """Add ``GET /api/shields`` (cached through *swr*), ``GET /api/shields/{id}/events``, the
     page's ``GET /shields.js`` and every shield's page and its files (:func:`register_pages`)
     to *app*."""
+    from fastapi import Request
     from fastapi.responses import FileResponse, JSONResponse
+
+    from ..activity_routes import shown
 
     register_pages(app)
     from . import api_routes
@@ -258,11 +268,11 @@ def register(app: Any, swr: Cache) -> None:
     settings = engine.Wiring.of(app).config   # the app's settings reader (I2)
 
     @app.get("/api/shields/{shield_id}/events")
-    def shield_events(shield_id: str) -> Any:
+    def shield_events(shield_id: str, request: Request) -> Any:
         payload = events_payload(shield_id, settings)
         if payload is None:
             return JSONResponse({"error": "not found"}, status_code=404)
-        return payload
+        return shown(request, f"/api/shields/{shield_id}/events", payload, REQUEST_KEYS)
 
 
 def register_pages(app: Any) -> None:

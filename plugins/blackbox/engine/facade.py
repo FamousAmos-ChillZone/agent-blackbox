@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Generic, Optional, TypeVar
 
 from ..kernel import agent_hosts
+from ..kernel.query_values import page_offset
 from . import activity, asks, configuration, instances, models, network, notifications, readings, threat_rules
 from .file_page import FilePage
 from .jobs import JobBook
@@ -66,7 +67,7 @@ class Page(Generic[Item]):
 def _event(row: dict) -> models.Event:
     return models.Event(cursor=str(row["cursor"]), kind=str(row["kind"]), at=float(row.get("at") or 0.0),
                         ref=str(row.get("ref") or ""), summary=str(row.get("summary") or ""),
-                        gap_from=row.get("gap_from"), gap_to=row.get("gap_to"))
+                        gap_from=row.get("gap_from"), gap_to=row.get("gap_to"), outcome=str(row.get("outcome") or ""))
 
 
 def _own(row: audit.FindingRow, agent: str, instance: str) -> bool:
@@ -74,10 +75,6 @@ def _own(row: audit.FindingRow, agent: str, instance: str) -> bool:
     type); an instance that could not be told owns nothing."""
     return bool(instance) and row.framework == agent and \
         agent_hosts.instance_key(row.framework, row.session_id or "") == instance
-
-
-def _offset(cursor: Optional[str]) -> int:
-    return int(cursor) if cursor and cursor.isdigit() else 0
 
 
 class Engine(FilePage):
@@ -108,13 +105,18 @@ class Engine(FilePage):
                              instance_id=instance_id,
                              proof=sign_proof(key, nonce, self.port, instance_id) if nonce else None)
 
-    def check(self, request: models.CheckRequest, *, agent: str = "", owner_view: bool = False) -> models.Verdict:
-        """Judge one action with the same checks every agent gets, for the asking *agent* and folder. Its findings
-        are the owner's whole view only with *owner_view*; any other caller gets ``verdicts.agent_view`` (no rule id;
-        no conversation text from a prompt finding). The safe side is the default."""
+    def check(self, request: models.CheckRequest, *, agent: str = "", owner_view: bool = False,
+              own_cwd: Optional[str] = None) -> models.Verdict:
+        """Judge one action with the same checks every agent gets, for the asking *agent* — judge only, as for any caller
+        that is not the agent's own hook (``guard.caller_verdict``). The folder: the request's for the owner
+        (*owner_view*) and for code in this process (*own_cwd* None); for a caller over the route (v1 passes its
+        process's folder, "" when not known), that folder narrowed to the request's only inside it. Its findings are the
+        owner's whole view only with *owner_view*; any other caller gets ``verdicts.agent_view`` (no rule id; no
+        conversation text from a prompt finding). The safe side is the default."""
         from .. import guard
-        verdict = to_verdict(guard.tool_call_verdict(tool_name=request.tool, args=dict(request.args), cwd=request.cwd,
-                                                     agent=agent))
+        verdict = to_verdict(guard.caller_verdict(request.tool, dict(request.args), asked_cwd=request.cwd,
+                                                  own_cwd=own_cwd or "", agent=agent,
+                                                  trusted_folder=owner_view or own_cwd is None))
         if owner_view:
             return verdict
         return dataclasses.replace(verdict, findings=tuple(agent_view(found) for found in verdict.findings))
@@ -124,7 +126,7 @@ class Engine(FilePage):
         """Findings newest first; for an *agent*, only the rows it made (looked for in the newest
         :data:`MAX_SCAN`), with no rule id."""
         from .. import audit
-        limit, offset = max(1, min(int(limit), MAX_PAGE)), _offset(cursor)
+        limit, offset = max(1, min(int(limit), MAX_PAGE)), page_offset(cursor)
         if agent is None:
             rows = [audit.FindingRow.of(row) for row in audit.read_findings(limit=limit + 1, offset=offset)]
         else:

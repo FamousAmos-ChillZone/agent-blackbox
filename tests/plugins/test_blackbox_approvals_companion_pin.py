@@ -185,7 +185,9 @@ def _real_strategy(monkeypatch, tmp_path, started_now=lambda pid: STARTED):
 
     monkeypatch.setattr(companion.code_signing.pinned, "SUPPORTED", True)
     monkeypatch.setattr(companion.code_signing.pinned, "pin_of", pin_of)
-    monkeypatch.setattr(companion.code_signing.pinned, "holds", lambda target, pin: target == str(APP_PID) and pin == COMPANION)
+    pinned = companion.code_signing.pinned
+    monkeypatch.setattr(pinned, "verdict", lambda target, pin: pinned.HOLDS if target == str(APP_PID) and pin == COMPANION
+                        else pinned.OTHER)
     return CompanionPin(home=lambda: tmp_path), asked, started_now
 
 

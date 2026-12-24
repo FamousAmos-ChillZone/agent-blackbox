@@ -38,7 +38,6 @@ MAX_ANSWER_BYTES = 1024 * 1024
 #: How long the engine waits for an addition's handler. WHY a limit: a v1 call is answered while the caller waits;
 #: work that takes longer is a job the add-on starts and the caller follows.
 HANDLER_SECONDS = 10.0
-_OLD_ROUTE = "/api/shields/{shield}/api/{name}"
 
 
 class NotServed(LookupError):
@@ -150,7 +149,8 @@ def change(shield_id: str, name: str, body: Mapping[str, Any], context: Any) -> 
         value = _in_time(addition, context, dict(body))
         return models.ShieldAddition(shield=shield_id, name=name, provider=provider, data=_data(addition, value, False))
 
-    return through_approvals(_OLD_ROUTE.format(shield=shield_id, name=name), dict(body), apply)
+    from ... import approvals
+    return through_approvals(approvals.shield_route(shield_id, name), dict(body), apply)
 
 
 __all__ = ["HANDLER_SECONDS", "MAX_ANSWER_BYTES", "MAX_PARAM_CHARS", "BadParam", "NotServed", "Unavailable",

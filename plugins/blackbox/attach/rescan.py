@@ -1,6 +1,5 @@
 """The agent sweep: keep Blackbox hooked into the agents it may protect, every few seconds (the dashboard runs it;
-the engine's ``agents.rescan`` calls :meth:`AgentRescan.once` — moved here from ``dashboard/agent_coverage_routes``
-for the engine SDK, I1, with no behaviour change).
+the engine's ``agents.rescan`` calls :meth:`AgentRescan.once`).
 
 Moved out of ``server.py``'s ``create_app`` closure (review 2026-11-26) so its state — the targets
 seen last round and when the last full pass ran — lives in one small object, and so it takes the one

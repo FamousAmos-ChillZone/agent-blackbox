@@ -180,6 +180,22 @@ def test_blocks_validate_expire_and_unblock():
     assert remote_lock.plan_part(True, NOW)["block"] == []
 
 
+
+def test_blocking_an_address_again_never_shortens_its_block():
+    """Review (1.10 whole-branch, security 7): a 5-minute block by hand replaced a 7-day automatic block of the same
+    address, a weakening with no hold. A re-block keeps the later expiry, and the reason that goes with it; only
+    unblock (the person's own control) ends a block early."""
+    week = 7 * 24 * 60
+    remote_lock.block("203.0.113.9", week, "5 failed logins", now=NOW)
+    shown = remote_lock.block("203.0.113.9", 5, now=NOW + 60)
+    assert remote_lock.plan_part(True, NOW + 3600)["block"] == ["203.0.113.9"], "still blocked after the 5 minutes"
+    [entry] = shown["blocked"]
+    assert (entry["until"], entry["reason"]) == (NOW + week * 60, "5 failed logins")
+    # A longer re-block lengthens it.
+    remote_lock.block("203.0.113.9", week, now=NOW + 3600)
+    [entry] = remote_lock.settings(NOW + 3600)["blocked"]
+    assert entry["until"] == NOW + 3600 + week * 60
+
 # ------------------------------------------------------------------ the plan: lock and undo
 
 

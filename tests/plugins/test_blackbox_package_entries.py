@@ -5,7 +5,7 @@ what the entry gives.
 Contracts (one block per entry):
 - ``attach.agents()``: every agent target Blackbox can attach to, as ``/api/attach-targets`` lists them (a
   Hermes and an OpenClaw row even when neither is found, with the reason); ``attach.AgentRescan`` is the
-  dashboard's sweep, now owned by ``attach``;
+  sweep the dashboard and the engine run;
 - ``ruleset.lookup_value(value)``: what the threat graph says about one exact value — the IOC types it can be
   (a domain, an address, a URL…) or a package ``eco:name@version`` — through the compiled ruleset (the live
   lookup first, the compiled rules after); "could not tell" is said, never read as clean; a value that is
@@ -59,10 +59,6 @@ def test_the_attach_targets_route_answers_what_the_entry_gives(client, monkeypat
     attach = load_blackbox("attach")
     monkeypatch.setattr(attach, "attach_all", lambda **_: {})
     assert client.get("/api/attach-targets").json() == {"targets": attach.agents()}
-
-
-def test_the_dashboards_rescan_is_attachs():
-    assert load_blackbox("dashboard.agent_coverage_routes").AgentRescan is load_blackbox("attach").AgentRescan
 
 
 # -- ruleset ------------------------------------------------------------------------------------------------
@@ -241,15 +237,16 @@ def test_an_agents_ask_goes_through_the_permission_stores_ask_and_answers_the_op
     shields = load_blackbox("shields")
     asked, open_rows = [], []
 
-    def ask(permission, agent, instance, folder, what, pid=0, even_on_allow=False):
-        asked.append((permission, agent, instance, folder, what, pid))
+    def ask(permission, agent, instance, folder, what, pid=0, even_on_allow=False, claim=""):
+        asked.append((permission, agent, instance, folder, what, pid, claim))
         open_rows.append({"id": "r-1", "agent": agent, "permission": permission, "instance": instance})
 
     monkeypatch.setattr(shields.front.permissions, "ask", ask)
     monkeypatch.setattr(shields.front, "permission_requests", lambda: {"requests": [
         {"id": "r-0", "agent": "claude-code", "permission": "network", "instance": ""}, *open_rows]})
     assert shields.request_permission("network", agent="codex", what="fetch the docs", pid=42).id == "r-1"
-    assert asked == [("network", "codex", "", "", "fetch the docs", 42)]
+    # The agent's text is its claim, never Blackbox's ``what`` (review, security 9).
+    assert asked == [("network", "codex", "", "", "", 42, "fetch the docs")]
     monkeypatch.setattr(shields.front.permissions, "ask", lambda *a, **k: False)
     assert shields.request_permission("docker", agent="codex", what="build") is None   # not on ask: nobody asked
 

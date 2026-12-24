@@ -28,6 +28,15 @@ from typing import Any, Iterable, Optional
 from .. import constants
 from ..bounded_files import append_line, atomic_write, file_lock, read_json_object, read_jsonl
 
+#: The kinds the engine writes, each from the one place that makes it happen (BB-142): a finding (``audit``), an
+#: agent's ask opened or answered (File Shield's request store), a change held for the person or answered
+#: (``approvals``). ``gap`` is no written kind: a reader gets it. The contract's ``Event.kind`` is exactly these.
+KINDS = ("finding", "ask.waiting", "ask.answered", "approval.waiting", "approval.done")
+#: How each closing kind closed (``Event.outcome``; every other kind has none, ""): an ask ``answered`` by the person
+#: or ``expired`` (nobody answered in time, a deny); a held change ``approved``, ``denied``, ``expired`` unanswered,
+#: or ``dropped`` (more were waiting than the store keeps). WHY one closing event per way: a program waiting on
+#: events must hear every ask and change close, however it closed.
+OUTCOMES = {"ask.answered": ("answered", "expired"), "approval.done": ("approved", "denied", "expired", "dropped")}
 #: The events kept; older ones are gone (a reader behind them gets a gap).
 MAX_EVENTS = 5000
 #: Trim when this many events were added since (trimming rewrites the file).
@@ -49,12 +58,42 @@ def folder() -> Path:
     return constants.blackbox_home() / "events"
 
 
-def _head() -> tuple[str, int]:
-    """(epoch, seq) of the log; a log with no head starts a new epoch at 0."""
+def _saved_head() -> Optional[tuple[str, int]]:
+    """(epoch, seq) as head.json holds it, or None when there is no readable head."""
     head = read_json_object(folder() / "head.json") or {}
     epoch, seq = head.get("epoch"), head.get("seq")
     if isinstance(epoch, str) and epoch and isinstance(seq, int) and seq >= 0:
         return epoch, seq
+    return None
+
+
+def _head() -> tuple[str, int]:
+    """(epoch, seq) of the log. Call it under the lock. A log with no head starts a new epoch at 0 and SAVES it:
+    WHY — an epoch that was only returned would differ on the next read, and every cursor handed out from an
+    empty log would come back as a gap (the review)."""
+    saved = _saved_head()
+    if saved is not None:
+        return saved
+    epoch = "e" + secrets.token_hex(4)
+    atomic_write(folder() / "head.json", json.dumps({"epoch": epoch, "seq": 0}), mode=0o600)
+    return epoch, 0
+
+
+def _read_head() -> tuple[str, int]:
+    """(epoch, seq) for a reader: the saved head, or — none yet — the one started (and saved) under the lock. When
+    the folder can not be written or the lock stays held, an unsaved epoch is answered (fail-open) with a warning."""
+    saved = _saved_head()
+    if saved is not None:
+        return saved
+    try:
+        folder().mkdir(parents=True, exist_ok=True)
+        with file_lock(folder() / "lock", timeout_s=LOCK_SECONDS) as held:
+            if held:
+                return _head()
+        reason = "the event log stayed locked"
+    except OSError as failure:
+        reason = str(failure)
+    logger.warning("blackbox: the event log's head could not be saved: %s", reason)
     return "e" + secrets.token_hex(4), 0
 
 
@@ -66,10 +105,18 @@ def _append(event: dict, epoch: str, seq: int) -> None:
         atomic_write(folder() / "log.jsonl", "".join(json.dumps(row) + "\n" for row in kept), mode=0o600)
 
 
-def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "", instance: str = "") -> Optional[dict]:
+def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "", instance: str = "",
+         outcome: str = "") -> Optional[dict]:
     """Append one event; return it, or None when it could not be written (a warning says so). *agent* is the agent
     type, *instance* the agent instance's session key it is about ("" when none): an agent reads only its own
-    instance's events (U1)."""
+    instance's events (U1). A kind not in :data:`KINDS` is refused (None, a warning): the contract names only what is
+    sent."""
+    if kind not in KINDS:
+        logger.warning("blackbox: an event of unknown kind %r was not written", kind)
+        return None
+    if outcome not in OUTCOMES.get(kind, ("",)):
+        logger.warning("blackbox: an event (%s) with outcome %r, which that kind has not, was not written", kind, outcome)
+        return None
     try:
         folder().mkdir(parents=True, exist_ok=True)
         with file_lock(folder() / "lock", timeout_s=LOCK_SECONDS) as held:
@@ -79,7 +126,8 @@ def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "", instan
             epoch, seq = _head()
             seq += 1
             event = {"epoch": epoch, "seq": seq, "cursor": f"{epoch}.{seq}", "kind": str(kind), "at": time.time(),
-                     "ref": str(ref), "summary": str(summary)[:300], "agent": str(agent), "instance": str(instance)[:200]}
+                     "ref": str(ref), "summary": str(summary)[:300], "agent": str(agent), "instance": str(instance)[:200],
+                     "outcome": outcome}
             _append(event, epoch, seq)
             return event
     except OSError as failure:
@@ -88,7 +136,7 @@ def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "", instan
 
 
 def _public(row: dict) -> dict:
-    return {name: row.get(name) for name in ("cursor", "kind", "at", "ref", "summary", "agent")}
+    return {name: row.get(name) for name in ("cursor", "kind", "at", "ref", "summary", "agent", "outcome")}
 
 
 def after(cursor: str, *, kinds: Iterable[str] = (), limit: int = 500, agent: Optional[str] = None,
@@ -96,7 +144,7 @@ def after(cursor: str, *, kinds: Iterable[str] = (), limit: int = 500, agent: Op
     """The events after *cursor* (``""``: the oldest kept; ``"now"``: none, and the head), at most *limit*; a gap
     first when *cursor*'s place was trimmed or its epoch is gone. *agent*: only that agent's events; *instance*: only
     that instance's (an event with no instance is no instance's)."""
-    epoch, head = _head()
+    epoch, head = _read_head()
     if cursor == "now":
         return Page([], f"{epoch}.{head}")
     rows = [row for row in read_jsonl(folder() / "log.jsonl") if row.get("epoch") == epoch]
@@ -127,4 +175,4 @@ def stamp() -> Any:
         return None
 
 
-__all__ = ["MAX_EVENTS", "TRIM_EVERY", "Page", "after", "emit", "folder", "stamp"]
+__all__ = ["KINDS", "MAX_EVENTS", "OUTCOMES", "TRIM_EVERY", "Page", "after", "emit", "folder", "stamp"]

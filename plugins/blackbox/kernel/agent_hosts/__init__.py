@@ -86,10 +86,12 @@ EVENTS = ("session_start", "prompt", "pre_tool", "post_tool", "turn_end", "stop"
 #: event's matcher as an EXACT string ("startup"), so a tool regex there never matches — the
 #: lifecycle groups carry no matcher (every agent treats a missing matcher as "every occurrence").
 TOOL_KINDS = ("pre_tool", "post_tool")
-#: How long an agent should wait for Blackbox's hook, in SECONDS (the runner itself gives up after
-#: 2.5 s, so anything shorter than :data:`HOOK_WAIT_FLOOR_SECONDS` cuts the verdict off).
+#: How long an agent should wait for Blackbox's hook, in SECONDS. The runner answers within its
+#: budget of 6.5 s from the hook's start, whatever happens (``agent_hooks`` ``protect.judge_here.BUDGET_SECONDS``:
+#: up to 4 s for the dashboard, then its own judgement); the rest of the 10 s is the interpreter's start
+#: and exit on a busy machine. The least wait that still lets the verdict arrive is the runner's to
+#: say (``agent_hooks`` ``protect.config_edit.HOOK_WAIT_FLOOR_SECONDS``, handed to :meth:`HookTimeout.floor`).
 HOOK_WAIT_SECONDS = 10
-HOOK_WAIT_FLOOR_SECONDS = 3
 
 
 @dataclass(frozen=True)
@@ -120,10 +122,11 @@ class HookTimeout:
             return None
         return raw / self.per_second
 
-    def floor(self, event: str = "") -> float:
-        """The least wait (seconds) that still lets Blackbox's verdict arrive for *event*."""
+    def floor(self, least: float, event: str = "") -> float:
+        """The least wait (seconds) that still lets Blackbox's verdict arrive for *event*: *least*
+        (the runner's own floor), or the agent's documented cap for *event* when that is lower."""
         cap = dict(self.caps).get(event)
-        return min(HOOK_WAIT_FLOOR_SECONDS, cap / self.per_second) if cap is not None else HOOK_WAIT_FLOOR_SECONDS
+        return min(least, cap / self.per_second) if cap is not None else least
 
 
 @dataclass(frozen=True)
@@ -350,5 +353,5 @@ _PACKAGES = tuple(package for one in HOSTS for package in one.packages)
 _COMMANDS = tuple(program for one in HOSTS for program in one.programs if program.islower())
 
 
-__all__ = ["BY_ID", "DECISION_TOO_LATE", "EVENTS", "HERMES_ID", "HERMES_NAME", "HOOK_WAIT_FLOOR_SECONDS", "HOOK_WAIT_SECONDS", "HOSTS", "PLACEHOLDER_MARK", "PROTECTION_HOOKS", "PROTECTION_SANDBOXED", "PROTECTION_SHELLS", "TOOL_KINDS", "UNKNOWN_AGENT", "USER_BIN_DIRS",
+__all__ = ["BY_ID", "DECISION_TOO_LATE", "EVENTS", "HERMES_ID", "HERMES_NAME", "HOOK_WAIT_SECONDS", "HOSTS", "PLACEHOLDER_MARK", "PROTECTION_HOOKS", "PROTECTION_SANDBOXED", "PROTECTION_SHELLS", "TOOL_KINDS", "UNKNOWN_AGENT", "USER_BIN_DIRS",
            "HookTimeout", "Host", "agent_installs", "hermes_catalog", "hook_callers", "hook_switches", "host", "installs", "instance_key", "is_agents_program", "keychain_items", "other_homes", "product_name", "runner_record", "session_key"]

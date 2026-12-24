@@ -6,6 +6,7 @@ Contracts:
 - a cursor whose place was trimmed, or whose epoch is gone (the log was lost), gets ONE ``gap`` event first —
   whatever kinds were asked;
 - writers in several processes at once each get a unique, contiguous seq (one lock, one mechanism);
+- an empty log keeps one epoch from read to read: a fresh engine's "now" cursor sent back gives no gap (the review);
 - a finding the audit records is an event (``finding``, its id and the agent it belongs to);
 - an event that can not be written never stops the recording of the finding itself.
 """
@@ -46,6 +47,16 @@ def test_now_answers_nothing_and_the_head(log):
     assert now.items == [] and now.next_cursor.endswith(".1")
     log.emit("finding", "f-2")
     assert [event["ref"] for event in log.after(now.next_cursor).items] == ["f-2"]
+
+
+def test_an_empty_log_keeps_one_epoch_and_its_own_cursor_gives_no_gap(log):
+    now = log.after("now")
+    again = log.after(now.next_cursor)
+    assert again.items == [] and again.next_cursor == now.next_cursor
+    assert log.after("now").next_cursor == now.next_cursor
+    event = log.emit("finding", "f-1")
+    assert event["cursor"].split(".")[0] == now.next_cursor.split(".")[0]
+    assert [row["ref"] for row in log.after(now.next_cursor).items] == ["f-1"]
 
 
 def test_a_trimmed_place_gives_one_gap_first(log, monkeypatch):

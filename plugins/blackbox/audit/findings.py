@@ -39,13 +39,16 @@ def _bounded_context(ctx: Any) -> Optional[dict[str, Any]]:
     if not isinstance(ctx, dict):
         return None
     out: dict[str, Any] = {}
+    cut = bool(ctx.get("truncated"))   # the caller's own cut, and below every cut made here
     raw_turns = ctx.get("turns")
     if isinstance(raw_turns, list) and raw_turns:
+        cut = cut or len(raw_turns) > _CONTEXT_MAX_TURNS
         turns: list[dict[str, str]] = []
         for turn in raw_turns[-_CONTEXT_MAX_TURNS:]:
             if not isinstance(turn, dict):
                 continue
             text = redaction.sanitize_text(str(turn.get("text") or ""), _CONTEXT_TURN_CHARS)
+            cut = cut or text.endswith(redaction.TRUNCATED)
             if not text:
                 continue
             turns.append({
@@ -58,9 +61,10 @@ def _bounded_context(ctx: Any) -> Optional[dict[str, Any]]:
         val = ctx.get(key)
         if isinstance(val, str) and val:
             out[key] = redaction.sanitize_text(val, _CONTEXT_FIELD_CHARS)
+            cut = cut or out[key].endswith(redaction.TRUNCATED)
     if not out:
         return None
-    if ctx.get("truncated"):
+    if cut:   # WHY here: this is where the kept conversation is cut, so it is the one place that knows
         out["truncated"] = True
     return out
 

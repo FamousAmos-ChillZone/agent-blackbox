@@ -10,7 +10,7 @@ pyoxigraph, the store's own planner:
 * the same rows on pyoxigraph and on rdflib, over one fixture store built from the queries' own
   predicates and types (a new lane is covered with no list kept by hand);
 * the cost at N and 4N subjects: linear is about x4, a cross join x16; more than
-  :data:`GROWTH_BOUND` fails.
+  :data:`GROWTH_BOUND` fails, measured in CPU time in turns with a second look (``_blackbox_store_cost``, BB-143).
 
 Without pyoxigraph the module skips and says why; CI installs ``pyoxigraph==0.5.8`` beside rdflib.
 """
@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import random
 import re
-import time
 
 import pytest
 
@@ -31,6 +30,7 @@ from rdflib.namespace import XSD
 from plugins.blackbox.kernel.signing import promotion_statement as statement
 from plugins.blackbox.ruleset import graph_queries
 from plugins.blackbox.ruleset.live import asset_facts, browse
+from tests.plugins import _blackbox_store_cost as store_cost
 
 CG = "0x" + "a" * 40 + "/blackbox-threats"
 DATA = f"did:dkg:context-graph:{CG}"
@@ -175,13 +175,10 @@ def test_a_store_query_gives_the_same_rows_on_oxigraph_and_rdflib(stores, name):
         assert rows, f"{name}: the fixture store holds what it reads, yet it read nothing"
 
 
-def _best_of(store, query: str, runs: int = 3) -> float:
-    took = []
-    for _ in range(runs):
-        started = time.perf_counter()
-        _ox_rows(store, query)
-        took.append(time.perf_counter() - started)
-    return min(took)
+def _grows_past(small, large, query: str, too_much) -> store_cost.Cost | None:
+    """The read's cost from *small* to *large* when it is *too_much* in every measurement (BB-143), else None."""
+    return store_cost.grows_past(lambda: store_cost.paired(lambda: _ox_rows(small, query), lambda: _ox_rows(large, query)),
+                                 too_much)
 
 
 @pytest.fixture(scope="module")
@@ -195,13 +192,9 @@ _COSTED = [name for name in _store_queries() if "-after" not in name and "limit2
 @pytest.mark.parametrize("name", sorted(_COSTED))
 def test_a_store_query_costs_linearly_in_the_store(sized_stores, name):
     query = _store_queries()[name]
-    small, large = sized_stores
-    took_small, took_large = _best_of(small, query), _best_of(large, query)
-    if took_large < MEASURABLE_SECONDS:
-        return
-    growth = took_large / max(took_small, 1e-6)
-    assert growth <= GROWTH_BOUND, (f"{name}: x4 subjects took x{growth:.1f} ({took_small:.3f} s -> {took_large:.3f} s); "
-                                    "a GRAPH group joined without keys? (LES-334)")
+    cost = _grows_past(*sized_stores, query, lambda cost: cost.large >= MEASURABLE_SECONDS and cost.ratio > GROWTH_BOUND)
+    assert cost is None, (f"{name}: x4 subjects took x{cost.ratio:.1f} ({cost.small:.3f} s -> {cost.large:.3f} s, "
+                          "twice); a GRAPH group joined without keys? (LES-334)")
 
 
 def _sealed_assets(count: int):
@@ -371,9 +364,8 @@ def test_a_browse_read_costs_what_its_shape_allows(browse_sized_stores, name):
     (:data:`KEYED_BOUND`); a read that walks every match grows at most linearly (:data:`LINEAR_BOUND`). The old
     package search, type first, scanned every package: x23.7 here, 4.7 s on bb-test-1221 (BB-138)."""
     query = _browse_costed()[name]
-    small, large = browse_sized_stores
-    took_small, took_large = _best_of(small, query), _best_of(large, query)
     bound = LINEAR_BOUND if _walks_every_match(name) else KEYED_BOUND
-    assert took_large <= max(KEYED_SECONDS, bound * took_small), (
-        f"{name}: x16 packages took x{took_large / max(took_small, 1e-6):.1f} ({took_small:.3f} s -> {took_large:.3f} s), "
+    cost = _grows_past(*browse_sized_stores, query, lambda cost: cost.large > KEYED_SECONDS and cost.ratio > bound)
+    assert cost is None, (
+        f"{name}: x16 packages took x{cost.ratio:.1f} ({cost.small:.4f} s -> {cost.large:.4f} s CPU, twice), "
         f"more than x{bound:g}: a scan where a lookup should be, or a join without keys (BB-138, LES-334)")

@@ -20,15 +20,20 @@ from typing import Any
 CONVERSATION_KEYS = frozenset({"context", "args", "result"})
 QUOTING_KEYS = frozenset({"evidence", "action"})
 
+#: The sequences of rows both helpers walk. WHY tuples too (the review): a row the walk skips is neither counted nor
+#: emptied, so an answer holding its rows as a tuple would pass the conversation gate whole.
+ROW_SEQUENCES = (list, tuple)
+
 
 def without(value: Any, keys: frozenset[str]) -> Any:
-    """A copy of *value* with each of *keys* emptied at any depth, its shape kept ("" for a text, {} otherwise). A copy:
-    the rows are one cached structure every reader shares (``log_store.cached``)."""
+    """A copy of *value* with each of *keys* emptied at any depth, its shape kept ("" for a text, {} otherwise; a tuple
+    of rows stays a tuple). A copy: the rows are one cached structure every reader shares (``log_store.cached``)."""
     if isinstance(value, dict):
         return {key: ("" if isinstance(item, str) else {}) if key in keys else without(item, keys)
                 for key, item in value.items()}
-    if isinstance(value, list):
-        return [without(item, keys) for item in value]
+    if isinstance(value, ROW_SEQUENCES):
+        rows = [without(item, keys) for item in value]
+        return tuple(rows) if isinstance(value, tuple) else rows
     return value
 
 
@@ -36,7 +41,7 @@ def holding(value: Any, keys: frozenset[str]) -> int:
     """How many rows at any depth of *value* hold one of *keys* with something in it (what a read would show)."""
     if isinstance(value, dict):
         return int(any(value.get(key) for key in keys)) + sum(holding(item, keys) for item in value.values())
-    if isinstance(value, list):
+    if isinstance(value, ROW_SEQUENCES):
         return sum(holding(item, keys) for item in value)
     return 0
 

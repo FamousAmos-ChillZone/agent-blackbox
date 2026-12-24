@@ -39,8 +39,10 @@ import secrets
 import threading
 import time
 from collections import OrderedDict
-from typing import Callable, Optional
+from contextlib import contextmanager
+from typing import Callable, Iterator, Optional
 
+from ..kernel import event_log
 from .companion import Caller, CompanionPin, bound_to, named
 from .held import Held, answer_message, body_digest, decoded_key, fingerprint, kind_of, pair_message, sign
 
@@ -56,13 +58,18 @@ PAIRING_ROUTE = "/api/companion/approvals/pair"
 PAIR_REASON = "Pair a companion app: it will be able to approve changes that turn protection down"
 #: What the person is asked to confirm for a fresh key while one is paired, where no app is pinned (DEC-336).
 REPAIR_REASON = "Pair a companion app in place of the paired one: it will be able to approve changes that turn protection down"
-#: What the person is told when the pinned app paired a fresh key unasked (DEC-336).
-PAIRED_AGAIN = "Your companion app started again and paired a new key"
 #: What the person is asked to confirm when another app — or the paired one signed with another certificate (DEC-317)
 #: — asks to pair while an app is pinned: "Replace your paired companion app X with Y".
 REPLACE_REASON = "Replace your paired companion app"
 #: Where a held request is (:meth:`Approvals.state`).
 WAITING, APPROVED, GONE = "waiting", "approved", "gone"
+
+
+def _announce(kind: str, held: Held, outcome: str = "") -> None:
+    """Tell an event about *held*: no agent's (agent ""), so only the person's own programs read it, with the words
+    ``approvals.waiting`` shows them (BB-142: the companion app learns of a held change without polling). *outcome*:
+    how an ``approval.done`` closed (``event_log.OUTCOMES``)."""
+    event_log.emit(kind, held.id, "; ".join(str(reason) for reason in held.reasons), outcome=outcome)
 
 
 class Approvals:
@@ -75,6 +82,8 @@ class Approvals:
         self._lock = threading.Lock()
         self._key: Optional[bytes] = None
         self._held: OrderedDict[str, Held] = OrderedDict()
+        #: Held changes closed with nobody's answer under the lock (expired, dropped), told once it is released.
+        self._closed: list[tuple[Held, str]] = []
         self._prompted: set[str] = set()   # requests that already raised the system prompt
         self._terminal_claims: set[str] = set()   # requests whose one claim was a terminal challenge
         self._challenges: dict[str, str] = {}   # request id -> its terminal challenge (``challenge``)
@@ -97,27 +106,22 @@ class Approvals:
         kept running — the requester was never told. An APPROVED request also stays usable within its window.
 
         Where apps are pinned (``caller.enforced``, :mod:`.companion`) a key the person confirmed pins *caller*'s
-        program; else only that program pairs, after a restart unasked (DEC-316), and its fresh key while the
-        dashboard runs replaces the current one without the old key's proof: the app keeps its key in memory only
-        (DEC-336), and the person is told (``companion.notice``). Another program is refused and raised
-        (``companion.alarm``)."""
+        program; else only that program pairs: unasked when no key is in force (after a restart, DEC-316), and while
+        one is in force only with its proof (a fresh key without it is held for the person by :meth:`hold_pair`: the
+        key-replacement rule). Another program is refused and raised (``companion.alarm``)."""
         key = decoded_key(key_hex)
         if key is None:
             return False
-        with self._lock:
-            self._expire()
+        with self._locked():
             proved = self._key is not None and hmac.compare_digest(str(proof), sign(self._key, pair_message(key_hex)))
             if proof and not proved:
                 return False
             accepted, refused = self._admit(key.hex().encode(), proved, caller)
-            again = accepted and caller.enforced and caller.holds is True and self._key is not None and not proved
             if accepted:
                 self._key, self._paired_as = key, caller.held_as
                 self._prompted.clear()   # the new app may raise each request's prompt again
         if refused:
             self.companion.alarm(caller.program, refused)
-        if again:
-            self.companion.notice(caller.program, PAIRED_AGAIN)
         return accepted
 
     def _admit(self, body: bytes, proved: bool, caller: Caller) -> tuple[bool, str]:
@@ -125,11 +129,17 @@ class Approvals:
         nothing is raised) (hold the lock)."""
         if not caller.enforced:   # nothing pinned here: the current key's proof, or the person's confirmation
             return proved or self._take_approved(PAIRING_ROUTE, body), ""
+        if caller.outdated:   # the person's own app, an older build: told to update it, never raised as another program
+            return False, ""
         if self._approved(PAIRING_ROUTE, body, caller.held_as) is not None and caller.identity is not None:
             self.companion.save(caller.identity)   # the person confirmed this key from this program (AO2)
             return self._take_approved(PAIRING_ROUTE, body, caller.held_as), ""
         if caller.holds is True:
-            return True, ""
+            # WHY not at once while a key is in force: the pinned app is judged by its running code alone, so whatever
+            # got it to send a key would hold the only key that answers held changes (an agent's own included). A
+            # fresh key replaces the one in force only with that key's proof, or once the person confirmed it (held by
+            # hold_pair, taken above); with no key in force (the dashboard restarted) the pinned app pairs unasked.
+            return self._key is None or proved, ""
         if self._key is None and self._approved(PAIRING_ROUTE, body, None) is None:
             return False, ""   # not the pinned app, and nothing confirmed: the route holds it for the person
         return False, "a pairing from a program that is not the pinned companion app"
@@ -140,13 +150,16 @@ class Approvals:
         that is not the pinned app (a re-signed build, DEC-317). Where apps are pinned it is bound to *caller*'s
         identity, never held for one that could not be read (AO2), and another app's is held as a replacement of the
         pinned one (:data:`REPLACE_REASON`; :meth:`contested` while that app is paired or asks too, unless the key in
-        force proved it). None: not a key, a proof given that does not fit, or a caller that is no program at all — one
+        force proved it). None: not a key, a proof given that does not fit, an outdated build of the pinned app
+        (:attr:`Caller.outdated`: it is told to update), or a caller that is no program at all — one
         an agent started, one whose parents could not be read, one that runs automated or in an agent's scope
         (``dashboard/approval_routes.companion_caller``). WHY also where nothing is pinned: a fresh key is held there,
         so such a caller could raise a "pair in place" prompt at any time (AZ1). Keyed on the decoded key, so two
         spellings of one key are one request (LES-105)."""
         key, current = decoded_key(key_hex), self._key
         if key is None or not caller.program or (caller.enforced and caller.identity is None):
+            return None
+        if caller.outdated:   # an older build of the person's own app: told to update, never asked about (CH1)
             return None
         if proof and (current is None or not hmac.compare_digest(str(proof), sign(current, pair_message(key_hex)))):
             return None
@@ -167,8 +180,7 @@ class Approvals:
         the pinned app while that app's own pairing waits or is done (no key in force vouched for it). WHY none is
         confirmed then: one password prompt can not tell the person's app from a program's key held next to it
         (review of FIX-0853); the person closes the app they do not know and the other's request expires."""
-        with self._lock:
-            self._expire()
+        with self._locked():
             held = self._held.get(str(request_id))
             if held is None or held.route != PAIRING_ROUTE:
                 return False
@@ -185,21 +197,22 @@ class Approvals:
         """Hold the change. The same route, body and *meaning* (:func:`meaning_of`) already waiting is the
         same request; a body that means something else now is a request of its own."""
         digest = body_digest(body)
-        with self._lock:
-            self._expire()
+        with self._locked():
             for held in self._held.values():
                 if held.route == route and held.body_sha256 == digest and held.approved_at is None and held.meaning == meaning:
                     return held
             held = Held(secrets.token_hex(12), route, digest, tuple(reasons), self._clock(), kind=kind_of(reasons), meaning=meaning)
             self._held[held.id] = held
             while len(self._held) > MAX_HELD:
-                self._held.popitem(last=False)
-            return held
+                _, dropped = self._held.popitem(last=False)
+                if dropped.approved_at is None:   # an approved one was told approved: only an unanswered one is closed here
+                    self._closed.append((dropped, "dropped"))
+        _announce("approval.waiting", held)   # WHY after the lock: told only once the change is held (after-commit)
+        return held
 
     def waiting(self) -> list[Held]:
         """The requests still waiting for an answer, oldest first."""
-        with self._lock:
-            self._expire()
+        with self._locked():
             return [held for held in self._held.values() if held.approved_at is None]
 
     def state(self, request_id: str) -> str:
@@ -207,8 +220,7 @@ class Approvals:
         change again to apply it, within :data:`USE_WINDOW_SECONDS`) or :data:`GONE` (refused,
         expired, already used or never held). A page that held a change polls this and sends it
         again once approved, so the person does not have to press twice (owner decision 7)."""
-        with self._lock:
-            self._expire()
+        with self._locked():
             held = self._held.get(str(request_id))
             if held is None:
                 return GONE
@@ -219,10 +231,10 @@ class Approvals:
         already-answered request, an unpaired store, or a proof that does not match — and, where apps
         are pinned, for an answer from any program but the pinned one (raised through ``companion.alarm``)."""
         if caller.enforced and caller.holds is not True:
-            self.companion.alarm(caller.program, "an answer from a program that is not the pinned companion app")
+            if not caller.outdated:   # an older build of the person's own app is told to update, never raised
+                self.companion.alarm(caller.program, "an answer from a program that is not the pinned companion app")
             return False
-        with self._lock:
-            self._expire()
+        with self._locked():
             held = self._held.get(str(request_id))
             if held is None or held.approved_at is not None or self._key is None:
                 return False
@@ -236,12 +248,12 @@ class Approvals:
                 self._denied[held.id] = None
                 while len(self._denied) > MAX_HELD:
                     self._denied.popitem(last=False)
-            return True
+        _announce("approval.done", held, "approved" if approve else "denied")
+        return True
 
     def get(self, request_id: str) -> Optional[Held]:
         """The change *request_id* while it is held (waiting or approved), else None."""
-        with self._lock:
-            self._expire()
+        with self._locked():
             return self._held.get(str(request_id))
 
     def denied(self, request_id: str) -> bool:
@@ -256,13 +268,13 @@ class Approvals:
         already-approved request."""
         if self.contested(request_id):
             return False
-        with self._lock:
-            self._expire()
+        with self._locked():
             held = self._held.get(str(request_id))
             if held is None or held.approved_at is not None:
                 return False
             held.approved_at = self._clock()
-            return True
+        _announce("approval.done", held, "approved")
+        return True
 
     def challenge(self, request_id: str) -> Optional[str]:
         """A one-time challenge for confirming *request_id* from the person's own terminal
@@ -276,8 +288,7 @@ class Approvals:
             again = str(request_id) in self._terminal_claims and str(request_id) in self._held
         if not again and not self.mark_prompted(request_id):
             return None
-        with self._lock:
-            self._expire()
+        with self._locked():
             if str(request_id) not in self._held or self._held[str(request_id)].approved_at is not None:
                 return None
             nonce = secrets.token_hex(16)
@@ -293,8 +304,7 @@ class Approvals:
 
     def mark_prompted(self, request_id: str) -> bool:
         """Claim the one system prompt *request_id* may raise (False: already asked, or unknown)."""
-        with self._lock:
-            self._expire()
+        with self._locked():
             if str(request_id) not in self._held or str(request_id) in self._prompted:
                 return False
             self._prompted.add(str(request_id))
@@ -309,8 +319,7 @@ class Approvals:
     def consume(self, route: str, body: bytes, meaning: str = "") -> bool:
         """True ONCE for an approved request with this route, exact body and *meaning* (then it is
         gone): an approval covers the whole change as it was judged when the person was asked."""
-        with self._lock:
-            self._expire()
+        with self._locked():
             return self._take_approved(route, body, meaning)
 
     def _approved(self, route: str, body: bytes, meaning: Optional[str] = "") -> Optional[Held]:
@@ -326,12 +335,31 @@ class Approvals:
             del self._held[held.id]
         return held is not None
 
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        """The store's lock, held with every change past its time gone first (:meth:`_expire`). WHY the events after
+        the lock: each change closed with nobody's answer inside it (expired, or dropped past :data:`MAX_HELD`) is told
+        (``approval.done`` with that outcome) once it is gone, so a program waiting on events hears it closed."""
+        closed: list[tuple[Held, str]] = []
+        try:
+            with self._lock:
+                self._expire()
+                try:
+                    yield
+                finally:
+                    closed, self._closed = self._closed, []
+        finally:
+            for held, outcome in closed:
+                _announce("approval.done", held, outcome)
+
     def _expire(self) -> None:
         now = self._clock()
         for held in list(self._held.values()):
             limit = held.approved_at + USE_WINDOW_SECONDS if held.approved_at is not None else held.created + APPROVAL_TTL_SECONDS
             if now > limit:
                 del self._held[held.id]
+                if held.approved_at is None:   # an approved one past its use window was told approved already
+                    self._closed.append((held, "expired"))
         self._prompted &= set(self._held)
         self._replacing = {held_id: pinned for held_id, pinned in self._replacing.items() if held_id in self._held}
         self._terminal_claims &= set(self._held)

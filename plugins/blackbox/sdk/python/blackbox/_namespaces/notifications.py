@@ -3,7 +3,9 @@ the delivered cursor and the notifier, split out of ``namespaces`` by the size a
 
 Usage::
 
-    bb.notifications.lease("my-app", 30)          # this app shows the notifications for 30 s (renew before it ends)
+    lease = bb.notifications.lease("my-app", 30)  # this app shows the notifications for 30 s (renew before it ends)
+    if not lease.applied:                          # the first claim waits for the person; Blackbox shows them meanwhile
+        lease.wait()
     feed = bb.notifications.feed(wait=25)          # what nobody has shown yet, waiting up to 25 s for one
     for notice in feed.notices:
         show(notice.title, notice.body)            # lock-screen safe; notice.detail is for inside the app
@@ -19,6 +21,7 @@ import dataclasses
 from typing import Optional
 
 from .. import models
+from ..pages import Change
 from ..namespaces import _Namespace, _op
 
 
@@ -37,15 +40,17 @@ class Notifications(_Namespace):
         return self._get(_op("notifications.feed"), models.NotificationFeed, since=since, limit=limit,
                          wait=wait or None)
 
-    def lease(self, holder: str, seconds: float) -> models.NotificationLease:
+    def lease(self, holder: str, seconds: float) -> Change[models.NotificationLease]:
         """*holder* (this app's name) shows the notifications for *seconds* (at most 120; 0 gives the lease up): the
-        plugin's own notifier is silent meanwhile. A later claim by another app takes the lease over."""
-        return models.NotificationLease.from_json(
-            self._send(_op("notifications.lease"), body={"holder": holder, "seconds": seconds}).body)
+        plugin's own notifier is silent meanwhile. A later claim by another app takes the lease over.
+        The first claim waits for the person (``Change.approval``) unless this is the companion app they paired; once
+        they confirmed it, this process renews at once. While it waits, Blackbox goes on showing the notifications."""
+        return self._change(_op("notifications.lease"), {"holder": holder, "seconds": seconds}, models.NotificationLease)
 
-    def mark_delivered(self, seq: int) -> models.DeliveredCursor:
-        """The feed is shown up to *seq*; the cursor moves forward only, never past the feed's top."""
-        return models.DeliveredCursor.from_json(self._send(_op("notifications.delivered"), body={"seq": seq}).body)
+    def mark_delivered(self, seq: int) -> Change[models.DeliveredCursor]:
+        """The feed is shown up to *seq*; the cursor moves forward only, never past the feed's top. From a program that
+        may not show the notifications, passing one nobody has shown waits for the person."""
+        return self._change(_op("notifications.delivered"), {"seq": seq}, models.DeliveredCursor)
 
     def notifier(self) -> models.NotifierState:
         return self._get(_op("notifications.notifier"), models.NotifierState)

@@ -46,8 +46,10 @@ def test_an_owner_gets_a_client_and_an_agent_an_agent_client(fake):
     assert isinstance(fake.connect(), blackbox.Client)
     agent = fake.connect(as_agent=True)
     assert isinstance(agent, blackbox.AgentClient) and not isinstance(agent, blackbox.Client)
-    for owner_only in ("settings", "approvals", "agents", "shields", "jobs"):
+    for owner_only in ("settings", "approvals", "shields", "jobs"):
         assert not hasattr(agent, owner_only), owner_only
+    # its own session only (the engine's agent-side reads): never the owner's agent calls
+    assert hasattr(agent.agents, "instances") and not hasattr(agent.agents, "list") and not hasattr(agent.agents, "protect")
     assert not hasattr(agent.permissions, "set") and not hasattr(agent.permissions, "answer")
 
 

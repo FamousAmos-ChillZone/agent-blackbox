@@ -167,10 +167,11 @@ export class FakeEngine {
   scriptCheck(verdict: m.Verdict): void { this.#verdict = verdict; }
   addFinding(finding: m.Finding): void { this.#findings.push(finding); this.emit("finding", finding.id, finding.title ?? ""); }
 
-  /** Append one event to the log (the oldest beyond `maxEvents` are dropped) and wake long-polls. */
-  emit(kind: string, ref = "", summary = ""): m.Event {
+  /** Append one event to the log (the oldest beyond `maxEvents` are dropped) and wake long-polls; `outcome`: how a
+   * closing one (`ask.answered`, `approval.done`) closed. */
+  emit(kind: string, ref = "", summary = "", outcome = ""): m.Event {
     this.#seq += 1;
-    const event = { cursor: `${this.#epoch}.${this.#seq}`, kind, at: Date.now() / 1000, ref, summary } as m.Event;
+    const event = { cursor: `${this.#epoch}.${this.#seq}`, kind, at: Date.now() / 1000, ref, summary, outcome } as m.Event;
     this.#events = [...this.#events, [this.#seq, event] as [number, m.Event]].slice(-this.maxEvents);
     this.wake();
     return event;
@@ -237,7 +238,7 @@ export class FakeEngine {
     if (!held) return;
     this.#held.set(id, [{ ...held[0], state }, held[1]]);
     if (state === "approved") this.#resendable.add(held[1]);
-    this.emit("approval.done", id, state);
+    this.emit("approval.done", id, state, state);
   }
 
   private scope(token: string): string {

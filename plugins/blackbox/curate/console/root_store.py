@@ -33,11 +33,11 @@ from cryptography.hazmat.primitives.serialization import (
     load_pem_private_key,
 )
 
-from ...kernel import signing
+from ...kernel import key_files, signing
 from ...kernel.bounded_files import create_once
 from .. import keys
 
-ROOT_FILE = "root_a.enc.pem"
+ROOT_FILE = key_files.ROOT_ENCRYPTED
 _FILE_MODE = 0o600
 #: A passphrase shorter than this is refused at creation (it guards an online root).
 MIN_PASSPHRASE_LENGTH = 12

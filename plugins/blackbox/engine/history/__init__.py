@@ -31,6 +31,7 @@ from __future__ import annotations
 
 from typing import Optional
 
+from ...kernel.query_values import page_offset
 from .. import models
 
 #: The most instances one export page holds (each with up to ``tracking.EXPORT_ACTIONS`` timeline entries).
@@ -50,7 +51,7 @@ def export(limit: int = MAX_EXPORT_PAGE, cursor: Optional[str] = None
     many instances the history holds. An instance that ended its life between the count and the read is left out."""
     from ... import agent_hooks
     from ..instances import exported
-    offset = int(cursor) if cursor and cursor.isdigit() else 0
+    offset = page_offset(cursor)
     size = max(1, min(int(limit), MAX_EXPORT_PAGE))
     keys, total = agent_hooks.tracking.export_keys(offset, size)
     items = tuple(found for found in map(exported, keys) if found is not None)

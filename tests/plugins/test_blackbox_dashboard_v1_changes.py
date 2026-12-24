@@ -88,8 +88,10 @@ def test_an_agent_sees_its_own_and_asks_from_its_own_process(v1, monkeypatch):
         front.OpenAsk("r-2", "claude-code", "docker", "x", 6.0, instance="claude-code:x"),
         front.OpenAsk("r-4", "codex", "docker", "y", 8.0, instance="codex:another")))
     monkeypatch.setattr(load_blackbox("agent_hooks"), "instance_of", lambda agent, pid: "codex:mine")   # U1
+    # The project is where the agent was started (security 9: the ask named none), never a folder the body names.
+    monkeypatch.setattr(load_blackbox("agent_hooks"), "launch_folder", lambda pid, agent: "/Users/me/shop")
     monkeypatch.setattr(shields, "request_permission", lambda capability, agent, what, pid=0, folder="", instance="":
-                        opened.append((capability, agent, what, pid, instance)) or front.OpenAsk(
+                        opened.append((capability, agent, what, pid, folder, instance)) or front.OpenAsk(
                             "r-3", agent, capability, what, 7.0))
     as_agent(v1, "codex")
     assert v1.client.get("/api/v1/permissions", params={"agent": "claude-code"}).json()["items"] == [
@@ -97,7 +99,7 @@ def test_an_agent_sees_its_own_and_asks_from_its_own_process(v1, monkeypatch):
     assert [row["id"] for row in v1.client.get("/api/v1/asks").json()["items"]] == ["r-1"]
     ask = v1.client.post("/api/v1/asks", json={"capability": "docker", "what": "build the image"}).json()
     assert (ask["id"], ask["agent"], ask["state"]) == ("r-3", "codex", "waiting")
-    assert opened == [("docker", "codex", "build the image", 4242, "codex:mine")]   # the connection's pid and instance
+    assert opened == [("docker", "codex", "build the image", 4242, "/Users/me/shop", "codex:mine")]   # the connection's
     assert v1.client.post("/api/v1/asks", json={"capability": "docker", "pid": 1}).status_code == 400
     monkeypatch.setattr(shields, "request_permission", lambda *a, **k: None)
     not_asked = v1.client.post("/api/v1/asks", json={"capability": "docker", "what": "x"})

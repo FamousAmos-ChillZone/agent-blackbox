@@ -128,7 +128,7 @@ def rule_detail(rs: Any, node: Callable[[], Any], identifier: str, tier: str, *,
         rows = _point_lookup(client, cached_rule, identifier, view, where) if client is not None else []
         _fold(detail, rows)
     except Exception as exc:  # health: allow BLE001 -- fail-open read moved as is from server.create_app (I3)
-        logger.debug("blackbox dashboard: threat detail query failed: %s", exc)
+        logger.debug("blackbox: threat detail query failed: %s", exc)
     return detail
 
 

@@ -130,11 +130,9 @@ class AgentPermissions(_Namespace):
         return models.Ask.from_json(answer.body)
 
 
-class Agents(_Namespace):
-    """The agents on this machine."""
-
-    def list(self) -> Page[models.Agent]:
-        return self._list(_op("agents.list"), models.Agent)
+class OwnAgents(_Namespace):
+    """The agent sessions a caller may read: code an agent runs gets only its own session and the sub-agents it
+    started (the engine scopes every answer); the person's programs get every one, through :class:`Agents`."""
 
     def instances(self, *, state: str = "live", limit: int = 20, cursor: Optional[str] = None, wait: float = 0,
                   agent: str = "", project: str = "", since: float = 0, until: float = 0,
@@ -148,10 +146,6 @@ class Agents(_Namespace):
                           wait=wait or None, agent=agent or None, project=project or None, since=since or None,
                           until=until or None, outcome=outcome or None, kind=kind or None)
 
-    def history_facets(self, *, kind: str = "session") -> models.AgentHistoryFacets:
-        """The agents and project folders a history view of *kind* (session or sub-agent) offers to narrow by."""
-        return self._get(_op("agents.history_facets"), models.AgentHistoryFacets, kind=kind)
-
     def instance(self, instance_id: str) -> models.AgentInstance:
         return self._get(_op("agents.instance", instance_id), models.AgentInstance)
 
@@ -159,6 +153,17 @@ class Agents(_Namespace):
         """An instance's timeline, oldest first, a page at a time; never a prompt's text."""
         return self._list(_op("agents.instance_actions", instance_id), models.AgentAction, limit=limit,
                           cursor=cursor)
+
+
+class Agents(OwnAgents):
+    """The agents on this machine (the person's programs): every session, and the calls only they may make."""
+
+    def list(self) -> Page[models.Agent]:
+        return self._list(_op("agents.list"), models.Agent)
+
+    def history_facets(self, *, kind: str = "session") -> models.AgentHistoryFacets:
+        """The agents and project folders a history view of *kind* (session or sub-agent) offers to narrow by."""
+        return self._get(_op("agents.history_facets"), models.AgentHistoryFacets, kind=kind)
 
     def profiles(self) -> Page[models.AgentProfile]:
         """Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running."""

@@ -99,12 +99,19 @@ def row(request: PermissionRequest) -> dict[str, Any]:
     permission = BY_ID[request.permission]
     return {"id": request.id, "permission": request.permission, "name": permission.name, "cost": permission.cost,
             "agent": request.agent, "agent_name": product_name(request.agent) if request.agent else UNKNOWN_AGENT, "instance": request.instance,
-            "project": request.project, "what": request.what, "detail": request.detail, "created": request.created,
+            "project": request.project, "what": request.what, "claim": request.claim, "detail": request.detail,
+            "created": request.created,
             "choices": choices(request), "answers": answers,
             "default": Choice.AGENT.value if request.agent and lasting else Choice.ONCE.value,
             "project_choice": request.project if lasting else "",
             "target": request.target,
-            "text": f"{asker(request)} wants to use {permission.name}" + (f" for {named(target_words(BY_ID[request.permission].targets, request.target))}" if request.target else "") + "."}
+            "text": f"{asker(request)} wants to use {permission.name}" + (f" for {named(target_words(BY_ID[request.permission].targets, request.target))}" if request.target else "") + "."
+                    + _claimed(request)}
+
+
+def _claimed(request: PermissionRequest) -> str:
+    """The agent's own words, marked as its claim (review, security 9: the prompt was the agent's text), or ""."""
+    return f' It says: "{named(request.claim)}" (its own words: Blackbox did not check them).' if request.claim else ""
 
 
 def _request(body: Mapping[str, Any]) -> tuple[PermissionRequest, Choice]:
@@ -126,6 +133,9 @@ def weakening(body: Mapping[str, Any]) -> list[str]:
     if choice is Choice.KEEP_BLOCKED:
         return []
     quoted = f' ("{named(request.what)}")' if request.what else ""
+    if request.claim:   # the agent's own words, never quoted as Blackbox's (review, security 9)
+        quoted = f' (it says: "{named(request.claim)}")'
+
     name = BY_ID[request.permission].name + (f" for {named(target_words(BY_ID[request.permission].targets, request.target))}" if request.target else "")
     if choice is Choice.ONCE or choice is Choice.ALWAYS:
         who, how = asker(replace(request, project=named(request.project))), "once" if choice is Choice.ONCE else "from now on"

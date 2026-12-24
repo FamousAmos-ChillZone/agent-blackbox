@@ -14,7 +14,7 @@ from ..._record import _Record
 
 @dataclass(frozen=True)
 class PublicList(_Record):
-    """One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), whether its new size is ``refused`` until the person accepts it, and the date of the copy in use."""
+    """One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), ``refused``: why its newest download was not taken, beside the copy in use ("" none; a new size the person may accept), and the date of the copy in use."""
 
     _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id"})
 
@@ -22,7 +22,7 @@ class PublicList(_Record):
     name: str = ''
     names: int = 0
     problem: str = ''
-    refused: bool = False
+    refused: str = ''
     copy_date: str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
@@ -46,7 +46,7 @@ class AutoBlock(_Record):
 
 @dataclass(frozen=True)
 class BlockedAddress(_Record):
-    """One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked)."""
+    """One address blocked from logging in: which, why, and until when (seconds since the epoch: every block has an end)."""
 
     _REQUIRED: ClassVar[frozenset[str]] = frozenset({"ip"})
 

@@ -123,7 +123,9 @@ def _address(value: Any) -> str:
 
 
 def block(value: Any, minutes: int = DEFAULT_BLOCK_MINUTES, reason: str = "blocked by you", now: Optional[float] = None) -> dict[str, Any]:
-    """Refuses *value* inbound for *minutes* (5 minutes to 7 days). Never an address inside the organisation's server
+    """Refuses *value* inbound for *minutes* (5 minutes to 7 days), or longer when it is already blocked for longer:
+    blocking again never shortens a block (only :func:`unblock`, the person's own control, ends one early). Never an
+    address inside the organisation's server
     (LES-212: what a freeze keeps reachable, and what can release it), the one rule the automatic block reads too
     (:func:`check_failures`): blocking it by hand would cut the machine off from its organisation the same way."""
     now = time.time() if now is None else now
@@ -135,9 +137,13 @@ def block(value: Any, minutes: int = DEFAULT_BLOCK_MINUTES, reason: str = "block
                                   "freeze keeps it open, and it is what can lift one): it can not be blocked.")
     with _lock:
         state = _prune(_read(), now)
-        state["blocked"] = [b for b in state["blocked"] if b["ip"] != address]
-        state["blocked"].append({"ip": address, "until": now + minutes * 60, "reason": reason[:64], "at": now})
-        _write(state)
+        wanted = {"ip": address, "until": now + minutes * 60, "reason": reason[:64], "at": now}
+        # WHY the later one wins: a block is a protection, and replacing a 7-day automatic block with a 5-minute one by
+        # re-blocking was a weakening that no hold judged (review, security 7). The reason stays with the kept expiry.
+        current = next((b for b in state["blocked"] if b["ip"] == address), None)
+        if current is None or float(current.get("until") or 0) < wanted["until"]:
+            state["blocked"] = [b for b in state["blocked"] if b["ip"] != address] + [wanted]
+            _write(state)
     return settings(now)
 
 

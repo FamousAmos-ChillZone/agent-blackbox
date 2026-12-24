@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- **Breaking:** `PublicList.refused` is now a string, the reason the list's newest download was not taken ("" when
+  none), where it was a bool that the engine filled with the shield's text turned to `true`. Code that tested it as a
+  bool still works for "refused or not", but a check of `refused is True` (Python) or `=== true` (TypeScript) is
+  never true now: test it for being non-empty.
 - `@agent.guard` (Python) checks a call with every argument the function runs with: a parameter left out is checked
   with its default (`def run(command="rm -rf ~")` called as `run()`), `**kwargs` arrive at the top level of the
   check's arguments, and a method's `self` (a classmethod's `cls`) is never sent. A keyword argument named like one
@@ -96,7 +100,9 @@ each release.
 - Notifications for a companion app that shows them: `bb.notifications.feed(since=, limit=, wait=)` (the notices
   nobody has shown yet, each with its time as `at`), `lease(holder, seconds)` (this app shows them for up to 120 s; the
   plugin's own notifier is silent meanwhile; 0 gives it up), `mark_delivered(seq)` (the cursor only moves forward),
-  `notifier()`, `test()` and `allow()` — camel-cased in TypeScript (`markDelivered`, `feed({ waitSeconds })`), every
+  each a `Change`: the first claim of a program other than the paired companion app, and a mark past notices nobody has
+  shown, wait for the person,
+  `notifier()`, `test()` and `allow()` — camel-cased in TypeScript (`markDelivered`, `feed({ wait })`), every
   one the owner's. `Settings.notifications` is the whole policy now (`watched`, `details`, `quiet_hours`,
   `per_minute`, `muted_agents`, `digest_minutes` added), and `SettingsChange.notifications` is a
   `NotificationPolicyChange` that names only the fields it changes; muting an agent waits for the person.
@@ -208,8 +214,8 @@ each release.
   by its sub-agents, or `state="ended"` for the history, newest first —, `bb.agents.instance(id)` and
   `bb.agents.coverage()` (owner only: each coding agent kind and whether Blackbox's hooks are in it). New records
   `AgentInstance` and `AgentCoverage`; neither carries a prompt's text, a process id, a full path or a sandbox
-  profile. Over HTTP, an agent is answered only about its own instance and the sub-agents it started (the agent client has
-  no `bb.agents`). Both test engines serve them.
+  profile. An agent's own client reads its own session the same way (`bb.agents.instances()`, `instance(id)`,
+  `actions(id)`): Blackbox answers it only about its own instance and the sub-agents it started. Both test engines serve them.
 - The agents screen's details: `bb.agents.instances()` takes the history's filters (`agent`, `project`, `since`,
   `until`, `outcome`) and, for the live view, `wait` with the page's `next_cursor` (a long-poll, at most 25 s);
   `bb.agents.actions(id)` is an instance's timeline (never a prompt's text), `bb.agents.profiles()` every agent home and

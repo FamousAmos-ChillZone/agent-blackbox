@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:c73902b9ce6840074ebeb7b8ba5787fb739fd12fd3551274889c63c2148b9c7f */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:705750c39d4424e48f8bedb79c82a0642aa0d8e2e745caf471cdb2d8a31d209b */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4135,8 +4135,7 @@ var FINDING_FIELDS = [
   ["project", () => ""],
   ["matched", () => ""],
   ["evidence", () => ""],
-  ["fields", () => {
-  }],
+  ["fields", () => ({})],
   ["key", () => ""],
   ["blocking", () => false],
   ["rank", () => 0],
@@ -4169,8 +4168,7 @@ function decodeVerdict(body) {
 }
 var CHECKREQUEST_FIELDS = [
   ["tool", null],
-  ["args", () => {
-  }],
+  ["args", () => ({})],
   ["cwd", () => ""],
   ["agent", () => null]
 ];
@@ -4450,7 +4448,8 @@ var EVENT_FIELDS = [
   ["ref", () => ""],
   ["summary", () => ""],
   ["gap_from", () => null],
-  ["gap_to", () => null]
+  ["gap_to", () => null],
+  ["outcome", () => ""]
 ];
 function decodeEvent(body) {
   return decodeWith(body, "Event", EVENT_FIELDS);
@@ -4483,8 +4482,7 @@ var ERRORBODY_FIELDS = [
   ["doc_url", () => ""],
   ["request_id", () => ""],
   ["retryable", () => false],
-  ["details", () => {
-  }],
+  ["details", () => ({})],
   ["param", () => ""]
 ];
 function decodeErrorBody(body) {
@@ -4516,8 +4514,7 @@ var SETTINGS_FIELDS = [
   ["record_prompt_text", () => false],
   ["history_days", () => 30],
   ["categories", () => [], decodeCategorySetting],
-  ["category_labels", () => {
-  }],
+  ["category_labels", () => ({})],
   ["protected_paths", () => []],
   ["default_protected_paths", () => []],
   ["discover", () => true],
@@ -5727,7 +5724,7 @@ var PUBLICLIST_FIELDS = [
   ["name", () => ""],
   ["names", () => 0],
   ["problem", () => ""],
-  ["refused", () => false],
+  ["refused", () => ""],
   ["copy_date", () => ""]
 ];
 function decodePublicList(body) {
@@ -5898,8 +5895,7 @@ var ENFORCERSTATUS_FIELDS = [
   ["cut_active", () => false],
   ["ssh_lockdown_active", () => false],
   ["remote_lock_active", () => false],
-  ["errors", () => {
-  }],
+  ["errors", () => ({})],
   ["pf_enabled", () => null],
   ["resolver_ok", () => null],
   ["cut_total", () => 0],
@@ -6517,7 +6513,7 @@ var ROUTES = [
   { method: "POST", path: "/api/v1/approvals/{id}/challenge", operation: "approvals.challenge", scopes: ["owner"], changes: true, mayHold: false, response: "ApprovalChallenge" },
   { method: "POST", path: "/api/v1/approvals/{id}/confirm", operation: "approvals.confirm", scopes: ["owner"], changes: true, mayHold: false, response: "Approval" },
   { method: "GET", path: "/api/v1/pairing", operation: "approvals.pairing", scopes: ["owner"], changes: false, mayHold: false, response: "Pairing" },
-  { method: "POST", path: "/api/v1/pairing", operation: "approvals.pair", scopes: ["owner"], changes: true, mayHold: false, response: "Pairing" },
+  { method: "POST", path: "/api/v1/pairing", operation: "approvals.pair", scopes: ["owner"], changes: true, mayHold: true, response: "Pairing" },
   { method: "GET", path: "/api/v1/permissions", operation: "permissions.list", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Permission" },
   { method: "POST", path: "/api/v1/permissions", operation: "permissions.set", scopes: ["owner"], changes: true, mayHold: true, response: "Permission" },
   { method: "GET", path: "/api/v1/permissions/catalogue", operation: "permissions.catalogue", scopes: ["owner"], changes: false, mayHold: false, response: "PermissionCatalogue" },
@@ -6608,8 +6604,8 @@ var ROUTES = [
   { method: "POST", path: "/api/v1/settings/prompt-text/delete", operation: "settings.delete_prompt_text", scopes: ["owner"], changes: true, mayHold: false, response: "PromptTextDeleted" },
   { method: "GET", path: "/api/v1/settings/history/export", operation: "settings.export_history", scopes: ["owner"], changes: false, mayHold: false, response: "ExportedInstance" },
   { method: "GET", path: "/api/v1/notifications/feed", operation: "notifications.feed", scopes: ["owner"], changes: false, mayHold: false, response: "NotificationFeed" },
-  { method: "POST", path: "/api/v1/notifications/lease", operation: "notifications.lease", scopes: ["owner"], changes: true, mayHold: false, response: "NotificationLease" },
-  { method: "POST", path: "/api/v1/notifications/delivered", operation: "notifications.delivered", scopes: ["owner"], changes: true, mayHold: false, response: "DeliveredCursor" },
+  { method: "POST", path: "/api/v1/notifications/lease", operation: "notifications.lease", scopes: ["owner"], changes: true, mayHold: true, response: "NotificationLease" },
+  { method: "POST", path: "/api/v1/notifications/delivered", operation: "notifications.delivered", scopes: ["owner"], changes: true, mayHold: true, response: "DeliveredCursor" },
   { method: "GET", path: "/api/v1/notifications/notifier", operation: "notifications.notifier", scopes: ["owner"], changes: false, mayHold: false, response: "NotifierState" },
   { method: "POST", path: "/api/v1/notifications/test", operation: "notifications.test", scopes: ["owner"], changes: true, mayHold: false, response: "NotificationTest" },
   { method: "POST", path: "/api/v1/notifications/allow", operation: "notifications.allow", scopes: ["owner"], changes: true, mayHold: false, response: "NotifierState" }
@@ -6915,10 +6911,7 @@ var Approvals = class extends Namespace {
     return this.change(op("approvals.pair"), { key: String(key), proof: String(options2.proof ?? "") });
   }
 };
-var Agents = class extends Namespace {
-  list() {
-    return this.fetchPage(op("agents.list"));
-  }
+var OwnAgents = class extends Namespace {
   /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
   instances(options2 = {}) {
     return this.fetchPage(op("agents.instances"), {
@@ -6934,6 +6927,18 @@ var Agents = class extends Namespace {
       kind: options2.kind
     });
   }
+  instance(id) {
+    return this.fetchOne(op("agents.instance", id));
+  }
+  /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
+  actions(id, options2 = {}) {
+    return this.fetchPage(op("agents.instance_actions", id), { limit: options2.limit ?? 50, cursor: options2.cursor });
+  }
+};
+var Agents = class extends OwnAgents {
+  list() {
+    return this.fetchPage(op("agents.list"));
+  }
   /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
   profile(agent, home, project) {
     return this.fetchOne(op("agents.profile"), { agent, home, project });
@@ -6942,10 +6947,6 @@ var Agents = class extends Namespace {
   historyFacets(kind = "session") {
     return this.fetchOne(op("agents.history_facets"), { kind });
   }
-  /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
-  actions(id, options2 = {}) {
-    return this.fetchPage(op("agents.instance_actions", id), { limit: options2.limit ?? 50, cursor: options2.cursor });
-  }
   /** Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running. */
   profiles() {
     return this.fetchPage(op("agents.profiles"));
@@ -6953,9 +6954,6 @@ var Agents = class extends Namespace {
   /** One process: whose agent session it is, its program, its code signer and its sandbox. */
   process(pid) {
     return this.fetchOne(op("agents.process", Math.trunc(pid)));
-  }
-  instance(id) {
-    return this.fetchOne(op("agents.instance", id));
   }
   /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
   coverage() {
@@ -7210,18 +7208,21 @@ var Shields = class extends Namespace {
 };
 var Notifications = class extends Namespace {
   /** The notices after `since` (default: after the delivered cursor, what nobody has shown yet), oldest first, at most
-   * `limit`; with `waitSeconds` (at most 25), the engine answers once one arrives or the time is up. */
+   * `limit`; with `wait` seconds (at most 25), the engine answers once one arrives or the time is up. */
   feed(options2 = {}) {
-    return this.fetchOne(op("notifications.feed"), { since: options2.since, limit: options2.limit ?? 100, wait: options2.waitSeconds || void 0 });
+    return this.fetchOne(op("notifications.feed"), { since: options2.since, limit: options2.limit ?? 100, wait: options2.wait || void 0 });
   }
   /** `holder` (this app's name) shows the notifications for `seconds` (at most 120; 0 gives the lease up): the plugin's
-   * own notifier is silent meanwhile. A later claim by another app takes the lease over. */
+   * own notifier is silent meanwhile. A later claim by another app takes the lease over. The first claim waits for the
+   * person (`Change.approval`) unless this is the companion app they paired; once they confirmed it, this process renews
+   * at once. While it waits, Blackbox goes on showing the notifications. */
   lease(holder, seconds) {
-    return this.post(op("notifications.lease"), { holder, seconds });
+    return this.change(op("notifications.lease"), { holder, seconds });
   }
-  /** The feed is shown up to `seq`; the cursor moves forward only, never past the feed's top. */
+  /** The feed is shown up to `seq`; the cursor moves forward only, never past the feed's top. From a program that may not
+   * show the notifications, passing one nobody has shown waits for the person. */
   markDelivered(seq) {
-    return this.post(op("notifications.delivered"), { seq });
+    return this.change(op("notifications.delivered"), { seq });
   }
   notifier() {
     return this.fetchOne(op("notifications.notifier"));
@@ -7359,6 +7360,8 @@ var Subscription = class {
   handler;
   gaps = [];
   done;
+  /** The error that ended the subscription, or `null` while it runs or after `cancel()`. */
+  error = null;
   constructor(stream, kind, handler) {
     this.stream = stream;
     this.kind = kind;
@@ -7372,17 +7375,24 @@ var Subscription = class {
     this.stream.close();
   }
   async run() {
-    for await (const event of this.stream) {
-      if (this.kind === event.kind || this.kind === "*") {
-        try {
-          await this.handler(event);
-        } catch (error) {
-          console.error(`blackbox: an events handler failed on ${event.kind} ${event.cursor}:`, error);
-        }
-      } else if (event.kind === "gap") {
-        this.gaps.push(event);
-        console.warn(`blackbox: events from ${event.gap_from} to ${event.gap_to} can no longer be read`);
+    try {
+      for await (const event of this.stream)
+        await this.deliver(event);
+    } catch (error) {
+      this.error = error instanceof Error ? error : new Error(String(error));
+      console.warn(`blackbox: the events subscription for "${this.kind}" ended at ${this.cursor ?? "the start"}:`, this.error);
+    }
+  }
+  async deliver(event) {
+    if (this.kind === event.kind || this.kind === "*") {
+      try {
+        await this.handler(event);
+      } catch (error) {
+        console.error(`blackbox: an events handler failed on ${event.kind} ${event.cursor}:`, error);
       }
+    } else if (event.kind === "gap") {
+      this.gaps.push(event);
+      console.warn(`blackbox: events from ${event.gap_from} to ${event.gap_to} can no longer be read`);
     }
   }
 };
@@ -7737,14 +7747,20 @@ var AgentClient = class {
   events;
   permissions;
   threats;
+  /** Its own session (an agent's client); the person's client narrows it to every session (`ns.Agents`). */
+  agents;
   #link;
   /** @internal Build it with `connect()`. */
   constructor(link) {
     this.#link = link;
     this.findings = new Findings(this);
     this.events = new Events(this);
+    this.agents = this.makeAgents();
     this.permissions = this.makePermissions();
     this.threats = this.makeThreats();
+  }
+  makeAgents() {
+    return new OwnAgents(this);
   }
   makePermissions() {
     return new AgentPermissions(this);
@@ -7894,7 +7910,6 @@ var AgentClient = class {
 var Client = class extends AgentClient {
   settings;
   approvals;
-  agents;
   shields;
   jobs;
   protection;
@@ -7906,13 +7921,15 @@ var Client = class extends AgentClient {
     super(link);
     this.settings = new Settings(this);
     this.approvals = new Approvals(this);
-    this.agents = new Agents(this);
     this.shields = new Shields(this);
     this.jobs = new Jobs(this);
     this.protection = new Protection(this);
     this.notifications = new Notifications(this);
     this.activity = new Activity(this);
     this.overview = new Overview(this);
+  }
+  makeAgents() {
+    return new Agents(this);
   }
   makePermissions() {
     return new Permissions(this);

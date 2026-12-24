@@ -65,7 +65,7 @@ const FINDING_FIELDS: readonly Field[] = [
   ["project", () => ""],
   ["matched", () => ""],
   ["evidence", () => ""],
-  ["fields", () => {}],
+  ["fields", () => ({})],
   ["key", () => ""],
   ["blocking", () => false],
   ["rank", () => 0],
@@ -102,7 +102,7 @@ export function decodeVerdict(body: unknown): m.Verdict {
 
 const CHECKREQUEST_FIELDS: readonly Field[] = [
   ["tool", null],
-  ["args", () => {}],
+  ["args", () => ({})],
   ["cwd", () => ""],
   ["agent", () => null],
 ];
@@ -437,6 +437,7 @@ const EVENT_FIELDS: readonly Field[] = [
   ["summary", () => ""],
   ["gap_from", () => null],
   ["gap_to", () => null],
+  ["outcome", () => ""],
 ];
 
 export function decodeEvent(body: unknown): m.Event {
@@ -475,7 +476,7 @@ const ERRORBODY_FIELDS: readonly Field[] = [
   ["doc_url", () => ""],
   ["request_id", () => ""],
   ["retryable", () => false],
-  ["details", () => {}],
+  ["details", () => ({})],
   ["param", () => ""],
 ];
 
@@ -513,7 +514,7 @@ const SETTINGS_FIELDS: readonly Field[] = [
   ["record_prompt_text", () => false],
   ["history_days", () => 30],
   ["categories", () => [], decodeCategorySetting],
-  ["category_labels", () => {}],
+  ["category_labels", () => ({})],
   ["protected_paths", () => []],
   ["default_protected_paths", () => []],
   ["discover", () => true],
@@ -1929,7 +1930,7 @@ const PUBLICLIST_FIELDS: readonly Field[] = [
   ["name", () => ""],
   ["names", () => 0],
   ["problem", () => ""],
-  ["refused", () => false],
+  ["refused", () => ""],
   ["copy_date", () => ""],
 ];
 
@@ -2134,7 +2135,7 @@ const ENFORCERSTATUS_FIELDS: readonly Field[] = [
   ["cut_active", () => false],
   ["ssh_lockdown_active", () => false],
   ["remote_lock_active", () => false],
-  ["errors", () => {}],
+  ["errors", () => ({})],
   ["pf_enabled", () => null],
   ["resolver_ok", () => null],
   ["cut_total", () => 0],

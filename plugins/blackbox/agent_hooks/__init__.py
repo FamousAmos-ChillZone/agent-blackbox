@@ -98,7 +98,8 @@ RUNNER_LOOKUPS = LOOKUP_SOURCES   # the runner's own definition (protect.identit
 
 
 def install_runner() -> Path:
-    """The ONE writer of the runner's folder (every hooked install, the engine's look): the runner, its siblings, this OS's lookup, judge-here."""
+    """The runner, its siblings, this OS's lookup and judge-here, in the runner's folder (every hooked install, the engine's
+    look); :func:`_python` writes the launcher there. Every write lands by rename: a hook may be starting (LES-167)."""
     folder, lookup = constants.blackbox_home() / "agent-hooks", RUNNER_LOOKUPS.get(sys.platform)
     narrow_mode(folder, runner_record.FOLDER_MODE, make=True)
     for source_name, name in [(name, name) for name in RUNNER_FILES] + ([(lookup, LOOKUP_FILE)] if lookup else []):
@@ -148,9 +149,8 @@ def _python() -> Path:
         "exit 0   # no Python left: the agent goes on (fail-open), and the next hook watch says so\n"
     )
     if not target.exists() or target.read_text(encoding="utf-8-sig") != text:
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
-        target.chmod(0o755)
+        atomic_write(target, text, mode=runner_record.LAUNCHER_MODE)   # by rename: a shell running the old one reads it to its end
+    narrow_mode(target, runner_record.LAUNCHER_MODE)
     return target
 
 
@@ -232,7 +232,7 @@ def _report_unchecked() -> list[dict[str, Any]]:
 def keep_hooks() -> list[dict[str, Any]]:
     """The hook watch, one look (a few small files per agent): Blackbox's hook gone or changed since it was installed is a
     HIGH finding, put back where the path is safe (``protect.hook_watch``; a file not Blackbox's in its place is moved aside).
-    A hook older than this watch is adopted; an agent removed from this machine is forgotten. One ``{kind, restored, lost}`` per change."""
+    A hook older than this watch is adopted; an agent removed is forgotten. One ``{kind, restored, lost}`` per change (a cut-off wait too)."""
     if (constants.blackbox_home() / "agent-hooks" / JUDGE_HERE_FILE).exists():
         _write_judge_here()   # a changed payload limit reaches the runner within one look (it rewrites only a change)
     state = read_state()["agents"]
@@ -255,14 +255,14 @@ def keep_hooks() -> list[dict[str, Any]]:
                 if now:
                     hook_watch.remember(key, now)   # adopted: installed by a Blackbox before this watch
                 continue
-            lost = hook_watch.changed(key, now)
+            lost = hook_watch.changed(key, now) or hook_watch.cut_off(variant, _home())   # a cut-off wait: not in the fingerprint
             if not lost:
                 continue
             restored, moved = False, []
             if hook_watch.safe(_home(), lost):
                 moved = hook_watch.quarantine(lost)
                 restored = install(variant).ok and not hook_watch.changed(key, hook_watch.fingerprint(
-                    variant, _home(), _editor(variant).installed_commands(variant, _home())))
+                    variant, _home(), _editor(variant).installed_commands(variant, _home()))) and not hook_watch.cut_off(variant, _home())
             if not restored:
                 hook_watch.remember(key, now)   # said once; the next change is new again
             still = tuple(foreign_hooks.still_loaded(host, _home()))

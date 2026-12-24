@@ -112,7 +112,8 @@ class Registrar:
     def add_v1(self, addition: V1Addition) -> None:
         """An endpoint served on the engine's v1 API (:mod:`.v1_additions`): refused here (ValueError / TypeError, so
         the add-on contributes nothing) when it is wrong on its own, repeats one, or clashes with a write this add-on
-        already extends the shield with; a clash with another's write keeps it off v1 (:func:`additions_of`)."""
+        already extends the shield with; a clash with another's write, or the same addition from another add-on,
+        keeps it off v1 (:func:`additions_of`)."""
         checked(addition)
         if any((had.shield_id, had.method, had.name) == (addition.shield_id, addition.method, addition.name)
                for had in self.additions):
@@ -213,26 +214,40 @@ def route_registrars() -> list[Callable[[Any], None]]:
     return [routes for registrar in _state["registrars"] for routes in registrar.routes]
 
 
+def _keep_problem(reason: str) -> None:
+    if reason not in _state["problems"]:
+        logger.warning("blackbox: %s", reason)
+        _state["problems"].append(reason)
+
+
+def _registered(shield_id: str) -> list[tuple[str, V1Addition]]:
+    """(the add-on package, the addition) for each v1 addition of *shield_id* that ONE add-on registers. WHY a write
+    or read two add-ons register is served by neither (fail closed, BE1): the engine would run one add-on's handler
+    under the other's judge (or under none), and which one owns it can not be decided fairly; its reason is kept."""
+    found = [(registrar.provider_package, addition) for registrar in _state["registrars"]
+             for addition in registrar.additions if addition.shield_id == shield_id]
+    owners: dict[tuple[str, str], list[str]] = {}
+    for package, addition in found:
+        owners.setdefault((addition.method, addition.name), []).append(package)
+    for (method, name), packages in owners.items():
+        if len(packages) > 1:
+            _keep_problem(f"v1 addition {shield_id}/{name} ({method}) is registered by more than one add-on "
+                          f"({', '.join(packages)}): none of them is served")
+    return [(package, addition) for package, addition in found if len(owners[(addition.method, addition.name)]) == 1]
+
+
 def additions_of(shield: Shield) -> list[tuple[str, V1Addition]]:
     """(the add-on package, the addition) for each v1 addition of the assembled *shield* that may be served; one that
-    clashes with the shield's writes (another's, or the core's) is left out and its reason kept (:func:`problems`)."""
+    two add-ons register (:func:`_registered`) or that clashes with the shield's writes (another's, or the core's) is
+    left out and its reason kept (:func:`problems`)."""
     served = []
-    for registrar in _state["registrars"]:
-        for addition in registrar.additions:
-            if addition.shield_id != shield.id:
-                continue
-            reason = clash(addition, shield.api)
-            if not reason:
-                served.append((registrar.provider_package, addition))
-            elif reason not in _state["problems"]:
-                logger.warning("blackbox: %s", reason)
-                _state["problems"].append(reason)
+    for package, addition in _registered(shield.id):
+        reason = clash(addition, shield.api)
+        if reason:
+            _keep_problem(reason)
+        else:
+            served.append((package, addition))
     return served
-
-
-def _additions(shield_id: str) -> list[V1Addition]:
-    return [addition for registrar in _state["registrars"] for addition in registrar.additions
-            if addition.shield_id == shield_id]
 
 
 def _merged_api(base: Optional[ShieldApi], extensions: list[ShieldExtension],
@@ -271,7 +286,7 @@ def _safe(call: Callable[..., Any], fallback: Any, what: str) -> Callable[..., A
 
 def apply(shield: Shield) -> Shield:
     """*shield* with every add-on extension of it applied (the shield itself when none)."""
-    extensions, additions = extensions_of(shield.id), tuple(_additions(shield.id))
+    extensions, additions = extensions_of(shield.id), tuple(addition for _package, addition in _registered(shield.id))
     if not extensions and not additions:
         return shield
     detectors = [shield.detect, *(_safe(ext.detect, [], f"{ext.provider} detect") for ext in extensions if ext.detect)]

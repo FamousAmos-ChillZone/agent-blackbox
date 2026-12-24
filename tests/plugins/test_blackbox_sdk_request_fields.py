@@ -8,7 +8,10 @@ Contracts, on a connection that records what each call sends:
   the Python client's ``settings.update`` sends ``auto_attach``, ``record_prompt_text`` and ``history_days``
   (``SettingsChange``; the TypeScript client passes the whole record);
 * a read that waits (``agents.instances``, ``notifications.feed``: a ``wait`` in its query) is sent with a timeout of
-  that wait plus the client's own, as the event stream's read already is; one that does not wait keeps the client's.
+  that wait plus the client's own, as the event stream's read already is; one that does not wait keeps the client's;
+* every long-poll read (each route the contract gives a ``wait`` parameter) takes that option as ``wait`` in both
+  clients, never another spelling (the TypeScript ``notifications.feed`` took ``waitSeconds``: review finding
+  TypeScript MUST 9).
 """
 
 from __future__ import annotations
@@ -19,7 +22,10 @@ import sys
 import types
 from pathlib import Path
 
+import pytest
 from _node_check import node
+
+from plugins.blackbox.engine import contract
 
 SDK = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "sdk"
 if str(SDK / "python") not in sys.path:
@@ -81,7 +87,7 @@ def test_the_typescript_client_sends_ports_and_row_and_waits_on_top_of_its_own_t
       await new Permissions(connection).acceptOpenPlace({{ row: "r-7" }});
       await new Agents(connection).instances({{ cursor: "7", wait: 20 }});
       await new Agents(connection).instances();
-      await new Notifications(connection).feed({{ waitSeconds: 20 }});
+      await new Notifications(connection).feed({{ wait: 20 }});
       console.log(JSON.stringify(sent));
     """
     sent = json.loads(subprocess.run([node(), "--input-type=module", "-e", script], capture_output=True,
@@ -120,7 +126,7 @@ def test_the_typescript_client_leaves_an_omitted_ports_out_keeps_its_timeout_and
       await new Permissions(connection).acceptOpenPlace("~/Shared");
       await new Agents(connection).instances({{ cursor: "7", wait: 0 }});
       await new Agents(connection).instances({{ cursor: "7" }});
-      await new Notifications(connection).feed({{ waitSeconds: 0 }});
+      await new Notifications(connection).feed({{ wait: 0 }});
       await new Notifications(connection).feed();
       console.log(JSON.stringify(sent));
     """
@@ -130,3 +136,38 @@ def test_the_typescript_client_leaves_an_omitted_ports_out_keeps_its_timeout_and
     assert "ports" not in permission
     assert place == {"path": "~/Shared"}
     assert [timeout for _path, _body, timeout in reads] == [None, None, None, None]
+
+
+# -- one spelling for a long-poll's wait (review, TypeScript MUST 9) --------------------------------------------------
+
+#: How the TypeScript client asks each long-poll operation to wait 20 seconds, with `wait` as Python spells it.
+TS_LONG_POLLS = {
+    "events.read": ('Events', "events.js", "read({ cursor: '7', wait: 20 })"),
+    "agents.instances": ('Agents', "namespaces.js", "instances({ cursor: '7', wait: 20 })"),
+    "notifications.feed": ('Notifications', "namespaces.js", "feed({ wait: 20 })"),
+}
+
+
+def test_every_long_poll_in_the_contract_has_a_typescript_call_here():
+    long_polls = {route.operation for route in contract.ROUTES if any(param.name == "wait" for param in route.params)}
+    assert long_polls == set(TS_LONG_POLLS)
+
+
+@pytest.mark.parametrize("operation", sorted(TS_LONG_POLLS))
+def test_every_typescript_long_poll_takes_its_wait_as_wait(operation):
+    name, module, call = TS_LONG_POLLS[operation]
+    script = f"""
+      const {{ {name} }} = await import({json.dumps((SDK / "typescript" / "dist" / module).as_uri())});
+      const sent = [];
+      const connection = {{ options: {{ timeoutMs: {int(CLIENT_TIMEOUT * 1000)} }},
+        request: async (method, path, options = {{}}) => {{
+          sent.push([options.query ?? null, options.timeoutMs ?? null]);
+          return {{ status: 200, body: {{ items: [], next_cursor: null }}, requestId: "r" }}; }} }};
+      await new {name}(connection).{call};
+      console.log(JSON.stringify(sent));
+    """
+    sent = json.loads(subprocess.run([node(), "--input-type=module", "-e", script], capture_output=True,
+                                     text=True, timeout=60, check=True).stdout)
+    [(query, timeout)] = sent
+    assert str((query or {}).get("wait")) in {"20", "20.0"}, query
+    assert timeout == 20_000 + int(CLIENT_TIMEOUT * 1000)

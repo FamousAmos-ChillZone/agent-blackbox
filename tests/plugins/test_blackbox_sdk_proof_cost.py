@@ -41,8 +41,8 @@ ROUNDS, WARMUP = 300, 20
 
 
 @pytest.fixture()
-def engine(tmp_path):
-    with real_engine(tmp_path) as home:
+def engine(tmp_path, request):
+    with real_engine(tmp_path, request) as home:
         yield home
 
 

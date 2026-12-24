@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Optional
 
+from ...kernel.query_values import page_offset
 from .. import models
 from ..verdicts import MAX_TOOL_CALL_ID
 
@@ -42,10 +43,11 @@ def entry(row: audit.ActivityRow) -> models.ActivityEntry:
 
 def recent(limit: int, cursor: Optional[str]) -> tuple[tuple[models.ActivityEntry, ...], Optional[str], int]:
     """A page of the trail, newest first: its entries, where the next page starts (None: none) and how many there are
-    in all. *cursor* is the offset a previous page answered ("" or anything not a number: the start)."""
+    in all. *cursor* is the offset a previous page answered ("" or None: the start; anything but ASCII digits raises
+    ``kernel.query_values.BadQueryValue``)."""
     from ... import audit
     limit = max(1, min(int(limit), MAX_PAGE))
-    offset = int(cursor) if cursor and cursor.isdigit() else 0
+    offset = page_offset(cursor)
     rows = audit.read_audit(limit=limit + 1, offset=offset)
     following = str(offset + limit) if len(rows) > limit else None
     return tuple(entry(audit.ActivityRow.of(row)) for row in rows[:limit]), following, audit.count_audit()

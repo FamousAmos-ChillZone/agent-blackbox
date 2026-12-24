@@ -23,6 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 
+from ...kernel.event_log import KINDS as EVENT_KINDS, OUTCOMES as EVENT_OUTCOMES
 from .choices import one_of
 from .notification_records import NotificationPolicy
 from .shield_records import (
@@ -150,12 +151,12 @@ class AskChoice:
 
 @dataclass(frozen=True)
 class Ask:
-    """An agent asked for a permission it does not have; the person answers it. ``detail`` is text the
-    person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to
-    suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none).
-    The OWNER's alone ("" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it
-    can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in and File Shield's sentence for
-    the person (``text``: "Codex in ~/shop wants to use Docker.", the host or item asked for quoted and capped)."""
+    """An agent asked for a permission it does not have; the person answers it. ``answers`` are the ones to offer,
+    ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept
+    to ("" when none). The OWNER's alone ("" for an agent reading or opening its own ask): the permission's ``name``
+    and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in, File
+    Shield's sentence for the person (``text``: "Codex in ~/shop wants to use Docker.", the host or item asked for
+    quoted and capped) and ``detail``, the text the person must read before answering."""
 
     id: str
     agent: str
@@ -280,13 +281,15 @@ class Event:
     ``gap_to`` can no longer be read — never a silent skip."""
 
     cursor: str
-    kind: str = one_of("finding", "verdict.blocked", "ask.waiting", "ask.answered", "approval.waiting",
-                       "approval.done", "shield.changed", "protection.changed", "health.changed", "gap")
+    kind: str = one_of(*EVENT_KINDS, "gap")   # exactly what the engine sends, and the reader's gap (BB-142)
     at: float = 0.0
     ref: str = ""
     summary: str = ""
     gap_from: Optional[str] = None
     gap_to: Optional[str] = None
+    #: How an ``ask.answered`` or ``approval.done`` closed ("" on every other kind): answered or expired; approved,
+    #: denied, expired or dropped.
+    outcome: str = one_of("", *sorted({name for names in EVENT_OUTCOMES.values() for name in names}), default="")
 
 
 @dataclass(frozen=True)

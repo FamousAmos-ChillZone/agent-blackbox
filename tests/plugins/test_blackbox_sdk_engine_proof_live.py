@@ -45,8 +45,8 @@ TS_CLIENT = (SDK / "typescript" / "dist" / "index.js").as_uri()
 
 
 @pytest.fixture(scope="module")
-def home(tmp_path_factory):
-    with real_engine(tmp_path_factory.mktemp("engine")) as engine_home:
+def home(tmp_path_factory, request):
+    with real_engine(tmp_path_factory.mktemp("engine"), request) as engine_home:
         yield engine_home
 
 

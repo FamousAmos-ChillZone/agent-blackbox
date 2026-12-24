@@ -37,7 +37,9 @@ SSH_VIEW = {"level": "strict", "effective_level": "strict", "levels": ["open", "
                           "approved": None, "program": "sshd"}],
             "freeze": FREEZE, "control": {"supported": True, "error": "", "in_effect": True, "fresh": True},
             "refused": None, "events": [{"ts": 3.0, "text": "A key logged in", "kind": "login", "severity": "info"}]}
-LISTS = [{"id": "urlhaus", "name": "URLhaus", "names": 1200, "problem": "", "refused": True, "copy_date": "2026-12-20"}]
+#: Why the shield did not take a list's newest download, in its own words (``blocklists.state``'s ``refused``).
+REFUSED_REASON = "it held 2000 names, fewer than 2500"
+LISTS = [{"id": "urlhaus", "name": "URLhaus", "names": 1200, "problem": "", "refused": REFUSED_REASON, "copy_date": "2026-12-20"}]
 REMOTE = {"watching": True, "sessions": [], "lock": False, "brute_force": {"enabled": True, "failures": 5,
                                                                             "window_minutes": 10, "block_minutes": 60},
           "blocked": [{"ip": "203.0.113.9", "reason": "failed logins", "until": 0, "at": 2.0}],

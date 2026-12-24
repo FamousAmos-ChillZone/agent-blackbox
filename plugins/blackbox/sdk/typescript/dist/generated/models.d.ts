@@ -62,7 +62,7 @@ export interface AskChoice {
     choice: "once" | "agent" | "all" | "deny" | (string & {});
     label?: string;
 }
-/** An agent asked for a permission it does not have; the person answers it. ``detail`` is text the person must read before answering (empty for most). ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none). The OWNER's alone ("" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in and File Shield's sentence for the person (``text``: "Codex in ~/shop wants to use Docker.", the host or item asked for quoted and capped). */
+/** An agent asked for a permission it does not have; the person answers it. ``answers`` are the ones to offer, ``default`` the one to suggest, and ``project_choice`` the project a lasting allow (``agent``, ``all``) may be kept to ("" when none). The OWNER's alone ("" for an agent reading or opening its own ask): the permission's ``name`` and what allowing it can ``cost``, the asker's product name (``agent_name``), the ``project`` it asked in, File Shield's sentence for the person (``text``: "Codex in ~/shop wants to use Docker.", the host or item asked for quoted and capped) and ``detail``, the text the person must read before answering. */
 export interface Ask {
     id: string;
     agent: string;
@@ -274,12 +274,13 @@ export interface NotificationPolicy {
 /** One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip. */
 export interface Event {
     cursor: string;
-    kind: "finding" | "verdict.blocked" | "ask.waiting" | "ask.answered" | "approval.waiting" | "approval.done" | "shield.changed" | "protection.changed" | "health.changed" | "gap" | (string & {});
+    kind: "finding" | "ask.waiting" | "ask.answered" | "approval.waiting" | "approval.done" | "gap" | (string & {});
     at?: number;
     ref?: string;
     summary?: string;
     gap_from?: string | null;
     gap_to?: string | null;
+    outcome?: "" | "answered" | "approved" | "denied" | "dropped" | "expired" | (string & {});
 }
 /** A long call (a sync, a rescan) running in the engine; ask it again by ``id`` until it is done. *progress*: how far it is, 0 to 1 (None while it can not tell); *message*: what it is doing now, in words ("" none). */
 export interface Job {
@@ -1330,13 +1331,13 @@ export interface NetworkTraffic {
     apps?: readonly AppTraffic[];
     threats?: number;
 }
-/** One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), whether its new size is ``refused`` until the person accepts it, and the date of the copy in use. */
+/** One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), ``refused``: why its newest download was not taken, beside the copy in use ("" none; a new size the person may accept), and the date of the copy in use. */
 export interface PublicList {
     id: string;
     name?: string;
     names?: number;
     problem?: string;
-    refused?: boolean;
+    refused?: string;
     copy_date?: string;
 }
 /** The automatic block of addresses that fail to log in: on or off, after how many failures within how many minutes, for how many minutes. */
@@ -1351,7 +1352,7 @@ export interface AutoBlock {
     in_force?: boolean;
     because?: string;
 }
-/** One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked). */
+/** One address blocked from logging in: which, why, and until when (seconds since the epoch: every block has an end). */
 export interface BlockedAddress {
     ip: string;
     reason?: string;

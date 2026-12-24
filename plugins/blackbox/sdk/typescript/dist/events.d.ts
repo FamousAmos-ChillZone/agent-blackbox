@@ -4,7 +4,7 @@
  *
  *   const stream = bb.events.stream({ cursor: saved });
  *   for await (const event of stream) { handle(event); saved = stream.cursor; }   // stream.close() ends it
- *   const sub = bb.events.on("finding", (event) => console.log(event.ref));        // sub.cursor, sub.gaps, sub.cancel()
+ *   const sub = bb.events.on("finding", (event) => console.log(event.ref));        // sub.cursor, sub.gaps, sub.error, sub.cancel()
  *   await bb.events.read({ cursor: "now" });                                       // one page; "now": only what comes next
  *
  * A cursor is `<epoch>.<seq>`. When events behind it can no longer be read (trimmed, or the log was reset),
@@ -39,17 +39,25 @@ export declare class EventStream implements AsyncIterable<m.Event> {
     [Symbol.asyncIterator](): AsyncIterator<m.Event>;
 }
 /** Events of one kind handed to a function. A gap goes to the handler when it listens to "gap" or "*";
- * otherwise it is kept in `gaps` and warned about — never dropped. */
+ * otherwise it is kept in `gaps` and warned about — never dropped.
+ *
+ * A stream error that is not "the engine is away" (the key refused, an engine too old, an event that can not be
+ * decoded) ends the subscription only: it is kept in `error`, warned about once, and `done` still resolves.
+ * WHY: nothing has to await `done`, and Node exits on an unhandled rejection, so a rejecting `done` would let one
+ * subscription stop the app that made it (the Python client's thread logs and ends the same way). */
 export declare class Subscription {
     private readonly stream;
     readonly kind: string;
     private readonly handler;
     readonly gaps: m.Event[];
     readonly done: Promise<void>;
+    /** The error that ended the subscription, or `null` while it runs or after `cancel()`. */
+    error: Error | null;
     constructor(stream: EventStream, kind: string, handler: (event: m.Event) => unknown);
     get cursor(): string | null;
     cancel(): void;
     private run;
+    private deliver;
 }
 export declare class Events {
     private readonly c;

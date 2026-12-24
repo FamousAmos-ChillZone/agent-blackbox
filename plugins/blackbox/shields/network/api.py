@@ -53,7 +53,7 @@ from typing import Any, Callable, Mapping
 
 from .. import extensions
 from ..shield_api import ShieldApi, ShieldApiError, ShieldContext
-from . import helper, mode as mode_module, monitor, system, system_api
+from . import alert_words, helper, mode as mode_module, monitor, system, system_api
 from .incident import api as incident_api
 from .ssh_access import api as ssh_api
 from .. import helper_link
@@ -92,7 +92,9 @@ def malicious_ips(context: ShieldContext) -> frozenset[str]:
 def alerts(limit: int = MAX_ALERTS) -> list[dict[str, Any]]:
     """The shield's latest alerts — SSH and login files, remote access, the system watch — newest first."""
     merged = watch.alerts(limit) + remote_access.alerts(limit) + system_alerts.alerts(limit)
-    return sorted(merged, key=lambda alert: -float(alert["ts"]))[:limit]
+    # Each row carries its headline (``title``), the words the person's notification shows for it: lock-screen safe.
+    return [{**alert, "title": alert_words.headline(alert)[0]}
+            for alert in sorted(merged, key=lambda alert: -float(alert["ts"]))[:limit]]
 
 
 def _syncing(context: ShieldContext) -> bool:
