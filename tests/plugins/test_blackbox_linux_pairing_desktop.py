@@ -415,7 +415,7 @@ def library_folders(browser):
 
 def test_the_snaps_own_library_path_is_the_packages(library_folders):
     assert _judged(library_folders, SNAP_LIBRARY_PATH, "LD_LIBRARY_PATH")
-    assert _judged(library_folders, "/snap/firefox/9383/usr/lib/not-there", "LD_LIBRARY_PATH"), "a missing folder on read-only squashfs"
+    assert _judged(library_folders, "/snap/firefox/9383/usr/lib/aarch64-linux-gnu/vdpau", "LD_LIBRARY_PATH"), "a missing library folder on read-only squashfs"
 
 
 @pytest.mark.parametrize("value", [
@@ -463,3 +463,25 @@ def test_pairing_reads_a_library_path_as_injection_but_not_the_snaps_own(library
     assert asker.automation_of([1600], command) == ""
     carried["LD_LIBRARY_PATH"] = "/home/person/.local/lib"
     assert asker.automation_of([1600], command) == "LD_LIBRARY_PATH"
+
+
+# --- Only what snap launchers set (review: a known-safe list, LES-238) -----------------------------------------
+
+
+def test_another_library_of_the_snap_as_a_preload_refuses(browser):
+    """Any root-owned library in the package is not what its launcher preloads: only the names snap launchers set
+    (bindtextdomain.so) are the package's own."""
+    other = browser / "1600" / "root" / "snap/firefox/9383/usr/lib/firefox/libxul.so"
+    other.parent.mkdir(parents=True)
+    other.write_bytes(b"\x7fELF")
+    assert not _judged(browser, "/snap/firefox/9383/usr/lib/firefox/libxul.so")
+    assert not _judged(browser, SNAP_PRELOAD + ":/snap/firefox/9383/usr/lib/firefox/libxul.so")
+
+
+@pytest.mark.parametrize("entry", ["/snap/firefox/9383/usr/share", "/snap/firefox/9383/usr/lib/firefox", "/snap/firefox/9383/bin",
+                                   "/snap/firefox/9383/gnome-platform/usr/share/x86_64-linux-gnu"])
+def test_a_snap_folder_that_is_no_library_folder_refuses(library_folders, entry):
+    """Only the library folders snap launchers name (usr/lib, its multiarch folder and the few under it, in the
+    snap or a content snap mounted in it) are the package's own."""
+    (library_folders / "1600" / "root" / entry.lstrip("/")).mkdir(parents=True, exist_ok=True)
+    assert not _judged(library_folders, SNAP_LIBRARY_PATH + ":" + entry, "LD_LIBRARY_PATH"), entry

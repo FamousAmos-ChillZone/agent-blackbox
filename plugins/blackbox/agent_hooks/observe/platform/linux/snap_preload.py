@@ -12,7 +12,9 @@ and each condition is held by root or the kernel:
 * the process runs in this program's own user namespace, so no mount it sees was made by the person
   (an agent's ``unshare -rm`` could bind its own library over a snap path; it would run in another one);
 * the program it runs is ``/snap/<name>/<revision>/…``, and every entry is a path under exactly that
-  folder: no ``..``, no other variable than ``$LIB`` (which ld.so fills in with its own library folder);
+  folder: no ``..``, no other variable than ``$LIB`` (which ld.so fills in with its own library folder),
+  naming a library snap launchers set (:data:`SNAP_LAUNCHER_PRELOADS`: a known-safe list, never "any root-owned
+  library of the package", LES-238);
 * every file an entry can name, looked up in the process's own root, is a regular file owned by root,
   reached with no symbolic link, on a mount the process sees as a read-only squashfs (snapd's packages,
   and the content snaps snapd mounts under a snap's folder);
@@ -25,7 +27,8 @@ the caller can set, so it is never accepted; nor is ``LD_AUDIT``.
 system's, so it is injection too, and the snap's launcher sets it on every start (the snap's own library
 folders, and snapd's ``/var/lib/snapd/lib/gl`` and kin for the host's graphics drivers). It is the package's
 own only when the browser is a snap in this user namespace (as above) and every entry is a folder either
-under the snap's own folder on a read-only squashfs mount, or one of :data:`SNAPD_LIBRARY_FOLDERS` reached
+one of the library folders snap launchers name under the snap's own folder (``usr/lib`` and its multiarch
+folders, in the snap or a content snap mounted in it: :data:`_SNAP_LIBRARY_FOLDER`) on a read-only squashfs mount, or one of :data:`SNAPD_LIBRARY_FOLDERS` reached
 through folders that are all root's and writable by no one else; an empty entry (ld.so reads it as the
 working folder), a relative one, ``..`` or any ``$`` refuses. A folder that is not there can not be made by
 the person in either place, so it is no way in.
@@ -54,6 +57,16 @@ _MULTIARCH = {"x86_64": "x86_64-linux-gnu", "aarch64": "aarch64-linux-gnu", "arm
 _LIB_FOLDERS = tuple(folder for folder in (f"lib/{_MULTIARCH.get(host.machine(), '')}", "lib64", "lib") if not folder.endswith("/"))
 #: Who owns a package's files (root: snapd). A test that builds a fake package names its own uid.
 PACKAGE_OWNER = 0
+#: The only libraries a snap's launcher preloads (seen live: Firefox's snap, revisions 9383 and 9387, through its
+#: GNOME platform). WHY a list of names (review, LES-238): every root-owned library in a package is root's, but
+#: only these are what a launcher sets; any other preloaded library of the package refuses, as it would anywhere.
+SNAP_LAUNCHER_PRELOADS = frozenset({"bindtextdomain.so"})
+#: The library folders a snap's launcher puts in LD_LIBRARY_PATH, relative to the snap's folder (seen live, rev
+#: 9387): ``usr/lib`` of the snap itself, of a content snap mounted in it (``gnome-platform``) or of its graphics
+#: one (``gpu-2604/mesa-2604``), then optionally a multiarch folder and one of a few folders under it.
+_SNAP_LIBRARY_FOLDER = re.compile(r"^(?:(?:gnome-platform|gpu-\d+/mesa-\d+)/)?usr/lib"
+                                  r"(?:/(?:x86_64|aarch64|i386|arm|powerpc64le|s390x|riscv64)-linux-gnu[a-z]*"
+                                  r"(?:/(?:dri|vdpau|libunity|pulseaudio|libproxy))?)?/?$")
 #: The filesystem snapd's packages are mounted from.
 SNAP_FILESYSTEM = "squashfs"
 #: The most bytes of one process's mount table read (a desktop's is tens of KiB).
@@ -150,7 +163,7 @@ def _library_path(value: str, folder: str, mounts: list[tuple[str, str, set[str]
         if entry.rstrip("/") in SNAPD_LIBRARY_FOLDERS:
             owned = _held_by_root(root, entry)
         else:
-            in_the_snap = entry.startswith(folder) or entry.rstrip("/") + "/" == folder
+            in_the_snap = entry.startswith(folder) and bool(_SNAP_LIBRARY_FOLDER.match(entry[len(folder):]))
             owned = in_the_snap and _read_only_package(entry.rstrip("/"), mounts) and _root_folder(root, entry) is not False
         if not owned:
             return False
@@ -193,7 +206,7 @@ def package_preload(pid: int, name: str, value: str, proc_root: str = PROC_ROOT)
     present = False
     for entry in entries:
         paths = _expansions(entry)
-        if not paths or not entry.startswith(folder) or ".." in entry.split("/"):
+        if not paths or not entry.startswith(folder) or ".." in entry.split("/") or os.path.basename(entry) not in SNAP_LAUNCHER_PRELOADS:
             return False
         for path in paths:
             found = _root_file(root, path)
@@ -203,4 +216,4 @@ def package_preload(pid: int, name: str, value: str, proc_root: str = PROC_ROOT)
     return present
 
 
-__all__ = ["LIBRARY_PATH", "PACKAGE_OWNER", "PRELOAD", "SNAPD_LIBRARY_FOLDERS", "SNAP_FILESYSTEM", "package_preload"]
+__all__ = ["LIBRARY_PATH", "PACKAGE_OWNER", "PRELOAD", "SNAPD_LIBRARY_FOLDERS", "SNAP_FILESYSTEM", "SNAP_LAUNCHER_PRELOADS", "package_preload"]
