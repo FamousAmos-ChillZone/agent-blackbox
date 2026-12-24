@@ -18,6 +18,9 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- `bb.shields.network.address(ip)` (both clients; `GET /api/v1/shields/network-shield/address`, owner only): what
+  this machine knows of an address, the name DNS Shield saw it looked up as and when, in the shape the old
+  `address?ip=` read gave.
 - **Breaking:** `SandboxAgent.protection` (`bb.shields.files.sandbox()`) is the level its contract names, `sandboxed`,
   `shells` or `hooks`, where it carried the words ("sandboxed (kernel-enforced)", …). The words are now
   `protection_label`: show those, and branch on `protection`.

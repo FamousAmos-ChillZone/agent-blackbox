@@ -1526,6 +1526,17 @@ const AGENTSTOP_FIELDS = [
 export function decodeAgentStop(body) {
     return decodeWith(body, "AgentStop", AGENTSTOP_FIELDS);
 }
+const ADDRESSINFO_FIELDS = [
+    ["ip", null],
+    ["domain", () => ""],
+    ["seen_at", () => null],
+    ["source", () => ""],
+    ["country", () => "unknown"],
+    ["network", () => "unknown"],
+];
+export function decodeAddressInfo(body) {
+    return decodeWith(body, "AddressInfo", ADDRESSINFO_FIELDS);
+}
 const DISKUSE_FIELDS = [
     ["mount", null],
     ["percent", () => 0.0],
@@ -2351,6 +2362,7 @@ export const DECODERS = {
     FolderClear: decodeFolderClear,
     OpenPlaceChange: decodeOpenPlaceChange,
     AgentStop: decodeAgentStop,
+    AddressInfo: decodeAddressInfo,
     DiskUse: decodeDiskUse,
     MemoryUse: decodeMemoryUse,
     NetworkInterface: decodeNetworkInterface,

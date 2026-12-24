@@ -176,7 +176,7 @@ def enforcer_counts() -> EnforcerCounts:
 #: The Network Shield page's own endpoints (engine SDK A4, §20): what the engine's v1 ``shields.network.*`` read and
 #: write. Every other Network Shield endpoint (the helper's signed plans and reports, the companion app's) is not one.
 NETWORK_READS = frozenset({"system", "connections", "ssh-access", "lists", "remote-access", "overview", "blocks",
-                           "exposure", "posture"})
+                           "exposure", "posture", "address"})
 NETWORK_WRITES = frozenset({"ssh-settings", "ssh-key-approve", "ssh-key-unapprove", "ssh-key-remove", "freeze",
                             "unfreeze", "list-accept-size", "remote-settings", "unblock-address", "end-session",
                             "block-address", "posture-fix", "posture-refresh", "tamper-guard"})

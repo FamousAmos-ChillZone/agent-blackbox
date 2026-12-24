@@ -47,6 +47,19 @@ Refuse an address inbound for *minutes* (5 to 10080; 60 when not given): applies
 | `ip` | text | yes |
 | `minutes` | whole number | no |
 
+## AddressInfo
+
+What this machine knows of one address it talks to: the name DNS Shield saw it looked up as (``domain``, "" when no lookup named it), when (``seen_at``, None when never), where that came from (``source``: "dns-shield" or ""), and its ``country`` and ``network``: always "unknown" (no source, and asking an outside service would tell it which addresses this machine talks to).
+
+| Field | Type | Always there |
+|---|---|---|
+| `country` | text | no |
+| `domain` | text | no |
+| `ip` | text | yes |
+| `network` | text | no |
+| `seen_at` | number or null | no |
+| `source` | text | no |
+
 ## AddressUnblock
 
 Unblock one address (that waits for the person).

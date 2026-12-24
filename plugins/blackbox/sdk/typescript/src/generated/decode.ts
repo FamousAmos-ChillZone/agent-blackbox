@@ -1796,6 +1796,19 @@ export function decodeAgentStop(body: unknown): m.AgentStop {
   return decodeWith(body, "AgentStop", AGENTSTOP_FIELDS) as unknown as m.AgentStop;
 }
 
+const ADDRESSINFO_FIELDS: readonly Field[] = [
+  ["ip", null],
+  ["domain", () => ""],
+  ["seen_at", () => null],
+  ["source", () => ""],
+  ["country", () => "unknown"],
+  ["network", () => "unknown"],
+];
+
+export function decodeAddressInfo(body: unknown): m.AddressInfo {
+  return decodeWith(body, "AddressInfo", ADDRESSINFO_FIELDS) as unknown as m.AddressInfo;
+}
+
 const DISKUSE_FIELDS: readonly Field[] = [
   ["mount", null],
   ["percent", () => 0.0],
@@ -2755,6 +2768,7 @@ export const DECODERS: Record<string, (body: unknown) => unknown> = {
   FolderClear: decodeFolderClear,
   OpenPlaceChange: decodeOpenPlaceChange,
   AgentStop: decodeAgentStop,
+  AddressInfo: decodeAddressInfo,
   DiskUse: decodeDiskUse,
   MemoryUse: decodeMemoryUse,
   NetworkInterface: decodeNetworkInterface,

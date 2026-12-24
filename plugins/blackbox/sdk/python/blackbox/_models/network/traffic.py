@@ -13,6 +13,18 @@ from ..._record import _Record
 
 
 @dataclass(frozen=True)
+class AddressInfo(_Record):
+    """What this machine knows of one address it talks to: the name DNS Shield saw it looked up as (``domain``, "" when no lookup named it), when (``seen_at``, None when never), where that came from (``source``: "dns-shield" or ""), and its ``country`` and ``network``: always "unknown" (no source, and asking an outside service would tell it which addresses this machine talks to)."""
+
+    ip: str = ""
+    domain: str = ''
+    seen_at: Optional[float] = None
+    source: str = ''
+    country: str = 'unknown'
+    network: str = 'unknown'
+    extra: Mapping[str, object] = field(default_factory=dict)
+
+@dataclass(frozen=True)
 class DiskUse(_Record):
     """One mounted disk: where it is mounted, how full it is (percent), and its size, used and free space (bytes)."""
 
@@ -144,4 +156,4 @@ class NetworkTraffic(_Record):
     extra: Mapping[str, object] = field(default_factory=dict)
 
 
-__all__ = ["AppConnection", "AppTraffic", "Battery", "DiskUse", "MemoryUse", "NetworkInterface", "NetworkTraffic", "SystemStatus"]
+__all__ = ["AddressInfo", "AppConnection", "AppTraffic", "Battery", "DiskUse", "MemoryUse", "NetworkInterface", "NetworkTraffic", "SystemStatus"]

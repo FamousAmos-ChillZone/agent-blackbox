@@ -14,6 +14,7 @@ one, a release code that does not lift the freeze (403). The owner's freeze is a
 
 from __future__ import annotations
 
+import ipaddress
 from typing import Any, Callable
 
 from ... import engine
@@ -36,6 +37,16 @@ def _blocks(call: Call) -> Any:
     return answers.page(call.front.network.recent_blocks(min(int(raw), MAX_BLOCKS)), None)
 
 
+def _address(call: Call) -> Any:
+    try:   # WHY checked here: the answer names the address it was asked, as the engine reads it (never a raw spelling)
+        ip = str(ipaddress.ip_address((call.query.get("ip") or "")[:MAX_ADDRESS_CHARS]))
+    except ValueError:
+        return answers.error(call.request, 400, "invalid_request", "ip is an IP address", param="ip")
+    return answers.ok(call.front.network.address(ip))
+
+
+#: The longest text an address query is read as (an IPv6 address with a zone is under 64 characters).
+MAX_ADDRESS_CHARS = 64
 #: The most refused names one blocks read answers (the shield keeps at most this many: enforcement.MAX_RECENT).
 MAX_BLOCKS = 300
 
@@ -60,6 +71,7 @@ NETWORK_HANDLERS: dict[str, Callable[[Call], Any]] = {name: guarded(work) for na
     "shields.network.posture_refresh": lambda call: outcome(call, call.front.network.posture_refresh()),
     "shields.network.tamper_guard": _change("tamper_guard", "TamperGuardChange"),
     "shields.network.blocks": _blocks,
+    "shields.network.address": _address,
     "shields.network.ssh_settings": _change("ssh_settings", "SshSettingsChange"),
     "shields.network.approve_key": _change("approve_key", "SshKeyApproval"),
     "shields.network.unapprove_key": _change("unapprove_key", "SshKeyChoice"),

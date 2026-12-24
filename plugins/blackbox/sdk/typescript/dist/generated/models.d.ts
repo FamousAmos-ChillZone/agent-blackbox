@@ -1234,6 +1234,15 @@ export interface OpenPlaceChange {
 export interface AgentStop {
     instance: string;
 }
+/** What this machine knows of one address it talks to: the name DNS Shield saw it looked up as (``domain``, "" when no lookup named it), when (``seen_at``, None when never), where that came from (``source``: "dns-shield" or ""), and its ``country`` and ``network``: always "unknown" (no source, and asking an outside service would tell it which addresses this machine talks to). */
+export interface AddressInfo {
+    ip: string;
+    domain?: string;
+    seen_at?: number | null;
+    source?: string;
+    country?: string;
+    network?: string;
+}
 /** One mounted disk: where it is mounted, how full it is (percent), and its size, used and free space (bytes). */
 export interface DiskUse {
     mount: string;

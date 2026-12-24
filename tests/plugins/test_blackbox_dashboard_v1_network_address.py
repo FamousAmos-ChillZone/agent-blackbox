@@ -70,13 +70,15 @@ def test_something_that_is_not_an_address_is_refused_naming_ip_and_an_agent_is_r
 def test_both_clients_read_it_as_shields_network_address():
     if str(SDK / "python") not in sys.path:
         sys.path.insert(0, str(SDK / "python"))
+    from blackbox import models
     from blackbox.testing import FakeEngine
-    with FakeEngine() as engine:
-        assert engine.connect().shields.network.address(SEEN).ip
+    with FakeEngine() as engine:   # the test engine answers the contract's example record
+        assert isinstance(engine.connect().shields.network.address(SEEN), models.AddressInfo)
     testing = json.dumps((SDK / "typescript" / "dist" / "testing.js").as_uri())
     script = (f"const {{ FakeEngine }} = await import({testing}); const engine = await FakeEngine.start(); "
-              f"try {{ const bb = await engine.connect(); console.log(JSON.stringify((await bb.shields.network.address("
-              f"{json.dumps(SEEN)})).ip)); }} finally {{ await engine.close(); }}")
+              f"try {{ const bb = await engine.connect(); const found = await bb.shields.network.address("
+              f"{json.dumps(SEEN)}); console.log(JSON.stringify(typeof found.country === 'string' && 'seen_at' in found)); }} "
+              f"finally {{ await engine.close(); }}")
     done = subprocess.run([node(), "--input-type=module", "-e", script], capture_output=True, text=True, timeout=90,
                           check=False)
     assert done.returncode == 0 and json.loads(done.stdout.strip().splitlines()[-1]), done.stderr
