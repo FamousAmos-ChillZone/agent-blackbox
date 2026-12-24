@@ -291,3 +291,16 @@ def test_an_event_written_between_the_head_and_the_rows_is_read_once(log, monkey
     assert _refs(log.after(page.next_cursor)) == []
     log.emit("finding", "f-3")
     assert _refs(log.after(page.next_cursor)) == ["f-3"]
+
+
+def test_past_the_most_that_may_wait_an_event_is_lost_loudly_and_the_first_ones_stay(log, monkeypatch, caplog):
+    """An agent with no sandbox can hold the lock for good: the folder must not grow without end."""
+    monkeypatch.setattr(log.waiting, "MAX_WAITING", 3, raising=False)
+    with _held(log), caplog.at_level(logging.WARNING):
+        for n in range(5):
+            log.emit("finding", f"f-{n}")
+    lost = [record.getMessage() for record in caplog.records if "LOST" in record.getMessage()]
+    assert len(lost) == 2 and "f-3" in lost[0] and "f-4" in lost[1]
+    assert _refs(log.after("")) == ["f-0", "f-1", "f-2"]
+    log.emit("finding", "f-5")
+    assert _refs(log.after(""))[-1] == "f-5"
