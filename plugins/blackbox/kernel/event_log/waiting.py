@@ -30,6 +30,7 @@ from ..bounded_files import atomic_write, read_small_text
 
 _FOLDER = "waiting"
 _SUFFIX = ".json"
+_DAMAGED = ".damaged"
 #: The largest kept event, written or read (an event is some hundred bytes).
 MAX_ENTRY_BYTES = 64 * 1024
 #: The most kept events one holder of the lock writes: the others wait for the lock meanwhile.
@@ -37,6 +38,8 @@ MAX_PER_PASS = 500
 #: The most events that may wait. WHY a limit: a program of the same user can hold the lock for good. As many as the log
 #: itself keeps (``MAX_EVENTS``): more would be trimmed from it at once.
 MAX_WAITING = 5000
+#: The damaged files kept to look into; the older ones are removed.
+MAX_DAMAGED = 5
 _lock = threading.Lock()
 _last_moment = 0
 logger = logging.getLogger(__name__)
@@ -106,8 +109,12 @@ def _event(text: str) -> dict:
 
 def _set_aside(path: Path, text: str) -> None:
     try:
-        atomic_write(path.with_suffix(".damaged"), text, mode=0o600)
+        atomic_write(path.with_suffix(_DAMAGED), text, mode=0o600)
         os.unlink(path)
+        damaged = [each for each in path.parent.iterdir() if each.suffix == _DAMAGED]
+        damaged.sort(key=lambda each: each.lstat().st_mtime_ns, reverse=True)
+        for old in damaged[MAX_DAMAGED:]:
+            os.unlink(old)
     except OSError as failure:
         logger.warning("blackbox: a damaged kept event (%s) could not be set aside: %s", path.name, failure)
 
