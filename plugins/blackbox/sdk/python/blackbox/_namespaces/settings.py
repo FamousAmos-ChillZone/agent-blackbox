@@ -17,6 +17,7 @@ from .. import models
 from ..namespaces import _Namespace, _op
 from ..pages import Change
 from .notifications import policy_body
+from .arguments import records, words
 
 
 class Settings(_Namespace):
@@ -46,12 +47,12 @@ class Settings(_Namespace):
                                    "discover": discover, "osv_lookup": osv_lookup, "community_sandbox": community_sandbox,
                                    "report_min_severity": report_min_severity, "auto_attach": auto_attach,
                                    "record_prompt_text": record_prompt_text, "history_days": history_days}
-        if categories:
+        if records("categories", categories, models.CategoryChange):
             body["categories"] = [{name: value for name, value in (("key", each.key), ("enabled", each.enabled),
                                                                    ("min_severity", each.min_severity))
                                    if value is not None} for each in categories]
         if protected_paths is not None:
-            body["protected_paths"] = list(protected_paths)
+            body["protected_paths"] = words("protected_paths", protected_paths)
         if notifications is not None:
             body["notifications"] = policy_body(notifications)
         return self._change(_op("settings.update"), {k: v for k, v in body.items() if v is not None}, models.Settings)

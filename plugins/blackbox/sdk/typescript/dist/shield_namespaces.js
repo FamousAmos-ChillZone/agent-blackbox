@@ -11,6 +11,7 @@
  *   let change = await bb.shields.network.remote.unblock("203.0.113.9");
  *   if (!change.applied) change = await change.wait({ timeoutMs: 120_000 });   // unblocking waits for the person
  */
+import { aSwitch, listsByKey } from "./arguments.js";
 import { Namespace, op } from "./namespaces.js";
 /** SSH access, a part of Network Shield: its level and the keys that may log in. Approving a key and lowering the
  * level wait for the person. */
@@ -94,7 +95,7 @@ export class NetworkPosture extends Namespace {
     exposure() { return this.fetchOne(op("shields.network.exposure")); }
     /** Switch the tamper guard on (at once) or off (while it is on, that waits for the person). */
     setTamperGuard(options) {
-        return this.change(op("shields.network.tamper_guard"), { on: options.on === true });
+        return this.change(op("shields.network.tamper_guard"), { on: aSwitch("on", options.on) });
     }
 }
 /** Network Shield: the machine, its internet traffic and the public lists; SSH access, the freeze, remote access and
@@ -171,8 +172,8 @@ export class Shields extends Namespace {
     /** Switch the shield on or off and/or replace some fields' values (by key), or remove stored entries not in force
      * (by key, their text). What is not named is kept; turning protection down waits for the person. */
     setSettings(id, options) {
-        const pairs = (found = {}) => Object.entries(found).map(([key, values]) => ({ key, values }));
-        return this.change(op("shields.update_settings", id), { values: pairs(options.values), remove_unreadable: pairs(options.removeUnreadable),
+        return this.change(op("shields.update_settings", id), { values: listsByKey("values", options.values),
+            remove_unreadable: listsByKey("removeUnreadable", options.removeUnreadable),
             ...(options.enabled !== undefined ? { enabled: options.enabled } : {}) });
     }
     /** What installed add-ons serve on this shield: each addition's method, query names and data's JSON Schema. */

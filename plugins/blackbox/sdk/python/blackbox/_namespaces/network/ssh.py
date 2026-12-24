@@ -14,6 +14,7 @@ from typing import Optional, Sequence
 
 from ... import models
 from ...namespaces import Change, _Namespace, _op
+from ..arguments import words
 
 
 class NetworkSsh(_Namespace):
@@ -25,7 +26,7 @@ class NetworkSsh(_Namespace):
     def set(self, *, level: Optional[str] = None,
                      remove_unreadable: Sequence[str] = ()) -> Change[models.SshAccessStatus]:
         """Set SSH access's *level* (lowering it waits for the person) and/or remove stored approvals not in force."""
-        body: dict = {"remove_unreadable": list(remove_unreadable)}
+        body: dict = {"remove_unreadable": words("remove_unreadable", remove_unreadable)}
         if level is not None:
             body["level"] = level
         return self._change(_op("shields.network.ssh_settings"), body, models.SshAccessStatus)
@@ -33,7 +34,7 @@ class NetworkSsh(_Namespace):
     def approve(self, fingerprint: str, *, users: Sequence[str] = (), label: str = "") -> Change[models.SshAccessStatus]:
         """Let the key with this SHA256 fingerprint log in as *users*, under *label* ("" names it by the key's comment);
         that waits for the person."""
-        body = {"fingerprint": fingerprint, "users": list(users), **({"label": label} if label else {})}
+        body = {"fingerprint": fingerprint, "users": words("users", users), **({"label": label} if label else {})}
         return self._change(_op("shields.network.approve_key"), body, models.SshAccessStatus)
 
     def unapprove(self, fingerprint: str) -> Change[models.SshAccessStatus]:

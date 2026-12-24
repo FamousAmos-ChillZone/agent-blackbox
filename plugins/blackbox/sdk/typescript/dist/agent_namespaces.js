@@ -9,6 +9,7 @@
  *   const timeline = await bb.agents.sessions.actions(live.items[0].id);    // oldest first, never a prompt's text
  *   let change = await bb.agents.protect("cursor", { on: false });          // stopping protection waits for the person
  */
+import { words } from "./arguments.js";
 import { Namespace, op } from "./namespaces.js";
 /** The agent sessions a caller may read: an agent's own client gets only its own session and its sub-agents. */
 export class AgentSessions extends Namespace {
@@ -50,7 +51,7 @@ export class Sessions extends AgentSessions {
     /** Several kept prompts of one instance in one read (up to 500 `AgentAction.entry_id` values): each that holds kept
      * text, in the order asked, under `keptPrompt`'s rules. */
     keptPrompts(id, entries) {
-        return this.fetchPage(op("agents.kept_prompts", id), { entries: entries.join(",") });
+        return this.fetchPage(op("agents.kept_prompts", id), { entries: words("entries", entries).join(",") });
     }
     /** Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold
      * some; never a prompt's text (the switch itself is `settings.set({ recordPromptText })`). */

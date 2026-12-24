@@ -227,6 +227,7 @@ class Agents(OwnAgents):
 
 
 # WHY here, not at the top: each builds on _Namespace, Change and Page above.
+from ._namespaces import arguments
 from ._namespaces.asks import AgentAsks, Asks
 from ._namespaces.files import FileSandbox, FileShield
 from ._namespaces.sessions import AgentSessions, Sessions
@@ -270,7 +271,7 @@ class Shields(_Namespace):
 
     def change_addition(self, shield_id: str, name: str, body: Mapping[str, Any]) -> Change[models.ShieldAddition]:
         """Send *body* (the add-on's own) to addition *name*; one that may turn protection down waits for the person."""
-        return self._change(_op("shields.change_addition", shield_id), {"name": name, "body": dict(body)},
+        return self._change(_op("shields.change_addition", shield_id), {"name": name, "body": arguments.mapping("body", body)},
                             models.ShieldAddition)
 
     def settings(self, shield_id: str) -> models.ShieldSettingsForm:
@@ -283,9 +284,9 @@ class Shields(_Namespace):
                         ) -> Change[models.ShieldSettingsForm]:
         """Switch the shield on or off and/or replace some fields' *values* (by key), or remove stored entries not in
         force (by key, their text). What is not named is kept; turning protection down waits for the person."""
-        def pairs(found: Optional[Mapping[str, Sequence[str]]]) -> list:
-            return [{"key": key, "values": list(each)} for key, each in (found or {}).items()]
-        body: dict = {"values": pairs(values), "remove_unreadable": pairs(remove_unreadable)}
+        def pairs(name: str, found: Optional[Mapping[str, Sequence[str]]]) -> list:
+            return [{"key": key, "values": each} for key, each in arguments.lists_by_key(name, found or {})]
+        body: dict = {"values": pairs("values", values), "remove_unreadable": pairs("remove_unreadable", remove_unreadable)}
         if enabled is not None:
             body["enabled"] = enabled
         return self._change(_op("shields.update_settings", shield_id), body, models.ShieldSettingsForm)
@@ -298,7 +299,7 @@ class Protection(_Namespace):
         return self._get(_op("protection.get"), models.ProtectionState)
 
     def set(self, *, stopped: bool) -> Change[models.ProtectionState]:
-        return self._change(_op("protection.set"), {"stopped": bool(stopped)}, models.ProtectionState)
+        return self._change(_op("protection.set"), {"stopped": arguments.switch("stopped", stopped)}, models.ProtectionState)
 
 
 # WHY here, not at the top: they build on _Namespace and _op above (split out by the size alarm).

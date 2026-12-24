@@ -19,6 +19,7 @@ from __future__ import annotations
 from .. import models
 from ..namespaces import Page, _Namespace, _op
 from ..pages import Change
+from .arguments import switch
 
 
 class Approvals(_Namespace):
@@ -46,7 +47,7 @@ class Approvals(_Namespace):
         ``<approve|deny>:<id>:<route>:<body_sha256>`` (the held change's own fields). Answered only from the companion
         app the person paired: any other program, or a proof that does not fit, is refused
         (:class:`errors.NotAuthorized`)."""
-        body = {"approve": bool(approve), "proof": str(proof)}
+        body = {"approve": switch("approve", approve), "proof": str(proof)}
         return models.Approval.from_json(
             self._send(_op("approvals.answer", approval_id), body=body).body)
 

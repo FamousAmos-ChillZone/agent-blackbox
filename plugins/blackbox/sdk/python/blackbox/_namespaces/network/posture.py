@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from ... import models
 from ...namespaces import Change, _Namespace, _op
+from ..arguments import switch
 
 
 class NetworkPosture(_Namespace):
@@ -38,7 +39,7 @@ class NetworkPosture(_Namespace):
 
     def set_tamper_guard(self, *, on: bool) -> Change[models.TamperGuardState]:
         """Switch the tamper guard on (at once) or off (while it is on, that waits for the person)."""
-        return self._change(_op("shields.network.tamper_guard"), {"on": on}, models.TamperGuardState)
+        return self._change(_op("shields.network.tamper_guard"), {"on": switch("on", on)}, models.TamperGuardState)
 
 
 __all__ = ["NetworkPosture"]

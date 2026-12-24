@@ -10,6 +10,7 @@
  *   let change = await bb.agents.protect("cursor", { on: false });          // stopping protection waits for the person
  */
 
+import { words } from "./arguments.ts";
 import type * as m from "./generated/models.ts";
 import { Namespace, op, type Change, type Page, type Requester } from "./namespaces.ts";
 
@@ -56,7 +57,7 @@ export class Sessions extends AgentSessions {
   /** Several kept prompts of one instance in one read (up to 500 `AgentAction.entry_id` values): each that holds kept
    * text, in the order asked, under `keptPrompt`'s rules. */
   keptPrompts(id: string, entries: string[]): Promise<Page<m.KeptPrompt>> {
-    return this.fetchPage(op("agents.kept_prompts", id), { entries: entries.join(",") });
+    return this.fetchPage(op("agents.kept_prompts", id), { entries: words("entries", entries).join(",") });
   }
   /** Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold
    * some; never a prompt's text (the switch itself is `settings.set({ recordPromptText })`). */
