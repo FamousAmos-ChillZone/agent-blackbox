@@ -36,6 +36,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Optional
 
 from ... import audit, guard
 from ...kernel import action_context, constants
+from ...kernel.persistence_places import one_snapshot
 from ...kernel.config import one_entry_read
 from ...kernel.bounded_files import read_json_object, write_json_object
 from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, session_key   # session_key: moved to the kernel, still named here
@@ -142,7 +143,8 @@ def _tool_verdicts(tool_name: str, args: Any, cwd: str = "", agent: str = "") ->
 def _verdict(event: Mapping[str, Any]) -> dict[str, Any]:
     kind, text = event["event"], event["text"]
     if kind == "pre_tool" and (event["tool_name"] or event["args"]):   # a call whose tool is not named is judged too
-        with action_context.sandboxed_in(event["sandbox_profile"] if event["sandboxed"] is True else ""), one_entry_read():   # FIX-0626; the settings once for every file
+        with action_context.sandboxed_in(event["sandbox_profile"] if event["sandboxed"] is True else ""), one_entry_read(), \
+                one_snapshot():   # FIX-0626: the settings once for every file; BB-151: the places' stamps once too
             verdicts = _tool_verdicts(event["tool_name"], event["args"], event["cwd"], event["agent"])
         if text:   # a file a pre-read hook is about to let the agent read
             verdicts.append(guard.text_verdict([("in-tool-output", text)], before_tool=event["tool_name"] or "read_file"))
