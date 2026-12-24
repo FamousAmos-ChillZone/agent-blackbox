@@ -140,7 +140,7 @@ def test_live_an_scm_rights_hand_off_names_the_receiver(tmp_path):
     ports = (client.getsockname()[1], server.getsockname()[1])
     parent_sock, child_sock = socket.socketpair()
     code = ("import socket,sys\n"
-            "s=socket.fromfd(3,socket.AF_UNIX,socket.SOCK_STREAM)\n"
+            f"s=socket.fromfd({child_sock.fileno()},socket.AF_UNIX,socket.SOCK_STREAM)\n"
             "msg,fds,_,_=socket.recv_fds(s,1,1)\n"
             "sys.stderr.write('got %d\\n'%len(fds)); sys.stderr.flush()\n"
             "sys.stdin.read()\n")
