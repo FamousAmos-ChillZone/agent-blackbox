@@ -76,6 +76,6 @@ session followed by its sub-agents. For the live view, pass `wait` with the page
 
 ## Code an agent runs
 
-The agent client (`connect(as_agent=True)`) has no `bb.agents`: every call on this page is for the person's own
-programs. Over HTTP, Blackbox answers an agent three of these operations (`agents.instances`, `agents.instance` and
-`agents.instance_actions`) only about its own session and the sub-agents it started, and refuses it the rest.
+The agent client (`connect(as_agent=True)`) has three of these calls on `bb.agents`: `instances()`, `instance(id)`
+and `actions(id)`. Blackbox answers them only about the agent's own session and the sub-agents it started. Every
+other call on this page is for the person's own programs, and the agent client does not have it.
