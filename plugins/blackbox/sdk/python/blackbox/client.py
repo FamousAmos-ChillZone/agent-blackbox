@@ -149,13 +149,13 @@ class AgentClient:
     __str__ = __repr__
 
     def health(self) -> Health:
-        """The engine's coarse health; ``state`` "off" when no engine answers, "starting" in its start window."""
+        """The engine's coarse health; ``state`` "off" when no engine answers (nothing listens, not in time, or the
+        connection ended without an answer), "starting" in its start window. Never raises for either."""
         try:   # asked once, not retried: "off" is an answer, and it should come at once
             return Health.from_json(self._send_once("GET", HEALTH_PATH, None, None, None).body)
-        except errors.EngineNotRunning:
-            return Health(state="off", api=API, home=str(self.home or ""))
-        except errors.EngineStarting:
-            return Health(state="starting", api=API, home=str(self.home or ""))
+        except tuple(errors.NOT_CONNECTED_WHY) as failure:
+            state = "starting" if isinstance(failure, errors.EngineStarting) else "off"
+            return Health(state=state, api=API, home=str(self.home or ""))
 
     def agent(self, name: str, *, on_unavailable: Optional[str] = None, ask_timeout: float = 0.0) -> Agent:
         """Protect your own agent or bot: ``agent.check`` and ``@agent.guard`` (see
@@ -173,10 +173,11 @@ class AgentClient:
         program that skips it is protected only by Blackbox's hooks and sandbox. When it can not get a
         verdict, ``checked`` is False and ``reason`` says why:
 
-        * the engine is not there (nothing listens, no record): *on_unavailable* (default: the client's
-          ``options.on_unavailable``, "allow" — fail-open: Blackbox broken never stops the work);
-        * the engine was reached and gave anything but a verdict (late, an error, a half-formed
-          answer, a connection that ended without one, an engine that can not prove itself): ``block``.
+        * the engine is not there or not ready (nothing listens, no record, still starting, or connecting to it
+          reached nothing): *on_unavailable* (default: the client's ``options.on_unavailable``, "allow" —
+          fail-open: Blackbox broken never stops the work);
+        * the check was sent and got anything but a verdict (late, an error, a half-formed answer, a connection
+          that ended without one, an engine that can not prove itself): ``block``.
         """
         fallback = on_unavailable or self.options.on_unavailable
         if fallback not in (ALLOW, BLOCK):
@@ -184,10 +185,17 @@ class AgentClient:
         body: dict[str, object] = {"tool": tool, "args": dict(args or {}), "cwd": cwd}
         if agent:
             body["agent"] = agent
+        try:   # WHY connect first: a connect that reaches nothing is "not there", where a check sent and lost is a block
+            if not self.running:
+                self._link.reconnect()
+        except tuple(errors.NOT_CONNECTED_WHY) as failure:
+            return _unchecked(fallback, failure.code)
+        except errors.BlackboxError as failure:   # an engine that can not prove itself, or too old: reached, no verdict
+            return _unchecked(BLOCK, failure.code)
         try:
             answer = self.request("POST", CHECK_PATH, body=body, timeout=timeout)
-        except errors.EngineNotRunning:
-            return _unchecked(fallback, "engine_not_running")
+        except (errors.EngineNotRunning, errors.EngineStarting) as failure:   # gone, or answered "not ready yet"
+            return _unchecked(fallback, failure.code)
         except errors.BlackboxError as failure:
             return _unchecked(BLOCK, failure.code)
         try:   # WHY: a verdict that is not the contract (a finding without its id) is a block, never a raise

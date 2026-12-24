@@ -258,14 +258,13 @@ export class AgentClient implements ns.Requester {
   }
   toJSON(): string { return this.toString(); }
 
-  /** The engine's coarse health; `state: "off"` when no engine answers and `"starting"` inside its start window
-   * (never throws for either). */
+  /** The engine's coarse health; `state: "off"` when no engine answers (nothing listens, not in time, or the
+   * connection ended without an answer) and `"starting"` inside its start window (never throws for either). */
   async health(): Promise<m.Health> {
     try { return decodeHealth((await this.sendOnce("GET", HEALTH_PATH, {})).body); }
     catch (error) {
-      if (error instanceof EngineNotRunning) return { state: "off", api: API, home: this.home ?? "" } as m.Health;
-      if (error instanceof EngineStarting) return { state: "starting", api: API, home: this.home ?? "" } as m.Health;
-      throw error;
+      if (!NOT_CONNECTED_WHY.some(([kind]) => error instanceof kind)) throw error;
+      return { state: error instanceof EngineStarting ? "starting" : "off", api: API, home: this.home ?? "" } as m.Health;
     }
   }
 
@@ -279,19 +278,28 @@ export class AgentClient implements ns.Requester {
    *
    * COOPERATIVE, NOT A BOUNDARY (security review S3): it protects a program that calls it and obeys it; a program
    * that skips it is protected only by Blackbox's hooks and sandbox. Without a verdict, `checked` is false
-   * and `reason` says why: an engine that is not there gives `onUnavailable` (the client's, "allow" by
-   * default); an engine that was reached and gave anything but a verdict (late, an error, a half-formed
-   * answer) is a block.
+   * and `reason` says why: an engine that is not there or not ready (nothing listens, still starting, or
+   * connecting reached nothing) gives `onUnavailable` (the client's, "allow" by default); a check that was sent
+   * and got anything but a verdict (late, an error, a half-formed answer) is a block.
    */
   async check(tool: string, args: Record<string, unknown> = {}, options: CheckOptions = {}): Promise<m.Verdict> {
     const onUnavailable = options.onUnavailable ?? this.options.onUnavailable;
+    // WHY connect first: a connect that reaches nothing is "not there", where a check sent and lost is a block.
+    if (!this.running) {
+      try { await this.#link.reconnect(); }
+      catch (error) {
+        if (NOT_CONNECTED_WHY.some(([kind]) => error instanceof kind)) return unchecked(onUnavailable, (error as BlackboxError).code);
+        return unchecked("block", error instanceof BlackboxError ? error.code : "internal");
+      }
+    }
     let answer: Answer;
     try {
       const body: Record<string, unknown> = { tool, args, cwd: options.cwd ?? "" };
       if (options.agent) body.agent = options.agent;
       answer = await this.request("POST", CHECK_PATH, { body, timeoutMs: options.timeoutMs });
     } catch (error) {
-      if (error instanceof EngineNotRunning) return unchecked(onUnavailable, "engine_not_running");
+      // gone, or answered "not ready yet": not there; anything else after the check was sent is a block
+      if (error instanceof EngineNotRunning || error instanceof EngineStarting) return unchecked(onUnavailable, error.code);
       return unchecked("block", error instanceof BlackboxError ? error.code : "internal");
     }
     const verdict = answer.body as Partial<m.Verdict> | null;

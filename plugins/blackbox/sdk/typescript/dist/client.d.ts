@@ -82,8 +82,8 @@ export declare class AgentClient implements ns.Requester {
     get scope(): "owner" | "agent";
     toString(): string;
     toJSON(): string;
-    /** The engine's coarse health; `state: "off"` when no engine answers and `"starting"` inside its start window
-     * (never throws for either). */
+    /** The engine's coarse health; `state: "off"` when no engine answers (nothing listens, not in time, or the
+     * connection ended without an answer) and `"starting"` inside its start window (never throws for either). */
     health(): Promise<m.Health>;
     /** Protect your own agent or bot: `agent.check` and `agent.guard` (see `Agent`). */
     agent(name: string, options?: AgentOptions): Agent;
@@ -92,9 +92,9 @@ export declare class AgentClient implements ns.Requester {
      *
      * COOPERATIVE, NOT A BOUNDARY (security review S3): it protects a program that calls it and obeys it; a program
      * that skips it is protected only by Blackbox's hooks and sandbox. Without a verdict, `checked` is false
-     * and `reason` says why: an engine that is not there gives `onUnavailable` (the client's, "allow" by
-     * default); an engine that was reached and gave anything but a verdict (late, an error, a half-formed
-     * answer) is a block.
+     * and `reason` says why: an engine that is not there or not ready (nothing listens, still starting, or
+     * connecting reached nothing) gives `onUnavailable` (the client's, "allow" by default); a check that was sent
+     * and got anything but a verdict (late, an error, a half-formed answer) is a block.
      */
     check(tool: string, args?: Record<string, unknown>, options?: CheckOptions): Promise<m.Verdict>;
     /** One v1 request with this client's credential, connecting first when needed. A 428 is returned, every

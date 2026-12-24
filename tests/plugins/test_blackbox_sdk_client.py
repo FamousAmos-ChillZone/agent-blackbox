@@ -268,8 +268,10 @@ def test_a_late_answer_is_engine_timeout_not_engine_not_running(home):
                                           encoding="utf-8")
         bb = blackbox.connect(home=home, as_agent=True, timeout=0.2, read_retries=0)
         assert bb.running is False
+        # The connect timed out before any check was sent: no engine was reached, so the check follows on_unavailable
+        # ("allow" by default, fail-open). A check SENT and answered late stays a block (the conformance troubles).
         verdict = bb.check("bash")
-        assert (verdict.decision, verdict.reason) == ("block", "engine_timeout")
+        assert (verdict.decision, verdict.checked, verdict.reason) == ("allow", False, "engine_timeout")
         with pytest.raises(errors.EngineTimeout) as raised:
             bb.request("GET", "/api/v1/findings")
         assert isinstance(raised.value, errors.EngineUnavailable)
