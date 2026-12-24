@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Callable, Literal, Mapping, Optional, Sequence
 
 from . import discovery, errors
-from .platform import linux, macos
+from .platform import for_platform
 
 ListenerProof = Literal["proven", "not-ours", "could-not-tell", "unchecked"]
 #: How much later than its record the listener may have started (the record is written right after the bind).
@@ -110,6 +110,7 @@ def _start_holds(record: _Recorded, unix_start: Optional[float], os_start: Optio
 
 
 def _prove_on_mac(port: int, record: _Recorded, now: Callable[[], float]) -> ListenerProof:
+    macos = for_platform("darwin")
     if not macos.lookup_installed(record.home):
         return "could-not-tell"   # U4: no lookup to ask is no proof, never "unchecked"
     # WHY kept, and keyed so: while the recorded listener runs it holds the port, so nothing else can take it; a new
@@ -133,7 +134,9 @@ def _prove_on_mac(port: int, record: _Recorded, now: Callable[[], float]) -> Lis
     return proof
 
 
-def _prove_on_linux(port: int, record: _Recorded, root: str) -> ListenerProof:
+def _prove_on_linux(port: int, record: _Recorded, root: Optional[str]) -> ListenerProof:
+    linux = for_platform("linux")
+    root = linux.PROC_ROOT if root is None else root
     owner = linux.listening_owner(port, root)
     if owner is None:
         return "could-not-tell"
@@ -143,10 +146,11 @@ def _prove_on_linux(port: int, record: _Recorded, root: str) -> ListenerProof:
 
 
 def prove_listener(port: int, home: Optional[os.PathLike] = None, *, platform: str = sys.platform,
-                   environ: Mapping[str, str] = os.environ, root: str = linux.PROC_ROOT,
+                   environ: Mapping[str, str] = os.environ, root: Optional[str] = None,
                    now: Callable[[], float] = time.monotonic) -> ListenerProof:
     """Whether the process listening on *port* is the engine recorded in *home* (module doc). *home*: the engine's
-    home, else the homes discovery expects (``BLACKBOX_HOME``, then ``<HERMES_HOME>/blackbox``)."""
+    home, else the homes discovery expects (``BLACKBOX_HOME``, then ``<HERMES_HOME>/blackbox``). *root*: Linux's /proc
+    (``platform.linux.PROC_ROOT`` when None). Only *platform*'s own OS code is imported (``platform.for_platform``)."""
     if platform not in CHECKED_PLATFORMS:
         return "unchecked"
     record = _record_for(int(port), Path(home) if home is not None else None, environ)

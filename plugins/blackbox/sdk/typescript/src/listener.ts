@@ -18,8 +18,26 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 import * as discovery from "./discovery.ts";
-import { listeningOwner, startedAt, startTicks } from "./platform/linux.ts";
-import { listenerOf, lookupInstalled } from "./platform/macos.ts";
+
+type LinuxCode = typeof import("./platform/linux.ts");
+type MacCode = typeof import("./platform/macos.ts");
+/** The OS code loaded so far, by `process.platform` value (`loadPlatformCode`). */
+const osCode: { linux?: LinuxCode; darwin?: MacCode } = {};
+
+/**
+ * Loads the OS code for *platform* (a `process.platform` value): this machine's is loaded with this module, another's
+ * only when asked (a test that proves as another OS awaits it first). Nothing for an OS with none (Windows).
+ *
+ * WHY loaded by name and never imported at the top: an install copies only its own OS's files (the plugin's
+ * `kernel.os_layout`), so a static import of another OS's file breaks the whole client on every install
+ *. The Python client's twin is `platform.for_platform`.
+ */
+export async function loadPlatformCode(platform: string): Promise<void> {
+  if (platform === "linux") osCode.linux ??= await import("./platform/linux.ts");
+  else if (platform === "darwin") osCode.darwin ??= await import("./platform/macos.ts");
+}
+
+await loadPlatformCode(process.platform);
 
 export type ListenerProof = "proven" | "not-ours" | "could-not-tell" | "unchecked";
 /** How much later than its record the listener may have started (the record is written right after the bind). */
@@ -96,7 +114,9 @@ function startHolds(record: Recorded, unixStart: number | null, osStart: number 
 }
 
 function proveOnMac(port: number, record: Recorded, now: () => number): ListenerProof {
-  if (!lookupInstalled(record.home)) return "could-not-tell";   // the engine's own home has no lookup to ask
+  const mac = osCode.darwin;
+  if (mac === undefined) return "could-not-tell";   // its code is not loaded (loadPlatformCode): no proof
+  if (!mac.lookupInstalled(record.home)) return "could-not-tell";   // the engine's own home has no lookup to ask
   // WHY kept, and keyed so: while the recorded listener runs it holds the port, so nothing else can take it; a new
   // record (another pid or start), the process gone or 30 s passed each prove it again.
   const key = `${record.home}\0${port}`;
@@ -106,7 +126,7 @@ function proveOnMac(port: number, record: Recorded, now: () => number): Listener
     return "proven";
   }
   kept.delete(key);
-  const found = listenerOf(port, record.home);
+  const found = mac.listenerOf(port, record.home);
   if (found === null) return "could-not-tell";
   if (found.pid !== record.pid) return "not-ours";
   const proof = startHolds(record, found.start, found.start);   // macOS: the lookup's start is unix seconds, the OS's own unit
@@ -115,10 +135,12 @@ function proveOnMac(port: number, record: Recorded, now: () => number): Listener
 }
 
 function proveOnLinux(port: number, record: Recorded, root?: string): ListenerProof {
-  const owner = listeningOwner(port, root);
+  const linux = osCode.linux;
+  if (linux === undefined) return "could-not-tell";   // its code is not loaded (loadPlatformCode): no proof
+  const owner = linux.listeningOwner(port, root);
   if (owner === null) return "could-not-tell";
   if (owner !== record.pid) return "not-ours";
-  return startHolds(record, startedAt(owner, root), startTicks(owner, root));
+  return startHolds(record, linux.startedAt(owner, root), linux.startTicks(owner, root));
 }
 
 export function proveListener(port: number, home: string | null = null, platform: string = process.platform,

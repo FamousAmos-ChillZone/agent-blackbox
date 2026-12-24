@@ -18,6 +18,11 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.10.0 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- Both clients load only this machine's OS code for the listener proof: an install copies only its own OS's
+  files, and the clients imported Linux's and macOS's at load time, so `import blackbox` (and every Blackbox command
+  that uses the bundled client) failed on an installed Linux, macOS or Windows copy. Python picks the module in
+  `blackbox.platform.for_platform`; TypeScript loads it in `loadPlatformCode` (another OS's, for a test, when
+  awaited). `prove_listener`'s `root` is now optional (Linux's /proc when left out).
 - `bb.shields.network.address(ip)` (both clients; `GET /api/v1/shields/network-shield/address`, owner only): what
   this machine knows of an address, the name DNS Shield saw it looked up as and when, in the shape the old
   `address?ip=` read gave.

@@ -13,6 +13,15 @@
  * `platform/`: Linux reads /proc; macOS asks the hook runner's own lookup (`platform/macos.ts`). The Python client's
  * `blackbox.prove_listener` answers alike (the conformance suite's `listener_proof`).
  */
+/**
+ * Loads the OS code for *platform* (a `process.platform` value): this machine's is loaded with this module, another's
+ * only when asked (a test that proves as another OS awaits it first). Nothing for an OS with none (Windows).
+ *
+ * WHY loaded by name and never imported at the top: an install copies only its own OS's files (the plugin's
+ * `kernel.os_layout`), so a static import of another OS's file breaks the whole client on every install
+ *. The Python client's twin is `platform.for_platform`.
+ */
+export declare function loadPlatformCode(platform: string): Promise<void>;
 export type ListenerProof = "proven" | "not-ours" | "could-not-tell" | "unchecked";
 /** How long a macOS proof is kept (each one starts a Python process, ~50 ms): re-proved after it, or sooner when the
  * record names another listener or that process is gone. A failed proof is never kept. */
