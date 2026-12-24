@@ -1113,7 +1113,7 @@ Each tier's sync progress: the verified graph (``public``) and the community's r
 
 ## Health
 
-The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine).
+The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine). A client answers ``off`` itself when no engine answers, and ``starting`` while the engine is in its start window.
 
 | Field | Type | Always there |
 |---|---|---|
@@ -1122,7 +1122,7 @@ The engine's coarse health, readable by any local program: on, degraded or off, 
 | `home` | text | no |
 | `instance_id` | text | no |
 | `proof` | text or null | no |
-| `state` | `on` \| `degraded` \| `off` | yes |
+| `state` | `on` \| `degraded` \| `off` \| `starting` | yes |
 
 ## HookAnswer
 

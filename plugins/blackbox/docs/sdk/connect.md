@@ -119,6 +119,11 @@ for a permission. It can never change anything, so an agent cannot loosen its ow
 
 When Blackbox starts later, the next call connects by itself.
 
+While Blackbox is starting (the few seconds before it is ready), `connect()` gives you a client the same way, and
+`bb.health().state` is `"starting"`. If the connection drops later, for example while Blackbox restarts, the client
+keeps its scope: a client that connected as the owner still reads `bb.scope == "owner"`, and its next call connects
+again with the same key.
+
 ## How Blackbox is found
 
 `connect()` looks in this order and stops at the first one that applies:

@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:e9cd3fce6726f158b492d8e2869f9099fad91dab1b0c3d5324c08686fd2eadd2 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9321063c7c419949afc001fa510a28a5efb46933ee05f125eaab093953706fbe */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -7742,6 +7742,7 @@ var Link = class {
     this.token = key;
   }
   drop() {
+    this.ownerExpected = this.ownerExpected || Boolean(this.token);
     this.record = null;
     this.transport = null;
     this.token = "";
@@ -7800,13 +7801,16 @@ var AgentClient = class {
   toJSON() {
     return this.toString();
   }
-  /** The engine's coarse health; `state: "off"` when no engine answers (never throws for that). */
+  /** The engine's coarse health; `state: "off"` when no engine answers and `"starting"` inside its start window
+   * (never throws for either). */
   async health() {
     try {
       return decodeHealth((await this.sendOnce("GET", HEALTH_PATH2, {})).body);
     } catch (error) {
       if (error instanceof EngineNotRunning)
         return { state: "off", api: API, home: this.home ?? "" };
+      if (error instanceof EngineStarting)
+        return { state: "starting", api: API, home: this.home ?? "" };
       throw error;
     }
   }

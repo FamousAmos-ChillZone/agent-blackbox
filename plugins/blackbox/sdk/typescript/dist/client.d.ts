@@ -77,7 +77,8 @@ export declare class AgentClient implements ns.Requester {
     get scope(): "owner" | "agent";
     toString(): string;
     toJSON(): string;
-    /** The engine's coarse health; `state: "off"` when no engine answers (never throws for that). */
+    /** The engine's coarse health; `state: "off"` when no engine answers and `"starting"` inside its start window
+     * (never throws for either). */
     health(): Promise<m.Health>;
     /** Protect your own agent or bot: `agent.check` and `agent.guard` (see `Agent`). */
     agent(name: string, options?: AgentOptions): Agent;

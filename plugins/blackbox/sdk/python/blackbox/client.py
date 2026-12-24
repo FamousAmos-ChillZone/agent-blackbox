@@ -100,7 +100,6 @@ def new_idempotency_key() -> str:
     return uuid.uuid4().hex
 
 
-
 class _Link:
     """The connection state one client keeps: where the engine is, and — once it answered and proved itself
     — its record, transport and the owner key. Not shared between clients."""
@@ -149,6 +148,7 @@ class _Link:
         return OwnerProof(self.token, self.record.port, self.record.instance_id) if self.token and self.record else None
 
     def drop(self) -> None:
+        self.owner_expected = self.owner_expected or bool(self.token)   # WHY: a dropped owner reconnects as the owner
         self.record, self.transport, self.token = None, None, ""
 
 
@@ -207,11 +207,13 @@ class AgentClient:
     __str__ = __repr__
 
     def health(self) -> Health:
-        """The engine's coarse health; ``state="off"`` when no engine answers (never raises for that)."""
+        """The engine's coarse health; ``state`` "off" when no engine answers, "starting" in its start window."""
         try:   # asked once, not retried: "off" is an answer, and it should come at once
             return Health.from_json(self._send_once("GET", HEALTH_PATH, None, None, None).body)
         except errors.EngineNotRunning:
             return Health(state="off", api=API, home=str(self.home or ""))
+        except errors.EngineStarting:
+            return Health(state="starting", api=API, home=str(self.home or ""))
 
     def agent(self, name: str, *, on_unavailable: Optional[str] = None, ask_timeout: float = 0.0) -> Agent:
         """Protect your own agent or bot: ``agent.check`` and ``@agent.guard`` (see

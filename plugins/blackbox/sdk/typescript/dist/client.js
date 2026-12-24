@@ -163,7 +163,14 @@ class Link {
         this.transport = transport;
         this.token = key;
     }
-    drop() { this.record = null; this.transport = null; this.token = ""; }
+    drop() {
+        // WHY remember the key first: an owner whose connection dropped is still the owner (its next call connects with
+        // the same key), so `scope` must not read "agent" while the engine restarts.
+        this.ownerExpected = this.ownerExpected || Boolean(this.token);
+        this.record = null;
+        this.transport = null;
+        this.token = "";
+    }
     /** What proves each owner connection (null for an agent client). */
     owner() {
         return this.token && this.record ? { key: this.token, port: this.record.port, instanceId: this.record.instanceId } : null;
@@ -203,7 +210,8 @@ export class AgentClient {
         return `<blackbox ${this.constructor.name} ${this.scope} ${state} home=${this.home}>`;
     }
     toJSON() { return this.toString(); }
-    /** The engine's coarse health; `state: "off"` when no engine answers (never throws for that). */
+    /** The engine's coarse health; `state: "off"` when no engine answers and `"starting"` inside its start window
+     * (never throws for either). */
     async health() {
         try {
             return decodeHealth((await this.sendOnce("GET", HEALTH_PATH, {})).body);
@@ -211,6 +219,8 @@ export class AgentClient {
         catch (error) {
             if (error instanceof EngineNotRunning)
                 return { state: "off", api: API, home: this.home ?? "" };
+            if (error instanceof EngineStarting)
+                return { state: "starting", api: API, home: this.home ?? "" };
             throw error;
         }
     }

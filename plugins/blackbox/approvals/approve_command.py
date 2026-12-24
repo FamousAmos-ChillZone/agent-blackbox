@@ -148,6 +148,8 @@ def held_change(bb: Any, tty: TextIO, send: Callable[[], Any], *, asking: str, d
 
 #: What blackbox approve says when no engine answers.
 NOT_RUNNING = "Blackbox is not running, so nothing is waiting for your confirmation. Start it with: blackbox dashboard"
+#: Said instead of the not-running words while the engine is in its start window (it answers in a moment).
+STARTING = "Blackbox is starting: try again in a moment."
 
 
 def _owner_client(tty: TextIO, not_running: str = NOT_RUNNING) -> Any:
@@ -162,7 +164,7 @@ def _owner_client(tty: TextIO, not_running: str = NOT_RUNNING) -> Any:
               "and try again.", file=tty)
         return None
     if not bb.running:
-        print(not_running, file=tty)
+        print(STARTING if bb.health().state == "starting" else not_running, file=tty)
         return None
     if bb.scope != "owner":   # a Client without a key this program may use: its owner calls would be refused
         print("blackbox approve needs Blackbox's owner key: run it as the person Blackbox protects, from your own terminal.", file=tty)

@@ -85,9 +85,9 @@ from ._record import _Record
 
 @dataclass(frozen=True)
 class Health(_Record):
-    """The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine)."""
+    """The engine's coarse health, readable by any local program: on, degraded or off, what it serves and where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine). A client answers ``off`` itself when no engine answers, and ``starting`` while the engine is in its start window."""
 
-    state: Literal["on", "degraded", "off"] | str = ""
+    state: Literal["on", "degraded", "off", "starting"] | str = ""
     api: str = ''
     engine_version: str = ''
     home: str = ''
