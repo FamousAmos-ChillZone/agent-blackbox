@@ -56,6 +56,8 @@ from ...admin_programs import refused_program
 from ...display_safety import show_hidden
 from ...root_owned import held_by_root
 
+#: Where the system's sudo is installed (most distributions /usr/bin; older /bin; NixOS's setuid wrapper; /usr/sbin).
+SUDO_PLACES = ("/usr/bin/sudo", "/bin/sudo", "/run/wrappers/bin/sudo", "/usr/sbin/sudo")
 #: Where the system's pkexec is installed (Debian/Ubuntu, Fedora, Arch: /usr/bin; older: /bin).
 PKEXEC_PLACES = ("/usr/bin/pkexec", "/bin/pkexec")
 #: The system's env, which starts the command in / when pkexec can not keep the folder (polkit before 121).

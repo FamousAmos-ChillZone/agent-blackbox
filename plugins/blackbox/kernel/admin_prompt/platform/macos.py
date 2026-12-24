@@ -47,6 +47,8 @@ from ...admin_programs import refused_program
 from ...display_safety import show_hidden
 
 OSASCRIPT = "/usr/bin/osascript"
+#: Where macOS installs sudo.
+SUDO_PLACES = ("/usr/bin/sudo",)
 MAX_OUTPUT_CHARS = 64 * 1024
 #: How long the system's dialog waits for the person (long enough to read it and type their password); a dialog
 #: nobody answers is then closed (osascript is stopped), and the command may not have run.
