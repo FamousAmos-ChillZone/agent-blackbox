@@ -2753,7 +2753,7 @@ def test_blackbox_chat_profile_writes_identity_and_attaches(tmp_path, monkeypatc
     assert "You are Agent Blackbox" in soul
     assert "connected agents" in soul
     assert "do not call it" in soul         # the dashboard API needs the session token, which no agent holds (W1)
-    assert "ruleset.json" in soul and "findings.jsonl" not in soul   # the synced rules it looks up; never a log closed to agents (DEC-385)
+    assert "hermes blackbox lookup" in soul and "ruleset.json" not in soul and "findings.jsonl" not in soul   # never a file closed to agents
     assert "Before naming any threat" in soul
     assert "never fill" in soul
     assert "Hermes default identity" in (profile_dir / "SOUL.md.before-blackbox-chat").read_text(
