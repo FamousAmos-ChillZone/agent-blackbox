@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:71d66e8c345df28b0f5e216c0f9f33bc556e754124c239c4706b52746ac8b1a5 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:f214ba02b9ce09bd4fdd8fb444490961bc131a90f7c37905a7b1bde4de37d30a */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -7882,26 +7882,34 @@ var AgentClient = class {
   agent(name, options2 = {}) {
     return new Agent(this, name, { ...options2, onUnavailable: options2.onUnavailable ?? this.options.onUnavailable });
   }
+  /** Connect before a check when not connected; the unchecked verdict when that fails, else null. WHY connect first:
+   * nothing listening or still starting is "not there" (`onUnavailable`); reached and quiet is a block. */
+  async connectForCheck(onUnavailable) {
+    if (this.running)
+      return null;
+    try {
+      await this.#link.reconnect();
+      return null;
+    } catch (error) {
+      if (error instanceof EngineNotRunning || error instanceof EngineStarting)
+        return unchecked(onUnavailable, error.code);
+      return unchecked("block", error instanceof BlackboxError ? error.code : "internal");
+    }
+  }
   /**
    * Blackbox's verdict on one action before it runs. Never throws for the engine's sake, never retried.
    *
    * COOPERATIVE, NOT A BOUNDARY (security review S3): it protects a program that calls it and obeys it; a program
    * that skips it is protected only by Blackbox's hooks and sandbox. Without a verdict, `checked` is false
-   * and `reason` says why: an engine that is not there or not ready (nothing listens, still starting, or
-   * connecting reached nothing) gives `onUnavailable` (the client's, "allow" by default); a check that was sent
-   * and got anything but a verdict (late, an error, a half-formed answer) is a block.
+   * and `reason` says why: nothing listening, or an engine still starting, gives `onUnavailable` (the client's,
+   * "allow" by default); an engine that was reached and gave anything but a verdict, connecting or checking (late,
+   * an error, a half-formed answer, a connection cut without one) is a block.
    */
   async check(tool, args = {}, options2 = {}) {
     const onUnavailable = options2.onUnavailable ?? this.options.onUnavailable;
-    if (!this.running) {
-      try {
-        await this.#link.reconnect();
-      } catch (error) {
-        if (NOT_CONNECTED_WHY.some(([kind]) => error instanceof kind))
-          return unchecked(onUnavailable, error.code);
-        return unchecked("block", error instanceof BlackboxError ? error.code : "internal");
-      }
-    }
+    const notConnected = await this.connectForCheck(onUnavailable);
+    if (notConnected)
+      return notConnected;
     let answer;
     try {
       const body = { tool, args, cwd: options2.cwd ?? "" };

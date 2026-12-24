@@ -173,11 +173,10 @@ class AgentClient:
         program that skips it is protected only by Blackbox's hooks and sandbox. When it can not get a
         verdict, ``checked`` is False and ``reason`` says why:
 
-        * the engine is not there or not ready (nothing listens, no record, still starting, or connecting to it
-          reached nothing): *on_unavailable* (default: the client's ``options.on_unavailable``, "allow" —
-          fail-open: Blackbox broken never stops the work);
-        * the check was sent and got anything but a verdict (late, an error, a half-formed answer, a connection
-          that ended without one, an engine that can not prove itself): ``block``.
+        * nothing listens (or no record), or the engine is still starting: *on_unavailable* (default: the client's
+          ``options.on_unavailable``, "allow" — fail-open: Blackbox broken never stops the work);
+        * the engine was reached and gave anything but a verdict, connecting or checking (late, an error, a
+          half-formed answer, a connection that ended without one, an engine that can not prove itself): ``block``.
         """
         fallback = on_unavailable or self.options.on_unavailable
         if fallback not in (ALLOW, BLOCK):
@@ -185,12 +184,12 @@ class AgentClient:
         body: dict[str, object] = {"tool": tool, "args": dict(args or {}), "cwd": cwd}
         if agent:
             body["agent"] = agent
-        try:   # WHY connect first: a connect that reaches nothing is "not there", where a check sent and lost is a block
+        try:   # WHY connect first: nothing listening or still starting is "not there"; reached and quiet is a block
             if not self.running:
                 self._link.reconnect()
-        except tuple(errors.NOT_CONNECTED_WHY) as failure:
+        except (errors.EngineNotRunning, errors.EngineStarting) as failure:
             return _unchecked(fallback, failure.code)
-        except errors.BlackboxError as failure:   # an engine that can not prove itself, or too old: reached, no verdict
+        except errors.BlackboxError as failure:   # timed out, cut, unproven or too old: reached, and no verdict
             return _unchecked(BLOCK, failure.code)
         try:
             answer = self.request("POST", CHECK_PATH, body=body, timeout=timeout)

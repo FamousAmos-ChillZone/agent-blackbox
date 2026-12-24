@@ -70,6 +70,7 @@ Some changes make the machine less protected, such as loosening a permission or 
 If Blackbox breaks, your work should not stop. So `check()` never throws because of the engine, and it is precise about what kind of trouble it hit:
 
 - **Nothing is listening:** it does what you chose, by default allow.
+- **Still starting:** does what you chose.
 - **The engine was reached but gave no proper verdict** (late, broken, or cut off): it blocks. A guard that was reached and went quiet is not a guard saying yes.
 
 `connect()` never fails just because the engine is not running yet. The client reports `running = False` and connects on your next call.
