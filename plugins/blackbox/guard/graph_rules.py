@@ -27,7 +27,7 @@ Usage::
 """
 import logging
 from .. import audit, detection, ruleset, shields
-from ..kernel import agent_hosts, constants
+from ..kernel import action_context, agent_hosts, constants
 from ..kernel.config import reads_graph_directly
 
 logger = logging.getLogger(__name__)
@@ -84,6 +84,8 @@ ALLOWED_BY_PERMISSION = "allowed_by_permission"
 WAITING_ADVICE = ("Blackbox asked the person to allow this install once; tell them, and run it again after they allow it — "
                   "or once the check is back.")
 REFUSED_ADVICE = "Run it again once the check is back, or ask the person to install it themselves."
+#: What the agent is told when the hook's own runner judged the install (nobody there can be asked; decided 2026-12-24).
+HERE_ADVICE = "Blackbox could not check this install right now; run it again once Blackbox answers."
 
 
 def held(findings: list[detection.Finding], permissions: shields.HookPermissions, agent: str, folder: str) -> list[detection.Finding]:
@@ -93,6 +95,10 @@ def held(findings: list[detection.Finding], permissions: shields.HookPermissions
     out = []
     for finding in findings:
         if finding.matched != constants.UNCHECKED_PACKAGE:
+            continue
+        if action_context.judged_here():   # the hook's own runner: no question reaches the person from here
+            finding.advice = HERE_ADVICE
+            out.append(finding)
             continue
         permission = permissions.asking(finding.matched)
         if permission and agent != agent_hosts.HERMES_ID:
