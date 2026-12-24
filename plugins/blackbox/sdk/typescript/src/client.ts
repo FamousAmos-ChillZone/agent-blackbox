@@ -189,6 +189,17 @@ class Link {
     this.home = home; this.record = record; this.transport = transport; this.token = key; this.whyNotRunning = "";
   }
 
+  /** `establish()`, recording why when it can not (`whyNotRunning`, `NOT_CONNECTED_WHY`), at `connect()` and on every
+   * later call alike, so the reason is never an old one. */
+  async reconnect(): Promise<void> {
+    try { await this.establish(); }
+    catch (error) {
+      const why = NOT_CONNECTED_WHY.find(([kind]) => error instanceof kind);
+      if (why) this.whyNotRunning = why[1];
+      throw error;
+    }
+  }
+
   drop(): void {
     // WHY remember the key first: an owner whose connection dropped is still the owner (its next call connects with
     // the same key), so `scope` must not read "agent" while the engine restarts.
@@ -340,7 +351,7 @@ export class AgentClient implements ns.Requester {
 
   private async sendOnce(method: string, path: string, options: { query?: Record<string, string>; body?: unknown; timeoutMs?: number; headers?: Record<string, string> }): Promise<Answer> {
     const link = this.#link;
-    if (!link.transport) await link.establish();
+    if (!link.transport) await link.reconnect();
     this.admit(method, path);
     try {
       return await link.transport!.send(method, path, { ...options, owner: link.owner() });
@@ -348,7 +359,7 @@ export class AgentClient implements ns.Requester {
       if (error instanceof EngineNotRunning) { link.drop(); throw error; }
       if (!(error instanceof NotAuthorized || error instanceof EngineIdentityUnproven) || !link.token) throw error;
       link.drop();
-      await link.establish();   // once: the engine may have restarted with a new key and record (proven again)
+      await link.reconnect();   // once: the engine may have restarted with a new key and record (proven again)
       if (!link.token) throw new NotAuthorized("the engine no longer accepts this program's key");
       return link.transport!.send(method, path, { ...options, owner: link.owner() });
     }
@@ -413,12 +424,11 @@ export async function connect(options: ConnectOptions = {}): Promise<AgentClient
   const link = new Link(discovery.homeFrom(options.home, env), discovery.portFrom(options.port, env),
                         options.asAgent ?? false, settle(options), env);
   try {
-    await link.establish();
+    await link.reconnect();
   } catch (error) {
     // Down, not answering, or still starting (its start window): a client anyway, which connects on its next call.
-    const why = NOT_CONNECTED_WHY.find(([kind]) => error instanceof kind);
-    if (!why) throw error;
-    link.whyNotRunning = why[1];
+    // The reason is recorded by reconnect().
+    if (!NOT_CONNECTED_WHY.some(([kind]) => error instanceof kind)) throw error;
     link.ownerExpected = !link.asAgent && link.home !== null && discovery.readOwnerKey(link.home) !== "";
   }
   return link.asAgent ? new AgentClient(link) : new Client(link);
