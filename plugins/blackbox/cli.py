@@ -122,11 +122,7 @@ def _add_sync_parser(sub) -> None:
         action="store_true",
         help="When the node's graph store is damaged (it will not open): set it aside and start the node empty to download the graph again",
     )
-    parser.add_argument(
-        "--wait",
-        action="store_true",
-        help="Wait for DKG catch-up before refreshing the Blackbox cache",
-    )
+    parser.add_argument("--wait", action="store_true", help="Wait for DKG catch-up before refreshing the Blackbox cache")
     parser.add_argument(
         "--timeout",
         type=int,
@@ -147,6 +143,7 @@ def _add_sync_parser(sub) -> None:
     parser.add_argument("--worker", action="store_true",
                       help="Sync in this process, never through the running engine (the engine's own sync passes it)")
     parser.set_defaults(func=sync.person_sync)   # through the running engine when there is one (DEC-295)
+    sync.add_read_front_parser(sub)   # the store read front's service and proof, as the installer starts them (BBD-025)
 
 
 def _cmd_status(args: argparse.Namespace) -> int:
