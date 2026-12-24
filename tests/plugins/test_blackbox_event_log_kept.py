@@ -208,6 +208,35 @@ def test_an_event_that_comes_right_after_the_read_ends_the_wait(log, tmp_path, m
     assert [event.ref for event in page.items] == ["a-1"]
 
 
+def test_an_event_in_the_same_clock_tick_as_the_read_ends_the_wait(log, tmp_path, monkeypatch):
+    """BB-PENDING-55f51a: Linux stamps a file's change time from a coarse clock (one tick is a few ms), so a head
+    written within the tick of the one before it keeps the same mtime, and a wait keyed on that mtime missed the event
+    1 time in 5 on the Linux bench. Here the event comes right after the read and the head's mtime is put back to what
+    it was, as a write inside the same tick leaves it: the wait still ends at once."""
+    from plugins.blackbox.engine import facade
+    cursor = log.after("now").next_cursor
+    head = log.folder() / "head.json"
+    read, reads = log.after, []
+
+    def read_then_an_event_in_the_same_tick(*args, **kwargs):
+        page = read(*args, **kwargs)
+        reads.append(page)
+        if len(reads) == 1:
+            before = head.stat().st_mtime_ns
+            log.emit("approval.done", "a-1", outcome="approved")
+            os.utime(head, ns=(before, before))
+        return page
+
+    class NoPause:
+        def wait(self, _seconds):
+            raise AssertionError("it waits for the next event while one is there")
+
+    monkeypatch.setattr(log, "after", read_then_an_event_in_the_same_tick)
+    monkeypatch.setattr(facade.threading, "Event", NoPause)
+    page = facade.Engine(tmp_path / "bb", port=1).events_after(cursor=cursor, wait=20.0)
+    assert [event.ref for event in page.items] == ["a-1"]
+
+
 def _plant(log, name: str, **fields) -> Path:
     """A file in the waiting folder that names itself as the log's own would (what something else could write there)."""
     path = log.folder() / "waiting" / f"{name}.json"
