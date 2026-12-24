@@ -244,7 +244,8 @@ def after(cursor: str, *, kinds: Iterable[str] = (), limit: int = 500, agent: Op
         items.insert(0, {"cursor": gap[1], "kind": "gap", "at": time.time(), "ref": "", "agent": "",
                          "summary": "events behind this cursor can no longer be read", "gap_from": gap[0],
                          "gap_to": gap[1]})
-    last = items[-1]["cursor"] if items and len(items) >= limit else f"{epoch}.{head}"
+    newest = max(head, rows[-1]["seq"]) if rows else head   # the rows are read after the head: one may be newer
+    last = items[-1]["cursor"] if items and len(items) >= limit else f"{epoch}.{newest}"
     return Page(items, last)
 
 
