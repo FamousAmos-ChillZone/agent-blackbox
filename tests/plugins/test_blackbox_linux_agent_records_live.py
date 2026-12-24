@@ -2,7 +2,8 @@
 pattern (``kernel.protected_defaults.CLOSED_RECORDS`` and ``CLOSED_RECORD_PATTERNS``: every agent's timelines and kept
 prompts, the event log, the findings, activity, file-access and package logs, their pending rows, and each agent's own
 findings and activity logs) closed to an agent's reads and writes, while the rest of Blackbox's home stays readable
-(review, 1.10 whole-branch: security 10, E1, then DEC-385).
+(review, 1.10 whole-branch: security 10, E1, then DEC-385), and every node home whole (``kernel.config.node_homes()``,
+re-check R2), here a node home outside Blackbox's home (``BLACKBOX_DKG_HOME``).
 
 Three kinds: a FOLDER place (a record inside it), a FILE place (the log file itself), and a file matching a pattern
 (another agent's own log). For each, two cases: present when the agent starts; and missing then, and Blackbox
@@ -23,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from plugins.blackbox.kernel import protected_defaults
+from plugins.blackbox.kernel import config, protected_defaults
 from plugins.blackbox.shields.contract import ShieldMode
 from plugins.blackbox.shields.files import sandbox
 from plugins.blackbox.shields.files.sandbox.platform.linux import probe, profile
@@ -35,7 +36,12 @@ RECORD = "record-codex-s1.jsonl"
 FILE_SUFFIX = ".jsonl"
 #: Each pattern, as the name another agent's own log has (``findings.codex.jsonl``).
 PATTERN_EXAMPLES = tuple(pattern[:-1] + (pattern[-1].replace("*", "codex"),) for pattern in protected_defaults.CLOSED_RECORD_PATTERNS)
-PLACES = [pytest.param(place, id="/".join(place)) for place in (*protected_defaults.CLOSED_RECORDS, *PATTERN_EXAMPLES)]
+#: The node's home, a folder of its own outside Blackbox's home (the test's ``BLACKBOX_DKG_HOME``), standing for every
+#: entry of ``config.node_homes()``.
+NODE_HOME = ("<node home>",)
+NODE_FOLDER = "node-store"
+PLACES = [*(pytest.param(place, id="/".join(place)) for place in (*protected_defaults.CLOSED_RECORDS, *PATTERN_EXAMPLES)),
+          pytest.param(NODE_HOME, id="node-home")]
 
 
 @pytest.fixture
@@ -50,6 +56,7 @@ def _make_home(base, monkeypatch, launcher) -> Path:
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("HERMES_HOME", str(home / ".hermes"))
     monkeypatch.setenv("BLACKBOX_HOME", str(home / ".hermes" / "blackbox"))
+    monkeypatch.setenv("BLACKBOX_DKG_HOME", str(home / NODE_FOLDER))
     monkeypatch.setattr(probe, "probe", functools.partial(probe.probe, launcher))   # render asks THIS launcher
     return home
 
@@ -69,6 +76,10 @@ def home_under_the_persons(monkeypatch, launcher):
 
 
 def _folder(home: Path, place: tuple[str, ...]) -> Path:
+    if place == NODE_HOME:
+        folder = home / NODE_FOLDER
+        assert str(folder) in config.node_homes(), "the node home under test is one the product guards"
+        return folder
     return home.joinpath(".hermes", "blackbox", *place)
 
 
