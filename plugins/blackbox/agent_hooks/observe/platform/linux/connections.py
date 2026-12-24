@@ -19,6 +19,7 @@ import os
 import socket
 import struct
 
+from .holder_states import ended as _ended, unexeced_fork
 from .login_processes import users_own_manager
 
 PROC_ROOT = "/proc"
@@ -177,6 +178,8 @@ def _looks_through(folder: str, wanted: str, budget: list[int]) -> bool | str | 
     holds = _holds_socket(os.path.join(folder, "fd"), wanted)
     if holds is not None:
         return holds
+    if _ended(folder):
+        return False   # exited, not yet reaped: it holds no descriptor (its fd folder refuses all the same)
     try:
         count = len(os.listdir(os.path.join(folder, "fd")))
     except OSError:
@@ -233,9 +236,19 @@ def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
         # (BB-LINUX-PENDING-6a354f): any program holding many files (an editor, a build) refused every pairing.
         if holds is True:
             found.add(int(os.path.basename(folder)))
+    found = _without_own_forks(found, proc_root)
     if len(found) == 1 and _an_unreadable_relative(next(iter(found)), wanted, proc_root, uid, budget, read):
         return None
     return found
+
+
+def _without_own_forks(found: set[int], proc_root: str) -> set[int]:
+    """*found* without each holder that is a fork of another holder which has NOT exec'd since
+    (:func:`.holder_states.unexeced_fork`): a child between its fork and its exec holds every descriptor of its parent.
+    WHY (live round 2026-12-24): a browser starts helpers all the time, and under load such a child made every read
+    see two holders. It runs the holder's own code: its copy. A child that exec'd stays a second holder."""
+    return {pid for pid in found if not ((parent := _ppid(pid, proc_root)) in found and parent != pid
+                                         and unexeced_fork(pid, parent, proc_root))}
 
 
 def _ppid(pid: int, proc_root: str) -> int | None:
@@ -247,16 +260,31 @@ def _ppid(pid: int, proc_root: str) -> int | None:
         return None
 
 
+#: How many times one read of a process's children starts again when one of its threads ended while it was read.
+CHILDREN_READS = 8
+
+
 def _children(pid: int, proc_root: str) -> list[int] | None:
-    """*pid*'s children, from every thread's ``task/<tid>/children``; None when any can not be read."""
-    try:
-        found: list[int] = []
-        for thread in os.listdir(os.path.join(proc_root, str(pid), "task")):
-            with open(os.path.join(proc_root, str(pid), "task", thread, "children"), encoding="ascii") as listed:
-                found += [int(child) for child in listed.read().split()]
-        return found
-    except (OSError, ValueError):
-        return None
+    """*pid*'s children, from every thread's ``task/<tid>/children``; None when any can not be read.
+
+    A thread that ended between the task listing and its ``children`` file starts the read again, :data:`CHILDREN_READS`
+    times at most. WHY again and not skipped: its children move to another thread, perhaps one already read. WHY it is
+    not could-not-tell: the process is visible (its task folder listed), so a vanished thread ended (live round
+    2026-12-24: a browser's thread pools made the paired tab's owner key read as unplaced)."""
+    task = os.path.join(proc_root, str(pid), "task")
+    for _ in range(CHILDREN_READS):
+        try:
+            found: list[int] = []
+            for thread in os.listdir(task):
+                with open(os.path.join(task, thread, "children"), encoding="ascii") as listed:
+                    found += [int(child) for child in listed.read().split()]
+            return found
+        except FileNotFoundError:
+            if not os.path.isdir(task):
+                return None   # the process itself is gone, or never there
+        except (OSError, ValueError):
+            return None
+    return None
 
 
 def _unreadable(pid: int, wanted: str, proc_root: str, uid: int, budget: list[int], read: dict) -> bool:
@@ -290,7 +318,21 @@ def _an_unreadable_relative(holder: int, wanted: str, proc_root: str, uid: int, 
     if parent > 1 and _unreadable(parent, wanted, proc_root, uid, budget, read) and not users_own_manager(parent, uid, proc_root):
         return True
     children = _children(holder, proc_root)
-    return children is None or any(_unreadable(child, wanted, proc_root, uid, budget, read) for child in children)
+    if children is None:
+        return True
+    doubted = [child for child in children if _unreadable(child, wanted, proc_root, uid, budget, read)]
+    if not doubted:
+        return False
+    # A child that can not be read may have ENDED between the scan and now (a browser's short-lived helpers). It is
+    # judged again, never from the scan's answer, and only then is the holder's children list read again: a child the
+    # kernel no longer lists there has ended (reaped) and held nothing. A hidden or undumpable child stays listed and
+    # stays could-not-tell (the C1 residual). WHY this order: a child reaped between a re-listing and its judgement
+    # has no status, which reads like a hidden one.
+    still = [child for child in doubted if _unreadable(child, wanted, proc_root, uid, budget, {})]
+    if not still:
+        return False
+    again = _children(holder, proc_root)
+    return again is None or any(child in again for child in still)
 
 
 def connection_owner(client_port: int, server_port: int, proc_root: str = PROC_ROOT, uid: int | None = None) -> int | None:
@@ -302,5 +344,16 @@ def connection_owner(client_port: int, server_port: int, proc_root: str = PROC_R
     uid = os.getuid() if uid is None else uid   # windows-footgun: ok (Linux only)
     if found is None or found[1] != uid:
         return None
-    holders = _holders(f"socket:[{found[0]}]", proc_root, uid)
-    return next(iter(holders)) if holders is not None and len(holders) == 1 else None
+    for _ in range(PLACEMENT_READS):
+        holders = _holders(f"socket:[{found[0]}]", proc_root, uid)
+        if holders is not None and len(holders) == 1:
+            return next(iter(holders))
+    return None
+
+
+#: How many times :func:`connection_owner` reads the process table for one connection before it answers could-not-tell.
+#: WHY more than once (live round 2026-12-24): a holder that starts processes and threads all the time (a browser)
+#: changes while it is read: a child between its fork and its exec still holds the parent's socket (two holders), and
+#: a child ending makes its descriptors unreadable. Each read is the WHOLE check, so a read that names one holder is
+#: as sound as a first one: a copy an agent really holds is there on every read, and every read answers could-not-tell.
+PLACEMENT_READS = 3
