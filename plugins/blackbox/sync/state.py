@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from pathlib import Path
 from typing import Any, Optional, TypedDict, Unpack
@@ -175,14 +176,36 @@ def snapshot_backoff() -> str:
             f"the next try is after {_utc_minute(until)} (run `blackbox sync --wait` in a terminal to try now)")
 
 
+#: The node's words for how far a job got: "Snapshot recovery incomplete: 312/2926 committed (...)".
+_COMMITTED = re.compile(r"\b([0-9]{1,9})/([0-9]{1,9}) committed\b")
+
+
+def committed_of(reason: str) -> Optional[dict[str, int]]:
+    """``{"committed": N, "assets": M}`` from a failed snapshot job's reason, or None when it says neither."""
+    found = _COMMITTED.search(reason or "")
+    return {"committed": int(found.group(1)), "assets": int(found.group(2))} if found else None
+
+
 def note_snapshot_job(failed_reason: str = "") -> None:
-    """Record a snapshot job's outcome for :func:`snapshot_backoff`: a failure counts one more in a row, a success clears."""
+    """Record a snapshot job's outcome for :func:`snapshot_backoff`: a success clears, a failure counts one more in a
+    row, and a failure that committed MORE assets than the last job is progress, not a failure: it clears the count
+    and the next job starts at once. WHY: DKG 10.1.2 ends every snapshot job at one hour ("N/M committed (job time
+    limit reached)") and the next job skips what the store holds, so a first sync is a run of such hours; counted as
+    failures they held each next hour back 20 min, 40, 80 ... 4 h. A job that committed nothing new still backs off
+    (BB-120: a job failing on a busy store kept it busy)."""
     path = constants.blackbox_home() / BACKOFF_NAME
     record = read_json_object(path) or {}
     if not failed_reason and not record:
         return
-    new = ({"failures": int(record.get("failures") or 0) + 1, "failed_at": time.time(), "reason": failed_reason}
-           if failed_reason else {})
+    counted = committed_of(failed_reason)
+    best = max(int(record.get("committed") or 0), counted["committed"] if counted else 0)
+    if not failed_reason:
+        new: dict[str, Any] = {}
+    elif counted and counted["committed"] > int(record.get("committed") or 0):
+        new = {"committed": best, "progressed_at": time.time(), "reason": failed_reason}
+    else:
+        new = {"failures": int(record.get("failures") or 0) + 1, "failed_at": time.time(), "reason": failed_reason,
+               "committed": best}
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_write(path, json.dumps(new))
 
