@@ -30,6 +30,10 @@ They describe the SDK as it ships with Blackbox.
     events waiting in `events/waiting/`, in Blackbox's home folder): it can hold events back, delete them or add
     false ones, and Blackbox does not notice. Only an event Blackbox itself fails to write is counted and logged.
     Inside the sandbox, the log is out of reach.
+  - While the dashboard is not running, each sandboxed agent's hook events that could not be recorded wait in
+    `~/.cache/blackbox/hook-spool/` until the dashboard is back and records them. They hold the agent's tool calls
+    with their arguments; a prompt's text is never written there. That folder is shared, so in that window other
+    sandboxed agents of the same person can read them. A sealed spool for each agent instance comes later.
   - Another local program, with no owner key and not an agent's, may only ask whether Blackbox is running, read the
     threat graph's status and ask for a check ([`scope_refused`](errors/scope_refused.md) for the rest).
 - **Agents cannot loosen their own rules.** Code an agent runs may check, ask and read about
