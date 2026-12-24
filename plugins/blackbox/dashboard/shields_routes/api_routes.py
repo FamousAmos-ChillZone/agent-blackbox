@@ -28,6 +28,7 @@ from ... import agent_hooks, approvals, engine, guard, ruleset, shields
 from ...kernel import threat_ids
 from ...kernel.constants import DEFAULT_DASHBOARD_PORT
 from .. import lifecycle, sync_meter
+from ..request_body import read_bounded
 from ..assistant import runner as assistant_runner
 
 NO_CACHE = {"Cache-Control": "no-store"}
@@ -207,8 +208,8 @@ def _register_endpoints(app: Any, settings: Callable[[], Any]) -> None:
         return answer(shield_id, "GET", name, dict(request.query_params), headers=request.headers, peer=peer_of(request))
 
     async def write(shield_id: str, name: str, request: Request) -> Any:
-        raw = await request.body()
-        if len(raw) > shields.API_MAX_WRITE_BYTES:
+        raw, more = await read_bounded(request.receive, shields.API_MAX_WRITE_BYTES)   # never held whole (DASH3)
+        if more:
             return JSONResponse({"error": "request too large"}, status_code=413, headers=NO_CACHE)
         try:
             body = json.loads(raw.decode("utf-8-sig") or "{}")
