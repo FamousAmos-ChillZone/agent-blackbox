@@ -14,7 +14,9 @@ every lookup "could not tell", and FIX-0619's path decides it. Contracts:
 * the same on macOS (its own lane): the rule is the guard's, on every OS;
 * in the hook's own judgement (the runner's process: nobody there can be asked) the refusal says Blackbox could not
   check the install right now, never that the person was asked, and opens no request;
-* with Blackbox's home read-only (nothing can be written) the install is still refused.
+* with Blackbox's home read-only (nothing can be written) the install is still refused;
+* the same truth for a shell startup edit the person's ``shell-startup`` permission asks about: in the hook's own
+  judgement it says Blackbox could not check the edit right now, never that the person was asked.
 """
 
 from __future__ import annotations
@@ -139,3 +141,35 @@ def test_the_same_on_macos(map_closed, monkeypatch):
     """Run on the macOS lane, the real branch (the other tests run on every OS, Linux's included)."""
     _mode(monkeypatch, "block")
     assert guard_hooks.tool_call_verdict("Bash", INSTALL, cwd="/tmp", agent="claude-code")["decision"] == "block"
+
+
+def _shell_edit():
+    from plugins.blackbox import detection
+    return detection.Finding(identifier="blackbox:shell-startup", category="fileaccess", severity="high",
+                             title="Change to a shell startup file", tool_name="Bash", matched=detection.SHELL_STARTUP,
+                             fields={detection.SHELL_CHANGE: "echo hi >> ~/.bashrc"})
+
+
+def test_the_hooks_own_refusal_of_a_shell_startup_edit_says_it_could_not_check_and_asks_nobody(monkeypatch):
+    """Decided 2026-12-24 (a message must be true), as for an install: "Blackbox asked the person to allow this edit"
+    was not so in the hook's runner. Nobody is asked there (no request), and the agent is told the truth."""
+    from plugins.blackbox import detection
+    from plugins.blackbox.guard import graph_rules
+    from plugins.blackbox.kernel import action_context
+    asked: list = []
+    monkeypatch.setattr(graph_rules.shields, "ask_once", lambda *args, **kwargs: asked.append(args) or graph_rules.shields.ASK_WAITING)
+    asking = HookPermissions(((detection.SHELL_STARTUP, "shell-startup", Mode.ASK),))
+    with action_context.judging_here():
+        refused, = graph_rules.asked_shell_startup([_shell_edit()], asking, "claude-code", "/tmp")
+    assert refused.advice == "Blackbox could not check this edit right now; run it again once Blackbox answers."
+    assert asked == []
+
+
+def test_the_engines_own_judgement_still_asks_about_a_shell_startup_edit(monkeypatch):
+    from plugins.blackbox import detection
+    from plugins.blackbox.guard import graph_rules
+    asked: list = []
+    monkeypatch.setattr(graph_rules.shields, "ask_once", lambda *args, **kwargs: asked.append(args) or graph_rules.shields.ASK_WAITING)
+    asking = HookPermissions(((detection.SHELL_STARTUP, "shell-startup", Mode.ASK),))
+    refused, = graph_rules.asked_shell_startup([_shell_edit()], asking, "claude-code", "/tmp")
+    assert refused.advice == graph_rules.SHELL_WAITING_ADVICE and len(asked) == 1

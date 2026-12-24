@@ -121,6 +121,10 @@ SHELL_WAITING_ADVICE = ("Blackbox asked the person to allow this edit of a shell
                         "after they allow it.")
 
 
+#: What the agent is told when the hook's own runner judged the edit (nobody there can be asked; decided 2026-12-24).
+SHELL_HERE_ADVICE = "Blackbox could not check this edit right now; run it again once Blackbox answers."
+
+
 def asked_shell_startup(findings: list[detection.Finding], permissions: shields.HookPermissions, agent: str,
                         folder: str) -> list[detection.Finding]:
     """*findings* less the shell startup edits the person allowed once (each marked with the permission); every other
@@ -129,7 +133,9 @@ def asked_shell_startup(findings: list[detection.Finding], permissions: shields.
     out = []
     for finding in findings:
         permission = permissions.asking(finding.matched) if finding.matched == detection.SHELL_STARTUP else ""
-        if permission and agent != agent_hosts.HERMES_ID:
+        if permission and action_context.judged_here():   # the hook's own runner: no question reaches the person
+            finding.advice = SHELL_HERE_ADVICE
+        elif permission and agent != agent_hosts.HERMES_ID:
             what = f"edit a shell startup file: {finding.fields.get(detection.SHELL_CHANGE, '')}"
             decision = shields.ask_once(permission, agent, agent, folder, what, show_whole=True)
             if decision == shields.ASK_ALLOWED:
