@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:b755fcb2f78d9cbc0e1c5d928c7b5423b05a113e9b0e5fbe12483ed8985370e7 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9af70f9c3200b19264ed8448a6cebe1a8653cf560e3cf82ac98a541adc214c11 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4467,7 +4467,8 @@ var EVENT_FIELDS = [
   ["ref", () => ""],
   ["summary", () => ""],
   ["gap_from", () => null],
-  ["gap_to", () => null]
+  ["gap_to", () => null],
+  ["outcome", () => ""]
 ];
 function decodeEvent(body) {
   return decodeWith(body, "Event", EVENT_FIELDS);
@@ -6910,10 +6911,7 @@ var Approvals = class extends Namespace {
     return this.change(op("approvals.pair"), { key: String(key), proof: String(options2.proof ?? "") });
   }
 };
-var Agents = class extends Namespace {
-  list() {
-    return this.fetchPage(op("agents.list"));
-  }
+var OwnAgents = class extends Namespace {
   /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
   instances(options2 = {}) {
     return this.fetchPage(op("agents.instances"), {
@@ -6929,6 +6927,18 @@ var Agents = class extends Namespace {
       kind: options2.kind
     });
   }
+  instance(id) {
+    return this.fetchOne(op("agents.instance", id));
+  }
+  /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
+  actions(id, options2 = {}) {
+    return this.fetchPage(op("agents.instance_actions", id), { limit: options2.limit ?? 50, cursor: options2.cursor });
+  }
+};
+var Agents = class extends OwnAgents {
+  list() {
+    return this.fetchPage(op("agents.list"));
+  }
   /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
   profile(agent, home, project) {
     return this.fetchOne(op("agents.profile"), { agent, home, project });
@@ -6937,10 +6947,6 @@ var Agents = class extends Namespace {
   historyFacets(kind = "session") {
     return this.fetchOne(op("agents.history_facets"), { kind });
   }
-  /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
-  actions(id, options2 = {}) {
-    return this.fetchPage(op("agents.instance_actions", id), { limit: options2.limit ?? 50, cursor: options2.cursor });
-  }
   /** Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running. */
   profiles() {
     return this.fetchPage(op("agents.profiles"));
@@ -6948,9 +6954,6 @@ var Agents = class extends Namespace {
   /** One process: whose agent session it is, its program, its code signer and its sandbox. */
   process(pid) {
     return this.fetchOne(op("agents.process", Math.trunc(pid)));
-  }
-  instance(id) {
-    return this.fetchOne(op("agents.instance", id));
   }
   /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
   coverage() {
@@ -7744,14 +7747,20 @@ var AgentClient = class {
   events;
   permissions;
   threats;
+  /** Its own session (an agent's client); the person's client narrows it to every session (`ns.Agents`). */
+  agents;
   #link;
   /** @internal Build it with `connect()`. */
   constructor(link) {
     this.#link = link;
     this.findings = new Findings(this);
     this.events = new Events(this);
+    this.agents = this.makeAgents();
     this.permissions = this.makePermissions();
     this.threats = this.makeThreats();
+  }
+  makeAgents() {
+    return new OwnAgents(this);
   }
   makePermissions() {
     return new AgentPermissions(this);
@@ -7897,7 +7906,6 @@ var AgentClient = class {
 var Client = class extends AgentClient {
   settings;
   approvals;
-  agents;
   shields;
   jobs;
   protection;
@@ -7909,13 +7917,15 @@ var Client = class extends AgentClient {
     super(link);
     this.settings = new Settings(this);
     this.approvals = new Approvals(this);
-    this.agents = new Agents(this);
     this.shields = new Shields(this);
     this.jobs = new Jobs(this);
     this.protection = new Protection(this);
     this.notifications = new Notifications(this);
     this.activity = new Activity(this);
     this.overview = new Overview(this);
+  }
+  makeAgents() {
+    return new Agents(this);
   }
   makePermissions() {
     return new Permissions(this);

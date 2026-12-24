@@ -388,6 +388,7 @@ const EVENT_FIELDS = [
     ["summary", () => ""],
     ["gap_from", () => null],
     ["gap_to", () => null],
+    ["outcome", () => ""],
 ];
 export function decodeEvent(body) {
     return decodeWith(body, "Event", EVENT_FIELDS);

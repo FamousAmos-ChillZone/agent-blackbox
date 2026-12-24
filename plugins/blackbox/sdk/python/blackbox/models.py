@@ -299,12 +299,13 @@ class Event(_Record):
     """One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names what it is about (a finding, an ask, an approval, a shield). A ``gap`` event says events from ``gap_from`` to ``gap_to`` can no longer be read — never a silent skip."""
 
     cursor: str = ""
-    kind: Literal["finding", "verdict.blocked", "ask.waiting", "ask.answered", "approval.waiting", "approval.done", "shield.changed", "protection.changed", "health.changed", "gap"] | str = ""
+    kind: Literal["finding", "ask.waiting", "ask.answered", "approval.waiting", "approval.done", "gap"] | str = ""
     at: float = 0.0
     ref: str = ''
     summary: str = ''
     gap_from: Optional[str] = None
     gap_to: Optional[str] = None
+    outcome: Literal["", "answered", "approved", "denied", "dropped", "expired"] | str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

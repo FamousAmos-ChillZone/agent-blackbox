@@ -2137,15 +2137,22 @@
           "kind": {
             "enum": [
               "finding",
-              "verdict.blocked",
               "ask.waiting",
               "ask.answered",
               "approval.waiting",
               "approval.done",
-              "shield.changed",
-              "protection.changed",
-              "health.changed",
               "gap"
+            ],
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "",
+              "answered",
+              "approved",
+              "denied",
+              "dropped",
+              "expired"
             ],
             "type": "string"
           },
@@ -9378,6 +9385,7 @@
                       "gap_from": "",
                       "gap_to": "",
                       "kind": "finding",
+                      "outcome": "",
                       "ref": "",
                       "summary": ""
                     }

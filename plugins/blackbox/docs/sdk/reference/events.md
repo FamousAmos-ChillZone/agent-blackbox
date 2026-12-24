@@ -31,6 +31,7 @@ Example answer:
       "gap_from": "",
       "gap_to": "",
       "kind": "finding",
+      "outcome": "",
       "ref": "",
       "summary": ""
     }

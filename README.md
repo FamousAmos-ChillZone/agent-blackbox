@@ -926,26 +926,26 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,100 Python files, 163,287 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,100 Python files, 163,375 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 211 | 30,305 | `████████████████████` |
-| `kernel/` | 146 | 19,322 | `█████████████` |
+| `shields/` | 211 | 30,334 | `████████████████████` |
+| `kernel/` | 146 | 19,340 | `█████████████` |
 | `detection/` | 89 | 14,936 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,887 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
-| `engine/` | 66 | 9,521 | `██████` |
+| `engine/` | 66 | 9,524 | `██████` |
 | `ruleset/` | 48 | 8,925 | `██████` |
 | `dashboard/` | 69 | 8,409 | `██████` |
-| `sdk/` | 60 | 7,412 | `█████` |
+| `sdk/` | 60 | 7,426 | `█████` |
 | `sync/` | 41 | 7,129 | `█████` |
 | `setup/` | 22 | 3,060 | `██` |
 | `guard/` | 20 | 2,769 | `██` |
 | `attach/` | 15 | 2,549 | `██` |
 | `audit/` | 15 | 2,375 | `██` |
-| `approvals/` | 15 | 1,950 | `█` |
+| `approvals/` | 15 | 1,974 | `█` |
 | `notify/` | 12 | 1,657 | `█` |
 | `desktop/` | 4 | 913 | `█` |
 | `devtools/` | 2 | 683 | `█` |
@@ -1144,7 +1144,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 211 files · 30,305 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 211 files · 30,334 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1746,7 +1746,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 146 files · 19,322 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 146 files · 19,340 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1966,7 +1966,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 15 files · 1,950 lines</summary>
+<summary><b><code>approvals/</code></b> · 15 files · 1,974 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2038,7 +2038,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,521 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,524 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2156,7 +2156,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 60 files · 7,412 lines</summary>
+<summary><b><code>sdk/</code></b> · 60 files · 7,426 lines</summary>
 
 | File | What it does |
 |---|---|
