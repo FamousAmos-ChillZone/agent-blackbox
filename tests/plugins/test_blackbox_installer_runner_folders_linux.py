@@ -14,6 +14,7 @@ from __future__ import annotations
 import os
 import stat
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -39,6 +40,7 @@ def _mode(path: Path) -> int:
     return stat.S_IMODE(os.lstat(path).st_mode)
 
 
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the Linux installer's folder modes (a Mac's keep their own setgid and group)")
 def test_under_umask_002_every_level_loses_group_and_other_write(tmp_path):
     """Red on 5eada2108f: no such step; the folders stayed 0775."""
     for relative in NARROWED:

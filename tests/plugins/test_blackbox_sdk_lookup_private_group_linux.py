@@ -135,6 +135,7 @@ def test_the_typescript_rule_refuses_when_the_system_lookup_disagrees(tmp_path, 
 
 
 @NEEDS_TSX
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="getent is Linux's (a Mac has none: the TypeScript lookup answers null there)")
 def test_the_typescript_system_lookup_reads_this_machines_group():
     """getent, the system's program, answers for this user's primary group as the system's own lookup does."""
     script = (f'import {{ systemGroup }} from "{(SRC / "platform/owner_group.ts").as_uri()}";\n'
