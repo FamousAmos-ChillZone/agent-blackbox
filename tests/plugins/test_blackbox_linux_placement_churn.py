@@ -139,3 +139,19 @@ def test_a_zombie_leader_whose_other_thread_runs_stays_could_not_tell(tmp_path, 
     _fake(tmp_path, child_listed_again=True, monkeypatch=monkeypatch)
     _zombie(tmp_path, live_thread=True)
     assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path), uid=UID) is None
+
+
+@pytest.mark.parametrize("same_program, named", [(True, HOLDER), (False, None)],
+                         ids=["a fork of the holder, before its exec", "a child running another program"])
+def test_a_child_holding_the_socket_counts_as_the_holder_only_while_it_runs_the_holders_program(
+        tmp_path, monkeypatch, same_program, named):
+    """Under load a browser's child sits between its fork and its exec holding the parent's socket, so every read saw
+    two holders (live round 2026-12-24). A readable child running the SAME program file is the holder's own copy;
+    one running another program is a second caller: could-not-tell."""
+    _fake(tmp_path, child_listed_again=True, monkeypatch=monkeypatch)
+    (tmp_path / str(CHILD) / "fd").mkdir()
+    os.symlink(f"socket:[{INODE}]", tmp_path / str(CHILD) / "fd" / "3")
+    (tmp_path / "browser").write_text("", encoding="ascii"); (tmp_path / "other").write_text("", encoding="ascii")
+    os.symlink(tmp_path / "browser", tmp_path / str(HOLDER) / "exe")
+    os.symlink(tmp_path / ("browser" if same_program else "other"), tmp_path / str(CHILD) / "exe")
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path), uid=UID) == named
