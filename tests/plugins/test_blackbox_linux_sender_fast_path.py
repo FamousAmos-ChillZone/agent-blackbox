@@ -403,18 +403,31 @@ def test_a_related_process_past_the_scan_s_bound_is_read_whole_before_it_hides_t
     assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == (None if holds_it else 300)
 
 
-@pytest.mark.parametrize("budget, owner", [(10_000, 300), (6_000, None)])
-def test_a_spent_re_read_budget_answers_could_not_tell_and_never_a_name(tmp_path, monkeypatch, budget, owner):
-    """Review of b83b651e9a: an unsandboxed agent could park many processes with tens of thousands of
-    descriptors in the session's cgroup, and each pairing would read up to 65,536 of each with no total,
-    stalling the dashboard. One lookup's re-reads share one budget; once it is spent the answer is
-    could-not-tell, never the holder's name."""
+def test_an_unread_process_that_is_no_relative_of_the_holder_is_skipped(tmp_path, monkeypatch):
+    """BB-LINUX-PENDING-6a354f (red-team): one readable process of the person's with more descriptors than the
+    lookup's re-read budget made the WHOLE lookup could-not-tell, so any program holding many files (an editor, a
+    build) refused every pairing. An unread process that is neither the holder nor its parent or child is skipped,
+    as an unreadable one is; the budget still bounds the work (review of b83b651e9a)."""
     monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
-    monkeypatch.setattr(connections, "REREAD_BUDGET", budget)
-    _family(tmp_path, 299, 1, BROWSER_SCOPE, ["/dev/null"] * 5000)        # the asker's parent, past the scan's bound
-    _family(tmp_path, 300, 299, BROWSER_SCOPE, ["socket:[555]"])
-    _family(tmp_path, 301, 1, BROWSER_SCOPE, ["/dev/null"] * 5000)        # parked in the same cgroup
-    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == owner
+    monkeypatch.setattr(connections, "REREAD_BUDGET", 1_000)
+    _family(tmp_path, 300, 1, BROWSER_SCOPE, ["socket:[555]"])
+    _family(tmp_path, 301, 1, BROWSER_SCOPE, ["/dev/null"] * 5000)        # past the scan's bound and the budget
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 300
+
+
+@pytest.mark.parametrize("relation", ["parent", "child"])
+def test_an_unread_parent_or_child_of_the_holder_is_still_could_not_tell(tmp_path, monkeypatch, relation):
+    """The same bound on the holder's parent or child: it may hold an inherited copy, and it was not read through,
+    so the answer stays could-not-tell, never the holder's name (review C1)."""
+    monkeypatch.setattr(connections, "_connection_socket", lambda client, server: (555, os.getuid()))
+    monkeypatch.setattr(connections, "REREAD_BUDGET", 1_000)
+    if relation == "parent":
+        _family(tmp_path, 299, 1, BROWSER_SCOPE, ["/dev/null"] * 5000)
+        _family(tmp_path, 300, 299, BROWSER_SCOPE, ["socket:[555]"])
+    else:
+        _family(tmp_path, 300, 1, BROWSER_SCOPE, ["socket:[555]"])
+        _family(tmp_path, 301, 300, BROWSER_SCOPE, ["/dev/null"] * 5000)
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None, relation
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file")

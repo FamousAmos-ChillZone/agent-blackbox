@@ -191,8 +191,9 @@ def _looks_through(folder: str, wanted: str, budget: list[int]) -> bool | str | 
 
 
 def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
-    """Pids of *uid*'s READABLE processes holding a descriptor naming *wanted*; None past MAX_PROCESSES or when a readable
-    process could not be read through (:data:`UNREAD`). A process is *uid*'s by the real uid in its status.
+    """Pids of *uid*'s READABLE processes holding a descriptor naming *wanted*; None past MAX_PROCESSES, or when the one
+    holder's parent or a child of it could not be read (:func:`_an_unreadable_relative`, :data:`UNREAD` included). A
+    process is *uid*'s by the real uid in its status.
 
     Positive placement (review: the person's paired browser was refused because gpg-agent, which git's commit
     signing starts and which makes itself undumpable, could not be read): a process whose descriptors can not be
@@ -227,9 +228,10 @@ def _holders(wanted: str, proc_root: str, uid: int) -> set[int] | None:
         if looked > MAX_PROCESSES:
             return None
         holds = read[int(os.path.basename(folder))] = _looks_through(folder, wanted, budget)
-        if holds == UNREAD:
-            return None   # readable, but not read through: it may hold the socket too
-        if holds:
+        # An UNREAD process (readable, too many descriptors for the bounds) is skipped like an unreadable one, unless
+        # it is the holder's parent or child (the relatives check reads it from `read`). WHY not the whole lookup
+        # (BB-LINUX-PENDING-6a354f): any program holding many files (an editor, a build) refused every pairing.
+        if holds is True:
             found.add(int(os.path.basename(folder)))
     if len(found) == 1 and _an_unreadable_relative(next(iter(found)), wanted, proc_root, uid, budget, read):
         return None
