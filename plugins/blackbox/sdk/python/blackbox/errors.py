@@ -22,6 +22,7 @@ was asked about and did not answer — in time, or at all.
 from __future__ import annotations
 
 import random
+from types import MappingProxyType
 from typing import Mapping, Optional
 
 #: Where the help pages for each code live on the local engine (served by its docs pages, offline).
@@ -105,8 +106,13 @@ class EngineConnectionLost(EngineUnavailable):
 #: Why a client ``connect()`` gave is not connected, by the error it caught (``Client.why_not_running``): the errors
 #: that leave a client anyway, which connects on its next call. An engine that can not prove itself or is too old is
 #: an error of ``connect()`` instead, so it has no reason here.
-NOT_CONNECTED_WHY: dict[type, str] = {EngineStarting: "starting", EngineNotRunning: "not running",
-                                       EngineTimeout: "timed out", EngineConnectionLost: "connection lost"}
+NOT_CONNECTED_WHY: Mapping[type, str] = MappingProxyType({EngineStarting: "starting", EngineNotRunning: "not running",
+                                                          EngineTimeout: "timed out", EngineConnectionLost: "connection lost"})
+
+
+def not_connected_why(failure: BaseException) -> str:
+    """The reason :data:`NOT_CONNECTED_WHY` gives *failure* ("" for an error that is not one of them)."""
+    return next((why for kind, why in NOT_CONNECTED_WHY.items() if isinstance(failure, kind)), "")
 
 
 class EngineIdentityUnproven(EngineUnavailable):
@@ -274,6 +280,7 @@ __all__ = [
     "TooLarge",
     "from_answer",
     "help_url",
+    "not_connected_why",
     "pause_before_retry",
     "retryable",
 ]

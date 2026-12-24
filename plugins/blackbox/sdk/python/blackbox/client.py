@@ -253,7 +253,7 @@ class AgentClient:
     def _send_once(self, method: str, path: str, query, body, timeout, extra=None) -> Answer:
         link = self._link
         if link.transport is None:
-            link.establish()
+            link.reconnect()
         self._admit(method, path)
         try:
             return link.transport.send(method, path, query=query, body=body, owner=link.owner(), timeout=timeout,
@@ -265,7 +265,7 @@ class AgentClient:
             if not link.token:
                 raise
             link.drop()
-            link.establish()   # once: the engine may have restarted with a new key and record (proven again)
+            link.reconnect()   # once: the engine may have restarted with a new key and record (proven again)
             if not link.token:
                 raise errors.NotAuthorized("the engine no longer accepts this program's key") from None
             return link.transport.send(method, path, query=query, body=body, owner=link.owner(), timeout=timeout,
@@ -333,10 +333,9 @@ def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, a
     link = Link(discovery.home_from(home, environ), discovery.port_from(port, environ), as_agent=as_agent,
                  options=options, environ=environ)
     try:
-        link.establish()
+        link.reconnect()
     # Down, not answering, or still starting (its start window): a client anyway, which connects on its next call.
-    except tuple(errors.NOT_CONNECTED_WHY) as failure:
-        link.why_not_running = next(why for kind, why in errors.NOT_CONNECTED_WHY.items() if isinstance(failure, kind))
+    except tuple(errors.NOT_CONNECTED_WHY):   # the reason is recorded by reconnect()
         link.owner_expected = not as_agent and link.home is not None and bool(discovery.read_owner_key(link.home))
     return AgentClient(link) if as_agent else Client(link)
 

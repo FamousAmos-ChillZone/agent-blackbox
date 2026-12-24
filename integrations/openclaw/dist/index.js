@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:84bfbfdb4bed0301549cc51520174e82e085350ada69e46682fda72ca0a01e1b */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:0ed6a061e009bb15fad5e50e1cd3009f4e41a1a6118a1ab5e0b79e07afac0152 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -7761,6 +7761,18 @@ var Link = class {
     this.token = key;
     this.whyNotRunning = "";
   }
+  /** `establish()`, recording why when it can not (`whyNotRunning`, `NOT_CONNECTED_WHY`), at `connect()` and on every
+   * later call alike, so the reason is never an old one. */
+  async reconnect() {
+    try {
+      await this.establish();
+    } catch (error) {
+      const why = NOT_CONNECTED_WHY.find(([kind]) => error instanceof kind);
+      if (why)
+        this.whyNotRunning = why[1];
+      throw error;
+    }
+  }
   drop() {
     this.ownerExpected = this.ownerExpected || Boolean(this.token);
     if (this.transport !== null)
@@ -7928,7 +7940,7 @@ var AgentClient = class {
   async sendOnce(method, path6, options2) {
     const link = this.#link;
     if (!link.transport)
-      await link.establish();
+      await link.reconnect();
     this.admit(method, path6);
     try {
       return await link.transport.send(method, path6, { ...options2, owner: link.owner() });
@@ -7940,7 +7952,7 @@ var AgentClient = class {
       if (!(error instanceof NotAuthorized || error instanceof EngineIdentityUnproven) || !link.token)
         throw error;
       link.drop();
-      await link.establish();
+      await link.reconnect();
       if (!link.token)
         throw new NotAuthorized("the engine no longer accepts this program's key");
       return link.transport.send(method, path6, { ...options2, owner: link.owner() });
@@ -7988,12 +8000,10 @@ async function connect(options2 = {}) {
   const env = options2.env ?? process.env;
   const link = new Link(homeFrom(options2.home, env), portFrom(options2.port, env), options2.asAgent ?? false, settle(options2), env);
   try {
-    await link.establish();
+    await link.reconnect();
   } catch (error) {
-    const why = NOT_CONNECTED_WHY.find(([kind]) => error instanceof kind);
-    if (!why)
+    if (!NOT_CONNECTED_WHY.some(([kind]) => error instanceof kind))
       throw error;
-    link.whyNotRunning = why[1];
     link.ownerExpected = !link.asAgent && link.home !== null && readOwnerKey(link.home) !== "";
   }
   return link.asAgent ? new AgentClient(link) : new Client(link);

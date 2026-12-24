@@ -66,6 +66,15 @@ class Link:
         check_version(read_health(transport, owner), transport.base_url)   # proven first when owner
         self.home, self.record, self.transport, self.token, self.why_not_running = home, record, transport, key, ""
 
+    def reconnect(self) -> None:
+        """:meth:`establish`, recording why when it can not (``why_not_running``, ``errors.NOT_CONNECTED_WHY``), at
+        ``connect()`` and on every later call alike, so the reason is never an old one."""
+        try:
+            self.establish()
+        except tuple(errors.NOT_CONNECTED_WHY) as failure:
+            self.why_not_running = errors.not_connected_why(failure)
+            raise
+
     def owner(self) -> Optional[OwnerProof]:
         """What proves each owner connection (None for an agent client)."""
         return OwnerProof(self.token, self.record.port, self.record.instance_id) if self.token and self.record else None
