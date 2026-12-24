@@ -30,9 +30,9 @@ NEWEST_FINDINGS = 5
 #: A hard cap on the snapshot, so a question never carries a wall of text.
 MAX_BRIEF_CHARS = 2400
 
-_HEADER = ("[Blackbox state, read by the dashboard just now. Answer from this first; use your tools only "
-           "when the question needs more than it shows. Details: hermes blackbox status, and the state files "
-           "under $BLACKBOX_HOME (findings.jsonl, audit.jsonl, ruleset.json).]")
+_HEADER = ("[Blackbox state, read by the dashboard just now. Answer from this first; it is the only source of "
+           "findings and activity you have (their logs are closed to agents: the dashboard's Findings and Activity "
+           "pages show more). Threat lookups: ruleset.json under $BLACKBOX_HOME.]")
 
 
 def _agent(workspace: str) -> str:

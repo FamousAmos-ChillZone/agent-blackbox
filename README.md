@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,100 Python files, 163,375 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,100 Python files, 163,377 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -954,7 +954,7 @@ plugins/blackbox/
 | `watch/` | 3 | 422 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
 | `docs/` | 19 | 387 | `█` |
-| `chat/` | 2 | 361 | `█` |
+| `chat/` | 2 | 363 | `█` |
 | `semantic/` | 4 | 278 | `█` |
 | `overrides/` | 3 | 188 | `█` |
 
@@ -1736,7 +1736,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>chat/</code></b> · 2 files · 361 lines · The Blackbox operator chat.</summary>
+<summary><b><code>chat/</code></b> · 2 files · 363 lines · The Blackbox operator chat.</summary>
 
 | File | What it does |
 |---|---|
