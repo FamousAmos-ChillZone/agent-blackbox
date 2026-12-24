@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import argparse
 import logging
-from typing import Any
+from typing import Any, Optional
 import time
 from . import attach, audit, community, ruleset, shields, sync
 from .approvals import add_terminal_parsers
@@ -166,7 +166,7 @@ def _cmd_status(args: argparse.Namespace) -> int:
     if reads_graph_directly(cfg):
         print("  protection source: live local graph queries (no ruleset export)")
         print("  counts below:      confirmed graph entities; not a full-coverage proof")
-    settings = _engine_settings(_print_engine()) or cfg   # the engine's own (and its section) when it answers
+    settings = _engine_settings(engine := _print_engine()) or cfg   # the engine's own (and its section) when it answers
     print(f"  mode:              {settings.mode}")
     print(f"  block severity:    {settings.block_severity}")
     print(f"  context graph:     {cfg.context_graph_id}")
@@ -195,7 +195,7 @@ def _cmd_status(args: argparse.Namespace) -> int:
         # KI-023: an empty ruleset is a LOUD state, never a quiet day.
         print("  !! UNPROTECTED:    threat ruleset is EMPTY — detection has no rules.")
         print("                     Run 'hermes blackbox sync --wait' to load the threat graph.")
-    _print_this_machine(cfg)
+    _print_this_machine(cfg, engine)
     _print_attached_targets()
     _print_coding_agents()
     return 0
@@ -242,13 +242,29 @@ def _engine_settings(bb: Any) -> Any:
         return None
 
 
-def _print_this_machine(cfg: Any) -> None:
+def _print_this_machine(cfg: Any, engine: Any = None) -> None:
     """The system protection helper (where installs carry it), the findings logged and the dashboard's address."""
     helper = system_helper.status_text()
     if helper:
         print(f"  system protection: {helper}")
-    print(f"  findings logged:   {audit.count_findings()}")
+    count = _findings_count(engine)
+    print(f"  findings logged:   {'could not tell (the findings log can not be read here)' if count is None else count}")
     print(f"  dashboard:         http://127.0.0.1:{cfg.dashboard_port}")
+
+
+def _findings_count(engine: Any) -> Optional[int]:
+    """The findings count: the engine's own (the owner's total, the dashboard's figure) when *engine* answers, else
+    the log's when it can be read, else None. WHY (DEC-385): the log is closed to agents, and status may run inside
+    an agent's sandbox, where reading it gives a 0 nobody read."""
+    if engine is not None:
+        from .kernel import bundled_sdk
+        try:
+            total = engine.findings.recent(limit=1).total
+        except bundled_sdk.client().errors.BlackboxError:
+            total = None
+        if isinstance(total, int) and not isinstance(total, bool):
+            return total
+    return audit.readable_findings_count()
 
 
 def _verified_lookups_text(rs: Any) -> str:
