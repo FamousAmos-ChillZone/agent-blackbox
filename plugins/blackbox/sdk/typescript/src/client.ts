@@ -14,7 +14,7 @@
  * before the key is sent; the version. A 401 re-reads the key once. The key is never shown.
  */
 
-import { BlackboxError, EngineConnectionLost, EngineIdentityUnproven, EngineNotRunning, EngineStarting, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.ts";
+import { BlackboxError, EngineConnectionLost, EngineIdentityUnproven, EngineNotRunning, EngineStarting, EngineTimeout, EngineTooOld, NOT_CONNECTED_WHY, NotAuthorized, RateLimited } from "./errors.ts";
 import { Agent, type AgentOptions } from "./agent.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
@@ -149,8 +149,11 @@ class Link {
   token = "";
 
   ownerUnavailable = "";
-  /** Not connected yet, but a key this program may use waits in the home. */
+  /** Not connected, but a key this program may use waits in the home: a hint for `scope` until the next call is
+   * refused or connects (the key is proven only then). */
   ownerExpected = false;
+  /** Why `connect()` or the last call left it unconnected (`NOT_CONNECTED_WHY`); "" once connected. */
+  whyNotRunning = "not running";
 
   constructor(public home: string | null, readonly port: number, readonly asAgent: boolean, readonly options: Settled,
               readonly env: NodeJS.ProcessEnv) {}
@@ -183,13 +186,14 @@ class Link {
     if (health?.api !== API || older(version(String(health.engine_version ?? "")), version(MIN_ENGINE_VERSION))) {
       throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); you have ${health?.engine_version || "an unknown version"}`, { baseUrl: transport.baseUrl });
     }
-    this.home = home; this.record = record; this.transport = transport; this.token = key;
+    this.home = home; this.record = record; this.transport = transport; this.token = key; this.whyNotRunning = "";
   }
 
   drop(): void {
     // WHY remember the key first: an owner whose connection dropped is still the owner (its next call connects with
     // the same key), so `scope` must not read "agent" while the engine restarts.
     this.ownerExpected = this.ownerExpected || Boolean(this.token);
+    if (this.transport !== null) this.whyNotRunning = "connection lost";
     this.record = null; this.transport = null; this.token = "";
   }
 
@@ -229,6 +233,8 @@ export class AgentClient implements ns.Requester {
   get options(): Readonly<Required<ClientOptions>> { return this.#link.options; }
   /** True once the engine answered and proved itself (and until a call finds it gone). */
   get running(): boolean { return this.#link.transport !== null; }
+  /** "" while connected, else why not (`NOT_CONNECTED_WHY`): read it instead of asking the engine again. */
+  get whyNotRunning(): string { return this.running ? "" : this.#link.whyNotRunning; }
   /** The proven engine's address ("" before it answered): the help link of an error raised on its verdict. */
   get engineUrl(): string { return this.#link.transport?.baseUrl ?? ""; }
   /** "owner" while this client holds the owner key (or, not connected yet, one waits for it), else "agent". */
@@ -404,8 +410,9 @@ export async function connect(options: ConnectOptions = {}): Promise<AgentClient
     await link.establish();
   } catch (error) {
     // Down, not answering, or still starting (its start window): a client anyway, which connects on its next call.
-    if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost)
-        && !(error instanceof EngineStarting)) throw error;
+    const why = NOT_CONNECTED_WHY.find(([kind]) => error instanceof kind);
+    if (!why) throw error;
+    link.whyNotRunning = why[1];
     link.ownerExpected = !link.asAgent && link.home !== null && discovery.readOwnerKey(link.home) !== "";
   }
   return link.asAgent ? new AgentClient(link) : new Client(link);

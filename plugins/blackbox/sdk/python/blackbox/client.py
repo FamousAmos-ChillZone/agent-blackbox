@@ -97,7 +97,10 @@ class _Link:
                  environ: Mapping[str, str] = os.environ):
         self.home, self.port, self.as_agent, self.options, self.environ = home, port, as_agent, options, environ
         self.owner_unavailable = ""
-        self.owner_expected = False   # not connected yet, but a key this program may use waits in the home
+        # Not connected, but a key this program may use waits in the home: a HINT for ``scope`` until the next call is
+        # refused or connects (the key is proven only then).
+        self.owner_expected = False
+        self.why_not_running = "not running"   # errors.NOT_CONNECTED_WHY: why connect() or the last call left it unconnected
         self.record: Optional[discovery.EngineRecord] = None
         self.transport: Optional[Transport] = None
         self.token = ""
@@ -130,7 +133,7 @@ class _Link:
             log.warning("blackbox: %s", discovery.NOT_SUPPORTED)
         owner = OwnerProof(key, record.port, record.instance_id) if key else None
         check_version(read_health(transport, owner), transport.base_url)   # proven first when owner
-        self.home, self.record, self.transport, self.token = home, record, transport, key
+        self.home, self.record, self.transport, self.token, self.why_not_running = home, record, transport, key, ""
 
     def owner(self) -> Optional[OwnerProof]:
         """What proves each owner connection (None for an agent client)."""
@@ -138,6 +141,7 @@ class _Link:
 
     def drop(self) -> None:
         self.owner_expected = self.owner_expected or bool(self.token)   # WHY: a dropped owner reconnects as the owner
+        self.why_not_running = "connection lost" if self.transport is not None else self.why_not_running
         self.record, self.transport, self.token = None, None, ""
 
 
@@ -183,6 +187,11 @@ class AgentClient:
     def running(self) -> bool:
         """True once the engine answered and proved itself (and until a call finds it gone)."""
         return self._link.transport is not None
+
+    @property
+    def why_not_running(self) -> str:
+        """"" while connected, else why not (``errors.NOT_CONNECTED_WHY``): read it instead of asking the engine again."""
+        return "" if self.running else self._link.why_not_running
 
     @property
     def scope(self) -> str:
@@ -381,7 +390,8 @@ def connect(*, home: Optional[os.PathLike] = None, port: Optional[int] = None, a
     try:
         link.establish()
     # Down, not answering, or still starting (its start window): a client anyway, which connects on its next call.
-    except (errors.EngineNotRunning, errors.EngineTimeout, errors.EngineConnectionLost, errors.EngineStarting):
+    except tuple(errors.NOT_CONNECTED_WHY) as failure:
+        link.why_not_running = next(why for kind, why in errors.NOT_CONNECTED_WHY.items() if isinstance(failure, kind))
         link.owner_expected = not as_agent and link.home is not None and bool(discovery.read_owner_key(link.home))
     return AgentClient(link) if as_agent else Client(link)
 

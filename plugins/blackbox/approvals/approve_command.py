@@ -164,7 +164,8 @@ def _owner_client(tty: TextIO, not_running: str = NOT_RUNNING) -> Any:
               "and try again.", file=tty)
         return None
     if not bb.running:
-        print(STARTING if bb.health().state == "starting" else not_running, file=tty)
+        # WHY the reason connect() recorded, not health(): a second request to an engine that timed out waits again
+        print(STARTING if bb.why_not_running == "starting" else not_running, file=tty)
         return None
     if bb.scope != "owner":   # a Client without a key this program may use: its owner calls would be refused
         print("blackbox approve needs Blackbox's owner key: run it as the person Blackbox protects, from your own terminal.", file=tty)

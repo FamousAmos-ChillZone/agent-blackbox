@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:e7f927ed8145061d85fd1abfd217046a6404828243531256fa5b9e28aff7683f */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:84bfbfdb4bed0301549cc51520174e82e085350ada69e46682fda72ca0a01e1b */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -3819,6 +3819,12 @@ var EngineTimeout = class extends EngineUnavailable {
 var EngineConnectionLost = class extends EngineUnavailable {
   static defaultCode = "engine_connection_lost";
 };
+var NOT_CONNECTED_WHY = [
+  [EngineStarting, "starting"],
+  [EngineNotRunning, "not running"],
+  [EngineTimeout, "timed out"],
+  [EngineConnectionLost, "connection lost"]
+];
 var EngineIdentityUnproven = class extends EngineUnavailable {
   static defaultCode = "engine_identity_unproven";
 };
@@ -7708,8 +7714,11 @@ var Link = class {
   transport = null;
   token = "";
   ownerUnavailable = "";
-  /** Not connected yet, but a key this program may use waits in the home. */
+  /** Not connected, but a key this program may use waits in the home: a hint for `scope` until the next call is
+   * refused or connects (the key is proven only then). */
   ownerExpected = false;
+  /** Why `connect()` or the last call left it unconnected (`NOT_CONNECTED_WHY`); "" once connected. */
+  whyNotRunning = "not running";
   constructor(home, port, asAgent, options2, env) {
     this.home = home;
     this.port = port;
@@ -7750,9 +7759,12 @@ var Link = class {
     this.record = record;
     this.transport = transport;
     this.token = key;
+    this.whyNotRunning = "";
   }
   drop() {
     this.ownerExpected = this.ownerExpected || Boolean(this.token);
+    if (this.transport !== null)
+      this.whyNotRunning = "connection lost";
     this.record = null;
     this.transport = null;
     this.token = "";
@@ -7801,6 +7813,10 @@ var AgentClient = class {
   /** True once the engine answered and proved itself (and until a call finds it gone). */
   get running() {
     return this.#link.transport !== null;
+  }
+  /** "" while connected, else why not (`NOT_CONNECTED_WHY`): read it instead of asking the engine again. */
+  get whyNotRunning() {
+    return this.running ? "" : this.#link.whyNotRunning;
   }
   /** The proven engine's address ("" before it answered): the help link of an error raised on its verdict. */
   get engineUrl() {
@@ -7974,8 +7990,10 @@ async function connect(options2 = {}) {
   try {
     await link.establish();
   } catch (error) {
-    if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost) && !(error instanceof EngineStarting))
+    const why = NOT_CONNECTED_WHY.find(([kind]) => error instanceof kind);
+    if (!why)
       throw error;
+    link.whyNotRunning = why[1];
     link.ownerExpected = !link.asAgent && link.home !== null && readOwnerKey(link.home) !== "";
   }
   return link.asAgent ? new AgentClient(link) : new Client(link);

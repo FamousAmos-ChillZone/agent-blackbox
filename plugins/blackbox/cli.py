@@ -213,7 +213,7 @@ def _print_engine() -> Any:
         print(f"  engine:            running, but older than this command ({old.message}); restart it after an upgrade")
         return None
     if not bb.running:
-        if bb.health().state == "starting":
+        if bb.why_not_running == "starting":   # WHY not health(): no second request to an engine that did not answer
             print("  engine:            starting — run `blackbox status` again in a moment (the checks below read this install)")
         else:
             print("  engine:            not running — start it with `blackbox dashboard` (the checks below read this install)")

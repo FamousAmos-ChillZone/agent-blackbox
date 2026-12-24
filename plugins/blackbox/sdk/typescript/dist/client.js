@@ -13,7 +13,7 @@
  * it); the record; for an owner, a fresh nonce the engine must sign for the recorded port and instance
  * before the key is sent; the version. A 401 re-reads the key once. The key is never shown.
  */
-import { BlackboxError, EngineConnectionLost, EngineIdentityUnproven, EngineNotRunning, EngineStarting, EngineTimeout, EngineTooOld, NotAuthorized, RateLimited } from "./errors.js";
+import { BlackboxError, EngineConnectionLost, EngineIdentityUnproven, EngineNotRunning, EngineStarting, EngineTimeout, EngineTooOld, NOT_CONNECTED_WHY, NotAuthorized, RateLimited } from "./errors.js";
 import { Agent } from "./agent.js";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
@@ -119,8 +119,11 @@ class Link {
     transport = null;
     token = "";
     ownerUnavailable = "";
-    /** Not connected yet, but a key this program may use waits in the home. */
+    /** Not connected, but a key this program may use waits in the home: a hint for `scope` until the next call is
+     * refused or connects (the key is proven only then). */
     ownerExpected = false;
+    /** Why `connect()` or the last call left it unconnected (`NOT_CONNECTED_WHY`); "" once connected. */
+    whyNotRunning = "not running";
     constructor(home, port, asAgent, options, env) {
         this.home = home;
         this.port = port;
@@ -162,11 +165,14 @@ class Link {
         this.record = record;
         this.transport = transport;
         this.token = key;
+        this.whyNotRunning = "";
     }
     drop() {
         // WHY remember the key first: an owner whose connection dropped is still the owner (its next call connects with
         // the same key), so `scope` must not read "agent" while the engine restarts.
         this.ownerExpected = this.ownerExpected || Boolean(this.token);
+        if (this.transport !== null)
+            this.whyNotRunning = "connection lost";
         this.record = null;
         this.transport = null;
         this.token = "";
@@ -203,6 +209,8 @@ export class AgentClient {
     get options() { return this.#link.options; }
     /** True once the engine answered and proved itself (and until a call finds it gone). */
     get running() { return this.#link.transport !== null; }
+    /** "" while connected, else why not (`NOT_CONNECTED_WHY`): read it instead of asking the engine again. */
+    get whyNotRunning() { return this.running ? "" : this.#link.whyNotRunning; }
     /** The proven engine's address ("" before it answered): the help link of an error raised on its verdict. */
     get engineUrl() { return this.#link.transport?.baseUrl ?? ""; }
     /** "owner" while this client holds the owner key (or, not connected yet, one waits for it), else "agent". */
@@ -375,9 +383,10 @@ export async function connect(options = {}) {
     }
     catch (error) {
         // Down, not answering, or still starting (its start window): a client anyway, which connects on its next call.
-        if (!(error instanceof EngineNotRunning) && !(error instanceof EngineTimeout) && !(error instanceof EngineConnectionLost)
-            && !(error instanceof EngineStarting))
+        const why = NOT_CONNECTED_WHY.find(([kind]) => error instanceof kind);
+        if (!why)
             throw error;
+        link.whyNotRunning = why[1];
         link.ownerExpected = !link.asAgent && link.home !== null && discovery.readOwnerKey(link.home) !== "";
     }
     return link.asAgent ? new AgentClient(link) : new Client(link);

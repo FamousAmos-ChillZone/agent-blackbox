@@ -291,7 +291,7 @@ def test_blackbox_approve_says_so_when_the_engine_is_not_running_or_the_key_is_n
     sdk = bundled_sdk.client()
     command = approvals.approve_command
     agent_only = type("NoKey", (sdk.Client,), {"__init__": lambda self: None, "running": True, "scope": "agent"})()
-    for client, words in ((type("Down", (), {"running": False, "health": lambda self: sdk.Health(state="off")})(), "Blackbox is not running"),
+    for client, words in ((type("Down", (), {"running": False, "why_not_running": "not running"})(), "Blackbox is not running"),
                           (agent_only, "needs Blackbox's owner key")):
         monkeypatch.setattr(sdk, "connect", lambda client=client, **_: client)
         tty = Tty("")
@@ -347,7 +347,7 @@ def test_a_held_stop_is_confirmed_through_the_engine_sdk_by_default(monkeypatch)
     assert not declined.waited
     started = []
     monkeypatch.setattr(command.protection_stop, "start", lambda: started.append(True))
-    down = type("Down", (), {"running": False, "health": lambda self: sdk.Health(state="off")})()
+    down = type("Down", (), {"running": False, "why_not_running": "not running"})()
     assert command.start(bb=down) == 0 and started == [True]   # protection never waits for a running engine
 
 

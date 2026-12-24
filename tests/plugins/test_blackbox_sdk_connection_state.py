@@ -145,10 +145,10 @@ def test_status_and_approve_read_why_without_a_second_request(monkeypatch, capsy
 
 def test_the_python_client_records_why_it_is_not_connected():
     with FakeEngine() as engine:
-        assert blackbox.connect(home=engine.home).why_not_running == ""
+        live = blackbox.connect(home=engine.home, read_retries=0)   # connected before the start window below
+        assert live.why_not_running == ""
         engine.fail_next("health.get", times=STARTING_READS, status=503, retry_after=1, code="engine_starting")
         assert blackbox.connect(home=engine.home).why_not_running == "starting"
-        live = blackbox.connect(home=engine.home, read_retries=0)
         engine.stop()
         assert blackbox.connect(home=engine.home).why_not_running == "not running"
         with pytest.raises(errors.EngineNotRunning):
@@ -160,10 +160,10 @@ def test_the_typescript_client_records_why_it_is_not_connected():
     seen = _node(f"""
       const {{ FakeEngine }} = await import({json.dumps(TS_TESTING)});
       const engine = await FakeEngine.start();
-      const up = (await engine.connect()).whyNotRunning;
+      const live = await engine.connect({{ readRetries: 0 }});   // connected before the start window below
+      const up = live.whyNotRunning;
       engine.failNext("health.get", {STARTING_READS}, 503, 1, "engine_starting");
       const starting = (await engine.connect()).whyNotRunning;
-      const live = await engine.connect({{ readRetries: 0 }});
       await engine.stop();
       const down = (await engine.connect()).whyNotRunning;
       try {{ await live.findings.recent(); }} catch {{}}

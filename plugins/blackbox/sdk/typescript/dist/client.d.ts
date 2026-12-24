@@ -74,6 +74,8 @@ export declare class AgentClient implements ns.Requester {
     get options(): Readonly<Required<ClientOptions>>;
     /** True once the engine answered and proved itself (and until a call finds it gone). */
     get running(): boolean;
+    /** "" while connected, else why not (`NOT_CONNECTED_WHY`): read it instead of asking the engine again. */
+    get whyNotRunning(): string;
     /** The proven engine's address ("" before it answered): the help link of an error raised on its verdict. */
     get engineUrl(): string;
     /** "owner" while this client holds the owner key (or, not connected yet, one waits for it), else "agent". */
