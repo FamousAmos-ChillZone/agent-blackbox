@@ -19,7 +19,7 @@ export const ROUTES = [
     { method: "POST", path: "/api/v1/approvals/{id}/challenge", operation: "approvals.challenge", scopes: ["owner"], changes: true, mayHold: false, response: "ApprovalChallenge" },
     { method: "POST", path: "/api/v1/approvals/{id}/confirm", operation: "approvals.confirm", scopes: ["owner"], changes: true, mayHold: false, response: "Approval" },
     { method: "GET", path: "/api/v1/pairing", operation: "approvals.pairing", scopes: ["owner"], changes: false, mayHold: false, response: "Pairing" },
-    { method: "POST", path: "/api/v1/pairing", operation: "approvals.pair", scopes: ["owner"], changes: true, mayHold: false, response: "Pairing" },
+    { method: "POST", path: "/api/v1/pairing", operation: "approvals.pair", scopes: ["owner"], changes: true, mayHold: true, response: "Pairing" },
     { method: "GET", path: "/api/v1/permissions", operation: "permissions.list", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Permission" },
     { method: "POST", path: "/api/v1/permissions", operation: "permissions.set", scopes: ["owner"], changes: true, mayHold: true, response: "Permission" },
     { method: "GET", path: "/api/v1/permissions/catalogue", operation: "permissions.catalogue", scopes: ["owner"], changes: false, mayHold: false, response: "PermissionCatalogue" },

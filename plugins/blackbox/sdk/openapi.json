@@ -4388,7 +4388,7 @@
         "type": "object"
       },
       "PublicList": {
-        "description": "One public blocklist: its id and name, how many names it holds, its ``problem`` (\"\" none), whether its new size is ``refused`` until the person accepts it, and the date of the copy in use.",
+        "description": "One public blocklist: its id and name, how many names it holds, its ``problem`` (\"\" none), ``refused``: why its newest download was not taken, beside the copy in use (\"\" none; a new size the person may accept), and the date of the copy in use.",
         "properties": {
           "copy_date": {
             "type": "string"
@@ -4406,7 +4406,7 @@
             "type": "string"
           },
           "refused": {
-            "type": "boolean"
+            "type": "string"
           }
         },
         "required": [
@@ -10824,6 +10824,24 @@
             },
             "description": "OK"
           },
+          "428": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "approval": {
+                      "$ref": "#/components/schemas/Approval"
+                    }
+                  },
+                  "required": [
+                    "approval"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Held for the person's confirmation; it applies once they say yes."
+          },
           "default": {
             "$ref": "#/components/responses/Error"
           }
@@ -13871,7 +13889,7 @@
                       "name": "",
                       "names": 0,
                       "problem": "",
-                      "refused": false
+                      "refused": ""
                     }
                   ],
                   "next_cursor": "",
@@ -13965,7 +13983,7 @@
                       "name": "",
                       "names": 0,
                       "problem": "",
-                      "refused": false
+                      "refused": ""
                     }
                   ],
                   "next_cursor": "",

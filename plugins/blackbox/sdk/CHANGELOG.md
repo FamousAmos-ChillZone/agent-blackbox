@@ -18,6 +18,10 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- **Breaking:** `PublicList.refused` is now a string, the reason the list's newest download was not taken ("" when
+  none), where it was a bool that the engine filled with the shield's text turned to `true`. Code that tested it as a
+  bool still works for "refused or not", but a check of `refused is True` (Python) or `=== true` (TypeScript) is
+  never true now: test it for being non-empty.
 - Both clients send `ports` with `permissions.set` (the ports a local-ports permission opens) and can accept an
   open place by its unreadable stored `row` (`accept_open_place(row=...)`, `acceptOpenPlace({ row })`). The Python
   client's `settings.update` sends `auto_attach`, `record_prompt_text` and `history_days`. A read that waits (a

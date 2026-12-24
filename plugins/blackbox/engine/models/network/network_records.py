@@ -105,14 +105,15 @@ class NetworkOverview:
 
 @dataclass(frozen=True)
 class PublicList:
-    """One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), whether its new
-    size is ``refused`` until the person accepts it, and the date of the copy in use."""
+    """One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), ``refused``: why its
+    newest download was not taken, beside the copy in use ("" none; a new size the person may accept), and the date
+    of the copy in use."""
 
     id: str
     name: str = ""
     names: int = 0
     problem: str = ""
-    refused: bool = False
+    refused: str = ""
     copy_date: str = ""
 
 

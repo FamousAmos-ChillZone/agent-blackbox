@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,097 Python files, 163,090 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,098 Python files, 163,151 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -936,7 +936,7 @@ plugins/blackbox/
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,845 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
-| `engine/` | 66 | 9,500 | `██████` |
+| `engine/` | 66 | 9,517 | `██████` |
 | `ruleset/` | 48 | 8,925 | `██████` |
 | `dashboard/` | 69 | 8,403 | `██████` |
 | `sdk/` | 60 | 7,406 | `█████` |
@@ -945,7 +945,7 @@ plugins/blackbox/
 | `guard/` | 20 | 2,769 | `██` |
 | `attach/` | 15 | 2,549 | `██` |
 | `audit/` | 15 | 2,369 | `██` |
-| `approvals/` | 14 | 1,906 | `█` |
+| `approvals/` | 15 | 1,950 | `█` |
 | `notify/` | 12 | 1,657 | `█` |
 | `desktop/` | 4 | 913 | `█` |
 | `devtools/` | 2 | 683 | `█` |
@@ -1964,7 +1964,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 14 files · 1,906 lines</summary>
+<summary><b><code>approvals/</code></b> · 15 files · 1,950 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1976,6 +1976,7 @@ Click a module to open its file list.
 | `forget_agent_command.py` | ``blackbox forget-agent <name>``: the person re-trusts a developer's own agent |
 | `gate.py` | ``Gate``: what a caller outside the approvals package may do with the held changes — list |
 | `held.py` | One change held for the person, and what the paired companion app signs about it (moved out of:mod:`.store`) |
+| `judged_routes.py` | The routes a change is judged as: the ONE definition of each (the dashboard's own route for the change) |
 | `silencing.py` | The two changes by which Blackbox's notices stop reaching the person: another program shows them in its place, and |
 | `stop_command.py` | ``blackbox stop`` and ``blackbox start`` — the person's Stop from a terminal |
 | `store.py` | Pending approvals of changes that turn protection DOWN, and the paired companion app's key |
@@ -2035,7 +2036,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,500 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,517 lines</summary>
 
 | File | What it does |
 |---|---|

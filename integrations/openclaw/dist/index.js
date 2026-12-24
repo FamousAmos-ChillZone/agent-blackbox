@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:e885f5ec5f4d6c0e4f9ea587d37011bcecf36a026bb2c4cb11f1c38290dd7400 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:b755fcb2f78d9cbc0e1c5d928c7b5423b05a113e9b0e5fbe12483ed8985370e7 */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4135,8 +4135,7 @@ var FINDING_FIELDS = [
   ["project", () => ""],
   ["matched", () => ""],
   ["evidence", () => ""],
-  ["fields", () => {
-  }],
+  ["fields", () => ({})],
   ["key", () => ""],
   ["blocking", () => false],
   ["rank", () => 0],
@@ -4169,8 +4168,7 @@ function decodeVerdict(body) {
 }
 var CHECKREQUEST_FIELDS = [
   ["tool", null],
-  ["args", () => {
-  }],
+  ["args", () => ({})],
   ["cwd", () => ""],
   ["agent", () => null]
 ];
@@ -4502,8 +4500,7 @@ var ERRORBODY_FIELDS = [
   ["doc_url", () => ""],
   ["request_id", () => ""],
   ["retryable", () => false],
-  ["details", () => {
-  }],
+  ["details", () => ({})],
   ["param", () => ""]
 ];
 function decodeErrorBody(body) {
@@ -4535,8 +4532,7 @@ var SETTINGS_FIELDS = [
   ["record_prompt_text", () => false],
   ["history_days", () => 30],
   ["categories", () => [], decodeCategorySetting],
-  ["category_labels", () => {
-  }],
+  ["category_labels", () => ({})],
   ["protected_paths", () => []],
   ["default_protected_paths", () => []],
   ["discover", () => true],
@@ -5727,7 +5723,7 @@ var PUBLICLIST_FIELDS = [
   ["name", () => ""],
   ["names", () => 0],
   ["problem", () => ""],
-  ["refused", () => false],
+  ["refused", () => ""],
   ["copy_date", () => ""]
 ];
 function decodePublicList(body) {
@@ -5898,8 +5894,7 @@ var ENFORCERSTATUS_FIELDS = [
   ["cut_active", () => false],
   ["ssh_lockdown_active", () => false],
   ["remote_lock_active", () => false],
-  ["errors", () => {
-  }],
+  ["errors", () => ({})],
   ["pf_enabled", () => null],
   ["resolver_ok", () => null],
   ["cut_total", () => 0],
@@ -6517,7 +6512,7 @@ var ROUTES = [
   { method: "POST", path: "/api/v1/approvals/{id}/challenge", operation: "approvals.challenge", scopes: ["owner"], changes: true, mayHold: false, response: "ApprovalChallenge" },
   { method: "POST", path: "/api/v1/approvals/{id}/confirm", operation: "approvals.confirm", scopes: ["owner"], changes: true, mayHold: false, response: "Approval" },
   { method: "GET", path: "/api/v1/pairing", operation: "approvals.pairing", scopes: ["owner"], changes: false, mayHold: false, response: "Pairing" },
-  { method: "POST", path: "/api/v1/pairing", operation: "approvals.pair", scopes: ["owner"], changes: true, mayHold: false, response: "Pairing" },
+  { method: "POST", path: "/api/v1/pairing", operation: "approvals.pair", scopes: ["owner"], changes: true, mayHold: true, response: "Pairing" },
   { method: "GET", path: "/api/v1/permissions", operation: "permissions.list", scopes: ["owner", "agent"], changes: false, mayHold: false, response: "Permission" },
   { method: "POST", path: "/api/v1/permissions", operation: "permissions.set", scopes: ["owner"], changes: true, mayHold: true, response: "Permission" },
   { method: "GET", path: "/api/v1/permissions/catalogue", operation: "permissions.catalogue", scopes: ["owner"], changes: false, mayHold: false, response: "PermissionCatalogue" },

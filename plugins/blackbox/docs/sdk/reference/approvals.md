@@ -128,7 +128,7 @@ Example answer:
 A companion app pairs its key: proved with the key in force it pairs at once; a first or fresh key is held for the person. Sent by the app the person paired, checked as an answer is.
 
 - **Who may call it:** the person's own programs (owner)
-- **Changes Blackbox:** yes
+- **Changes Blackbox:** yes; it may be held until the person says yes (answer 428)
 - **Takes:** [PairingRequest](records.md#pairingrequest)
 - **Answers:** [Pairing](records.md#pairing)
 

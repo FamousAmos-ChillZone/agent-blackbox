@@ -12,7 +12,10 @@ Contracts:
   proof that does not fit is refused 403 ``not_authorized``, and nothing is held;
 - the asking process is judged by the ONE companion check the old route and ``approvals.answer`` use: a process
   an agent started, drives or scopes, or one that could not be read, pairs nothing and holds nothing;
-- an agent can not read or pair (both routes are the owner's).
+- an agent can not read or pair (both routes are the owner's);
+- a route the real engine answers 428 on is one the contract says may hold (``may_hold``): its spec lists the 428 and
+  both FakeEngines hold it (``test_blackbox_sdk_fakes_contract.py`` holds every ``may_hold`` route), so a client written
+  from the spec, or tested on a fake, meets the hold the engine really gives.
 The pin is a stand-in that pins nothing (``enforced`` False), so the store's own rule decides: the key in force's
 proof, or the person's confirmation. The pinned rules are ``test_blackbox_approvals_companion_pin.py``'s.
 """
@@ -72,6 +75,16 @@ def test_a_first_key_is_held_for_the_person_and_listed_as_waiting(v1):
     assert v1.store.paired() is False
     waiting = v1.client.get("/api/v1/approvals", headers=_from(v1)).json()["items"]
     assert [item["id"] for item in waiting] == [record["id"]]
+
+
+def test_the_contract_says_the_pairing_it_holds_may_hold(v1):
+    """The engine holds a first key (428 above), so ``approvals.pair``'s row says it may hold and its spec answers 428:
+    a row without it gave clients and both fakes a route that could never be held."""
+    contract = load_blackbox("engine.contract")
+    assert v1.client.post("/api/v1/pairing", headers=_from(v1), json={"key": KEY.hex()}).status_code == 428
+    row = next(route for route in contract.ROUTES if route.operation == "approvals.pair")
+    assert row.may_hold is True
+    assert "428" in contract.openapi_document()["paths"][row.path][row.method.lower()]["responses"]
 
 
 def test_a_new_key_proved_with_the_key_in_force_pairs_at_once(v1):
