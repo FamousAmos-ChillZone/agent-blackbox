@@ -299,12 +299,17 @@ AGENT_FILE_ACCESS = ("file_access.jsonl",)
 AGENT_DEPENDENCIES = ("dependencies.jsonl",)
 #: Below Blackbox's home: the rows of those logs kept while another process held the logs' lock (``audit.log_store``).
 PENDING_RECORDS = (".pending-records",)
+#: Below Blackbox's home: the local rule map, every rule this machine judges by (``ruleset.disk_cache`` writes it). WHY
+#: closed: read whole it gives an agent the map the engine's rate-limited lookup only answers one value at a time
+#: (decided after the 1.10 review). The engine reads it in its own process; a sandboxed agent's hook fallback, run only
+#: while the dashboard does not answer, judges without its graph rules (docs/sdk/security.md).
+AGENT_RULESET = ("ruleset.json",)
 
 #: The agent-record places closed to agents, reads included: ONE definition the hooks and every OS's sandbox profile
 #: read, each as ``constants.blackbox_home().joinpath(*parts)``, listed whether or not it exists yet (LES-137). Each is
 #: one fixed path, a folder or a file (the 1.10 security sweep: findings 10 and E1, then every log of what agents did).
 CLOSED_RECORDS = (AGENT_TIMELINES, AGENT_EVENTS, AGENT_FINDINGS, AGENT_AUDIT, AGENT_FILE_ACCESS, AGENT_DEPENDENCIES,
-                  PENDING_RECORDS)
+                  PENDING_RECORDS, AGENT_RULESET)
 
 #: With them, as patterns (a ``*`` within one name): each other agent's own pair of logs beside Hermes' own,
 #: ``findings.<agent>.jsonl`` and ``audit.<agent>.jsonl`` (written by the agents' hooks and by an agent's own bridge).
@@ -317,6 +322,7 @@ __all__ = [
     "AGENT_EVENTS",
     "AGENT_FILE_ACCESS",
     "AGENT_FINDINGS",
+    "AGENT_RULESET",
     "AGENT_TIMELINES",
     "BROWSER_CREDENTIAL_STORES",
     "BROWSER_PROFILE_PLACES",

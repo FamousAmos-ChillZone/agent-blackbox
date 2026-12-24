@@ -926,18 +926,18 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,103 Python files, 164,478 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
+1,104 Python files, 164,578 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 211 | 30,335 | `████████████████████` |
-| `kernel/` | 149 | 19,968 | `█████████████` |
+| `kernel/` | 149 | 19,974 | `█████████████` |
 | `detection/` | 89 | 14,973 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,890 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
 | `engine/` | 66 | 9,550 | `██████` |
-| `ruleset/` | 48 | 8,925 | `██████` |
+| `ruleset/` | 48 | 8,939 | `██████` |
 | `dashboard/` | 69 | 8,455 | `██████` |
 | `sdk/` | 60 | 7,728 | `█████` |
 | `sync/` | 41 | 7,129 | `█████` |
@@ -951,10 +951,10 @@ plugins/blackbox/
 | `devtools/` | 2 | 683 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
+| `chat/` | 3 | 435 | `█` |
 | `watch/` | 3 | 422 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
 | `docs/` | 19 | 387 | `█` |
-| `chat/` | 2 | 363 | `█` |
 | `semantic/` | 4 | 278 | `█` |
 | `overrides/` | 3 | 188 | `█` |
 
@@ -1088,7 +1088,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 48 files · 8,925 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 48 files · 8,939 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1736,17 +1736,18 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>chat/</code></b> · 2 files · 363 lines · The Blackbox operator chat.</summary>
+<summary><b><code>chat/</code></b> · 3 files · 435 lines · The Blackbox operator chat.</summary>
 
 | File | What it does |
 |---|---|
 | `__init__.py` | Chat — ``blackbox chat``: a Hermes session preconfigured as the Blackbox assistant |
 | `command.py` | ``blackbox chat`` — a Hermes chat session preconfigured as the Blackbox assistant |
+| `lookup_command.py` | ``blackbox lookup <value>``: what the threat graph says about one value (a package, a domain, an address) |
 
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 149 files · 19,968 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 149 files · 19,974 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
