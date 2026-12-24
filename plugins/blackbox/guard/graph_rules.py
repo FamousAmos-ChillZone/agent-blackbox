@@ -39,12 +39,12 @@ JUDGED_WITHOUT_GRAPH = "judged without the threat graph: the rule map can not be
 
 
 def detection_rules(cfg, tool_name, args):
+    from .. import killlist
     if getattr(cfg, 'detection_backend', 'legacy-cache') == "legacy-cache":
         if not ruleset.map_readable():   # never read as "no rules", and no refresh started from inside a sandbox
-            return ruleset.Ruleset(), {"backend": "legacy-cache", "unread": JUDGED_WITHOUT_GRAPH}
+            return _unread_map(killlist), {"backend": "legacy-cache", "unread": JUDGED_WITHOUT_GRAPH}
         return ruleset.get(cfg), {"backend": "legacy-cache"}
     from ..ruleset import read_for_action
-    from .. import killlist
     if not reads_graph_directly(cfg):
         from ..ruleset import DetectionRead
         read = DetectionRead(ruleset.Ruleset(), code="INVALID_DETECTION_BACKEND")
@@ -65,6 +65,18 @@ def detection_rules(cfg, tool_name, args):
             logger.exception("blackbox: could not load last known trusted rules")
     ruleset.pulse(cfg)
     return read.rules, read.evidence()
+
+def _unread_map(killlist) -> "ruleset.UnreadMap":
+    """The rules where the map can not be read: every lookup could-not-tell (DEC-392), and the curators' last good
+    kill list, which is no rule map and still refuses what it lists."""
+    unread = ruleset.UnreadMap()
+    try:
+        previous = killlist.LastGoodStore().current()
+        unread.kill_list = previous.as_cache() if previous is not None else {}
+    except Exception:   # health: allow BLE001 -- a kill list that can not be read is logged; the lookups still refuse
+        logger.exception("blackbox: could not load the last known kill list")
+    return unread
+
 
 #: ``Finding.fields`` key: the person's permission that let a finding through (its audit row shows it).
 ALLOWED_BY_PERMISSION = "allowed_by_permission"
