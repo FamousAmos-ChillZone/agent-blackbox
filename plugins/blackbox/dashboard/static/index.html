@@ -4036,6 +4036,7 @@
     fw = String(fw || "").toLowerCase();
     if (fw === "hermes") return "Hermes";
     if (fw === "openclaw") return "OpenClaw";
+    if (fw === "unidentified") return "A program Blackbox could not identify";   // a finding of no agent's (audit.UNIDENTIFIED_RECORDER)
     if (!fw || fw === "unknown") return "Agent";
     return fw.charAt(0).toUpperCase() + fw.slice(1);
   }
