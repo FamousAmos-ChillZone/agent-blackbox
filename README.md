@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,116 Python files, 166,623 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
+1,118 Python files, 166,788 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -948,7 +948,7 @@ plugins/blackbox/
 | `approvals/` | 15 | 2,001 | `█` |
 | `notify/` | 12 | 1,713 | `█` |
 | `desktop/` | 4 | 913 | `█` |
-| `devtools/` | 2 | 726 | `█` |
+| `devtools/` | 4 | 891 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
 | `chat/` | 3 | 477 | `█` |
@@ -2008,11 +2008,13 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>devtools/</code></b> · 2 files · 726 lines</summary>
+<summary><b><code>devtools/</code></b> · 4 files · 891 lines</summary>
 
 | File | What it does |
 |---|---|
-| `message_labels.py` | Refuse a push whose new commit messages, or the text it adds to Blackbox's files, name a team label |
+| `message_labels.py` | Refuse a push whose new commit messages, or the text it adds to Blackbox's files, name a team |
+| `private_names.py` | What the public repository must never name: the private products, and the project's founder |
+| `push_hook.py` | Install the push guard (``devtools/message_labels.py``) as the clone's pre-push hook, or take it out |
 | `run_targeted.py` | Run a targeted list of Blackbox test files, safely: the team's one way in |
 
 </details>
