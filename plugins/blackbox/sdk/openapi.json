@@ -1581,7 +1581,7 @@
         "type": "object"
       },
       "BlockedAddress": {
-        "description": "One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked).",
+        "description": "One address blocked from logging in: which, why, and until when (seconds since the epoch: every block has an end).",
         "properties": {
           "ip": {
             "type": "string"

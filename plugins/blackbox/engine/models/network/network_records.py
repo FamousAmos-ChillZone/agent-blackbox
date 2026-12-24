@@ -139,7 +139,7 @@ class AutoBlock:
 
 @dataclass(frozen=True)
 class BlockedAddress:
-    """One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked)."""
+    """One address blocked from logging in: which, why, and until when (seconds since the epoch: every block has an end)."""
 
     ip: str
     reason: str = ""

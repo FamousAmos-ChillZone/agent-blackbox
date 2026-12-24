@@ -926,11 +926,11 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,099 Python files, 163,251 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,100 Python files, 163,281 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 210 | 30,281 | `████████████████████` |
+| `shields/` | 211 | 30,305 | `████████████████████` |
 | `kernel/` | 146 | 19,322 | `█████████████` |
 | `detection/` | 89 | 14,936 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
@@ -944,7 +944,7 @@ plugins/blackbox/
 | `setup/` | 22 | 3,060 | `██` |
 | `guard/` | 20 | 2,769 | `██` |
 | `attach/` | 15 | 2,549 | `██` |
-| `audit/` | 15 | 2,369 | `██` |
+| `audit/` | 15 | 2,375 | `██` |
 | `approvals/` | 15 | 1,950 | `█` |
 | `notify/` | 12 | 1,657 | `█` |
 | `desktop/` | 4 | 913 | `█` |
@@ -1144,7 +1144,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 210 files · 30,281 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 211 files · 30,305 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1274,6 +1274,7 @@ Click a module to open its file list.
 | `modes.py` | How the shields' registry reads one shield's mode (split from the package entry by the size alarm), and what a |
 | `network/__init__.py` | Network Shield — the second shield: this machine's network watched and guarded, and AI agents |
 | `network/addresses.py` | Which addresses a threat list may act on here: the publicly routable ones |
+| `network/alert_words.py` | Network Shield's words for each kind of alert: a short headline and what to do, both safe on a lock screen (never |
 | `network/api.py` | Network Shield's API — the core: what the shield decides, detects and is told |
 | `network/events.py` | Network Shield's events report: what it refused, told in plain words |
 | `network/helper.py` | Whether the system protection helper is on this machine — what DNS Shield, the Threat Firewall |
@@ -1492,7 +1493,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 15 files · 2,369 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 15 files · 2,375 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
