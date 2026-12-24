@@ -124,6 +124,22 @@ def test_a_child_on_a_slow_machine_is_not_ended_while_it_uses_little_cpu(monkeyp
     assert lines == [{"where": "done"}]
 
 
+def test_each_item_a_child_measures_has_the_whole_limit_for_itself(monkeypatch):
+    """The limit is for each pattern measured, not for their sum: on a loaded bench the patterns child used more than
+    200 CPU s in all (452 s on the wall clock, 92 s alone) with no pattern near it, while what the limit is there to
+    end is one pattern that explodes. Here three items each use 0.6 CPU s under a 1 s limit."""
+    monkeypatch.setattr(sys.modules[__name__], "CHILD_SECONDS", 1)
+    root = Path(__file__).resolve().parents[2]
+    lines = _run_child(f"import sys, json, time; sys.path.insert(0, {str(root)!r})\n"
+                       "from tests.plugins import test_blackbox_linear_patterns as t\n"
+                       "for item in range(3):\n"
+                       "    t._next_item(1)\n"
+                       "    started = time.process_time()\n"
+                       "    while time.process_time() - started < 0.6: pass\n"
+                       "print(json.dumps({'where': 'all three'}))")
+    assert lines == [{"where": "all three"}]
+
+
 def test_a_child_that_spins_past_its_cpu_limit_is_ended_and_named(monkeypatch):
     monkeypatch.setattr(sys.modules[__name__], "CHILD_SECONDS", 1)
     with pytest.raises(pytest.fail.Exception, match="spinning"):
