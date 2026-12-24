@@ -926,19 +926,19 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,100 Python files, 163,408 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,101 Python files, 163,422 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 211 | 30,340 | `████████████████████` |
-| `kernel/` | 146 | 19,350 | `█████████████` |
+| `shields/` | 211 | 30,335 | `████████████████████` |
+| `kernel/` | 147 | 19,370 | `█████████████` |
 | `detection/` | 89 | 14,936 | `██████████` |
 | `curate/` | 88 | 14,850 | `██████████` |
 | `agent_hooks/` | 58 | 11,887 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
 | `engine/` | 66 | 9,524 | `██████` |
 | `ruleset/` | 48 | 8,925 | `██████` |
-| `dashboard/` | 69 | 8,422 | `██████` |
+| `dashboard/` | 69 | 8,421 | `██████` |
 | `sdk/` | 60 | 7,426 | `█████` |
 | `sync/` | 41 | 7,129 | `█████` |
 | `setup/` | 22 | 3,064 | `██` |
@@ -1144,7 +1144,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 211 files · 30,340 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 211 files · 30,335 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1516,7 +1516,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 69 files · 8,422 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 69 files · 8,421 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1746,7 +1746,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 146 files · 19,350 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 147 files · 19,370 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1859,6 +1859,7 @@ Click a module to open its file list.
 | `root_owned/__init__.py` | Whether a path is out of a sandboxed agent's reach because ROOT holds it (shared by the sandbox's POSIX ports and |
 | `root_ticket/__init__.py` | One click's permission for setup's one root step: the single-use TICKET the dashboard's Set up writes |
 | `scan_windows/__init__.py` | The parts of a long text a scan reads — ONE rule for every scanner (secrets, injection |
+| `secret_compare/__init__.py` | Comparing a secret a caller presents (a token, a proof, a signature, a nonce) with the one expected: the ONE way |
 | `session_token/__init__.py` | The dashboard's change token, where Blackbox's OWN programs read it — never through the dashboard — and the |
 | `settings.py` | Read/write the user-tunable Blackbox detection policy |
 | `shell_path/__init__.py` | A folder Blackbox puts FIRST on the person's PATH, through one marked block in their shell |

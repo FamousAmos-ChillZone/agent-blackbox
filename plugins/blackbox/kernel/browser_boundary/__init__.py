@@ -46,9 +46,10 @@ names only — the port check compares an Origin with the Host header.
 
 from __future__ import annotations
 
-import secrets
 from typing import Any, Awaitable, Callable, Iterable, Optional
 from urllib.parse import urlsplit
+
+from ..secret_compare import same_secret
 
 TOKEN_HEADER = "x-blackbox-token"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -163,18 +164,13 @@ class BrowserBoundary:
             return False
         if request.url.path.startswith(self._open_prefixes):
             return False
-        return _same(request.headers.get(TOKEN_HEADER, ""), self._read_token_for(request) or "")
+        return same_secret(request.headers.get(TOKEN_HEADER, ""), self._read_token_for(request) or "")
 
     def _token_matches(self, request: Any) -> bool:
         """The change token (the read token is answered by ``read_token_answer``, never here)."""
-        return _same(request.headers.get(TOKEN_HEADER, ""), self._token_for(request) or "")
+        return same_secret(request.headers.get(TOKEN_HEADER, ""), self._token_for(request) or "")
 
 
-def _same(presented: str, expected: str) -> bool:
-    # An absent expected token never matches, even an absent presented one. Compared as UTF-8
-    # bytes: `compare_digest` refuses a str with characters outside ASCII (a header the server
-    # decoded as latin-1), which used to escape as a 500 instead of this 403.
-    return bool(expected) and secrets.compare_digest(presented.encode("utf-8"), expected.encode("utf-8"))
 
 
 __all__ = ["LOOPBACK_HOSTS", "SAFE_METHODS", "TOKEN_HEADER", "BrowserBoundary", "ReadTokenAnswer", "TokenLookup"]
