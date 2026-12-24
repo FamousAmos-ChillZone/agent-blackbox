@@ -92,8 +92,11 @@ def placed(tmp_path, monkeypatch):
 
 @pytest.fixture
 def recorded(monkeypatch):
-    rows = []
-    monkeypatch.setattr(load_blackbox("audit"), "record", lambda **kwargs: rows.append(kwargs))
+    """Every row written to the audit trail: the plugin's own (``audit.record``) and one filed under another recorder
+    (``audit.record_for``, as the owner key's HIGH findings are: an agent, the sandbox, or a program not identified)."""
+    rows, audit = [], load_blackbox("audit")
+    monkeypatch.setattr(audit, "record", lambda **kwargs: rows.append(kwargs))
+    monkeypatch.setattr(audit, "record_for", lambda framework, **kwargs: rows.append({**kwargs, "framework": framework}))
     return rows
 
 
