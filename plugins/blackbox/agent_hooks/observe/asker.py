@@ -145,11 +145,14 @@ AUTOMATION_FLAGS = frozenset({"--remote-debugging-port", "--remote-debugging-pip
 #: agent made passes.
 PROFILE_FLAGS = frozenset({"--user-data-dir", "-profile", "--profile", "-P"})
 #: The variables that load code into a program (a browser, the companion app): allowed only as the person's login
-#: session set them. WHY the two DYLD paths: a library or framework found first in a folder the caller names is
-#: loaded as surely as one DYLD_INSERT_LIBRARIES names (the 1.10 security sweep, finding 4).
-INJECTION_VARIABLES = frozenset({"LD_PRELOAD", "LD_AUDIT", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH"})
+#: session set them. WHY the library paths (DYLD_LIBRARY_PATH, DYLD_FRAMEWORK_PATH, Linux's LD_LIBRARY_PATH): a
+#: library found first in a folder the caller names is loaded as surely as one a preload names (the 1.10 security
+#: sweep, finding 4; LD_LIBRARY_PATH from the Linux desktop round). A snap browser's own launcher sets LD_PRELOAD
+#: and LD_LIBRARY_PATH on every start: ``platform.package_preload`` tells those values apart.
+INJECTION_VARIABLES = frozenset({"LD_PRELOAD", "LD_AUDIT", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH",
+                                 "DYLD_FRAMEWORK_PATH"})
 AUTOMATION_VARIABLES = ("MOZ_MARIONETTE", "MOZ_AUTOMATION", "MOZ_REMOTE_SETTINGS_DEVTOOLS", "LD_PRELOAD", "LD_AUDIT",
-                        "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH")
+                        "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH", "DYLD_FRAMEWORK_PATH")
 
 
 def _real(path: str) -> str:

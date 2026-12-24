@@ -4242,8 +4242,52 @@ preflight_install() {
     preflight_memory
     preflight_network
     preflight_store_choice
+    preflight_node_library
     preflight_system_protection   # last: it downloads
     ok "Pre-flight passed; installing"
+}
+
+# Whether the system's linker lists libatomic.so.1. WHY into a variable first (LES-342): under pipefail,
+# `ldconfig -p | grep -q` fails when grep stops early, refusing a machine that has it.
+node_library_present() {
+    local listed
+    listed="$({ ldconfig -p 2>/dev/null || /sbin/ldconfig -p 2>/dev/null; } || true)"
+    case "$listed" in *libatomic.so.1*) return 0 ;; esac
+    return 1
+}
+
+# Linux: the Node that Hermes's setup stages links libatomic.so.1, which a minimal or desktop
+# install may lack (BB-LINUX-129: Ubuntu 24.04 arm64 had none). Hermes's setup tries `sudo -n`, which
+# fails wherever sudo asks a password, so the install went through the helper and a rollback first.
+# Here, before anything changes, the package is installed with the person's password at the
+# terminal (it is in BLACKBOX_SYSTEM_PACKAGES, so a rollback and `blackbox uninstall` name it), and
+# sudo is forgotten again at once; with no terminal, or no apt-get / dnf, the install stops naming
+# the command to run.
+preflight_node_library() {
+    [ "$(uname -s 2>/dev/null)" = Linux ] || return 0
+    if node_library_present; then
+        ok "Node's library libatomic.so.1: present"
+        return 0
+    fi
+    local install_command=""
+    if command -v apt-get >/dev/null 2>&1; then
+        install_command="apt-get install -y libatomic1"
+    elif command -v dnf >/dev/null 2>&1; then
+        install_command="dnf install -y libatomic"
+    fi
+    if [ -n "$install_command" ]; then
+        step "Node.js needs libatomic.so.1, which this machine lacks: installing it (sudo $install_command); sudo may ask for your password"
+        # shellcheck disable=SC2086 # the command's words are meant to split
+        sudo_with_tty $install_command >/dev/null 2>&1 || true
+        "$(system_sudo)" -k 2>/dev/null || true
+    fi
+    if node_library_present; then
+        ok "Node's library libatomic.so.1: installed"
+        return 0
+    fi
+    err "Node.js needs libatomic.so.1, and this machine does not have it."
+    step "Install it (Debian/Ubuntu: sudo apt-get install -y libatomic1; Fedora/RHEL: sudo dnf install -y libatomic), then run the installer again."
+    exit 1
 }
 
 # One Blackbox checkout per machine. The hermes command an earlier install published runs that
