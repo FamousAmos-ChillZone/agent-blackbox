@@ -13,7 +13,9 @@ environment.d file that moves ``$XDG_CONFIG_HOME``, Homebrew installed) is seen 
 from __future__ import annotations
 
 import os
+import sys
 import time
+import traceback
 
 import pytest
 
@@ -34,6 +36,12 @@ def home(tmp_path, monkeypatch):
     return real
 
 
+def _plugins_own(filename: str) -> bool:
+    """A call from the plugin's own code (the test suite's home guard in ``devtools`` resolves what it sees opened)."""
+    path = filename.replace(os.sep, "/")
+    return "plugins/blackbox/" in path and "/devtools/" not in path
+
+
 def _starts(home) -> set[str]:
     return set(persistence_places.hook_places(str(home)).starts)
 
@@ -43,7 +51,12 @@ def test_a_second_reading_with_nothing_changed_resolves_no_place_again(home, mon
     assert len(first.starts) > 150   # the real size: every OS's places, both spellings
     resolved = []
     real = os.path.realpath
-    monkeypatch.setattr(os.path, "realpath", lambda path, **kw: resolved.append(path) or real(path, **kw))
+
+    def counted(path, **kw):
+        if _plugins_own(traceback.extract_stack(limit=2)[0].filename):
+            resolved.append(path)
+        return real(path, **kw)
+    monkeypatch.setattr(os.path, "realpath", counted)
     started = time.perf_counter()
     again = persistence_places.hook_places(str(home))
     took = time.perf_counter() - started
@@ -102,3 +115,67 @@ def test_another_home_is_its_own_reading(home, tmp_path):
     other = tmp_path.resolve() / "other"
     other.mkdir()
     assert str(other / ".zshrc") in _starts(other) and str(home / ".zshrc") not in _starts(other)
+
+
+def test_every_disk_read_of_the_reading_is_in_its_record(home, tmp_path, monkeypatch):
+    """The drift guard: a place list that starts reading the disk somewhere new (an existence check,
+    a folder listing, a file) without recording it would keep a stale reading for good."""
+    from plugins.blackbox.kernel.persistence_places import real_places, xdg_homes
+    conf = home / ".config" / "environment.d"
+    conf.mkdir(parents=True)
+    (conf / "10-x.conf").write_text("A=1\n", encoding="utf-8")
+    (home / ".hermes" / "profiles" / "work" / "plugins").mkdir(parents=True)
+    reads: list[tuple[str, str]] = []
+
+    def spied(kind, real):
+        def read(path, *args, **kwargs):
+            caller = traceback.extract_stack(limit=2)[0].filename
+            if _plugins_own(caller) and not caller.endswith("real_places.py"):
+                reads.append((kind, os.fspath(path)))
+            return real(path, *args, **kwargs)
+        return read
+    import glob as glob_module
+    monkeypatch.setattr(os.path, "isdir", spied("entry", os.path.isdir))
+    monkeypatch.setattr(os.path, "exists", spied("entry", os.path.exists))
+    monkeypatch.setattr(os.path, "realpath", spied("entry", os.path.realpath))
+    monkeypatch.setattr(glob_module, "glob", spied("listing", glob_module.glob))
+    monkeypatch.setattr(xdg_homes, "read_small_text", spied("file", xdg_homes.read_small_text))
+    seen = real_places.Consulted()
+    persistence_places._hook_places_now(str(home), persistence_places.HOMEBREW_PREFIXES, seen)
+    assert reads and seen.whole
+
+    def looked_up(path: str) -> bool:
+        """The lookup of *path* is in the record: its own entry, or a missing entry on its way."""
+        for spelling in {os.path.normpath(path), os.path.realpath(path)}:
+            probe = spelling
+            while probe != os.sep:
+                stamp = seen.stamps.get((real_places.ENTRY, probe), "absent")
+                if probe == spelling and stamp != "absent":
+                    return True
+                if stamp is None:
+                    return True   # recorded as missing: the lookup goes no further
+                probe = os.path.dirname(probe)
+        return False
+    missing = []
+    for kind, path in reads:
+        if kind == "file":
+            ok = (real_places.CONTENT, os.path.normpath(path)) in seen.stamps
+        elif kind == "listing":
+            folder = os.path.dirname(path.split("*", 1)[0] + "x")
+            ok = any((real_places.LISTING, spelling) in seen.stamps for spelling in {folder, os.path.realpath(folder)}) or looked_up(folder)
+        else:
+            ok = looked_up(path)
+        if not ok:
+            missing.append((kind, path))
+    assert not missing, f"read but not recorded: {missing[:10]}"
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS's automounted home map is macOS's")
+def test_on_macos_a_prefix_in_the_automounted_home_map_is_never_looked_up(home):
+    """``/home`` is macOS's automounted home map: a lookup of a missing name there waits on automountd
+    (86 ms measured, every time), which alone cost most of a reading through Linuxbrew's prefix."""
+    from plugins.blackbox.kernel.persistence_places import real_places
+    seen = real_places.Consulted()
+    places = persistence_places._hook_places_now(str(home), ("/home/linuxbrew/.linuxbrew",), seen)
+    assert places.programs == ()
+    assert not [path for _kind, path in seen.stamps if real_places.automounted(path)]

@@ -74,7 +74,7 @@ from dataclasses import dataclass
 from .. import agent_hosts, shell_path
 from . import editors, hermes_plugins, package_settings, tool_start
 from .xdg_homes import moved
-from .real_places import with_real_spellings
+from .real_places import KeptReading, automounted, hook_key, record_hook_inputs, with_real_spellings
 from .schedules import git_settings, schedules
 from .shell_lines import flagged_lines as flagged_shell_lines, suspicious as suspicious_shell_lines
 from .run_later import FLAG, LINUX, MACOS, REFUSE, RUN_LATER_SETTINGS, RunLaterSetting, decided
@@ -145,9 +145,9 @@ def homebrew_folders(prefixes: tuple[str, ...] = HOMEBREW_PREFIXES, home: str = 
     ``<prefix>/bin/brew`` there). A ``{home}`` prefix is the person's at *home* (none without it)."""
     out = []
     for template in prefixes:
-        if "{home}" in template and not home:
-            continue
         prefix = template.replace("{home}", home.rstrip("/"))
+        if ("{home}" in template and not home) or automounted(prefix):
+            continue
         if os.path.isdir(os.path.join(prefix, "Homebrew")) or os.path.exists(os.path.join(prefix, "bin", "brew")):
             out += [os.path.join(prefix, name) for name in HOMEBREW_OWNED]
     return out
@@ -267,13 +267,22 @@ class HookPlaces:
 
 
 def hook_places(home: str, prefixes: tuple[str, ...] = HOMEBREW_PREFIXES) -> HookPlaces:
-    """:func:`startup_places` of EVERY OS, the shell startup files and Hermes' plugin folders at *home*, as the hooks read them."""
+    """:func:`startup_places` of EVERY OS, the shell startup files and Hermes' plugin folders at *home*, as the hooks read them:
+    worked out once, again only when a folder or file it read changed (:mod:`.real_places`; BB-147: 60-140 ms each time)."""
+    return _HOOK_READING.get(hook_key(home, prefixes), lambda seen: _hook_places_now(home, prefixes, seen))
+
+
+def _hook_places_now(home: str, prefixes: tuple[str, ...], seen) -> HookPlaces:
+    record_hook_inputs(home, prefixes, seen)   # before anything is read
     folders, files, globs = startup_places(home, prefixes, EVERY_SYSTEM)
     programs = tuple(homebrew_folders(prefixes, home))
     starts = with_real_spellings([place for place in folders if place not in programs] + files + globs + shell_startup_files(home)
-                                  + hermes_plugins.folders() + hermes_plugins.globs()) + git_settings.REPOSITORY_HOOKS   # hooks only
-    return HookPlaces(starts=starts, programs=with_real_spellings(programs),
+                                  + hermes_plugins.folders() + hermes_plugins.globs(), seen) + git_settings.REPOSITORY_HOOKS   # hooks only
+    return HookPlaces(starts=starts, programs=with_real_spellings(programs, seen),
                       shell=tuple(place for place in starts if is_shell_startup(place)))
+
+
+_HOOK_READING: KeptReading[HookPlaces] = KeptReading()
 
 
 def is_shell_startup(path: str) -> bool:
