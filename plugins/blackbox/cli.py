@@ -20,7 +20,7 @@ from .kernel import agent_hosts, health, system_helper
 from .kernel.config import load_blackbox_config, reads_graph_directly
 from .kernel.dkg_client import DkgClient, DkgError
 from .attach import add_attach_parsers
-from .chat import add_blackbox_chat_args, cmd_chat
+from .chat import add_blackbox_chat_args, add_lookup_parser, cmd_chat
 from .community import add_report_parser, print_community_status
 from .curate import add_curate_parser, status_health_items
 from .dashboard import cmd_dashboard
@@ -55,11 +55,11 @@ def setup_cli(parser: argparse.ArgumentParser) -> None:
     chat.set_defaults(func=cmd_chat)
 
     sub.add_parser("status", help="Show config, node reachability, ruleset + findings counts").set_defaults(func=_cmd_status)
+    add_lookup_parser(sub)   # one value through the engine's threat lookup (the rule map is closed to agents)
     add_semantic_parser(sub)
     add_rules_parser(sub)   # R7b: local overrides (unblock / reblock / list)
     add_setup_parser(sub)   # the full install after a Hermes plugin-catalog install
     _add_sync_parser(sub)
-
     _add_attach_parsers(sub)
     add_terminal_parsers(sub)   # approve held changes (KI-659), the person's Stop and Start (FIX-0617)
     add_report_parser(sub, compiled_community=lambda cfg: ruleset.peek(cfg).community)

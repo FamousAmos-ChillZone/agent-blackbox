@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,100 Python files, 163,453 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,101 Python files, 163,508 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -952,9 +952,9 @@ plugins/blackbox/
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
 | `watch/` | 3 | 422 | `█` |
+| `chat/` | 3 | 418 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
 | `docs/` | 19 | 387 | `█` |
-| `chat/` | 2 | 363 | `█` |
 | `semantic/` | 4 | 278 | `█` |
 | `overrides/` | 3 | 188 | `█` |
 
@@ -1736,12 +1736,13 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>chat/</code></b> · 2 files · 363 lines · The Blackbox operator chat.</summary>
+<summary><b><code>chat/</code></b> · 3 files · 418 lines · The Blackbox operator chat.</summary>
 
 | File | What it does |
 |---|---|
 | `__init__.py` | Chat — ``blackbox chat``: a Hermes session preconfigured as the Blackbox assistant |
 | `command.py` | ``blackbox chat`` — a Hermes chat session preconfigured as the Blackbox assistant |
+| `lookup_command.py` | ``blackbox lookup <value>``: what the threat graph says about one value (a package, a domain, an address) |
 
 </details>
 
