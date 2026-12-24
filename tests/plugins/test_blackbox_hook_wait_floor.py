@@ -180,3 +180,18 @@ def test_no_agent_caps_a_hook_that_can_stop_an_action_below_the_floor():
         for event, kind in host.events.items():
             if kind in judge_here.BLOCKING_EVENTS:
                 assert host.hook_timeout.floor(config_edit.HOOK_WAIT_FLOOR_SECONDS, event) == config_edit.HOOK_WAIT_FLOOR_SECONDS, (host.id, event)
+
+
+def test_only_the_runner_calls_wait_is_read_from_a_plugin_not_any_other_timeout(plugin_protected):
+    """Blackbox's plugin may carry a timeout that is not the wait for the runner (a comment, another
+    call): only the runner call's ``spawnSync(argv[0], …, timeout: <ms>)`` is the wait, or a short
+    unrelated one would be rewritten — and said as HIGH — on every look."""
+    opencode = hosts.BY_ID["opencode"]
+    files = [path for path in hook_watch.own_paths(opencode, plugin_protected) if path.is_file()
+             and "spawnSync(argv[0]" in path.read_text(encoding="utf-8")]
+    assert files
+    for path in files:
+        path.write_text(path.read_text(encoding="utf-8") + "\n// a later helper: fetch(url, { timeout: 500 })\n", encoding="utf-8")
+    hook_watch.remember(agent_hooks._watch_key(opencode), hook_watch.fingerprint(opencode, plugin_protected, []))
+    assert hook_watch.cut_off(opencode, plugin_protected) == []
+    assert agent_hooks.keep_hooks() == []
