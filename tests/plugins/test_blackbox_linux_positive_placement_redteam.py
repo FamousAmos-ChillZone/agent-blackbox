@@ -31,12 +31,19 @@ UID = os.getuid()
 INODE = 555
 
 
-def _proc(root, pid: int, *, holds: bool, uid: int = UID, readable: bool = True, extra_fds: int = 0) -> None:
-    """A fake /proc/<pid>: its status (real uid) and, when *readable*, an fd folder that holds the socket or not.
-    An unreadable process has no fd folder (listdir raises -> None, ignored). *extra_fds* adds non-socket links."""
+def _proc(root, pid: int, *, holds: bool, uid: int = UID, readable: bool = True, extra_fds: int = 0, parent: int = 1) -> None:
+    """A fake /proc/<pid>: its status (real uid), stat (its *parent*) and children list, which the kernel shows for
+    every process (the parent/child check of 1980b642bf reads them), and, when *readable*, an fd folder that holds
+    the socket or not. An unreadable process has no fd folder (listdir raises -> None). *extra_fds* adds links."""
     folder = root / str(pid)
     folder.mkdir(parents=True)
     (folder / "status").write_text(f"Name:\tx\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n", encoding="ascii")
+    (folder / "stat").write_text(f"{pid} (x) S {parent} {pid} {pid} 0 -1 0\n", encoding="ascii")
+    (folder / "task" / str(pid)).mkdir(parents=True)
+    (folder / "task" / str(pid) / "children").touch()
+    siblings = root / str(parent) / "task" / str(parent) / "children"
+    if siblings.exists():
+        siblings.write_text(siblings.read_text(encoding="ascii") + f"{pid} ", encoding="ascii")
     if not readable:
         return
     fd = folder / "fd"
@@ -59,10 +66,25 @@ def test_a_readable_holder_is_named_even_when_an_unreadable_sibling_also_holds_i
     readable process (A) with no agent in its ancestry also holds it (handed over / a detached inherited fd). A
     is named -> process_asker then sees no agent and the browser pairs as the person. The old model made this
     could-not-tell (B could share); positive placement names A. Exposed to an UNSANDBOXED agent only (a
-    sandbox scope survives a double fork and is seen by asker.agent_scope_of); the fix is BB-LINUX-113."""
+    sandbox scope survives a double fork and is seen by asker.agent_scope_of); the fix is BB-LINUX-113.
+    The accepted residual (DEC-395) while B is neither A's parent nor its child (detached by a double fork, or a
+    copy handed over); this test keeps it visible."""
     _proc(tmp_path, 2000, holds=True, readable=True)    # A: a readable holder with no agent ancestry (the decoy/handed-to)
     _proc(tmp_path, 2001, holds=True, readable=False)   # B: the agent's own undumpable process, also holding it — IGNORED
     assert placed(tmp_path) == 2000
+
+
+@pytest.mark.parametrize("relation", ["parent", "child"])
+def test_an_unreadable_parent_or_child_of_the_readable_holder_is_could_not_tell(tmp_path, placed, relation):
+    """The inherited copy (review C1, 1980b642bf): when B, the agent's undumpable process, is A's parent (it opened
+    the connection and started A, which inherited the socket) or A's child, the answer is could-not-tell."""
+    if relation == "parent":
+        _proc(tmp_path, 2001, holds=True, readable=False)
+        _proc(tmp_path, 2000, holds=True, readable=True, parent=2001)
+    else:
+        _proc(tmp_path, 2000, holds=True, readable=True)
+        _proc(tmp_path, 2001, holds=True, readable=False, parent=2000)
+    assert placed(tmp_path) is None, relation
 
 
 def test_an_unreadable_holder_alone_is_could_not_tell(tmp_path, placed):
@@ -97,14 +119,14 @@ def test_a_holder_of_another_uid_is_ignored(tmp_path, placed):
     assert placed(tmp_path) is None
 
 
-def test_a_huge_fd_readable_process_forces_could_not_tell(tmp_path, placed, monkeypatch):
-    """DENIAL (low): a same-uid readable process with more descriptors than the scan reads (and the lookup's
-    re-read budget) is UNREAD -> the whole lookup is could-not-tell, even though it does not hold the socket.
-    An agent can park one such process to push every pairing to could-not-tell. Safe fallback, but agent-forced."""
+def test_a_huge_fd_readable_process_no_longer_forces_could_not_tell(tmp_path, placed, monkeypatch):
+    """DENIAL (low, BB-LINUX-PENDING-6a354f, fixed in 745764623f): a same-uid readable process with more descriptors
+    than the scan reads (and the lookup's re-read budget) is UNREAD; it made the whole lookup could-not-tell, even
+    though it does not hold the socket. It is now skipped while it is neither the holder's parent nor its child."""
     monkeypatch.setattr(connections, "REREAD_BUDGET", 1)   # _holders reads this at call time (not a default arg)
     _proc(tmp_path, 2000, holds=True, readable=True)        # the real readable holder
     _proc(tmp_path, 2009, holds=False, readable=True, extra_fds=connections._MAX_FDS + 4)   # > _MAX_FDS fds, budget 1 -> UNREAD
-    assert placed(tmp_path) is None
+    assert placed(tmp_path) == 2000
 
 
 # ------------------------------------------------------------------- live, real kernel and real sockets
@@ -122,7 +144,7 @@ def _own_view(root, *pids: int) -> str:
     for pid in pids:
         folder = root / str(pid)
         folder.mkdir(parents=True)
-        for real in ("fd", "status"):
+        for real in ("fd", "status", "stat", "task"):   # stat and task: the parent/child check reads them (1980b642bf)
             os.symlink(f"/proc/{pid}/{real}", folder / real)
     return str(root)
 
@@ -132,7 +154,9 @@ def test_live_an_scm_rights_hand_off_names_the_receiver(tmp_path):
     """LIVE: the agent (this process) opens the connection and passes its client fd to a child over SCM_RIGHTS
     (socket.send_fds / recv_fds), then closes its own copy. connection_owner names the CHILD — the receiver,
     the one readable holder. A child detached from the agent's tree (double fork to init) would then be judged
-    with no agent ancestor; this proves the placement follows the socket to the receiver."""
+    with no agent ancestor; this proves the placement follows the socket to the receiver: the accepted residual
+    (DEC-395), asserted as stated so it stays visible. The view holds this process too: it is the receiver's
+    real parent, readable, which the parent/child check reads."""
     import subprocess
     server = socket.socket(); server.bind(("127.0.0.1", 0)); server.listen(1)
     client = socket.create_connection(server.getsockname())
@@ -154,8 +178,8 @@ def test_live_an_scm_rights_hand_off_names_the_receiver(tmp_path):
         client.close()   # the agent drops its own copy; now only the child holds the connection
         if connections._loopback_socket(*ports) is None:
             _require("BLACKBOX_REQUIRE_SOCK_DIAG", "sock_diag could not name the connection here")
-        assert linux.connection_owner(*ports, proc_root=_own_view(tmp_path / "v", child.pid)) == child.pid, (
-            "the SCM_RIGHTS receiver must be named as the holder")
+        assert linux.connection_owner(*ports, proc_root=_own_view(tmp_path / "v", child.pid, os.getpid())) == child.pid, (
+            "the SCM_RIGHTS receiver must be named as the holder (the DEC-395 residual)")
     finally:
         child.communicate(b"", timeout=30)
         for sock in (parent_sock, child_sock, accepted, server):
@@ -178,7 +202,7 @@ def test_live_two_real_holders_is_could_not_tell(tmp_path):
         client.close()   # the two children are the only holders of this user that connection_owner may name
         if connections._loopback_socket(*ports) is None:
             _require("BLACKBOX_REQUIRE_SOCK_DIAG", "sock_diag could not name the connection here")
-        assert linux.connection_owner(*ports, proc_root=_own_view(tmp_path / "v", one.pid, two.pid)) is None
+        assert linux.connection_owner(*ports, proc_root=_own_view(tmp_path / "v", one.pid, two.pid, os.getpid())) is None
     finally:
         for child in (one, two):
             child.communicate(b"", timeout=30)
