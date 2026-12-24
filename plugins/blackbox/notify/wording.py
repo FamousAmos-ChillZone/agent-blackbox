@@ -67,6 +67,19 @@ def _where(project: str) -> str:
     return f" in {project}" if project else ""
 
 
+def ask(waiting: Any, now: float = 0.0) -> Notice:
+    """An agent's waiting ask (``shields.front.OpenAsk``) as a notice: which agent wants which permission, and where to
+    answer. Lock-screen safe: the project by its folder's name only, never the agent's own words; the shield's
+    sentence for the person (which names the folder) is the detail."""
+    name = waiting.agent_name or agent_name(waiting.agent)
+    permission = waiting.name or waiting.permission
+    project = project_of(waiting.project)
+    return Notice(id=f"ask:{waiting.id}", ts=waiting.created or now, category="security", kind="ask", level="warning",
+                  title=f"{name} asks for your answer",
+                  body=f"{name}{_where(project)} wants to use {permission}. Answer it on Blackbox's dashboard.",
+                  detail=waiting.text, agent=waiting.agent, agent_name=name, instance=waiting.instance, project=project)
+
+
 def _about_the_agent(identifier: str, key: str, name: str, subject: str, project: str, row: Mapping[str, Any],
                      common: dict[str, Any]) -> Notice:
     """The notice of a finding about the agent itself: a program it runs as root, a run Blackbox

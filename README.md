@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,106 Python files, 165,226 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
+1,106 Python files, 165,247 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -946,7 +946,7 @@ plugins/blackbox/
 | `attach/` | 15 | 2,549 | `██` |
 | `audit/` | 15 | 2,398 | `██` |
 | `approvals/` | 15 | 1,998 | `█` |
-| `notify/` | 12 | 1,658 | `█` |
+| `notify/` | 12 | 1,679 | `█` |
 | `desktop/` | 4 | 913 | `█` |
 | `devtools/` | 2 | 726 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -2128,7 +2128,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>notify/</code></b> · 12 files · 1,658 lines</summary>
+<summary><b><code>notify/</code></b> · 12 files · 1,679 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2142,7 +2142,7 @@ Click a module to open its file list.
 | `platform/macos/session.py` | macOS: is the person at this Mac — and can they see a banner right now? |
 | `platform/unsupported.py` | An operating system without a notifier yet: nothing is shown, and that is said plainly |
 | `policy.py` | What the person wants to be told: the notification policy (``notifications.*`` in config.yaml) |
-| `sources.py` | Where notices come from: three things Blackbox already records, read and compared each tick |
+| `sources.py` | Where notices come from: four things Blackbox already records, read and compared each tick |
 | `wording.py` | How a notification is worded: WHICH agent, WHAT it did in plain words, and Blackbox's VERDICT |
 
 </details>
