@@ -26,6 +26,21 @@ def add_lookup_parser(sub: Any) -> None:
     parser.set_defaults(func=cmd_lookup)
 
 
+def rules_from_engine(engine: Any = None) -> str:
+    """The rules as the engine tells them (``threats.status``) — *engine* the owner's client when the caller has one,
+    else an agent's — for ``status`` where the rule map may not be read; "could not tell" without an answer, never 0."""
+    from ..kernel import bundled_sdk
+    sdk = bundled_sdk.client()
+    try:
+        client = engine if engine is not None else sdk.connect()
+        if engine is None and not client.running:
+            return "could not tell (this program may not read the rule map, and Blackbox's engine is not running)"
+        rules = client.threats.status()
+    except sdk.errors.BlackboxError as failed:
+        return f"could not tell (this program may not read the rule map, and the engine did not answer: {failed.message})"
+    return f"{rules.verified_rules:,} verified and {rules.community_rules:,} community rules (the engine's)"
+
+
 def cmd_lookup(args: argparse.Namespace) -> int:
     from ..kernel import bundled_sdk
     sdk = bundled_sdk.client()
@@ -50,4 +65,4 @@ def cmd_lookup(args: argparse.Namespace) -> int:
     return 0
 
 
-__all__ = ["COULD_NOT_TELL", "TOO_MANY", "add_lookup_parser", "cmd_lookup"]
+__all__ = ["COULD_NOT_TELL", "TOO_MANY", "add_lookup_parser", "cmd_lookup", "rules_from_engine"]

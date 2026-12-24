@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,101 Python files, 163,515 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,101 Python files, 163,547 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -937,7 +937,7 @@ plugins/blackbox/
 | `agent_hooks/` | 58 | 11,887 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
 | `engine/` | 66 | 9,524 | `██████` |
-| `ruleset/` | 48 | 8,925 | `██████` |
+| `ruleset/` | 48 | 8,939 | `██████` |
 | `dashboard/` | 69 | 8,409 | `██████` |
 | `sdk/` | 60 | 7,426 | `█████` |
 | `sync/` | 41 | 7,129 | `█████` |
@@ -951,8 +951,8 @@ plugins/blackbox/
 | `devtools/` | 2 | 683 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
+| `chat/` | 3 | 435 | `█` |
 | `watch/` | 3 | 422 | `█` |
-| `chat/` | 3 | 420 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
 | `docs/` | 19 | 387 | `█` |
 | `semantic/` | 4 | 278 | `█` |
@@ -1088,7 +1088,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 48 files · 8,925 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 48 files · 8,939 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1736,7 +1736,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>chat/</code></b> · 3 files · 420 lines · The Blackbox operator chat.</summary>
+<summary><b><code>chat/</code></b> · 3 files · 435 lines · The Blackbox operator chat.</summary>
 
 | File | What it does |
 |---|---|

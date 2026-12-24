@@ -39,6 +39,7 @@ from __future__ import annotations
 
 from .community_tier import EMPTY_READ_WITNESS_SECONDS as COMMUNITY_EMPTY_READ_WITNESS_SECONDS
 from .compiler import Ruleset, build_from_rows
+from .disk_cache import map_readable   # False inside an agent's sandbox: the map is closed to agents
 from .errors import RulesetRefreshIncomplete, RulesetRefreshLockUnavailable, RulesetRefreshUnavailable
 from .fetching import fetch_local_records, fetch_tier
 import time
@@ -89,6 +90,7 @@ __all__ = [
     "live",
     "local_graph_url",
     "lookup_value",
+    "map_readable",
     "network_indicators",
     "peek",
     "pulse",

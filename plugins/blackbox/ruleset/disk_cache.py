@@ -29,6 +29,18 @@ def _cache_path() -> Path:
     return constants.blackbox_home() / "ruleset.json"
 
 
+def map_readable() -> bool:
+    """False when the rule map is there but this process may not read it: inside an agent's sandbox (it is closed to
+    agents, ``kernel.protected_defaults.AGENT_RULESET``). No map yet is readable (a first sync writes it)."""
+    try:
+        with open(_cache_path(), "rb"):   # windows-footgun: ok — binary, opened only to see it may be read
+            return True
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False
+
+
 def _lock_path() -> Path:
     return constants.blackbox_home() / "ruleset.lock"
 

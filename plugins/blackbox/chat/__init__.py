@@ -8,6 +8,6 @@ Public surface: :func:`cmd_chat` (the command handler) and
 from __future__ import annotations
 
 from .command import add_blackbox_chat_args, cmd_chat
-from .lookup_command import add_lookup_parser
+from .lookup_command import add_lookup_parser, rules_from_engine
 
-__all__ = ["add_blackbox_chat_args", "add_lookup_parser", "cmd_chat"]
+__all__ = ["add_blackbox_chat_args", "add_lookup_parser", "cmd_chat", "rules_from_engine"]

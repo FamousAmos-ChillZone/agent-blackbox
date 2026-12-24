@@ -20,7 +20,7 @@ from .kernel import agent_hosts, health, system_helper
 from .kernel.config import load_blackbox_config, reads_graph_directly
 from .kernel.dkg_client import DkgClient, DkgError
 from .attach import add_attach_parsers
-from .chat import add_blackbox_chat_args, add_lookup_parser, cmd_chat
+from .chat import add_blackbox_chat_args, add_lookup_parser, cmd_chat, rules_from_engine
 from .community import add_report_parser, print_community_status
 from .curate import add_curate_parser, status_health_items
 from .dashboard import cmd_dashboard
@@ -153,8 +153,8 @@ def _cmd_status(args: argparse.Namespace) -> int:
     cfg = load_blackbox_config()
     client = DkgClient.for_config(cfg)
     reachable = client.reachable()
-    try:
-        rs = ruleset.get(cfg)
+    try:   # WHY readable: the rule map is closed to agents; an agent's program (the assistant) asks the engine instead
+        rs = ruleset.get(cfg) if (readable := ruleset.map_readable()) else ruleset.Ruleset()
         counts = rs.counts()
     except DkgError as exc:
         print(f"Graph protection unavailable: {exc}")
@@ -178,17 +178,16 @@ def _cmd_status(args: argparse.Namespace) -> int:
         print("  community ingest:  PAUSED by the curator")
     if getattr(rs, "curator_manifest_state", ""):
         print(f"  curator keys:      {rs.curator_manifest_state}")
-    print(f"  verified lookups:  {_verified_lookups_text(rs)}")
-    _print_health(cfg, rs, client, reachable)
-    print(f"  ruleset:           {counts['injection']} injection, "
-          f"{counts['escalation']} escalation, {counts['dependency']} dependency, "
-          f"{counts['fileaccess']} fileaccess, {counts['skill']} skill, {counts['ioc']} ioc")
-    if not reads_graph_directly(cfg):
+    if readable:   # the health items read the rules (and the findings log, closed to agents too)
+        print(f"  verified lookups:  {_verified_lookups_text(rs)}")
+        _print_health(cfg, rs, client, reachable)
+    print(f"  ruleset:           {_counts_text(counts) if readable else rules_from_engine(engine)}")
+    if readable and not reads_graph_directly(cfg):
         _print_verified_progress(cfg, rs)
-    if not any(counts.values()) and not health.node_installed(cfg, reachable):
+    if readable and not any(counts.values()) and not health.node_installed(cfg, reachable):   # unread: never "empty"
         print("  !! SETUP NEEDED:   Blackbox setup has not run — no DKG node, so the verified threat graph is not loaded.")
         print(f"                     To {health.NODE_INSTALL_HINT}.")
-    elif not any(counts.values()):
+    elif readable and not any(counts.values()):
         # KI-023: an empty ruleset is a LOUD state, never a quiet day.
         print("  !! UNPROTECTED:    threat ruleset is EMPTY — detection has no rules.")
         print("                     Run 'hermes blackbox sync --wait' to load the threat graph.")
@@ -196,6 +195,10 @@ def _cmd_status(args: argparse.Namespace) -> int:
     _print_attached_targets()
     _print_coding_agents()
     return 0
+
+
+def _counts_text(counts: dict[str, int]) -> str:
+    return ", ".join(f"{counts[kind]} {kind}" for kind in ("injection", "escalation", "dependency", "fileaccess", "skill", "ioc"))
 
 
 def _print_node(cfg: Any, reachable: bool) -> None:
