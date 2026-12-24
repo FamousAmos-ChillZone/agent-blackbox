@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
-from .. import constants
+from .. import constants, protected_defaults
 from ..bounded_files import append_line, atomic_write, file_lock, read_json_object, read_jsonl
 
 #: The events kept; older ones are gone (a reader behind them gets a gap).
@@ -46,7 +46,9 @@ class Page:
 
 
 def folder() -> Path:
-    return constants.blackbox_home() / "events"
+    """Where the log lives: the kernel's one closed agent-record place (``protected_defaults.AGENT_EVENTS``), which the
+    hooks and every sandbox profile close to agents, reads included (an agent sees only its own events, through the API)."""
+    return constants.blackbox_home().joinpath(*protected_defaults.AGENT_EVENTS)
 
 
 def _saved_head() -> Optional[tuple[str, int]]:

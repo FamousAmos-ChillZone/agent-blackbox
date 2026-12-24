@@ -285,12 +285,23 @@ def private_store_paths(system: str = "") -> tuple[str, ...]:
 #: sandbox profile read it as ``constants.blackbox_home().joinpath(*AGENT_TIMELINES)``.
 AGENT_TIMELINES = ("agent-hooks", "instances")
 
+#: Below Blackbox's home, as path parts: the event log (``kernel.event_log``), every agent's events with the instance each
+#: is about and the summaries the owner-only approval reasons are written in. The API hands an agent only its own
+#: instance's events; read from disk it would see every agent's (the 1.10 security sweep, finding E1).
+AGENT_EVENTS = ("events",)
+
+#: The agent-record places closed to agents, reads included: ONE definition the hooks and every OS's sandbox profile
+#: read, each as ``constants.blackbox_home().joinpath(*parts)``, listed whether or not the folder exists yet (LES-137).
+CLOSED_RECORDS = (AGENT_TIMELINES, AGENT_EVENTS)
+
 
 __all__ = [
+    "AGENT_EVENTS",
     "AGENT_TIMELINES",
     "BROWSER_CREDENTIAL_STORES",
     "BROWSER_PROFILE_PLACES",
     "BROWSER_PROFILE_ROOTS",
+    "CLOSED_RECORDS",
     "DEFAULT_PROTECTED_PATHS",
     "DEV_CREDENTIALS",
     "DEV_TOKENS",
