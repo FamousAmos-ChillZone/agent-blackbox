@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:7029b926e6dc21fb35d6f1df65a80a1d519cc8f6d339a41f2200eb781512f814 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:f214ba02b9ce09bd4fdd8fb444490961bc131a90f7c37905a7b1bde4de37d30a */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -7867,34 +7867,49 @@ var AgentClient = class {
   toJSON() {
     return this.toString();
   }
-  /** The engine's coarse health; `state: "off"` when no engine answers and `"starting"` inside its start window
-   * (never throws for either). */
+  /** The engine's coarse health; `state: "off"` when no engine answers (nothing listens, not in time, or the
+   * connection ended without an answer) and `"starting"` inside its start window (never throws for either). */
   async health() {
     try {
       return decodeHealth((await this.sendOnce("GET", HEALTH_PATH2, {})).body);
     } catch (error) {
-      if (error instanceof EngineNotRunning)
-        return { state: "off", api: API, home: this.home ?? "" };
-      if (error instanceof EngineStarting)
-        return { state: "starting", api: API, home: this.home ?? "" };
-      throw error;
+      if (!NOT_CONNECTED_WHY.some(([kind]) => error instanceof kind))
+        throw error;
+      return { state: error instanceof EngineStarting ? "starting" : "off", api: API, home: this.home ?? "" };
     }
   }
   /** Protect your own agent or bot: `agent.check` and `agent.guard` (see `Agent`). */
   agent(name, options2 = {}) {
     return new Agent(this, name, { ...options2, onUnavailable: options2.onUnavailable ?? this.options.onUnavailable });
   }
+  /** Connect before a check when not connected; the unchecked verdict when that fails, else null. WHY connect first:
+   * nothing listening or still starting is "not there" (`onUnavailable`); reached and quiet is a block. */
+  async connectForCheck(onUnavailable) {
+    if (this.running)
+      return null;
+    try {
+      await this.#link.reconnect();
+      return null;
+    } catch (error) {
+      if (error instanceof EngineNotRunning || error instanceof EngineStarting)
+        return unchecked(onUnavailable, error.code);
+      return unchecked("block", error instanceof BlackboxError ? error.code : "internal");
+    }
+  }
   /**
    * Blackbox's verdict on one action before it runs. Never throws for the engine's sake, never retried.
    *
    * COOPERATIVE, NOT A BOUNDARY (security review S3): it protects a program that calls it and obeys it; a program
    * that skips it is protected only by Blackbox's hooks and sandbox. Without a verdict, `checked` is false
-   * and `reason` says why: an engine that is not there gives `onUnavailable` (the client's, "allow" by
-   * default); an engine that was reached and gave anything but a verdict (late, an error, a half-formed
-   * answer) is a block.
+   * and `reason` says why: nothing listening, or an engine still starting, gives `onUnavailable` (the client's,
+   * "allow" by default); an engine that was reached and gave anything but a verdict, connecting or checking (late,
+   * an error, a half-formed answer, a connection cut without one) is a block.
    */
   async check(tool, args = {}, options2 = {}) {
     const onUnavailable = options2.onUnavailable ?? this.options.onUnavailable;
+    const notConnected = await this.connectForCheck(onUnavailable);
+    if (notConnected)
+      return notConnected;
     let answer;
     try {
       const body = { tool, args, cwd: options2.cwd ?? "" };
@@ -7902,8 +7917,8 @@ var AgentClient = class {
         body.agent = options2.agent;
       answer = await this.request("POST", CHECK_PATH, { body, timeoutMs: options2.timeoutMs });
     } catch (error) {
-      if (error instanceof EngineNotRunning)
-        return unchecked(onUnavailable, "engine_not_running");
+      if (error instanceof EngineNotRunning || error instanceof EngineStarting)
+        return unchecked(onUnavailable, error.code);
       return unchecked("block", error instanceof BlackboxError ? error.code : "internal");
     }
     const verdict = answer.body;

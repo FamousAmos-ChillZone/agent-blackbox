@@ -18,6 +18,8 @@ Contracts:
 - ``check()`` blocks when a reached engine gives no verdict, and fails open when the engine is gone;
 - ``connect()`` never throws because the engine is down (DEC-PENDING-6c963e): the client says it is not running;
   nor while it is starting (its first health answers 503 ``engine_starting``): the next call connects;
+- ``check()`` while the engine is still starting follows ``on_unavailable`` ("allow" by default, fail-open), as
+  when it is down: the engine has not been reached, so no verdict was refused;
 - ``connect()`` without a usable owner key (here: a key file others can read) still gives a ``Client``, its scope
   "agent": an owner call raises ``NotAuthorized`` saying why, never a missing attribute; an agent's calls still go;
 - a change sent again with its Idempotency-Key is applied once and answers its first outcome (replayed); the
@@ -121,6 +123,15 @@ def _down(fake):
 def _starting(fake):
     """The engine's start window: its first health answers 503 ``engine_starting`` (it has not taken its port yet)."""
     fake.fail_next("health.get", times=1, status=503, retry_after=1, code="engine_starting")
+
+
+#: How many health reads a long start window answers "starting": every connect the scenario makes, and its check's.
+LONG_START_READS = 12
+
+
+def _starting_long(fake):
+    """A start window still open when the scenario's check() runs (each connect and the check's own read it)."""
+    fake.fail_next("health.get", times=LONG_START_READS, status=503, retry_after=1, code="engine_starting")
 
 
 def _key_others_can_read(engine):
@@ -232,7 +243,7 @@ SETUP: dict[str, Callable] = {
     "agent_guard_sends_the_command": lambda fake: None,
     "agent_guard_ask_allowed": _ask("allowed"), "agent_guard_ask_denied": _ask("denied"),
     "agent_fail_open_and_closed": lambda fake: None, "agent_bad_names": lambda fake: None,
-    "connect_while_down": _down, "connect_while_starting": _starting,
+    "connect_while_down": _down, "connect_while_starting": _starting, "check_while_starting": _starting_long,
     "owner_calls_without_a_usable_key": _key_others_can_read, "reads_retried_checks_never": _fail_reads_and_a_check,
     "reads_wait_as_the_engine_asks": _engine_asks_to_wait, "requests_name_the_client": lambda fake: None,
     "change_sent_again_applies_once": lambda fake: None, "jobs_followed_to_their_end": _jobs,
@@ -425,6 +436,13 @@ def _py_connect_while_down(fake, _pause):
         bb.findings.recent()
 
 
+def _py_check_while_starting(fake, _pause):
+    bb = blackbox.connect(home=fake.home)   # the engine answers "starting" to the connect and to the check's
+    verdict = bb.check("bash", {"command": "ls"})
+    assert (verdict.decision, verdict.checked, verdict.reason) == ("allow", False, "engine_starting")
+    assert blackbox.connect(home=fake.home, on_unavailable="block").check("bash").decision == "block"
+
+
 def _py_connect_while_starting(fake, _pause):
     bb = blackbox.connect(home=fake.home)   # the engine answers "starting": a client anyway, not yet running
     assert isinstance(bb, blackbox.Client) and bb.running is False
@@ -588,6 +606,7 @@ PYTHON: dict[str, Callable] = {
     "agent_guard_ask_allowed": _py_agent_ask(True), "agent_guard_ask_denied": _py_agent_ask(False),
     "agent_fail_open_and_closed": _py_agent_fail_modes, "agent_bad_names": _py_agent_bad_names,
     "connect_while_down": _py_connect_while_down, "connect_while_starting": _py_connect_while_starting,
+    "check_while_starting": _py_check_while_starting,
     "owner_calls_without_a_usable_key": _py_owner_calls_without_a_usable_key,
     "reads_retried_checks_never": _py_reads_retried,
     "reads_wait_as_the_engine_asks": _py_reads_wait, "requests_name_the_client": _py_names_the_client,
@@ -904,7 +923,7 @@ NOT_ON_THE_REAL_ENGINE = {
 #: Every other scenario: the real engine serves it.
 REAL_SCENARIOS = tuple(sorted(set(SETUP) - set(NOT_ON_THE_REAL_ENGINE)))
 REAL_SETUP: dict[str, Callable] = {"unproven": _real_unproven, "connect_while_down": lambda engine: engine.stop(),
-                                   "connect_while_starting": _starting,
+                                   "connect_while_starting": _starting, "check_while_starting": _starting_long,
                                    "owner_calls_without_a_usable_key": _key_others_can_read,
                                    "held_approved": _real_person("approved"), "held_denied": _real_person("denied"),
                                    "agent_label": _real_label,

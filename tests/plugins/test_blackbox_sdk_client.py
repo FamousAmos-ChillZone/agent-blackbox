@@ -268,12 +268,38 @@ def test_a_late_answer_is_engine_timeout_not_engine_not_running(home):
                                           encoding="utf-8")
         bb = blackbox.connect(home=home, as_agent=True, timeout=0.2, read_retries=0)
         assert bb.running is False
+        # A listener that took the connection and went quiet was reached: a block, never on_unavailable's allow (a hung
+        # engine, or one an agent's request flood holds, must not turn every unconnected client's check into allow).
         verdict = bb.check("bash")
-        assert (verdict.decision, verdict.reason) == ("block", "engine_timeout")
+        assert (verdict.decision, verdict.checked, verdict.reason) == ("block", False, "engine_timeout")
         with pytest.raises(errors.EngineTimeout) as raised:
             bb.request("GET", "/api/v1/findings")
         assert isinstance(raised.value, errors.EngineUnavailable)
         assert not isinstance(raised.value, errors.EngineNotRunning)
+
+
+class CuttingListener(SilentListener):
+    """Accepts every connection and closes it at once, answering nothing: an engine that dies mid-request."""
+
+    def _accept(self):
+        while True:
+            try:
+                self.socket.accept()[0].close()
+            except OSError:
+                return
+
+
+def test_a_connection_cut_at_the_connect_is_a_block_not_on_unavailable(home):
+    """The engine was reached and the connection ended without an answer: as a late answer, a block (the code
+    review of the start-window fix); only nothing listening, or an engine still starting, follows on_unavailable."""
+    with CuttingListener() as cutting:
+        (home / "engine.json").write_text(json.dumps({"api": "v1", "engine_version": "1.10.0", "port": cutting.port,
+                                                      "pid": 1, "started_at": 1, "instance_id": INSTANCE}),
+                                          encoding="utf-8")
+        bb = blackbox.connect(home=home, as_agent=True, timeout=0.5, read_retries=0)
+        assert bb.running is False and bb.why_not_running == "connection lost"
+        verdict = bb.check("bash")
+        assert (verdict.decision, verdict.checked, verdict.reason) == ("block", False, "engine_connection_lost")
 
 
 def test_a_key_file_others_can_read_is_never_used(home):

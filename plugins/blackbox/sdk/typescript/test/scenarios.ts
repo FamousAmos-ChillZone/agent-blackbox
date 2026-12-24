@@ -177,6 +177,12 @@ const scenarios: Record<string, () => Promise<void>> = {
     assert.equal((await (await connect({ onUnavailable: "block" })).check("bash")).decision, "block");
     await assert.rejects(bb.findings.recent(), EngineNotRunning);
   },
+  async check_while_starting() {
+    const bb = await connect();   // the engine answers "starting" to the connect and to the check's
+    const verdict = await bb.check("bash", { command: "ls" });
+    assert.deepEqual([verdict.decision, verdict.checked, verdict.reason], ["allow", false, "engine_starting"]);
+    assert.equal((await (await connect({ onUnavailable: "block" })).check("bash")).decision, "block");
+  },
   async connect_while_starting() {
     const bb = await connect();   // the engine answers "starting": a client anyway, not yet running
     assert.ok(bb instanceof Client);
