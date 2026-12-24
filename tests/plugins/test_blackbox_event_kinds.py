@@ -12,6 +12,9 @@ Contracts:
 * a change held for the person is one ``approval.waiting`` event (held again unchanged: none more), and its answer
   (approved, denied, or confirmed by the person) an ``approval.done`` one: no agent's, so only the person's own
   programs read them;
+* every way an ask or a held change closes ends it with its closing event, and the event says how (``outcome``): an
+  ask answered or ``expired`` (nobody answered in time), a change ``approved``, ``denied``, ``expired`` unanswered, or
+  ``dropped`` when more than ``MAX_HELD`` were waiting: a program waiting on events always hears it closed;
 * the event log refuses a kind it does not name, and the contract's ``Event.kind`` is exactly the log's kinds;
 * the Python test engine refuses to send a kind the engine never sends.
 """
@@ -80,6 +83,64 @@ def test_a_denied_and_a_confirmed_change_each_end_with_approval_done(log):
     assert store.approve_confirmed(confirmed.id)
     done = {row["ref"] for row in _events(log) if row["kind"] == "approval.done"}
     assert {denied.id, confirmed.id} <= done
+
+
+class _Clock:
+    """A clock the test moves."""
+
+    def __init__(self) -> None:
+        self.now = 1_000_000.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+def _outcome(log, ref: str, kind: str) -> list[str]:
+    return [row["outcome"] for row in _events(log) if row["ref"] == ref and row["kind"] == kind]
+
+
+def test_an_ask_answered_or_expired_says_so_in_its_closing_event(log):
+    from plugins.blackbox.shields.files.sandbox.permissions import requests
+    requests.reset()
+    answered = requests.raise_request("network-outbound", "codex", "codex:1", "/p", "fetch a", now=1000.0)
+    requests.take(answered.id)
+    expiring = requests.raise_request("network-outbound", "codex", "codex:1", "/p", "fetch b", now=1000.0, target="b")
+    assert requests.pending(now=1000.0 + requests.ANSWER_SECONDS + 1) == []
+    assert _outcome(log, answered.id, "ask.answered") == ["answered"]
+    assert _outcome(log, expiring.id, "ask.answered") == ["expired"]
+    assert [row["agent"] for row in _events(log, agent="codex", instance="codex:1") if row["ref"] == expiring.id] == [
+        "codex", "codex"]   # the agent that asked hears it closed
+    assert _outcome(log, expiring.id, "ask.waiting") == [""]
+
+
+def test_a_held_change_approved_denied_expired_or_dropped_says_so_in_approval_done(log):
+    from plugins.blackbox.approvals.store import APPROVAL_TTL_SECONDS, MAX_HELD
+    clock = _Clock()
+    store = unpinned_store(clock=clock)
+    assert pair_confirmed(store, KEY)
+    approved = store.hold(SETTINGS, AUDIT, ["Switch from Block to Audit mode"])
+    assert store.answer(approved.id, True, sign(KEY, answer_message("approve", approved)), caller=UNPINNED)
+    denied = store.hold(SETTINGS, b'{"mode":"off"}', ["Turn protection off"])
+    assert store.answer(denied.id, False, sign(KEY, answer_message("deny", denied)), caller=UNPINNED)
+    expired = store.hold(SETTINGS, b'{"mode":"x"}', ["Switch mode"])
+    clock.now += APPROVAL_TTL_SECONDS + 1
+    assert store.get(expired.id) is None
+    first = store.hold("/api/protection/stop", b'{"n":0}', ["Stop Blackbox"])
+    for n in range(1, MAX_HELD + 1):
+        store.hold("/api/protection/stop", b'{"n":%d}' % n, ["Stop Blackbox"])
+    assert store.get(first.id) is None
+    assert _outcome(log, approved.id, "approval.done") == ["approved"]
+    assert _outcome(log, denied.id, "approval.done") == ["denied"]
+    assert _outcome(log, expired.id, "approval.done") == ["expired"]
+    assert _outcome(log, first.id, "approval.done") == ["dropped"]
+    assert all(row["agent"] == "" for row in _events(log) if row["kind"].startswith("approval."))
+
+
+def test_the_contract_names_each_outcome_the_engine_sends(log):
+    from plugins.blackbox.engine import models
+    from plugins.blackbox.engine.models.fields import choices
+    assert set(choices(models.Event, "outcome")) == {"", *(name for names in log.OUTCOMES.values() for name in names)}
+    assert log.emit("ask.answered", "x", outcome="maybe") is None   # an outcome the kind does not have: not written
 
 
 def test_the_log_refuses_a_kind_it_does_not_name_and_the_contract_names_exactly_its_kinds(log):
