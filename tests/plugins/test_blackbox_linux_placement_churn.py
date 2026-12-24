@@ -141,17 +141,77 @@ def test_a_zombie_leader_whose_other_thread_runs_stays_could_not_tell(tmp_path, 
     assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path), uid=UID) is None
 
 
-@pytest.mark.parametrize("same_program, named", [(True, HOLDER), (False, None)],
-                         ids=["a fork of the holder, before its exec", "a child running another program"])
-def test_a_child_holding_the_socket_counts_as_the_holder_only_while_it_runs_the_holders_program(
-        tmp_path, monkeypatch, same_program, named):
+#: A fork's memory layout (``stat`` fields 26-28: code start, code end, stack start) and environment block are its
+#: parent's; an exec of even the same binary lays the process out again (address-space randomisation).
+LAYOUT, EXECED_LAYOUT, ENVIRON = ("4194304", "4198400", "140737488347136"), ("5242880", "5246976", "140737488999999"), b"HOME=/h\0"
+
+
+def _stat_line(pid: int, parent: int, layout: tuple[str, str, str]) -> str:
+    """A ``/proc/<pid>/stat`` with *layout* in fields 26-28 (the fields in between zero)."""
+    fields = [str(pid), "(x)", "S", str(parent)] + ["0"] * 21 + list(layout)
+    return " ".join(fields) + " 0\n"
+
+
+@pytest.mark.parametrize("program, layout, environ, randomised, named", [
+    ("browser", LAYOUT, ENVIRON, "2", HOLDER),
+    ("browser", EXECED_LAYOUT, ENVIRON, "2", None),
+    ("browser", LAYOUT, ENVIRON + b"LD_PRELOAD=/tmp/x.so\0", "2", None),
+    ("browser", LAYOUT, ENVIRON, "0", None),
+    ("other", LAYOUT, ENVIRON, "2", None),
+], ids=["a fork that has not exec'd", "a child that exec'd the same binary", "an environment the holder lacks",
+        "no address-space randomisation: an exec can not be told", "a child running another program"])
+def test_a_child_holding_the_socket_is_the_holders_copy_only_while_it_has_not_execd(
+        tmp_path, monkeypatch, program, layout, environ, randomised, named):
     """Under load a browser's child sits between its fork and its exec holding the parent's socket, so every read saw
-    two holders (live round 2026-12-24). A readable child running the SAME program file is the holder's own copy;
-    one running another program is a second caller: could-not-tell."""
+    two holders (live round 2026-12-24). Only a child that has NOT exec'd since the fork is the holder's own copy: the
+    same program file, the parent's layout and environment, on a system that randomises an exec's layout. A child
+    that exec'd (even the same binary: any code, launched with the socket) stays a second holder (security review)."""
     _fake(tmp_path, child_listed_again=True, monkeypatch=monkeypatch)
     (tmp_path / str(CHILD) / "fd").mkdir()
     os.symlink(f"socket:[{INODE}]", tmp_path / str(CHILD) / "fd" / "3")
-    (tmp_path / "browser").write_text("", encoding="ascii"); (tmp_path / "other").write_text("", encoding="ascii")
+    for name in ("browser", "other"):
+        (tmp_path / name).write_text("", encoding="ascii")
     os.symlink(tmp_path / "browser", tmp_path / str(HOLDER) / "exe")
-    os.symlink(tmp_path / ("browser" if same_program else "other"), tmp_path / str(CHILD) / "exe")
+    os.symlink(tmp_path / program, tmp_path / str(CHILD) / "exe")
+    (tmp_path / str(HOLDER) / "stat").write_text(_stat_line(HOLDER, 1, LAYOUT), encoding="ascii")
+    (tmp_path / str(CHILD) / "stat").write_text(_stat_line(CHILD, HOLDER, layout), encoding="ascii")
+    (tmp_path / str(HOLDER) / "environ").write_bytes(ENVIRON)
+    (tmp_path / str(CHILD) / "environ").write_bytes(environ)
+    (tmp_path / "sys" / "kernel").mkdir(parents=True)
+    (tmp_path / "sys" / "kernel" / "randomize_va_space").write_text(randomised + "\n", encoding="ascii")
     assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path), uid=UID) == named
+
+
+#: The holder: starts a child that EXECS the same interpreter, handing it the connection (inheritable), then waits.
+EXECING_HOLDER = """
+import os, subprocess, sys
+child = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE,
+                         pass_fds=[int(sys.argv[1])])
+sys.stderr.write(f"{child.pid}\\n"); sys.stderr.flush()
+sys.stdin.read()
+child.communicate(b"")
+"""
+
+
+@linux_only
+def test_live_a_child_that_execd_the_same_binary_with_the_socket_is_could_not_tell():
+    """LIVE: the holder's child runs the SAME program file but exec'd it, holding the connection: two holders."""
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+    client = socket.create_connection(server.getsockname())
+    accepted, _ = server.accept()
+    ports = (client.getsockname()[1], server.getsockname()[1])
+    holder = subprocess.Popen([sys.executable, "-c", EXECING_HOLDER, str(client.fileno())], stdin=subprocess.PIPE,
+                              stderr=subprocess.PIPE, pass_fds=[client.fileno()])
+    try:
+        if not holder.stderr.readline().strip().isdigit():
+            _require("BLACKBOX_REQUIRE_SOCK_DIAG", "the holder did not start its child")
+        client.close()
+        if connections._loopback_socket(*ports) is None:
+            _require("BLACKBOX_REQUIRE_SOCK_DIAG", "sock_diag could not name the connection here")
+        assert connections.connection_owner(*ports) is None, "an exec'd child holding the socket is a second holder"
+    finally:
+        holder.communicate(b"", timeout=30)
+        accepted.close()
+        server.close()
