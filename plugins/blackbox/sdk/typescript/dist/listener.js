@@ -15,9 +15,40 @@
  */
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { debuglog } from "node:util";
 import * as discovery from "./discovery.js";
-import { listeningOwner, startedAt, startTicks } from "./platform/linux.js";
-import { listenerOf, lookupInstalled } from "./platform/macos.js";
+/** The OS code loaded so far, by `process.platform` value (`loadPlatformCode`). */
+const osCode = {};
+const debug = debuglog("blackbox");
+/**
+ * Loads the OS code for *platform* (a `process.platform` value; this machine's by default). Nothing for an OS with none
+ * (Windows), and nothing when this copy does not hold it. `connect()` awaits this machine's, and so does the OpenClaw
+ * plugin before its first proof. The load also starts when this module loads, without waiting for it. A proof whose
+ * code is not loaded yet answers "could-not-tell" (`proveListener`), so a caller that proves right after importing the
+ * module awaits this first. A test that proves as another OS awaits that OS's.
+ *
+ * WHY loaded by name and never imported at the top: an install copies only its own OS's files (the plugin's
+ * `kernel.os_layout`), so a static import of another OS's file breaks the whole client on every install. WHY never
+ * awaited at the module's top level: a TypeScript plugin host may load the OpenClaw bundle with jiti's synchronous
+ * require, where a top-level await is a syntax error and the whole plugin would fail to load. The Python client's twin
+ * is `platform.for_platform`.
+ */
+export async function loadPlatformCode(platform = process.platform) {
+    try {
+        if (platform === "linux")
+            osCode.linux ??= await import("./platform/linux.js");
+        else if (platform === "darwin")
+            osCode.darwin ??= await import("./platform/macos.js");
+    }
+    catch (error) {
+        // Not in this copy (another OS's code): its proofs can not tell. Any other failure (an error in this OS's own
+        // file) fails safe too, its proofs can not tell, and is logged so it is seen (NODE_DEBUG=blackbox).
+        const code = error?.code;
+        if (code !== "ERR_MODULE_NOT_FOUND")
+            debug("listener: %s's OS code failed to load: %s", platform, error);
+    }
+}
+void loadPlatformCode(); // started now, never awaited here (see above)
 /** How much later than its record the listener may have started (the record is written right after the bind). */
 const RECORDED_SLACK_SECONDS = 2;
 /** How long a macOS proof is kept (each one starts a Python process, ~50 ms): re-proved after it, or sooner when the
@@ -83,7 +114,10 @@ function startHolds(record, unixStart, osStart) {
     return osStart === record.dashboardStart ? "proven" : "not-ours"; // unreadable or another start: reused, as the runner
 }
 function proveOnMac(port, record, now) {
-    if (!lookupInstalled(record.home))
+    const mac = osCode.darwin;
+    if (mac === undefined)
+        return "could-not-tell"; // its code is not loaded (loadPlatformCode): no proof
+    if (!mac.lookupInstalled(record.home))
         return "could-not-tell"; // the engine's own home has no lookup to ask
     // WHY kept, and keyed so: while the recorded listener runs it holds the port, so nothing else can take it; a new
     // record (another pid or start), the process gone or 30 s passed each prove it again.
@@ -94,7 +128,7 @@ function proveOnMac(port, record, now) {
         return "proven";
     }
     kept.delete(key);
-    const found = listenerOf(port, record.home);
+    const found = mac.listenerOf(port, record.home);
     if (found === null)
         return "could-not-tell";
     if (found.pid !== record.pid)
@@ -105,13 +139,21 @@ function proveOnMac(port, record, now) {
     return proof;
 }
 function proveOnLinux(port, record, root) {
-    const owner = listeningOwner(port, root);
+    const linux = osCode.linux;
+    if (linux === undefined)
+        return "could-not-tell"; // its code is not loaded (loadPlatformCode): no proof
+    const owner = linux.listeningOwner(port, root);
     if (owner === null)
         return "could-not-tell";
     if (owner !== record.pid)
         return "not-ours";
-    return startHolds(record, startedAt(owner, root), startTicks(owner, root));
+    return startHolds(record, linux.startedAt(owner, root), linux.startTicks(owner, root));
 }
+/**
+ * Whether the process listening on *port* is the engine recorded in *home* (module doc). Synchronous: the OS code it
+ * asks must already be loaded. `connect()` loads it, or await `loadPlatformCode()` first; until then the answer is
+ * "could-not-tell".
+ */
 export function proveListener(port, home = null, platform = process.platform, env = process.env, root, now = Date.now) {
     if (platform !== "linux" && platform !== "darwin")
         return "unchecked";

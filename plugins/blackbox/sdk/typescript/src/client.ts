@@ -21,6 +21,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import * as discovery from "./discovery.ts";
+import { loadPlatformCode } from "./listener.ts";
 import { Events } from "./events.ts";
 import { decodeHealth, decodeVerdict } from "./generated/decode.ts";
 import type * as m from "./generated/models.ts";
@@ -433,6 +434,7 @@ export async function connect(options: ConnectOptions & { asAgent: true }): Prom
 export async function connect(options?: ConnectOptions & { asAgent?: false }): Promise<Client>;
 export async function connect(options?: ConnectOptions): Promise<Client | AgentClient>;
 export async function connect(options: ConnectOptions = {}): Promise<AgentClient> {
+  await loadPlatformCode();   // the listener proof's OS code, loaded before any proof a caller makes (listener.ts)
   const env = options.env ?? process.env;
   const link = new Link(discovery.homeFrom(options.home, env), discovery.portFrom(options.port, env),
                         options.asAgent ?? false, settle(options), env);

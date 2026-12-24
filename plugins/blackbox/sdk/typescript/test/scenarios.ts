@@ -14,7 +14,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import readline from "node:readline";
-import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, EngineError, IdempotencyKeyReused, NotAuthorized, NotFound, PageNotFollowable, RateLimited, ScopeRefused, connect, proveListener } from "../src/index.ts";
+import { AgentClient, ApprovalDenied, Blocked, Client, EngineIdentityUnproven, EngineNotRunning, EngineError, IdempotencyKeyReused, NotAuthorized, NotFound, PageNotFollowable, RateLimited, ScopeRefused, connect, loadPlatformCode, proveListener } from "../src/index.ts";
 
 async function pause(): Promise<void> {
   console.log("ready");
@@ -287,6 +287,7 @@ const scenarios: Record<string, () => Promise<void>> = {
   async listener_proof() {
     // The agent's listener proof (benchmark gap 15, U4), as the Python client's: homes built from the engine's own
     // record — the lookup installed (as an install does), the record naming another pid, and no lookup at all.
+    await loadPlatformCode();   // proveListener is synchronous: its OS code is loaded first (as connect() does)
     const record = JSON.parse(readFileSync(join(process.env.BLACKBOX_HOME ?? "", "engine.json"), "utf8")) as { port: number; pid: number };
     const made = mkdtempSync(join(tmpdir(), "blackbox-listener-"));
     const home = (name: string, pid: number, lookup: boolean): string => {

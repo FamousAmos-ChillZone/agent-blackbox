@@ -1,4 +1,252 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:e07a1ff4cf9e0134facf96ed044c0a03d3c67fdbfcadee57838e67b5015085ad */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9694a90f59639f34f042b50c72bd9ad330bae1e10ce2639743ebcdb4228ab4c7 */
+var __defProp = Object.defineProperty;
+var __getOwnPropNames = Object.getOwnPropertyNames;
+var __esm = (fn, res, err) => function __init() {
+  if (err) throw err[0];
+  try {
+    return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
+  } catch (e) {
+    throw err = [e], e;
+  }
+};
+var __export = (target, all) => {
+  for (var name in all)
+    __defProp(target, name, { get: all[name], enumerable: true });
+};
+
+// ../../plugins/blackbox/sdk/typescript/dist/platform/linux.js
+var linux_exports = {};
+__export(linux_exports, {
+  MAX_PROCESSES: () => MAX_PROCESSES,
+  MAX_TABLE_BYTES: () => MAX_TABLE_BYTES,
+  PROC_ROOT: () => PROC_ROOT,
+  listenerInodes: () => listenerInodes,
+  listeningOwner: () => listeningOwner,
+  startTicks: () => startTicks,
+  startedAt: () => startedAt
+});
+import * as fs3 from "node:fs";
+function listenerInodes(table, port) {
+  const inodes = /* @__PURE__ */ new Set();
+  for (const line of table.split("\n").slice(1)) {
+    const columns = line.trim().split(/\s+/);
+    if (columns.length < 10)
+      continue;
+    const [address, portHex] = (columns[1] ?? "").split(":");
+    if (columns[3] !== LISTEN || parseInt(portHex ?? "", 16) !== port || !LOOPBACK_OR_ANY.has((address ?? "").toUpperCase()))
+      continue;
+    if (columns[9] && columns[9] !== "0")
+      inodes.add(columns[9]);
+  }
+  return inodes;
+}
+function readBounded(path6) {
+  try {
+    if (fs3.statSync(path6).size > MAX_TABLE_BYTES)
+      return null;
+    const text2 = fs3.readFileSync(path6, "latin1");
+    return text2.length > MAX_TABLE_BYTES ? null : text2;
+  } catch {
+    return null;
+  }
+}
+function listeningOwner(port, root = PROC_ROOT) {
+  const inodes = /* @__PURE__ */ new Set();
+  for (const table of ["net/tcp", "net/tcp6"]) {
+    const text2 = readBounded(`${root}/${table}`);
+    if (text2 === null)
+      return null;
+    for (const inode of listenerInodes(text2, port))
+      inodes.add(inode);
+  }
+  if (inodes.size === 0)
+    return null;
+  const wanted = new Set([...inodes].map((inode) => `socket:[${inode}]`));
+  const owners = /* @__PURE__ */ new Set();
+  let entries;
+  try {
+    entries = fs3.readdirSync(root).filter((name) => /^\d+$/.test(name)).slice(0, MAX_PROCESSES);
+  } catch {
+    return null;
+  }
+  for (const pid of entries) {
+    let fds;
+    try {
+      fds = fs3.readdirSync(`${root}/${pid}/fd`);
+    } catch {
+      continue;
+    }
+    for (const fd of fds) {
+      try {
+        if (wanted.has(fs3.readlinkSync(`${root}/${pid}/fd/${fd}`)))
+          owners.add(Number(pid));
+      } catch {
+      }
+    }
+  }
+  return owners.size === 1 ? [...owners][0] : null;
+}
+function startTicks(pid, root = PROC_ROOT) {
+  try {
+    const stat = fs3.readFileSync(`${root}/${pid}/stat`, "latin1");
+    const ticks = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]);
+    return Number.isInteger(ticks) ? ticks : null;
+  } catch {
+    return null;
+  }
+}
+function startedAt(pid, root = PROC_ROOT, ticksPerSecond = 100) {
+  const ticks = startTicks(pid, root);
+  try {
+    const boot = Number(/^btime (\d+)$/m.exec(fs3.readFileSync(`${root}/stat`, "latin1"))?.[1]);
+    return ticks !== null && Number.isFinite(boot) && boot > 0 ? boot + ticks / ticksPerSecond : null;
+  } catch {
+    return null;
+  }
+}
+var PROC_ROOT, MAX_PROCESSES, MAX_TABLE_BYTES, LISTEN, LOOPBACK_OR_ANY;
+var init_linux = __esm({
+  "../../plugins/blackbox/sdk/typescript/dist/platform/linux.js"() {
+    "use strict";
+    PROC_ROOT = "/proc";
+    MAX_PROCESSES = 4096;
+    MAX_TABLE_BYTES = 8 * 1024 * 1024;
+    LISTEN = "0A";
+    LOOPBACK_OR_ANY = /* @__PURE__ */ new Set([
+      "0100007F",
+      "00000000",
+      "00000000000000000000000001000000",
+      "00000000000000000000000000000000",
+      "0000000000000000FFFF00000100007F",
+      "0000000000000000FFFF000000000000"
+    ]);
+  }
+});
+
+// ../../plugins/blackbox/sdk/typescript/dist/platform/macos.js
+var macos_exports = {};
+__export(macos_exports, {
+  LOOKUP_TIMEOUT_MS: () => LOOKUP_TIMEOUT_MS,
+  listenerOf: () => listenerOf,
+  lookupInstalled: () => lookupInstalled
+});
+import { execFileSync } from "node:child_process";
+import { createHash as createHash5 } from "node:crypto";
+import * as fs4 from "node:fs";
+import * as path3 from "node:path";
+function readRecord2(folder) {
+  try {
+    const record = JSON.parse(fs4.readFileSync(path3.join(folder, RECORD_FILE3), "utf8"));
+    return record && typeof record === "object" ? record : {};
+  } catch {
+    return {};
+  }
+}
+function recordedInterpreter(folder) {
+  const listed = readRecord2(folder).interpreters;
+  return (Array.isArray(listed) ? listed : []).find((each) => typeof each === "string" && path3.isAbsolute(each)) ?? "";
+}
+function recordedHash(folder, interpreter) {
+  const found = readRecord2(folder)[HASHES_KEY];
+  const digest = found && typeof found === "object" ? found[interpreter] : void 0;
+  return typeof digest === "string" ? digest : "";
+}
+function hashMatches(interpreter, want) {
+  if (!want)
+    return false;
+  try {
+    const real = fs4.realpathSync(interpreter);
+    const found = fs4.statSync(real, { bigint: true });
+    if (Number(found.size) > MAX_HASH_BYTES)
+      return false;
+    const identity = `${found.ino}:${found.size}:${found.ctimeNs}:${found.mtimeNs}`;
+    const last = hashed.get(real);
+    const digest = last?.identity === identity ? last.digest : createHash5("sha256").update(fs4.readFileSync(real)).digest("hex");
+    hashed.set(real, { identity, digest });
+    return digest === want;
+  } catch {
+    return false;
+  }
+}
+function safeFolder(folder) {
+  try {
+    const found = fs4.statSync(folder);
+    const owner = found.uid === process.getuid?.() || found.uid === 0;
+    return owner && ((found.mode & 18) === 0 || found.uid === 0 && (found.mode & 512) !== 0);
+  } catch {
+    return false;
+  }
+}
+function chainSafe(file) {
+  for (let folder = path3.dirname(path3.resolve(file)); ; folder = path3.dirname(folder)) {
+    if (!safeFolder(folder))
+      return false;
+    if (path3.dirname(folder) === folder)
+      return true;
+  }
+}
+function lexists(file) {
+  try {
+    fs4.lstatSync(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function interpreterTrusted(interpreter, want) {
+  let real;
+  try {
+    real = fs4.realpathSync(interpreter);
+  } catch {
+    return false;
+  }
+  const configs = [path3.join(path3.dirname(interpreter), "pyvenv.cfg"), path3.join(path3.dirname(path3.dirname(interpreter)), "pyvenv.cfg")];
+  return onlyOurs(interpreter) && chainSafe(interpreter) && chainSafe(real) && configs.every((config) => !lexists(config) || onlyOurs(config)) && hashMatches(interpreter, want);
+}
+function onlyOurs(file) {
+  try {
+    const found = fs4.statSync(file);
+    return (found.uid === process.getuid?.() || found.uid === 0) && (found.mode & 18) === 0;
+  } catch {
+    return false;
+  }
+}
+function lookupInstalled(home) {
+  const folder = path3.join(home, "agent-hooks");
+  const interpreter = recordedInterpreter(folder);
+  return !!interpreter && fs4.existsSync(path3.join(folder, LOOKUP_FILE)) && [folder, path3.join(folder, LOOKUP_FILE), path3.join(folder, RECORD_FILE3)].every(onlyOurs) && chainSafe(path3.join(folder, LOOKUP_FILE)) && interpreterTrusted(interpreter, recordedHash(folder, interpreter));
+}
+function listenerOf(port, home) {
+  const folder = path3.join(home, "agent-hooks");
+  const interpreter = recordedInterpreter(folder);
+  const lookup2 = path3.join(folder, LOOKUP_FILE);
+  if (!lookupInstalled(home))
+    return null;
+  try {
+    const out = execFileSync(interpreter, ["-I", "-S", lookup2, String(port)], {
+      encoding: "utf8",
+      timeout: LOOKUP_TIMEOUT_MS,
+      stdio: ["ignore", "pipe", "ignore"],
+      env: { PATH: "/usr/bin:/bin" }
+    });
+    const answer = JSON.parse(out.trim().split("\n").pop() || "{}");
+    return Number.isInteger(answer?.pid) && Number.isInteger(answer?.start) ? { pid: answer.pid, start: answer.start } : null;
+  } catch {
+    return null;
+  }
+}
+var LOOKUP_TIMEOUT_MS, RECORD_FILE3, LOOKUP_FILE, HASHES_KEY, MAX_HASH_BYTES, hashed;
+var init_macos = __esm({
+  "../../plugins/blackbox/sdk/typescript/dist/platform/macos.js"() {
+    "use strict";
+    LOOKUP_TIMEOUT_MS = 2e3;
+    RECORD_FILE3 = "judge-here.json";
+    LOOKUP_FILE = "dashboard_lookup.py";
+    HASHES_KEY = "interpreter_hashes";
+    MAX_HASH_BYTES = 256 * 1024 * 1024;
+    hashed = /* @__PURE__ */ new Map();
+  }
+});
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4008,8 +4256,8 @@ var Agent = class {
 // ../../plugins/blackbox/sdk/typescript/dist/client.js
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import fs3 from "node:fs";
-import path3 from "node:path";
+import fs6 from "node:fs";
+import path5 from "node:path";
 
 // ../../plugins/blackbox/sdk/typescript/dist/discovery.js
 import fs2 from "node:fs";
@@ -4090,6 +4338,120 @@ function readOwnerKey(home) {
   } finally {
     fs2.closeSync(descriptor);
   }
+}
+
+// ../../plugins/blackbox/sdk/typescript/dist/listener.js
+import * as fs5 from "node:fs";
+import * as path4 from "node:path";
+import { debuglog } from "node:util";
+var osCode = {};
+var debug = debuglog("blackbox");
+async function loadPlatformCode(platform = process.platform) {
+  try {
+    if (platform === "linux")
+      osCode.linux ??= await Promise.resolve().then(() => (init_linux(), linux_exports));
+    else if (platform === "darwin")
+      osCode.darwin ??= await Promise.resolve().then(() => (init_macos(), macos_exports));
+  } catch (error) {
+    const code = error?.code;
+    if (code !== "ERR_MODULE_NOT_FOUND")
+      debug("listener: %s's OS code failed to load: %s", platform, error);
+  }
+}
+void loadPlatformCode();
+var RECORDED_SLACK_SECONDS = 2;
+var PROOF_TTL_MS = 3e4;
+var kept = /* @__PURE__ */ new Map();
+var DASHBOARD_RECORD = "dashboard.json";
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function homesFor(home, env) {
+  return home ? [home] : [homeFrom(void 0, env), ...expectedHomes(env)].filter((each) => !!each);
+}
+function dashboardRecord(home, port) {
+  try {
+    const row = JSON.parse(fs5.readFileSync(path4.join(home, "agent-hooks", DASHBOARD_RECORD), "utf8").slice(0, 4096));
+    if (row?.port !== port || !Number.isInteger(row?.pid))
+      return null;
+    return { home, pid: row.pid, engineStart: null, dashboardStart: Number.isInteger(row.start) ? row.start : null };
+  } catch {
+    return null;
+  }
+}
+function recordFor(port, home, env) {
+  const homes = homesFor(home, env);
+  for (const candidate of homes) {
+    try {
+      const record = readRecord(candidate);
+      if (record.port === port)
+        return { home: candidate, pid: record.pid, engineStart: record.startedAt, dashboardStart: null };
+    } catch {
+    }
+  }
+  for (const candidate of homes) {
+    const found = dashboardRecord(candidate, port);
+    if (found !== null)
+      return found;
+  }
+  return null;
+}
+function startHolds(record, unixStart, osStart) {
+  if (record.engineStart !== null) {
+    if (unixStart === null)
+      return "could-not-tell";
+    return unixStart <= record.engineStart + RECORDED_SLACK_SECONDS ? "proven" : "not-ours";
+  }
+  if (record.dashboardStart === null)
+    return "proven";
+  return osStart === record.dashboardStart ? "proven" : "not-ours";
+}
+function proveOnMac(port, record, now) {
+  const mac = osCode.darwin;
+  if (mac === void 0)
+    return "could-not-tell";
+  if (!mac.lookupInstalled(record.home))
+    return "could-not-tell";
+  const key = `${record.home}\0${port}`;
+  const start = record.engineStart ?? record.dashboardStart;
+  const last = kept.get(key);
+  if (last && last.pid === record.pid && last.start === start && now() - last.at < PROOF_TTL_MS && alive(record.pid)) {
+    return "proven";
+  }
+  kept.delete(key);
+  const found = mac.listenerOf(port, record.home);
+  if (found === null)
+    return "could-not-tell";
+  if (found.pid !== record.pid)
+    return "not-ours";
+  const proof = startHolds(record, found.start, found.start);
+  if (proof === "proven")
+    kept.set(key, { pid: record.pid, start, at: now() });
+  return proof;
+}
+function proveOnLinux(port, record, root) {
+  const linux = osCode.linux;
+  if (linux === void 0)
+    return "could-not-tell";
+  const owner = linux.listeningOwner(port, root);
+  if (owner === null)
+    return "could-not-tell";
+  if (owner !== record.pid)
+    return "not-ours";
+  return startHolds(record, linux.startedAt(owner, root), linux.startTicks(owner, root));
+}
+function proveListener(port, home = null, platform = process.platform, env = process.env, root, now = Date.now) {
+  if (platform !== "linux" && platform !== "darwin")
+    return "unchecked";
+  const record = recordFor(port, home, env);
+  if (record === null)
+    return "could-not-tell";
+  return platform === "darwin" ? proveOnMac(port, record, now) : proveOnLinux(port, record, root);
 }
 
 // ../../plugins/blackbox/sdk/typescript/dist/generated/decode.js
@@ -7718,9 +8080,9 @@ function settle(options2) {
 }
 function realPath(target) {
   try {
-    return fs3.realpathSync(target);
+    return fs6.realpathSync(target);
   } catch {
-    return path3.resolve(target);
+    return path5.resolve(target);
   }
 }
 function retryable(error) {
@@ -7768,7 +8130,7 @@ var Link = class {
     }
     const transport = new Transport("127.0.0.1", record.port, this.options.timeoutMs);
     const key = this.asAgent ? "" : readOwnerKey(home);
-    if (!this.asAgent && !KEY_PERMISSIONS_CHECKABLE && fs3.existsSync(path3.join(home, KEY_FILE))) {
+    if (!this.asAgent && !KEY_PERMISSIONS_CHECKABLE && fs6.existsSync(path5.join(home, KEY_FILE))) {
       this.ownerUnavailable = NOT_SUPPORTED;
       console.warn(`blackbox: ${NOT_SUPPORTED}`);
     }
@@ -8038,6 +8400,7 @@ var Client = class extends AgentClient {
   }
 };
 async function connect(options2 = {}) {
+  await loadPlatformCode();
   const env = options2.env ?? process.env;
   const link = new Link(homeFrom(options2.home, env), portFrom(options2.port, env), options2.asAgent ?? false, settle(options2), env);
   try {
@@ -8048,306 +8411,6 @@ async function connect(options2 = {}) {
     link.ownerExpected = !link.asAgent && link.home !== null && readOwnerKey(link.home) !== "";
   }
   return link.asAgent ? new AgentClient(link) : new Client(link);
-}
-
-// ../../plugins/blackbox/sdk/typescript/dist/listener.js
-import * as fs6 from "node:fs";
-import * as path5 from "node:path";
-
-// ../../plugins/blackbox/sdk/typescript/dist/platform/linux.js
-import * as fs4 from "node:fs";
-var PROC_ROOT = "/proc";
-var MAX_PROCESSES = 4096;
-var MAX_TABLE_BYTES = 8 * 1024 * 1024;
-var LISTEN = "0A";
-var LOOPBACK_OR_ANY = /* @__PURE__ */ new Set([
-  "0100007F",
-  "00000000",
-  "00000000000000000000000001000000",
-  "00000000000000000000000000000000",
-  "0000000000000000FFFF00000100007F",
-  "0000000000000000FFFF000000000000"
-]);
-function listenerInodes(table, port) {
-  const inodes = /* @__PURE__ */ new Set();
-  for (const line of table.split("\n").slice(1)) {
-    const columns = line.trim().split(/\s+/);
-    if (columns.length < 10)
-      continue;
-    const [address, portHex] = (columns[1] ?? "").split(":");
-    if (columns[3] !== LISTEN || parseInt(portHex ?? "", 16) !== port || !LOOPBACK_OR_ANY.has((address ?? "").toUpperCase()))
-      continue;
-    if (columns[9] && columns[9] !== "0")
-      inodes.add(columns[9]);
-  }
-  return inodes;
-}
-function readBounded(path6) {
-  try {
-    if (fs4.statSync(path6).size > MAX_TABLE_BYTES)
-      return null;
-    const text2 = fs4.readFileSync(path6, "latin1");
-    return text2.length > MAX_TABLE_BYTES ? null : text2;
-  } catch {
-    return null;
-  }
-}
-function listeningOwner(port, root = PROC_ROOT) {
-  const inodes = /* @__PURE__ */ new Set();
-  for (const table of ["net/tcp", "net/tcp6"]) {
-    const text2 = readBounded(`${root}/${table}`);
-    if (text2 === null)
-      return null;
-    for (const inode of listenerInodes(text2, port))
-      inodes.add(inode);
-  }
-  if (inodes.size === 0)
-    return null;
-  const wanted = new Set([...inodes].map((inode) => `socket:[${inode}]`));
-  const owners = /* @__PURE__ */ new Set();
-  let entries;
-  try {
-    entries = fs4.readdirSync(root).filter((name) => /^\d+$/.test(name)).slice(0, MAX_PROCESSES);
-  } catch {
-    return null;
-  }
-  for (const pid of entries) {
-    let fds;
-    try {
-      fds = fs4.readdirSync(`${root}/${pid}/fd`);
-    } catch {
-      continue;
-    }
-    for (const fd of fds) {
-      try {
-        if (wanted.has(fs4.readlinkSync(`${root}/${pid}/fd/${fd}`)))
-          owners.add(Number(pid));
-      } catch {
-      }
-    }
-  }
-  return owners.size === 1 ? [...owners][0] : null;
-}
-function startTicks(pid, root = PROC_ROOT) {
-  try {
-    const stat = fs4.readFileSync(`${root}/${pid}/stat`, "latin1");
-    const ticks = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]);
-    return Number.isInteger(ticks) ? ticks : null;
-  } catch {
-    return null;
-  }
-}
-function startedAt(pid, root = PROC_ROOT, ticksPerSecond = 100) {
-  const ticks = startTicks(pid, root);
-  try {
-    const boot = Number(/^btime (\d+)$/m.exec(fs4.readFileSync(`${root}/stat`, "latin1"))?.[1]);
-    return ticks !== null && Number.isFinite(boot) && boot > 0 ? boot + ticks / ticksPerSecond : null;
-  } catch {
-    return null;
-  }
-}
-
-// ../../plugins/blackbox/sdk/typescript/dist/platform/macos.js
-import { execFileSync } from "node:child_process";
-import { createHash as createHash5 } from "node:crypto";
-import * as fs5 from "node:fs";
-import * as path4 from "node:path";
-var LOOKUP_TIMEOUT_MS = 2e3;
-var RECORD_FILE3 = "judge-here.json";
-var LOOKUP_FILE = "dashboard_lookup.py";
-var HASHES_KEY = "interpreter_hashes";
-var MAX_HASH_BYTES = 256 * 1024 * 1024;
-var hashed = /* @__PURE__ */ new Map();
-function readRecord2(folder) {
-  try {
-    const record = JSON.parse(fs5.readFileSync(path4.join(folder, RECORD_FILE3), "utf8"));
-    return record && typeof record === "object" ? record : {};
-  } catch {
-    return {};
-  }
-}
-function recordedInterpreter(folder) {
-  const listed = readRecord2(folder).interpreters;
-  return (Array.isArray(listed) ? listed : []).find((each) => typeof each === "string" && path4.isAbsolute(each)) ?? "";
-}
-function recordedHash(folder, interpreter) {
-  const found = readRecord2(folder)[HASHES_KEY];
-  const digest = found && typeof found === "object" ? found[interpreter] : void 0;
-  return typeof digest === "string" ? digest : "";
-}
-function hashMatches(interpreter, want) {
-  if (!want)
-    return false;
-  try {
-    const real = fs5.realpathSync(interpreter);
-    const found = fs5.statSync(real, { bigint: true });
-    if (Number(found.size) > MAX_HASH_BYTES)
-      return false;
-    const identity = `${found.ino}:${found.size}:${found.ctimeNs}:${found.mtimeNs}`;
-    const last = hashed.get(real);
-    const digest = last?.identity === identity ? last.digest : createHash5("sha256").update(fs5.readFileSync(real)).digest("hex");
-    hashed.set(real, { identity, digest });
-    return digest === want;
-  } catch {
-    return false;
-  }
-}
-function safeFolder(folder) {
-  try {
-    const found = fs5.statSync(folder);
-    const owner = found.uid === process.getuid?.() || found.uid === 0;
-    return owner && ((found.mode & 18) === 0 || found.uid === 0 && (found.mode & 512) !== 0);
-  } catch {
-    return false;
-  }
-}
-function chainSafe(file) {
-  for (let folder = path4.dirname(path4.resolve(file)); ; folder = path4.dirname(folder)) {
-    if (!safeFolder(folder))
-      return false;
-    if (path4.dirname(folder) === folder)
-      return true;
-  }
-}
-function lexists(file) {
-  try {
-    fs5.lstatSync(file);
-    return true;
-  } catch {
-    return false;
-  }
-}
-function interpreterTrusted(interpreter, want) {
-  let real;
-  try {
-    real = fs5.realpathSync(interpreter);
-  } catch {
-    return false;
-  }
-  const configs = [path4.join(path4.dirname(interpreter), "pyvenv.cfg"), path4.join(path4.dirname(path4.dirname(interpreter)), "pyvenv.cfg")];
-  return onlyOurs(interpreter) && chainSafe(interpreter) && chainSafe(real) && configs.every((config) => !lexists(config) || onlyOurs(config)) && hashMatches(interpreter, want);
-}
-function onlyOurs(file) {
-  try {
-    const found = fs5.statSync(file);
-    return (found.uid === process.getuid?.() || found.uid === 0) && (found.mode & 18) === 0;
-  } catch {
-    return false;
-  }
-}
-function lookupInstalled(home) {
-  const folder = path4.join(home, "agent-hooks");
-  const interpreter = recordedInterpreter(folder);
-  return !!interpreter && fs5.existsSync(path4.join(folder, LOOKUP_FILE)) && [folder, path4.join(folder, LOOKUP_FILE), path4.join(folder, RECORD_FILE3)].every(onlyOurs) && chainSafe(path4.join(folder, LOOKUP_FILE)) && interpreterTrusted(interpreter, recordedHash(folder, interpreter));
-}
-function listenerOf(port, home) {
-  const folder = path4.join(home, "agent-hooks");
-  const interpreter = recordedInterpreter(folder);
-  const lookup2 = path4.join(folder, LOOKUP_FILE);
-  if (!lookupInstalled(home))
-    return null;
-  try {
-    const out = execFileSync(interpreter, ["-I", "-S", lookup2, String(port)], {
-      encoding: "utf8",
-      timeout: LOOKUP_TIMEOUT_MS,
-      stdio: ["ignore", "pipe", "ignore"],
-      env: { PATH: "/usr/bin:/bin" }
-    });
-    const answer = JSON.parse(out.trim().split("\n").pop() || "{}");
-    return Number.isInteger(answer?.pid) && Number.isInteger(answer?.start) ? { pid: answer.pid, start: answer.start } : null;
-  } catch {
-    return null;
-  }
-}
-
-// ../../plugins/blackbox/sdk/typescript/dist/listener.js
-var RECORDED_SLACK_SECONDS = 2;
-var PROOF_TTL_MS = 3e4;
-var kept = /* @__PURE__ */ new Map();
-var DASHBOARD_RECORD = "dashboard.json";
-function alive(pid) {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
-function homesFor(home, env) {
-  return home ? [home] : [homeFrom(void 0, env), ...expectedHomes(env)].filter((each) => !!each);
-}
-function dashboardRecord(home, port) {
-  try {
-    const row = JSON.parse(fs6.readFileSync(path5.join(home, "agent-hooks", DASHBOARD_RECORD), "utf8").slice(0, 4096));
-    if (row?.port !== port || !Number.isInteger(row?.pid))
-      return null;
-    return { home, pid: row.pid, engineStart: null, dashboardStart: Number.isInteger(row.start) ? row.start : null };
-  } catch {
-    return null;
-  }
-}
-function recordFor(port, home, env) {
-  const homes = homesFor(home, env);
-  for (const candidate of homes) {
-    try {
-      const record = readRecord(candidate);
-      if (record.port === port)
-        return { home: candidate, pid: record.pid, engineStart: record.startedAt, dashboardStart: null };
-    } catch {
-    }
-  }
-  for (const candidate of homes) {
-    const found = dashboardRecord(candidate, port);
-    if (found !== null)
-      return found;
-  }
-  return null;
-}
-function startHolds(record, unixStart, osStart) {
-  if (record.engineStart !== null) {
-    if (unixStart === null)
-      return "could-not-tell";
-    return unixStart <= record.engineStart + RECORDED_SLACK_SECONDS ? "proven" : "not-ours";
-  }
-  if (record.dashboardStart === null)
-    return "proven";
-  return osStart === record.dashboardStart ? "proven" : "not-ours";
-}
-function proveOnMac(port, record, now) {
-  if (!lookupInstalled(record.home))
-    return "could-not-tell";
-  const key = `${record.home}\0${port}`;
-  const start = record.engineStart ?? record.dashboardStart;
-  const last = kept.get(key);
-  if (last && last.pid === record.pid && last.start === start && now() - last.at < PROOF_TTL_MS && alive(record.pid)) {
-    return "proven";
-  }
-  kept.delete(key);
-  const found = listenerOf(port, record.home);
-  if (found === null)
-    return "could-not-tell";
-  if (found.pid !== record.pid)
-    return "not-ours";
-  const proof = startHolds(record, found.start, found.start);
-  if (proof === "proven")
-    kept.set(key, { pid: record.pid, start, at: now() });
-  return proof;
-}
-function proveOnLinux(port, record, root) {
-  const owner = listeningOwner(port, root);
-  if (owner === null)
-    return "could-not-tell";
-  if (owner !== record.pid)
-    return "not-ours";
-  return startHolds(record, startedAt(owner, root), startTicks(owner, root));
-}
-function proveListener(port, home = null, platform = process.platform, env = process.env, root, now = Date.now) {
-  if (platform !== "linux" && platform !== "darwin")
-    return "unchecked";
-  const record = recordFor(port, home, env);
-  if (record === null)
-    return "could-not-tell";
-  return platform === "darwin" ? proveOnMac(port, record, now) : proveOnLinux(port, record, root);
 }
 
 // src/verdictClient.ts
@@ -8526,6 +8589,7 @@ var VerdictClient = class {
    */
   async ask(toolName, args) {
     if (!this.baseUrl) return null;
+    await loadPlatformCode();
     const proof = this.prove();
     this.lastUnproven = proof === "not-ours" || proof === "could-not-tell" ? proof : "";
     if (this.lastUnproven) return null;
