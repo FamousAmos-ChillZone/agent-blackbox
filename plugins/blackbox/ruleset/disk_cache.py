@@ -47,10 +47,16 @@ MAP_UNREAD = "the rule map can not be read here"
 
 class UnreadMap(compiler.Ruleset):
     """The rules where the rule map can not be read (:func:`map_readable` False: an agent's sandbox, DEC-387): no rule
-    known, and every package and indicator lookup could not tell — never an empty map, whose lookups answer "clean"
-    (DEC-392: a sandboxed agent's hook read the closed map as empty and let a listed package install in Block mode).
-    Detection then raises FIX-0619's ``package-unchecked`` for an install, which Block mode refuses. The kill list it
-    carries is whatever the caller sets (the last good list, which is no rule map)."""
+    known, and every package and indicator LOOKUP answers could-not-tell — never an empty map, whose lookups answer
+    "clean" (DEC-392: a sandboxed agent's hook read the closed map as empty and let a listed package install in Block
+    mode). What detection makes of it differs by kind:
+
+    * a package install: FIX-0619's ``package-unchecked`` finding, which Block mode refuses;
+    * an indicator (a download's address, a domain): NO finding, as when the graph store is down: detection reads an
+      indicator answer only for its hits; the verdict carries the judged-without-the-graph note. Refusing unchecked
+      indicators in Block mode is not in 1.10 (decided 2026-12-24).
+
+    The kill list it carries is whatever the caller sets (the last good list, which is no rule map)."""
 
     def dependency_rules(self, candidates: Any) -> live.lookup.LookupAnswer:
         return live.lookup.LookupAnswer({}, live.lookup.COULD_NOT_TELL, MAP_UNREAD)
