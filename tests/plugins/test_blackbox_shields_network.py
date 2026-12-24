@@ -410,7 +410,7 @@ tcp6 ::1.7000<->::1.61001,Established,0,0,
 
 
 def test_loopback_is_never_internet_traffic(monkeypatch):
-    """Seen on a test Mac's screen: Download now and Upload now both 9.1 MB/s — this Mac's own services
+    """Seen on a person's screen: Download now and Upload now both 9.1 MB/s — this Mac's own services
     (python ↔ oxigraph on 127.0.0.1) were counted as internet, once at each end."""
     processes = nettop.parse(LOOPBACK)
     python, oxigraph = processes

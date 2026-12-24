@@ -1,7 +1,7 @@
 """The public core names no private product (LES-121, the project's Safety rule, 2026-11-22).
 
 Blackbox's own tracked files — the plugin, its tests, the Blackbox installers, the OpenClaw
-bridge, Blackbox's README and docs — speak only of generic "add-ons" (registered beside the
+bridge, Blackbox's README and docs, its own CI workflow — speak only of generic "add-ons" (registered beside the
 plugin through the extension point) and "companion apps". They never name a private product,
 its package or link scheme, its download page, its private documents or how it works inside.
 Nor do they name the project's founder: not the first name, the surname or the GitHub handle, in
@@ -39,6 +39,7 @@ OWN_PATHS = (
     "tests/plugins/test_blackbox_*",
     "tests/plugins/fixtures/shields_api_payload.json",
     "tests/plugins/architecture_baseline.json",
+    ".github/workflows/blackbox-*.yml",   # Blackbox's own CI workflow (LES-207: a scope names what it covers)
     "tests/test_blackbox_*",
     "tests/scripts/test_blackbox_*",
     "tests/scripts/install/test_blackbox_*",
