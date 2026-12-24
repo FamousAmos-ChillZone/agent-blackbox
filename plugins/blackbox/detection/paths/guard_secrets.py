@@ -15,9 +15,11 @@ they are built in (the person cannot drop them from a list) and a finding refuse
   the key files in Blackbox's data folders (:data:`KEY_FILES`), each key file Blackbox keeps in its home by
   its own path (``kernel.key_files.IN_HOME``), the Set up click's single-use ticket for setup's root step
   (``kernel.root_ticket``, DEC-355), and the agent records folder: every agent's timeline with the prompt text the
-  person kept, the event log, and the findings and activity logs (``kernel.protected_defaults.CLOSED_RECORDS`` and
-  ``CLOSED_RECORD_PATTERNS``: no agent reads another's; the dashboard and the engine read them, outside the sandbox).
-  The rest of Blackbox's home (its ruleset, settings and status files) stays readable.
+  person kept, the event log, the findings and activity logs, the rule map and the notifications feed
+  (``kernel.protected_defaults.CLOSED_RECORDS`` and ``CLOSED_RECORD_PATTERNS``: no agent reads another's; the
+  dashboard and the engine read them, outside the sandbox), and every node home whole (``kernel.config.node_homes``:
+  its store is the whole rule map). The rest of Blackbox's home (its settings, the engine's discovery record) stays
+  readable.
 * :func:`reads_a_secret` — the evidence when a call reaches one, else ``""``: by the path a call
   names, and by a key file's name in the code an interpreter runs (:data:`_IN_PIECES`).
 
@@ -107,7 +109,7 @@ def _existing_key_folders(seen) -> tuple[str, ...]:
 
 def _read_patterns() -> tuple[str, ...]:
     """The rest of the built-in patterns: the agent records folders (always: they live in Blackbox's own home and must
-    be closed before the first record), the ticket, the key files in Blackbox's data folders and its home."""
+    be closed before the first record), every node home whole (``config.node_homes()``), the ticket, the key files in Blackbox's data folders and its home."""
     home = str(constants.blackbox_home())
     folders = (home, *config.node_homes())
     ticket = root_ticket.ticket_file()   # the Set up click's (DEC-355): holding it is the click; taken, it is renamed
@@ -118,7 +120,9 @@ def _read_patterns() -> tuple[str, ...]:
     # session can start before the first record is written, and its profile must already deny the folder made after it.
     records = [str(constants.blackbox_home().joinpath(*parts))
                for parts in (*protected_defaults.CLOSED_RECORDS, *protected_defaults.CLOSED_RECORD_PATTERNS)]
-    return (*records, str(ticket), str(ticket.with_name("root-ticket.taken-*.json")),
+    # Every node home, whole (re-check R2): its store is the whole rule map, which DEC-387 closes as ruleset.json; the
+    # node runs from its login service, outside every sandbox. Listed whether or not it exists, as the records are.
+    return (*records, *config.node_homes(), str(ticket), str(ticket.with_name("root-ticket.taken-*.json")),
             *(os.path.join(folder, name) for folder in dict.fromkeys(folders) if os.path.isdir(folder) for name in KEY_FILES),
             *own_keys)
 
