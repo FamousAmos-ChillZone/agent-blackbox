@@ -70,7 +70,7 @@ def test_every_layer_closes_every_closed_records_place_before_it_exists(tmp_path
 
 def test_the_hooks_refuse_a_read_of_the_event_log_in_every_mode(tmp_path, monkeypatch):
     home = _blackbox_home(tmp_path, monkeypatch)
-    event_log.emit("approval", "change-1", "the owner's reason", agent="codex", instance="another agent")
+    event_log.emit("approval.waiting", "change-1", "the owner's reason", agent="codex", instance="another agent")
     log = home / "bb" / "events" / "log.jsonl"
     assert log.is_file()
     for tool, call in (("terminal", {"command": f"cat {log}"}), ("terminal", {"command": f"grep -h reason {log.parent}/*"}),
@@ -85,7 +85,7 @@ def test_a_session_started_before_the_first_event_can_not_read_the_event_log_but
     changes.reset()
     try:
         sandbox.sync(files_mode.build(enabled=True, protected=(), sandboxed=("codex",)))   # no events folder yet
-        event_log.emit("approval", "change-1", "the owner's reason", agent="codex", instance="another agent")
+        event_log.emit("approval.waiting", "change-1", "the owner's reason", agent="codex", instance="another agent")
         done = _run_sandboxed(home, home / "bb" / "events" / "log.jsonl", home / "bb" / "events" / "head.json",
                               home / "bb" / "own-note.txt")
     finally:
