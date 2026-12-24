@@ -155,9 +155,10 @@ class Engine(FilePage):
         """The events after *cursor* (``kernel.event_log``: a gap first when its place is gone); with *wait*, up to
         that many seconds (at most :data:`MAX_WAIT_SECONDS`) for the next when there is none. *agent*: only its own."""
         from ..kernel import event_log
+        seen = event_log.stamp()   # before the read: an event that comes right after it must end the wait
         page = event_log.after(cursor, kinds=kinds, agent=agent, instance=None if agent is None else instance)
         if not page.items and cursor != "now" and wait > 0:
-            deadline, seen, pause = time.monotonic() + min(wait, MAX_WAIT_SECONDS), event_log.stamp(), threading.Event()
+            deadline, pause = time.monotonic() + min(wait, MAX_WAIT_SECONDS), threading.Event()
             while time.monotonic() < deadline and event_log.stamp() == seen:
                 pause.wait(WAIT_STEP_SECONDS)
             page = event_log.after(cursor, kinds=kinds, agent=agent, instance=None if agent is None else instance)

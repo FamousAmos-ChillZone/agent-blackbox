@@ -11,8 +11,10 @@ is, "" for none). Several processes write one log (the dashboard, every agent's 
 append takes ONE cross-process lock (``bounded_files.file_lock``) and the seq is handed out under it (LES-167).
 The newest :data:`MAX_EVENTS` are kept; a reader whose cursor was trimmed, or whose epoch is gone (the log was
 lost and started again), gets ONE ``gap`` event first, whatever kinds it asked for — never a silent skip
-(LES-226). An event that can not be written is logged as a warning and never stops the caller: the record it
-announces (a finding in the audit log) is kept regardless.
+(LES-226). An event that can not go into the log now (another process keeps the lock, the disk refuses) is kept in a
+file of its own (:mod:`.waiting`) and written by the next writer or reader that holds the lock, before anything newer.
+Only one that can not be kept either is lost: a warning says so with the count. The caller is never stopped: the
+record an event announces (a finding in the audit log) is kept regardless.
 """
 
 from __future__ import annotations
@@ -20,20 +22,27 @@ from __future__ import annotations
 import json
 import logging
 import secrets
+import threading
 import time
+from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Optional
 
 from .. import constants
 from ..bounded_files import append_line, atomic_write, file_lock, read_json_object, read_jsonl
+from . import waiting
 
 #: The events kept; older ones are gone (a reader behind them gets a gap).
 MAX_EVENTS = 5000
 #: Trim when this many events were added since (trimming rewrites the file).
 TRIM_EVERY = 500
-#: The longest wait for the lock (another process appending) before the event is given up, with a warning.
+#: The longest wait for the lock (another process appending) before the event is kept in :mod:`.waiting` instead.
+#: WHY no longer: an agent's hook waits here; a kept event is first in line at the next lock, so nobody starves.
 LOCK_SECONDS = 0.5
+#: Events this process could neither write nor keep, by kind.
+_lost: Counter[str] = Counter()
+_lost_lock = threading.Lock()
 logger = logging.getLogger(__name__)
 
 
@@ -88,33 +97,76 @@ def _read_head() -> tuple[str, int]:
     return "e" + secrets.token_hex(4), 0
 
 
-def _append(event: dict, epoch: str, seq: int) -> None:
-    append_line(folder() / "log.jsonl", json.dumps(event), mode=0o600)
+def _append(events: list[dict], epoch: str) -> None:
+    append_line(folder() / "log.jsonl", "\n".join(json.dumps(event) for event in events), mode=0o600)
+    seq = events[-1]["seq"]
     atomic_write(folder() / "head.json", json.dumps({"epoch": epoch, "seq": seq}), mode=0o600)
-    if seq % TRIM_EVERY == 0:
+    if seq // TRIM_EVERY > (events[0]["seq"] - 1) // TRIM_EVERY:
         kept = [row for row in read_jsonl(folder() / "log.jsonl") if row.get("epoch") == epoch][-MAX_EVENTS:]
         atomic_write(folder() / "log.jsonl", "".join(json.dumps(row) + "\n" for row in kept), mode=0o600)
 
 
+def _write(*events: dict) -> list[dict]:
+    """Put every kept event, then *events*, in the log; return *events* as written. Call it under the lock."""
+    epoch, seq = _head()
+    kept = waiting.entries(folder())
+    fresh = [event for _path, event in kept]
+    if kept:   # a writer may have died, or the disk refused, between the log line and the head or the file's removal
+        rows = [row for row in read_jsonl(folder() / "log.jsonl") if row.get("epoch") == epoch]
+        written = {row.get("entry") for row in rows}
+        fresh = [event for event in fresh if event["entry"] not in written]
+        seq = max(seq, rows[-1]["seq"] if rows else 0)
+    numbered = [{**event, "epoch": epoch, "seq": place, "cursor": f"{epoch}.{place}"}
+                for place, event in enumerate([*fresh, *events], seq + 1)]
+    if numbered:
+        _append(numbered, epoch)
+    for path, _event in kept:
+        waiting.remove(path)
+    return numbered[len(fresh):]
+
+
 def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "", instance: str = "") -> Optional[dict]:
-    """Append one event; return it, or None when it could not be written (a warning says so). *agent* is the agent
-    type, *instance* the agent instance's session key it is about ("" when none): an agent reads only its own
-    instance's events (U1)."""
+    """Append one event; return it, or None when it is not in the log yet (it is kept, and gets its cursor when the
+    next writer or reader puts it there) or is lost (a warning says so). *agent* is the agent type, *instance* the
+    agent instance's session key it is about ("" when none): an agent reads only its own instance's events (U1)."""
+    event = {"entry": waiting.new_entry(), "kind": str(kind), "at": time.time(), "ref": str(ref),
+             "summary": str(summary)[:300], "agent": str(agent), "instance": str(instance)[:200]}
     try:
         folder().mkdir(parents=True, exist_ok=True)
         with file_lock(folder() / "lock", timeout_s=LOCK_SECONDS) as held:
-            if not held:
-                logger.warning("blackbox: an event (%s %s) was not written: the event log stayed locked", kind, ref)
-                return None
-            epoch, seq = _head()
-            seq += 1
-            event = {"epoch": epoch, "seq": seq, "cursor": f"{epoch}.{seq}", "kind": str(kind), "at": time.time(),
-                     "ref": str(ref), "summary": str(summary)[:300], "agent": str(agent), "instance": str(instance)[:200]}
-            _append(event, epoch, seq)
-            return event
+            if held:
+                return _write(event)[0]
+        reason = "the event log stayed locked"
     except OSError as failure:
-        logger.warning("blackbox: an event (%s %s) was not written: %s", kind, ref, failure)
-        return None
+        reason = str(failure)
+    _keep(event, reason)
+    return None
+
+
+def _keep(event: dict, reason: str) -> None:
+    """Keep *event* for the next holder of the lock; one that can not be kept is counted and logged, never silent."""
+    try:
+        waiting.keep(folder(), event)
+        logger.info("blackbox: an event (%s %s) waits to be written: %s", event["kind"], event["ref"], reason)
+    except OSError as failure:
+        with _lost_lock:
+            _lost[event["kind"]] += 1
+            count = _lost[event["kind"]]
+        logger.warning("blackbox: an event (%s %s) is LOST, %d of its kind in this process: %s; it could not be kept: %s",
+                       event["kind"], event["ref"], count, reason, failure)
+
+
+def _write_kept() -> None:
+    """Put the kept events in the log for a reader. When the lock stays held they wait on: the head the reader is
+    given is before them, so its cursor still leads to them."""
+    if not waiting.kept_names(folder()):
+        return
+    try:
+        with file_lock(folder() / "lock", timeout_s=LOCK_SECONDS) as held:
+            if held:
+                _write()
+    except OSError as failure:
+        logger.warning("blackbox: the events kept for the log could not be written yet: %s", failure)
 
 
 def _public(row: dict) -> dict:
@@ -126,6 +178,7 @@ def after(cursor: str, *, kinds: Iterable[str] = (), limit: int = 500, agent: Op
     """The events after *cursor* (``""``: the oldest kept; ``"now"``: none, and the head), at most *limit*; a gap
     first when *cursor*'s place was trimmed or its epoch is gone. *agent*: only that agent's events; *instance*: only
     that instance's (an event with no instance is no instance's)."""
+    _write_kept()
     epoch, head = _read_head()
     if cursor == "now":
         return Page([], f"{epoch}.{head}")
@@ -150,11 +203,13 @@ def after(cursor: str, *, kinds: Iterable[str] = (), limit: int = 500, agent: Op
 
 
 def stamp() -> Any:
-    """What changes when an event is added (for a reader waiting for the next one)."""
+    """What changes when an event is added or kept (for a reader waiting for the next one). Take it BEFORE
+    :func:`after`: an event that comes between the two then shows as a change."""
+    kept = waiting.kept_names(folder())   # their names: one that can not be written for long must not wake it each time
     try:
-        return (folder() / "head.json").stat().st_mtime_ns
+        return (folder() / "head.json").stat().st_mtime_ns, kept
     except OSError:
-        return None
+        return None, kept
 
 
 __all__ = ["MAX_EVENTS", "TRIM_EVERY", "Page", "after", "emit", "folder", "stamp"]
