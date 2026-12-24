@@ -52,3 +52,23 @@ def test_another_name_in_the_map_is_still_never_looked_up(home_in_the_map):
     automap = home_in_the_map.parent
     seen.folder(str(automap / ".codex" / "config.toml"))
     assert not [path for _kind, path in seen.stamps if path.startswith(str(automap) + os.sep)]
+
+
+@pytest.mark.parametrize("variable", ["HERMES_HOME", "BLACKBOX_HOME"])
+def test_a_hermes_or_blackbox_home_inside_the_map_but_outside_home_is_watched(tmp_path, monkeypatch, variable):
+    """Review Low: the spared homes were $HOME and the keyed home only. A shared /home/<team>/hermes (or a Blackbox home
+    there) inside the map but outside $HOME was still skipped, so its places were kept with no record."""
+    automap = tmp_path.resolve() / "automap"
+    shared = automap / "team" / ("hermes" if variable == "HERMES_HOME" else "blackbox")
+    shared.mkdir(parents=True)
+    person = tmp_path.resolve() / "person"
+    person.mkdir()
+    monkeypatch.setattr(real_places, "AUTOMOUNTED", (str(automap) + os.sep,))
+    monkeypatch.setenv("HOME", str(person))
+    monkeypatch.setenv(variable, str(shared))
+    seen = real_places.Consulted()
+    plugins = shared / "plugins"
+    seen.folder(str(plugins / "a-plugin"))
+    assert seen.unchanged()
+    plugins.mkdir()
+    assert not seen.unchanged(), f"a folder made in the {variable} inside the map went unseen"
