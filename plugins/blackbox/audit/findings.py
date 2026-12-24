@@ -345,7 +345,7 @@ def record_file_access(tool: str, path: str, mode: str) -> None:
     """
     try:
         now = time.time()
-        log_store._append_jsonl(log_store._home() / "file_access.jsonl", {
+        log_store._append_jsonl(log_store.log_file(protected_defaults.AGENT_FILE_ACCESS), {
             "ts": now,
             "iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
             "tool": str(tool or "")[:120],
@@ -366,7 +366,7 @@ def record_dependency(ecosystem: str, name: str, version: str, tool: str = "") -
     """
     try:
         now = time.time()
-        log_store._append_jsonl(log_store._home() / "dependencies.jsonl", {
+        log_store._append_jsonl(log_store.log_file(protected_defaults.AGENT_DEPENDENCIES), {
             "ts": now,
             "iso": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
             "ecosystem": str(ecosystem or "")[:40],
@@ -381,5 +381,5 @@ def record_dependency(ecosystem: str, name: str, version: str, tool: str = "") -
 
 def read_file_access(limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
     """Return file-access visibility records newest-first, paged."""
-    rows = read_jsonl(log_store._home() / "file_access.jsonl")
+    rows = read_jsonl(log_store.log_file(protected_defaults.AGENT_FILE_ACCESS))
     return rows[::-1][offset : offset + limit]

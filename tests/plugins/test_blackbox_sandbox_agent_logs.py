@@ -1,8 +1,9 @@
 """Every agent's findings and activity logs are closed to READS too, in every layer (security sweep of the 1.10 line, in
 the class of findings 10 and E1: ``test_blackbox_sandbox_agent_timelines.py``, ``test_blackbox_sandbox_agent_events.py``).
 
-``$BLACKBOX_HOME/findings.jsonl`` holds every finding with its evidence and ``audit.jsonl`` every recorded tool call and
-session (``audit.log_store``); each other agent's pair sits beside them (``findings.<agent>.jsonl``,
+``$BLACKBOX_HOME/findings.jsonl`` holds every finding with its evidence, ``audit.jsonl`` every recorded tool call and
+session, ``file_access.jsonl`` the files agents touched and ``dependencies.jsonl`` every package they installed
+(``audit.log_store``); each other agent's pair sits beside them (``findings.<agent>.jsonl``,
 ``audit.<agent>.jsonl``), and records waiting for the logs' lock in ``.pending-records/``. The sandbox closed them to
 writes only, so a sandboxed agent read what every agent did straight from disk. They are now kernel closed records
 (``kernel.protected_defaults.CLOSED_RECORDS`` and, for each agent's own pair, ``CLOSED_RECORD_PATTERNS``: the one
@@ -47,23 +48,28 @@ def _write_every_log():
     """What Blackbox writes outside the sandbox: Hermes' pair, another agent's pair and a record kept for the lock."""
     audit_findings.record(event="pre_tool_call", findings=[FINDING], detail={"tool_name": "terminal"})
     audit_findings.record_for("codex", event="pre_tool_call", findings=[FINDING], detail={"tool_name": "shell"})
+    audit_findings.record_file_access("read_file", "/Users/someone/secret-project/plan.md", "read")
+    audit_findings.record_dependency("npm", "left-padd", "1.0.0", "terminal")
     log_store._write_pending(log_store._home() / "audit.jsonl", '{"event": "kept"}')
 
 
 def _logs(home):
     bb = home / "bb"
     return [bb / "findings.jsonl", bb / "audit.jsonl", bb / "findings.codex.jsonl", bb / "audit.codex.jsonl",
-            *sorted((bb / ".pending-records").iterdir())]
+            bb / "file_access.jsonl", bb / "dependencies.jsonl", *sorted((bb / ".pending-records").iterdir())]
 
 
 def test_the_writers_take_their_log_paths_from_the_kernels_closed_records(tmp_path, monkeypatch):
     home = _blackbox_home(tmp_path, monkeypatch)
-    for place in (protected_defaults.AGENT_FINDINGS, protected_defaults.AGENT_AUDIT, protected_defaults.PENDING_RECORDS):
+    for place in (protected_defaults.AGENT_FINDINGS, protected_defaults.AGENT_AUDIT, protected_defaults.AGENT_FILE_ACCESS,
+                  protected_defaults.AGENT_DEPENDENCIES, protected_defaults.PENDING_RECORDS):
         assert place in protected_defaults.CLOSED_RECORDS
     _write_every_log()
     bb = home / "bb"
     assert log_store.log_file(protected_defaults.AGENT_FINDINGS) == bb.joinpath(*protected_defaults.AGENT_FINDINGS)
     assert log_store.log_file(protected_defaults.AGENT_AUDIT, "codex") == bb / "audit.codex.jsonl"
+    assert log_store.log_file(protected_defaults.AGENT_FILE_ACCESS) == bb / "file_access.jsonl"
+    assert log_store.log_file(protected_defaults.AGENT_DEPENDENCIES) == bb / "dependencies.jsonl"
     for path in _logs(home):
         assert path.is_file(), path
     each = [path.name for path in _logs(home) if path.parent == bb]
