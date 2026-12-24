@@ -116,6 +116,40 @@ def _run_child(code: str) -> list[dict[str, Any]]:
     return [json.loads(line) for line in printed.splitlines()]
 
 
+def _stand_in_children(monkeypatch, ends: dict[str, str]) -> list[str]:
+    """Children that measure items "a", "b" and "c" in turn, each ended on the item *ends* names for the item it started
+    from ("" = from the first); the items each child started from, in order."""
+    started: list[str] = []
+
+    def run(code: str) -> tuple[list[dict[str, Any]], str]:
+        start = next(item for item in ("c", "b", "a", "") if f"start={item!r}" in code)
+        started.append(start)
+        lines: list[dict[str, Any]] = []
+        for item in ("a", "b", "c")[("", "a", "b", "c").index(start) - (1 if start else 0):]:
+            lines.append({"where": item, "reading": item})
+            if ends.get(start) == item:
+                return lines, f"used more than {CHILD_SECONDS} CPU s"
+            lines.append({"where": item, "factor": 4.0, "seconds": 0.01, "text": item})
+        return lines, ""
+    monkeypatch.setattr(sys.modules[__name__], "_run_child", run)
+    return started
+
+
+def test_an_item_that_ends_one_child_is_measured_again_in_the_next(monkeypatch):
+    """A loaded bench stalled the VM long enough that one pattern that costs nothing alone was charged 200 CPU s: the
+    measuring goes on from that pattern in a new child, and only a pattern that ends two children in a row fails (a
+    pattern that explodes does so every time; a stall does not repeat)."""
+    started = _stand_in_children(monkeypatch, {"": "b"})
+    measured = [line["where"] for line in _child("patterns") if "factor" in line]
+    assert measured == ["a", "b", "c"] and started == ["", "b"]
+
+
+def test_an_item_that_ends_two_children_in_a_row_fails_named(monkeypatch):
+    _stand_in_children(monkeypatch, {"": "b", "b": "b"})
+    with pytest.raises(pytest.fail.Exception, match="'b'"):
+        _child("patterns")
+
+
 def test_a_child_on_a_slow_machine_is_not_ended_while_it_uses_little_cpu(monkeypatch):
     """The child's limit counts the CPU it uses, not the wall clock: the release lane on a loaded bench (1533 s against
     the usual 650-1180 s) ended a child that needs about 60 CPU seconds when 200 wall seconds had passed. The wait
