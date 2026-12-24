@@ -1,6 +1,7 @@
-"""The person's own login processes whose descriptors this user can not read — the ssh-agent a desktop login
-started for itself (:func:`sessions_own_ssh_agent`) and the person's service manager (:func:`users_own_manager`)
-— told apart from an agent's look-alike by what only root and the kernel write.
+"""The processes of the person's whose descriptors this user can not read and that still can not be the asker
+of a connection: the dashboard itself and the person's sshd session (:func:`never_the_asker`), the ssh-agent a
+desktop login started for itself (:func:`sessions_own_ssh_agent`) and the person's service manager
+(:func:`users_own_manager`) — told apart from an agent's look-alike by what only root and the kernel write.
 
 The ssh-agent (BB-LINUX-PENDING-51acca, live round 2026-12-24, Xfce on Ubuntu 24.04):
 
@@ -156,6 +157,36 @@ def sessions_own_ssh_agent(hidden: int, holder: int, uid: int, proc_root: str, c
     return False
 
 
+#: The title root's sshd gives its privileged monitor, the parent of the person's sshd session process
+#: ("sshd: admin [priv]"; OpenSSH 9.8+ "sshd-session: admin [priv]").
+_SSHD_TITLES = (b"sshd:", b"sshd-session:", b"/usr/sbin/sshd")
+
+
+def never_the_asker(pid: int, proc_root: str) -> bool:
+    """Whether unreadable process *pid* is one that can not hold the asker's connection, whatever its
+    relation to it (live round, bb-r37-u24c: pairing failed on every Linux machine).
+
+    * The dashboard itself (this process): it holds the server end, never the asker's.
+    * The person's sshd session process ("sshd: admin@notty"), undumpable because it changed user from
+      root: its parent is root's sshd (a root process's title the person can not set, never pid 1), and
+      an undumpable process still runs its parent's code (an exec would have made it readable again).
+      sshd never hands a connection to the dashboard down to the shell it starts; one it forwards
+      itself it holds itself, and that reads as no readable holder (could not tell).
+    An agent's undumpable process orphaned to init, run from the person's crontab or under a parent
+    that only names itself sshd has none of this, and still makes the answer could-not-tell."""
+    from .connections import _parents, _real_uid   # lazy: connections imports this module
+    if pid == os.getpid():
+        return True
+    above = _parents(pid, proc_root)
+    if not above or above[0] <= 1 or _real_uid(os.path.join(proc_root, str(above[0]))) != 0:
+        return False
+    try:
+        with open(os.path.join(proc_root, str(above[0]), "cmdline"), "rb") as command:   # windows-footgun: ok (binary)
+            return command.read(64).startswith(_SSHD_TITLES)
+    except OSError:
+        return False
+
+
 def _capabilities(status_path: str) -> int | None:
     """The permitted capabilities (``CapPrm``) a ``status`` file names; None unreadable."""
     try:
@@ -211,4 +242,4 @@ def logins_own_process(hidden: int, holder: int, uid: int, proc_root: str, cgrou
 
 
 __all__ = ["MANAGER_SECONDS", "RECORD_OWNER", "SESSIONS_ROOT", "SSH_AGENT_NAME", "STARTUP_SECONDS", "USERS_ROOT",
-           "logins_own_process", "sessions_own_ssh_agent", "users_own_manager"]
+           "logins_own_process", "never_the_asker", "sessions_own_ssh_agent", "users_own_manager"]

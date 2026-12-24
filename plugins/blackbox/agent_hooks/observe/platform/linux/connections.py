@@ -19,7 +19,7 @@ import os
 import socket
 import struct
 
-from .login_processes import logins_own_process
+from .login_processes import logins_own_process, never_the_asker as _never_the_asker
 
 PROC_ROOT = "/proc"
 
@@ -233,35 +233,6 @@ def _holds_none_of(pid: int, wanted: str, proc_root: str, budget: list[int]) -> 
     return True
 
 
-#: The title root's sshd gives its privileged monitor, the parent of the person's sshd session process
-#: ("sshd: admin [priv]"; OpenSSH 9.8+ "sshd-session: admin [priv]").
-_SSHD_TITLES = (b"sshd:", b"sshd-session:", b"/usr/sbin/sshd")
-
-
-def _never_the_asker(pid: int, proc_root: str) -> bool:
-    """Whether unreadable process *pid* is one that can not hold the asker's connection, whatever its
-    relation to it (live round, bb-r37-u24c: pairing failed on every Linux machine).
-
-    * The dashboard itself (this process): it holds the server end, never the asker's.
-    * The person's sshd session process ("sshd: admin@notty"), undumpable because it changed user from
-      root: its parent is root's sshd (a root process's title the person can not set, never pid 1), and
-      an undumpable process still runs its parent's code (an exec would have made it readable again).
-      sshd never hands a connection to the dashboard down to the shell it starts; one it forwards
-      itself it holds itself, and that reads as no readable holder (could not tell).
-    An agent's undumpable process orphaned to init, run from the person's crontab or under a parent
-    that only names itself sshd has none of this, and still makes the answer could-not-tell."""
-    if pid == os.getpid():
-        return True
-    above = _parents(pid, proc_root)
-    if not above or above[0] <= 1 or _real_uid(os.path.join(proc_root, str(above[0]))) != 0:
-        return False
-    try:
-        with open(os.path.join(proc_root, str(above[0]), "cmdline"), "rb") as command:   # windows-footgun: ok (binary)
-            return command.read(64).startswith(_SSHD_TITLES)
-    except OSError:
-        return False
-
-
 #: How far up a process's parents are followed to relate it to the holder (well past any real tree).
 _MAX_DEPTH = 256
 
@@ -340,7 +311,7 @@ def _relatives(holder: int, proc_root: str, cgroup_root: str) -> set[int] | None
     except (OSError, ValueError):
         return None
     found.discard(holder)
-    found.discard(os.getpid())   # the dashboard itself: never the asker (_never_the_asker)
+    found.discard(os.getpid())   # the dashboard itself: never the asker (login_processes.never_the_asker)
     return found
 
 
