@@ -163,3 +163,13 @@ def test_a_change_answered_meanwhile_is_409_already_answered_not_403(v1, monkeyp
     answered = v1.client.post(f"/api/v1/approvals/{record['id']}/answer", headers=_from(v1, APP + "/Contents/MacOS/Companion"),
                               json={"approve": True, "proof": _proof(record)})
     assert answered.status_code == 409 and answered.json()["error"]["code"] == "invalid_request", answered.json()
+
+
+def test_a_proof_out_of_ascii_is_refused_403_never_a_500(v1):
+    """BB-150: the store compared the body's proof as it came, and ``compare_digest`` raised on a character outside
+    ASCII, so this answered 500. Every proof is now compared as bytes (``kernel.secret_compare``)."""
+    record = _held(v1)
+    answered = v1.client.post(f"/api/v1/approvals/{record['id']}/answer", headers=_from(v1, APP + "/Contents/MacOS/Companion"),
+                              json={"approve": True, "proof": "é" * 64})
+    assert answered.status_code == 403 and answered.json()["error"]["code"] == "not_authorized"
+    assert load_blackbox("approvals").STORE.state(record["id"]) == "waiting"

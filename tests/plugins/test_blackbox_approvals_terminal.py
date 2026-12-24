@@ -335,3 +335,18 @@ def test_an_engine_older_than_the_sdk_is_said_plainly_never_a_crash(monkeypatch)
     assert approvals.approve_command._owner_client(tty) is None and "older" in tty.shown.getvalue()
     assert cli._print_engine() is None
     assert person._through_engine(type("Args", (), {"timeout": 5, "require_rules": False})()) is None
+
+
+def test_a_proof_file_out_of_ascii_proves_nothing_and_never_raises(monkeypatch, tmp_path):
+    """BB-150: the proof was read with ``errors="replace"`` and compared as text, so a byte outside ASCII became
+    U+FFFD and ``compare_digest`` raised. It is compared as bytes now (``kernel.secret_compare``)."""
+    _lib, base = _installed(tmp_path)
+    store, request_id = _store_with_one()
+    nonce = store.challenge(request_id)
+    folder = base / str(os.getuid())
+    folder.mkdir(parents=True)
+    (folder / request_id).write_bytes(b"\xff" * len(nonce))
+    monkeypatch.setattr(terminal, "_root_folder", lambda path: True)
+    real_lstat = os.lstat
+    monkeypatch.setattr(terminal.os, "lstat", lambda path: _as_root(real_lstat(path)))
+    assert terminal.proved(base, request_id, nonce) is False

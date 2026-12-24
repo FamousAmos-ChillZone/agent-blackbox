@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-import hmac
 import json
 import os
 import platform
@@ -39,6 +38,7 @@ from typing import Mapping
 
 from .. import constants
 from ..bounded_files import atomic_write, read_small_text
+from ..secret_compare import same_secret
 
 #: What the installer asks root to do.
 ACTIONS = ("install", "uninstall")
@@ -178,7 +178,7 @@ def take(action: str, helper: Release, secret: str) -> str:
     if any(data.get(key) != value for key, value in wanted.items()):
         return "the ticket is for another step or another helper"
     proof = data.get("proof")
-    if not secret or not isinstance(proof, str) or not hmac.compare_digest(proof, _proof(secret)):
+    if not secret or not isinstance(proof, str) or not same_secret(proof, _proof(secret)):
         return "the ticket is not the one the dashboard's Set up wrote (click Set up again)"
     expires = data.get("expires")
     if not isinstance(expires, (int, float)) or time.time() > expires:
