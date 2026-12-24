@@ -190,7 +190,9 @@ def test_a_second_listener_beside_the_dashboard_makes_it_not_ours(monkeypatch):
     """ATTACK (rejected, and a note): an agent that binds a second loopback form of the port (``::1`` beside the
     dashboard's ``127.0.0.1``) makes the listener set differ from the record — not ours. The dashboard is then
     unproven and every hook judges locally (the safe fallback); an agent can force that, which is a low-severity
-    way to push hooks off the dashboard path, though verdicts still happen."""
+    way to push hooks off the dashboard path, though verdicts still happen. (BB-LINUX-PENDING-f57164: this exact-set
+    rule now holds only for a record without addresses, as here; a record with them is proven by its sockets being
+    present and the hook reaching a recorded address: test_blackbox_hook_runner_dashboard_marks.)"""
     monkeypatch.setattr(os, "getuid", lambda: 1000)
     recorded = frozenset({(111, 7001)})
     both = {(111, 7001, 1000), (222, 8002, 1000)}   # the dashboard's, plus the agent's own second listener

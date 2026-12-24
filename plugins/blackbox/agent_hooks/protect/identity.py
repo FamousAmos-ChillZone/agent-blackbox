@@ -17,6 +17,7 @@ import re
 import stat
 import sys
 from pathlib import Path
+from typing import NamedTuple
 from urllib.parse import urlsplit
 
 #: The environment variable that moves each agent's config home — its PROFILE (the catalogue's
@@ -238,32 +239,62 @@ def _lookup():
     return getattr(_lookup_module(), "listening_owner", None)
 
 
+class Where(NamedTuple):
+    """Where the dashboard's recorded sockets listen: their bound addresses, and whether any lets another socket
+    listen on the same address and port (SO_REUSEPORT)."""
+
+    addresses: frozenset
+    reuse_port: bool
+
+
 def _recorded(port: int) -> tuple | None:
-    """``(pid, start, listeners)`` the dashboard recorded for *port* (start None where the OS keeps none; listeners
-    the ``{(inode, cookie)}`` of its listening sockets where the OS marks them, else None); None: no record,
-    unreadable, or another port."""
+    """``(pid, start, listeners, where)`` the dashboard recorded for *port* (start None where the OS keeps none;
+    listeners the ``{(inode, cookie)}`` of its listening sockets where the OS marks them, else None; where their
+    :class:`Where`, None in a record from before f57164); None: no record, unreadable, or another port."""
     try:
         with open(Path(__file__).with_name(DASHBOARD_RECORD), encoding="utf-8-sig") as handle:
             record = json.loads(handle.read(4096))
         start, marks = record.get("start"), record.get("listeners")
         listeners = frozenset((int(mark["inode"]), int(mark["cookie"])) for mark in marks) if marks else None
-        return (int(record["pid"]), None if start is None else int(start), listeners) if int(record["port"]) == port else None
+        where = (Where(frozenset(str(mark["address"]) for mark in marks), any(bool(mark["reuse_port"]) for mark in marks))
+                 if marks and all("address" in mark and "reuse_port" in mark for mark in marks) else None)
+        return (int(record["pid"]), None if start is None else int(start), listeners, where) if int(record["port"]) == port else None
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
 
 
-def _by_marks(port: int, listeners: frozenset, marks) -> str | None:
+#: The addresses a hook may reach a listener bound to every address through (the runner's URL is loopback).
+_ANY = {"0.0.0.0": "127.0.0.1", "::": "::1"}
+
+
+def _reaches_recorded(host: str, where: Where) -> bool:
+    """Whether a connection to *host* lands on one of the recorded sockets: *host* is one of their addresses (or the
+    loopback of a recorded every-address socket), never a name to look up (``localhost`` may resolve to ``::1`` first)."""
+    return host in where.addresses or any(_ANY.get(address) == host for address in where.addresses)
+
+
+def _by_marks(port: int, listeners: frozenset, marks, where: Where | None = None, host: str = "") -> str | None:
     """Why the listener on *port* is not the dashboard that recorded *listeners* (``(inode, cookie)`` of its own
     listening sockets), or None when it is, from the kernel's socket table (*marks*: the lookup's
     ``listening_marks``). WHY (BB-LINUX-PENDING-027e91): the dashboard makes itself undumpable, so no reader of
     descriptors can tie its port to its pid on Linux. A socket's cookie is the kernel's, unique for the whole boot,
     and its uid is who made it: every listener on the port being exactly the recorded sockets, made by this user,
     proves the dashboard holds it. A squatter's socket has another cookie, and a second listener beside the
-    dashboard's (``::1`` beside ``127.0.0.1``) makes the sets differ: not ours."""
+    dashboard's (``::1`` beside ``127.0.0.1``) makes the sets differ: not ours.
+
+    With *where* (a record from f57164 on) and the URL's *host*: every recorded socket must be there, with its cookie
+    and this user's uid, and the hook must connect to a recorded address; another listener elsewhere (a stranger's
+    ``::1`` beside the dashboard's ``127.0.0.1``) no longer unproves the dashboard (it only pushed every hook to judge
+    here), since the hook never talks to it: without SO_REUSEPORT on the recorded socket the kernel refuses any second
+    listener on its address and port. A recorded socket that allows SO_REUSEPORT keeps the exact-set rule."""
     seen = marks(port)
     if not seen:
         return COULD_NOT_TELL
-    ours = {(inode, cookie) for inode, cookie, _uid in seen} == listeners and all(uid == os.getuid() for *_, uid in seen)  # windows-footgun: ok (Linux only)
+    uid = os.getuid()  # windows-footgun: ok (Linux only)
+    if where is not None and not where.reuse_port:
+        mine = {(inode, cookie) for inode, cookie, owner in seen if owner == uid}
+        return None if listeners <= mine and _reaches_recorded(host, where) else NOT_OURS
+    ours = {(inode, cookie) for inode, cookie, _uid in seen} == listeners and all(owner == uid for *_, owner in seen)
     return None if ours else NOT_OURS
 
 
@@ -301,7 +332,7 @@ def prove_dashboard(url: str, lookup=None, body: dict | None = None, marks=None)
         port = -1   # no port: the lookup can not tell
     recorded, marks = _recorded(port), marks or getattr(_lookup_module(), "listening_marks", None)
     if recorded is not None and recorded[2] and marks is not None:
-        if (reason := _by_marks(port, recorded[2], marks)) is None:
+        if (reason := _by_marks(port, recorded[2], marks, recorded[3], urlsplit(url).hostname or "")) is None:
             return
         if body is not None:
             body[UNPROVEN_KEY] = reason
