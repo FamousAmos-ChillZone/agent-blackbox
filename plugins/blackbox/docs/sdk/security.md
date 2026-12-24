@@ -53,7 +53,8 @@ calls the SDK. Do not build a security boundary on `check()`
 
 An agent can not read what Blackbox recorded about agents (the findings and activity logs, the event log, each
 agent's records) or its local rule map. It asks the engine instead: `hermes blackbox status` for the counts, and
-`hermes blackbox lookup <value>` for one package, domain or address at a time, which the engine limits for an agent.
+`hermes blackbox lookup <value>` for one package, domain or address at a time, which the engine limits for an agent
+(exit 0 not listed, 1 listed, 3 could not tell, 4 too many lookups for now).
 
 One case follows from that. A sandboxed agent's hook asks the engine first. Only when the engine does not answer does
 the hook judge the call itself, and inside the sandbox it can not read the rule map, so it judges without the threat
