@@ -1,5 +1,5 @@
 //! The operating-system seam: every part of the helper that changes or reads the system lives
-//! under this folder, one folder per operating system (per-OS structure, Amos 2026-11-21).
+//! under this folder, one folder per operating system (per-OS structure, product decision 2026-11-21).
 //!
 //! This file is the contract. The shared helper (the plan, the signed link, the saved state,
 //! undo, the DNS resolver and the loop in `daemon`) calls the system ONLY through the two traits

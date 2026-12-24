@@ -81,7 +81,7 @@ NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(NODE is None, reason="node runs the page's own code")
 #: The page's functions poll() and the strip are made of (index.html); the rest of the poll is stood in for.
 STRIP_BLOCKS = ["function $(", "function esc(", "function num(", "function asList(", "function getJSON(", "function fwLabel(",
-                "var attachTargets", "var attachWaiting", "function renderAgents(", "var v1Promise", "function v1(",
+                "var attachTargets", "var attachWaiting", "function renderAgents(", "function v1(",
                 "function poll("]
 STRIP_PRELUDE = "\n".join([
     "function fwIcon() { return ''; }", "function fwColor() { return ''; }",

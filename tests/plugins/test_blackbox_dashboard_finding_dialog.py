@@ -41,7 +41,7 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node runs the page's own c
 #: The page's declarations the dialog is made of (index.html); the rest of the page is stood in for (PRELUDE).
 BLOCKS = ["function $(", "function esc(", "function asList(", "function sevClass(", "var SEV ", "var CATS",
           "function catKey(", "var SRC_META", "function srcKey(", "function profileOf(", "function agentName(",
-          "function fwLabel(", "var v1Promise", "function v1(", "function findingRow(", "var TM ", "function linkIconSVG(",
+          "function fwLabel(", "function v1(", "function findingRow(", "var TM ", "function linkIconSVG(",
           "function fmtDateFull(", "function shortWhen(", "var FIELD_HELP", "function profileRows(", "var IOC_KIND_LABEL",
           "var IOC_TYPE_LABEL", "var FEED_LABEL", "var SOURCE_INFO", "function sourceText(", "function iocKindLabel(",
           "function detailRows(", "function gridHTML(", "function isWebLink(", "function refsHTML(",

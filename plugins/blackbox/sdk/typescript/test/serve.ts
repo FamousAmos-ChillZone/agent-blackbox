@@ -11,6 +11,8 @@
  *   tsx test/serve.ts --list         every scenario it can set up, one per line
  */
 
+import { chmodSync } from "node:fs";
+import { join } from "node:path";
 import readline from "node:readline";
 import { FakeEngine, TROUBLES } from "../src/testing.ts";
 
@@ -44,6 +46,8 @@ const SETUP: Record<string, Setup> = {
   agent_fail_open_and_closed: nothing,
   agent_bad_names: nothing,
   connect_while_down: (fake) => fake.stop(),
+  owner_calls_without_a_usable_key(fake) { chmodSync(join(fake.home, "dashboard-change.key"), 0o644); },
+  connect_while_starting(fake) { fake.failNext("health.get", 1, 503, 1, "engine_starting"); },
   reads_retried_checks_never(fake) { fake.failNext("findings.recent", 2, 503); fake.failNext("check.run", 1, 503); },
   requests_name_the_client: nothing,
   change_sent_again_applies_once: nothing,

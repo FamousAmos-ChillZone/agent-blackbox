@@ -3384,6 +3384,7 @@
 
 <!-- Vendored (same-origin) force-graph UMD bundle — defines window.ForceGraph. -->
 <script src="./vendor/force-graph.min.js"></script>
+<script src="./v1-loader.js"></script>
 <script src="./approvals.js"></script>
 <script src="./shields.js"></script>
 <script src="./model-connect.js"></script>
@@ -4375,14 +4376,7 @@
   //   engine().agents.rescan()         POST /api/v1/agents/rescan             a Job, asked again (engine().jobs.get) until done
   // The findings table (loadFindings) reads through the same client:
   //   engine().findings.recent({limit, cursor})  GET /api/v1/findings     a page of Findings, newest first, with total
-  var v1Promise = null;
-  function v1() {
-    if (!v1Promise) {
-      v1Promise = import("/v1-client.js").then(function (client) { return client.engine(); })
-        .catch(function (error) { v1Promise = null; throw error; });   // tried again on the next use
-    }
-    return v1Promise;
-  }
+  function v1() { return window.blackboxV1(); }   // the one loader (/v1-loader.js): kept, loaded again after a failure
 
   // A v1 Agent as the row the modal draws and saves: its folder is the target, installed is available.
   function attachRow(agent) {
@@ -5275,7 +5269,7 @@
       // Magnitude labels always use corpus totals, never the rendered leaf sample.
       var magnitude = isHub ? node.count : (isCenter ? node.threatTotal : null);
       var tests = isHub && node.sandboxCount ? node.sandboxCount.toLocaleString() + " TEST" + (node.sandboxCount === 1 ? "" : "S") : "";
-      // A type holding only sandbox tests reads "1 TEST", not "0 THREATS + 1 TEST" (Amos, 2026-11-26).
+      // A type holding only sandbox tests reads "1 TEST", not "0 THREATS + 1 TEST" (product decision, 2026-11-26).
       var count = magnitude == null ? "" : (tests && !magnitude) ? tests :
         magnitude.toLocaleString() + " THREAT" + (magnitude === 1 ? "" : "S") + (tests ? " + " + tests : "");
       ctx.save();
@@ -7450,7 +7444,7 @@
 
   // The Local tab's data: the real activity, plus (in sandbox mode) the sandbox sessions with
   // every threat marked. In sandbox mode the count includes the tests, so the tab counts what it
-  // draws (Amos, 2026-10-27); out of sandbox mode it is the real count alone.
+  // draws (product decision, 2026-10-27); out of sandbox mode it is the real count alone.
   function localViewData() {
     var tests = window.__bbSandbox === true && sandboxLocal && sandboxLocal.local;
     if (!tests || !(tests.sessions || []).length) return localCache;

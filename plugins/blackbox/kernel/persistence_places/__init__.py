@@ -146,7 +146,7 @@ def homebrew_folders(prefixes: tuple[str, ...] = HOMEBREW_PREFIXES, home: str = 
     out = []
     for template in prefixes:
         prefix = template.replace("{home}", home.rstrip("/"))
-        if ("{home}" in template and not home) or automounted(prefix):
+        if ("{home}" in template and not home) or automounted(prefix, (home,)):
             continue
         if os.path.isdir(os.path.join(prefix, "Homebrew")) or os.path.exists(os.path.join(prefix, "bin", "brew")):
             out += [os.path.join(prefix, name) for name in HOMEBREW_OWNED]

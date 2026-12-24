@@ -89,12 +89,11 @@ with FakeEngine() as engine:
 <!-- sample: typescript/testing/fake_engine.ts -->
 ```ts
 import { FakeEngine } from "@umanitek/blackbox/testing";
-import type { Client } from "@umanitek/blackbox";
 
 const engine = await FakeEngine.start();
 try {
   engine.scriptCheck({ decision: "block", checked: true, message: "Blocked by the test engine." });
-  const bb = (await engine.connect()) as Client;
+  const bb = await engine.connect();
   console.log("check:", (await bb.check("bash", { command: "ls" })).decision);
 
   engine.holdChanges = true;
@@ -129,7 +128,7 @@ read, retried once: audit
 | `answer_held = "approved"` | `answerHeld = "approved"` | answer held changes at once, as if the person did (`"denied"` for no) |
 | `keys` | (kept inside) | the Idempotency-Keys the fake has seen: a change sent again with its key answers its first outcome, marked replayed |
 | `script_job(id, states)` | `scriptJob(id, states)` | `jobs.get` of that job answers the states one per read, then the last again |
-| `fail_next(operation)` | `failNext(operation)` | the next call of that operation fails once, so you can test retries (`retry_after=` / a fourth argument adds a `Retry-After`) |
+| `fail_next(operation)` | `failNext(operation)` | the next call of that operation fails once, so you can test retries (`retry_after=` / a fourth argument adds a `Retry-After`; `code=` / a fifth sets the error code, `"engine_starting"` to play an engine still starting) |
 | `answer(operation, record)` | `answer(operation, record)` | what any other operation answers (a record; a list of them for a list operation). Until you script one it answers the spec's example: every field, empty values |
 | `example(operation)` | `example(operation)` | that example, to change one field and script it back |
 | `changes` | `changes` | every change answered that way, as `(operation, body)` in order, so you can check what your code sent |

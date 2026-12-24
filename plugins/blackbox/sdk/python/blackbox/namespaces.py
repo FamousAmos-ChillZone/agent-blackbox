@@ -17,6 +17,7 @@ Not here on purpose: the assistant and per-shield actions.
 
 from __future__ import annotations
 
+import re
 from typing import Any, Mapping, NamedTuple, Optional, Sequence
 from urllib.parse import quote
 
@@ -46,6 +47,18 @@ def _op(operation: str, ident: object = None) -> _Target:
     if ("{id}" in route.path) != (ident is not None):
         raise ValueError(f"{operation} {'needs' if ident is None else 'takes no'} id")
     return _Target(route.method, route.path.replace("{id}", _one(ident)) if ident is not None else route.path)
+
+
+#: Each route with the pattern its filled-in path matches (an id is one segment): for telling which calls need the owner.
+_PATTERNS = tuple((route, re.compile("^" + re.escape(route.path).replace(re.escape("{id}"), "[^/]+") + "$"))
+                  for route in ROUTES)
+
+
+def _owner_only(method: str, path: str) -> bool:
+    """True when the call *method* *path* is a route only the owner may use (no route it matches lets an agent in).
+    A path no route matches is the engine's to answer, so it is not owner-only here."""
+    scopes = [route.scopes for route, pattern in _PATTERNS if route.method == method and pattern.match(path)]
+    return bool(scopes) and all("agent" not in each for each in scopes)
 
 
 def _query(**values: object) -> dict[str, str]:
