@@ -225,6 +225,12 @@ def _v2_seen() -> bool:
     return _v2_mark().is_file()
 
 
+def _same(given: str, expected: str) -> bool:
+    """*given* equals *expected*, compared in constant time as bytes. WHY bytes: ``hmac.compare_digest`` raises
+    ``TypeError`` on a ``str`` with a character outside ASCII, and such a header or query answered 500, not 401."""
+    return hmac.compare_digest(given.encode("utf-8", "surrogatepass"), expected.encode("utf-8", "surrogatepass"))
+
+
 def _refuse(why: str, what: str = "report") -> None:
     raise ShieldApiError(401, f"this {what} is not signed by this Mac's system protection helper ({why})")
 
@@ -260,7 +266,7 @@ def _check_v2(key: bytes, headers: Mapping[str, str], body: bytes, now: int) -> 
     if not REPORT_TIME.fullmatch(stamp_text) or not REPORT_NONCE.fullmatch(nonce):
         _refuse("a malformed time or nonce")
     stamp = int(stamp_text)
-    if not given or not hmac.compare_digest(given, sign_report(key, stamp, nonce, body)):
+    if not given or not _same(given, sign_report(key, stamp, nonce, body)):
         _refuse("a wrong signature")
     if abs(now - stamp) > REPORT_FRESH_SECONDS:
         _refuse("an old report")
@@ -280,7 +286,7 @@ def require_signed_report(context: ShieldContext, clock: Callable[[], float] = t
         _check_v2(key, headers, context.request_body, int(clock()))
         return
     given = headers.get(HELPER_SIGNATURE_HEADER.lower(), "").strip()   # DEPRECATED body-only form
-    if not given or not hmac.compare_digest(given, sign_legacy_report(key, context.request_body)):
+    if not given or not _same(given, sign_legacy_report(key, context.request_body)):
         _refuse("a wrong or missing signature")
 
 
@@ -300,10 +306,10 @@ def require_signed_plan_request(headers: Mapping[str, str], method: str, path: s
         _refuse("a malformed time or nonce", what)
     # WHY equal: the answer is signed for the query's nonce; a request proving one nonce must not fetch a plan
     # signed for another (a caught signature would then sign any plan read).
-    if not hmac.compare_digest(nonce, str(params.get("nonce") or "")):
+    if not _same(nonce, str(params.get("nonce") or "")):
         _refuse("a nonce that is not the plan's", what)
     stamp, now = int(stamp_text), int(clock())
-    if not given or not hmac.compare_digest(given, sign_plan_request(key, method, path, stamp, nonce)):
+    if not given or not _same(given, sign_plan_request(key, method, path, stamp, nonce)):
         _refuse("a wrong signature", what)
     if abs(now - stamp) > REPORT_FRESH_SECONDS:
         _refuse("an old request", what)
