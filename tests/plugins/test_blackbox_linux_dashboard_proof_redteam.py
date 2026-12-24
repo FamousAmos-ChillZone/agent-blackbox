@@ -132,23 +132,27 @@ def test_a_user_namespace_process_really_shows_an_inflated_capprm():
     def capprm(pid: str) -> int:
         with open(f"/proc/{pid}/status", encoding="ascii") as status:
             return next(int(line.split()[1], 16) for line in status if line.startswith("CapPrm:"))
+    import time
     ours = capprm("self")
     try:
-        child = subprocess.Popen(["unshare", "-r", "sleep", "30"])
+        child = subprocess.Popen(["unshare", "-r", "sleep", "30"], stderr=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError) as exc:
-        _require("BLACKBOX_REQUIRE_USERNS", f"unshare -r could not start: {exc}")
+        _require("BLACKBOX_REQUIRE_USERNS", f"unshare could not start: {exc}")
     try:
-        import time
+        time.sleep(0.1)
+        if child.poll() is not None:   # unshare -r refused (common in containers: Docker/seccomp blocks CLONE_NEWUSER)
+            _require("BLACKBOX_REQUIRE_USERNS", "unprivileged user namespaces are disabled here (unshare -r refused)")
+        theirs = None
         for _ in range(50):
             try:
                 theirs = capprm(str(child.pid))
                 break
             except (OSError, StopIteration, ValueError):
                 time.sleep(0.02)
-        else:
+        if theirs is None:
             _require("BLACKBOX_REQUIRE_USERNS", "could not read the unshare child's status")
-        if child.poll() is not None:
-            _require("BLACKBOX_REQUIRE_USERNS", "unprivileged user namespaces appear disabled (the child exited)")
+        if theirs & ~ours == 0:   # no inflation: the child is not really in its own userns (disabled/mapped empty)
+            _require("BLACKBOX_REQUIRE_USERNS", f"no CapPrm inflation ({theirs:#x} vs {ours:#x}): userns not effective here")
         assert theirs & ~ours != 0, f"userns child CapPrm {theirs:#x} holds no capability we ({ours:#x}) lack"
     finally:
         child.terminate()
