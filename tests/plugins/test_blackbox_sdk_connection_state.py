@@ -204,3 +204,30 @@ def test_the_typescript_clients_reason_follows_a_later_call_that_can_not_connect
 def test_the_reasons_map_is_read_only():
     with pytest.raises(TypeError):
         errors.NOT_CONNECTED_WHY[errors.EngineNotRunning] = "something else"
+
+
+@pytest.mark.parametrize("failure", [errors.EngineTimeout, errors.EngineConnectionLost])
+def test_the_python_clients_health_says_off_when_the_engine_does_not_answer_whole(monkeypatch, failure):
+    """health()'s doc says "off" when no engine answers: a read that timed out or whose connection ended without an
+    answer is that too, never an error (the code review)."""
+    with FakeEngine() as engine:
+        bb = blackbox.connect(home=engine.home)
+        monkeypatch.setattr(bb, "_send_once", lambda *_args, **_kw: (_ for _ in ()).throw(failure("no answer")))
+        assert bb.health().state == "off"
+
+
+def test_the_typescript_clients_health_says_off_when_the_engine_does_not_answer_whole():
+    seen = _node(f"""
+      const {{ FakeEngine }} = await import({json.dumps(TS_TESTING)});
+      const {{ EngineTimeout, EngineConnectionLost }} = await import({json.dumps(TS_ERRORS)});
+      const engine = await FakeEngine.start();
+      const states = [];
+      for (const Failure of [EngineTimeout, EngineConnectionLost]) {{
+        const bb = await engine.connect();
+        bb.sendOnce = async () => {{ throw new Failure("no answer"); }};
+        states.push((await bb.health()).state);
+      }}
+      console.log(JSON.stringify(states));
+      await engine.close();
+    """)
+    assert seen == ["off", "off"], seen

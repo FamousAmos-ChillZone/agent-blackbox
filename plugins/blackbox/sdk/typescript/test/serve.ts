@@ -48,6 +48,7 @@ const SETUP: Record<string, Setup> = {
   connect_while_down: (fake) => fake.stop(),
   owner_calls_without_a_usable_key(fake) { chmodSync(join(fake.home, "dashboard-change.key"), 0o644); },
   connect_while_starting(fake) { fake.failNext("health.get", 1, 503, 1, "engine_starting"); },
+  check_while_starting(fake) { fake.failNext("health.get", 12, 503, 1, "engine_starting"); },   // LONG_START_READS
   reads_retried_checks_never(fake) { fake.failNext("findings.recent", 2, 503); fake.failNext("check.run", 1, 503); },
   requests_name_the_client: nothing,
   change_sent_again_applies_once: nothing,
