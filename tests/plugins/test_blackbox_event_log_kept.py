@@ -259,3 +259,17 @@ def test_a_pass_writes_a_bounded_number_and_a_new_event_waits_its_turn(log, monk
         before = log.stamp()
         page = log.after(page.next_cursor)
     assert seen == [f"f-{n}" for n in range(6)]
+
+
+@pytest.mark.parametrize("torn", ["", '{"epoch": "half a li'], ids=["whole line", "a torn line after it"])
+def test_a_writer_that_died_between_the_line_and_the_head_leaves_no_number_used_twice(log, torn):
+    log.emit("finding", "f-1")
+    head = (log.folder() / "head.json").read_bytes()
+    log.emit("finding", "f-2", "s" * 5000 + "é")
+    log.emit("finding", "r" * 9000)                            # longer than the first look at the log's end
+    (log.folder() / "head.json").write_bytes(head)             # died here: the lines are there, the head is not
+    with (log.folder() / "log.jsonl").open("a", encoding="utf-8") as lines:
+        lines.write(torn)
+    assert log.emit("finding", "f-4")["seq"] == 4
+    events = log.after("").items
+    assert [event["cursor"].split(".")[1] for event in events] == ["1", "2", "3", "4"] and events[-1]["ref"] == "f-4"
