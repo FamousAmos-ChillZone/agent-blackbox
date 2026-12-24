@@ -13,12 +13,11 @@ Contracts, for the Python and the TypeScript client alike, against the test engi
 from __future__ import annotations
 
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
 
-import pytest
+from _node_check import node
 
 SDK = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "sdk"
 if str(SDK / "python") not in sys.path:
@@ -35,7 +34,7 @@ def test_the_python_agent_client_reads_its_own_session_through_bb_agents():
     with FakeEngine() as engine:
         bb = engine.connect(as_agent=True)
         page = bb.agents.instances()
-        assert isinstance(page.items, (list, tuple))
+        assert page.items, "the test engine's agent has a session: with none, instance() and actions() are never called"
         for item in page.items:
             assert bb.agents.instance(item.id).id == item.id
             assert isinstance(bb.agents.actions(item.id).items, (list, tuple))
@@ -44,7 +43,6 @@ def test_the_python_agent_client_reads_its_own_session_through_bb_agents():
         assert all(hasattr(owner.agents, name) for name in AGENT_SIDE + OWNER_ONLY)
 
 
-@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
 def test_the_typescript_agent_client_reads_its_own_session_through_bb_agents():
     script = f"""
       const {{ FakeEngine }} = await import({json.dumps(TS_TESTING)});
@@ -54,7 +52,7 @@ def test_the_typescript_agent_client_reads_its_own_session_through_bb_agents():
         const out = {{ has: bb.agents !== undefined }};
         if (out.has) {{
           const page = await bb.agents.instances();
-          out.items = page.items.length;
+          out.items = page.items.length;   // must not be 0: else instance() and actions() are never called
           for (const item of page.items) {{
             out.instance = (await bb.agents.instance(item.id)).id === item.id;
             out.actions = Array.isArray((await bb.agents.actions(item.id)).items);
@@ -67,9 +65,9 @@ def test_the_typescript_agent_client_reads_its_own_session_through_bb_agents():
         console.log(JSON.stringify(out));
       }} finally {{ await engine.close(); }}
     """
-    done = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, timeout=90,
+    done = subprocess.run([node(), "--input-type=module", "-e", script], capture_output=True, text=True, timeout=90,
                           check=False)
     assert done.returncode == 0, done.stderr
     seen = json.loads(done.stdout.strip().splitlines()[-1])
     assert seen["has"] is True and seen["ownerOnly"] == [] and seen["ownerHas"] is True, seen
-    assert seen.get("instance", True) is True and seen.get("actions", True) is True, seen
+    assert seen["items"] > 0 and seen["instance"] is True and seen["actions"] is True, seen
