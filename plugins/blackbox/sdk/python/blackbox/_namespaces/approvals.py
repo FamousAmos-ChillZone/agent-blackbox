@@ -3,7 +3,7 @@ two steps — split out of ``namespaces`` by the size alarm.
 
 Usage::
 
-    for held in bb.approvals.waiting():         # each change waiting for the person
+    for held in bb.approvals.list():         # each change waiting for the person
         print(held.id, held.summary)
     step = bb.approvals.challenge(held.id)      # blackbox approve: root writes step.nonce into step.folder
     bb.approvals.confirm(held.id)               # approved only once root wrote it
@@ -25,7 +25,7 @@ class Approvals(_Namespace):
     """Changes waiting for the person: what each holds, and the two ways they are confirmed (the paired companion
     app's signed answer, or ``blackbox approve``'s terminal steps)."""
 
-    def waiting(self) -> Page[models.Approval]:
+    def list(self) -> Page[models.Approval]:
         return self._list(_op("approvals.waiting"), models.Approval)
 
     def get(self, approval_id: str) -> models.Approval:

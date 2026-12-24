@@ -18,6 +18,29 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.10.0 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- **Breaking: the namespaces' layout for 1.10** (one subject per place, up to about 15 calls a place, every shield under
+  `bb.shields`; both clients alike, the TypeScript names camel-cased). The v1 routes and operation ids do not change;
+  no old name is kept. `plugins/blackbox/sdk/placement.json` holds every call's place and the operation it reaches.
+  - `bb.agents.sessions`: `list` (was `agents.instances`), `get` (`agents.instance`), `actions` (`agents.actions`),
+    `facets` (`agents.history_facets`), `graph` (`findings.local_graph`; its `sessions` is now `limit`), `export`
+    (`settings.export_history`), `stop_for_restart` (`permissions.stop_for_restart`), `kept_prompt`, `kept_prompts`,
+    `prompt_text` (from `agents`), `delete_prompt_text` (`settings.delete_prompt_text`). An agent's client has
+    `list`, `get` and `actions`.
+  - `bb.agents.auto_protection` (was `attach_coverage`).
+  - `bb.permissions.asks`: `list` (was `permissions.requests`), `request`, `answer`, `held_back`.
+  - `bb.shields.network`: `blocked` (was `blocks`); its parts `ssh` (`get`, `set` was `ssh_settings`, `approve`,
+    `unapprove`, `remove` were `*_key`), `freeze` (`get`, `start` was `freeze_machine`, `lift` was `unfreeze`,
+    `lift_signed` was `unfreeze_signed`), `remote` (`get`, `set` was `remote_settings`, `end_session`, `block` was
+    `block_address`, `unblock`) and `posture` (`get`, `fix`, `refresh` were `posture_*`, `exposure`,
+    `set_tamper_guard` was `tamper_guard`).
+  - `bb.shields.files`: `list`, `add`, `remove` (were `protected`, `protect`, `unprotect`); its part `sandbox`
+    (`get`, `open` was `open_in_sandbox`).
+  - `findings.list`, `approvals.list` and `activity.list` (were `recent`, `waiting`, `recent`); `settings.set` and
+    `shields.set_settings` (were `update`, `update_settings`).
+  - An agent's client no longer has the owner-only `findings.occurrence` and `watch_suggestion`.
+  - TypeScript: every optional argument is in the one options object (`agents.protect(id, { on })`,
+    `protection.set({ stopped })`, `shields.network.freeze.lift({ releaseCode })`, …); `settings.set` takes camelCase
+    options (`{ conversationText }`), not the wire record; `acceptOpenPlace` takes `{ path, row }` only.
 - On Linux the listener proof (`prove_listener` / `proveListener`) proves the dashboard by its listening sockets'
   kernel marks when its record carries them (`agent-hooks/dashboard.json`, `listeners`: inode and cookie). It is
   proven when every recorded socket is there with its cookie and this user's uid, and the host this program connects to
