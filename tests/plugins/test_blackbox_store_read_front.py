@@ -511,3 +511,17 @@ def test_the_linux_socket_table_names_the_owner_of_a_listening_port():
 def test_a_health_check_without_a_fresh_nonce_is_refused(front):
     status, _ = _ask(front, "GET", store.HEALTH_PATH, b"", {})
     assert status == 400
+
+
+def test_a_front_answering_a_proof_out_of_ascii_is_refused_never_raised(homes, stand_in):
+    """Review Low (after BB-150): the reader compared the front's proof as text, and ``compare_digest`` raised on a
+    character outside ASCII, so a program on the port answering one made the reader fail instead of refusing it."""
+    _node_home(homes)
+    other = read_front.ReadFront(0, upstream=lambda: stand_in.url, prove=lambda nonce: "é" * 64)
+    other.start()
+    try:
+        read_front.enable(other.port)
+        refused = store.reader_endpoint({"storeUrl": "http://127.0.0.1:7879/query"})
+        assert refused.url == "" and "not this node" in refused.problem
+    finally:
+        other.stop()
