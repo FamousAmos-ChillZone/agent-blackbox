@@ -221,7 +221,7 @@ class FakeEngine:
     def _scope(self, token: str) -> str:
         if token:
             self.tokens_seen.append(token)
-        if token and secrets.compare_digest(token, proof.bearer(self.key)):
+        if token and proof.same(proof.bearer(self.key), token):
             return "owner"
         return "unidentified" if self.callers_are_unidentified else "agent"
 

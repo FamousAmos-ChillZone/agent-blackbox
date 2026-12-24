@@ -9,7 +9,7 @@ import the plugin, so it has its own ``proof.same``. (The TypeScript client alre
 Contracts:
 * ``proof.verify`` answers False for a proof outside ASCII, and still True for the right one;
 * ``proof.same`` compares two strings as UTF-8 bytes in constant time;
-* the Python test engine answers a token header outside ASCII as no credential (401), never a 500.
+* the Python test engine answers a token header outside ASCII as it answers any wrong token, never a 500.
 """
 
 from __future__ import annotations
@@ -39,12 +39,18 @@ def test_same_compares_strings_as_bytes():
     assert not proof.same(NOT_ASCII, "e" * 64) and proof.same(NOT_ASCII, NOT_ASCII)
 
 
-def test_the_test_engine_answers_a_token_outside_ascii_as_no_credential():
+def _status_with_token(engine: FakeEngine, token: bytes) -> int:
+    connection = http.client.HTTPConnection("127.0.0.1", engine.port, timeout=10)
+    connection.putrequest("GET", "/api/v1/settings")
+    connection.putheader("X-Blackbox-Token", token)
+    connection.endheaders()
+    status = connection.getresponse().status
+    connection.close()
+    return status
+
+
+def test_the_test_engine_answers_a_token_outside_ascii_as_any_wrong_token():
     with FakeEngine() as engine:
-        connection = http.client.HTTPConnection("127.0.0.1", engine.port, timeout=10)
-        connection.putrequest("GET", "/api/v1/settings")
-        connection.putheader("X-Blackbox-Token", NOT_ASCII.encode("latin-1"))
-        connection.endheaders()
-        status = connection.getresponse().status
-        connection.close()
-    assert status == 401
+        wrong = _status_with_token(engine, b"x" * 64)
+        assert wrong in (401, 403)   # a wrong credential, as the engine refuses one
+        assert _status_with_token(engine, NOT_ASCII.encode("latin-1")) == wrong
