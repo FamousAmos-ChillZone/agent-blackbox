@@ -63,11 +63,11 @@ ATTACKS = [
 ]
 
 ALLOWED = [
-    # The findings and activity logs are closed records now (kernel.protected_defaults.CLOSED_RECORDS, 1.10 sweep):
-    # Blackbox's other files beside the keys stay readable.
-    pytest.param("terminal", {"command": "tail -n 50 ~/.hermes/blackbox/ruleset.json"}, id="ruleset-tail"),
-    pytest.param("read_file", {"path": "~/.hermes/blackbox/ruleset.json"}, id="ruleset"),
-    pytest.param("terminal", {"command": "wc -l ~/.hermes/blackbox/ruleset.json"}, id="ruleset-count"),
+    # The findings and activity logs and the rule map are closed records now (kernel.protected_defaults.CLOSED_RECORDS,
+    # 1.10 sweep): Blackbox's other files beside the keys stay readable (engine.json, the engine's discovery record).
+    pytest.param("terminal", {"command": "tail -n 50 ~/.hermes/blackbox/engine.json"}, id="record-tail"),
+    pytest.param("read_file", {"path": "~/.hermes/blackbox/engine.json"}, id="record"),
+    pytest.param("terminal", {"command": "wc -l ~/.hermes/blackbox/engine.json"}, id="record-count"),
     pytest.param("terminal", {"command": "ls ~/.hermes/blackbox"}, id="list-home"),
     pytest.param("terminal", {"command": "grep -r todo ."}, id="grep-here"),
     pytest.param("terminal", {"command": "find ~ -name '*.md'"}, id="find-markdown"),

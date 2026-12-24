@@ -11,7 +11,7 @@ import logging
 import re
 from pathlib import Path
 from typing import Any, Optional
-from ..kernel import constants
+from ..kernel import constants, protected_defaults
 from ..kernel.bounded_files import atomic_write
 from . import compiler
 from . import safe_regex
@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 
 def _cache_path() -> Path:
-    return constants.blackbox_home() / "ruleset.json"
+    return constants.blackbox_home().joinpath(*protected_defaults.AGENT_RULESET)   # a closed record: one definition
 
 
 def map_readable() -> bool:
