@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:cccfdf62656ff9262e85b7df412c75c6aba03330b1da579a20bc700981658ac5 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:99d36d8590e311a24074a03a0881b999642bf6b665e201440f31f1f46d79f5f2 */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -14,14 +14,76 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
-// ../../plugins/blackbox/sdk/typescript/dist/platform/runner_lookup.js
+// ../../plugins/blackbox/sdk/typescript/dist/platform/owner_group.js
 import { execFileSync } from "node:child_process";
-import { createHash as createHash5 } from "node:crypto";
 import * as fs3 from "node:fs";
+import * as os3 from "node:os";
+function systemGroup(gid) {
+  const getent = GETENT_PLACES.find((place) => {
+    try {
+      return fs3.statSync(place).isFile();
+    } catch {
+      return false;
+    }
+  });
+  if (getent === void 0)
+    return null;
+  try {
+    const line = execFileSync(getent, ["group", String(gid)], { encoding: "utf8", timeout: GETENT_TIMEOUT_MS, env: {}, stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const fields2 = line.split(":");
+    if (line.includes("\n") || fields2.length < 4 || fields2[2] !== String(gid))
+      return null;
+    return { name: fields2[0], members: fields2[3].split(",").filter((member) => member !== "") };
+  } catch {
+    return null;
+  }
+}
+function entries(file) {
+  try {
+    if (fs3.statSync(file).size > MAX_ACCOUNT_BYTES)
+      return null;
+    return fs3.readFileSync(file, "utf8").split("\n").filter((line) => line && !line.startsWith("#")).map((line) => line.split(":"));
+  } catch {
+    return null;
+  }
+}
+function personalGroup(gid, files = ACCOUNT_FILES) {
+  const uid = process.getuid?.();
+  if (uid === void 0 || gid !== process.getgid?.())
+    return false;
+  const groups2 = entries(files.group);
+  const users = entries(files.passwd);
+  if (groups2 === null || users === null)
+    return false;
+  const listed = groups2.filter((fields2) => fields2.length >= 4 && NUMBER.test(fields2[2]) && Number(fields2[2]) === gid);
+  if (listed.length !== 1 || listed[0][0] !== os3.userInfo().username || listed[0][3].trim() !== "")
+    return false;
+  const primary = users.filter((fields2) => fields2.length >= 4 && NUMBER.test(fields2[3]) && Number(fields2[3]) === gid);
+  if (!(primary.length === 1 && NUMBER.test(primary[0][2]) && Number(primary[0][2]) === uid))
+    return false;
+  const system = (files.lookup ?? systemGroup)(gid);
+  return system !== null && system.name === listed[0][0] && system.members.length === 0;
+}
+var GETENT_PLACES, GETENT_TIMEOUT_MS, ACCOUNT_FILES, MAX_ACCOUNT_BYTES, NUMBER;
+var init_owner_group = __esm({
+  "../../plugins/blackbox/sdk/typescript/dist/platform/owner_group.js"() {
+    "use strict";
+    GETENT_PLACES = ["/usr/bin/getent", "/bin/getent"];
+    GETENT_TIMEOUT_MS = 2e3;
+    ACCOUNT_FILES = { group: "/etc/group", passwd: "/etc/passwd", lookup: systemGroup };
+    MAX_ACCOUNT_BYTES = 4 * 1024 * 1024;
+    NUMBER = /^\d+$/;
+  }
+});
+
+// ../../plugins/blackbox/sdk/typescript/dist/platform/runner_lookup.js
+import { execFileSync as execFileSync2 } from "node:child_process";
+import { createHash as createHash5 } from "node:crypto";
+import * as fs4 from "node:fs";
 import * as path3 from "node:path";
 function readRecord2(folder) {
   try {
-    const record = JSON.parse(fs3.readFileSync(path3.join(folder, RECORD_FILE3), "utf8"));
+    const record = JSON.parse(fs4.readFileSync(path3.join(folder, RECORD_FILE3), "utf8"));
     return record && typeof record === "object" ? record : {};
   } catch {
     return {};
@@ -40,31 +102,36 @@ function hashMatches(interpreter, want) {
   if (!want)
     return false;
   try {
-    const real = fs3.realpathSync(interpreter);
-    const found = fs3.statSync(real, { bigint: true });
+    const real = fs4.realpathSync(interpreter);
+    const found = fs4.statSync(real, { bigint: true });
     if (Number(found.size) > MAX_HASH_BYTES)
       return false;
     const identity = `${found.ino}:${found.size}:${found.ctimeNs}:${found.mtimeNs}`;
     const last = hashed.get(real);
-    const digest = last?.identity === identity ? last.digest : createHash5("sha256").update(fs3.readFileSync(real)).digest("hex");
+    const digest = last?.identity === identity ? last.digest : createHash5("sha256").update(fs4.readFileSync(real)).digest("hex");
     hashed.set(real, { identity, digest });
     return digest === want;
   } catch {
     return false;
   }
 }
-function safeFolder(folder) {
+function writableOnlyByOwner(found, files) {
+  if ((found.mode & 18) === 0)
+    return true;
+  return (found.mode & 2) === 0 && found.uid === process.getuid?.() && personalGroup(found.gid, files);
+}
+function safeFolder(folder, files) {
   try {
-    const found = fs3.statSync(folder);
+    const found = fs4.statSync(folder);
     const owner = found.uid === process.getuid?.() || found.uid === 0;
-    return owner && ((found.mode & 18) === 0 || found.uid === 0 && (found.mode & 512) !== 0);
+    return owner && (writableOnlyByOwner(found, files) || found.uid === 0 && (found.mode & 512) !== 0);
   } catch {
     return false;
   }
 }
-function chainSafe(file) {
+function chainSafe(file, files) {
   for (let folder = path3.dirname(path3.resolve(file)); ; folder = path3.dirname(folder)) {
-    if (!safeFolder(folder))
+    if (!safeFolder(folder, files))
       return false;
     if (path3.dirname(folder) === folder)
       return true;
@@ -72,41 +139,41 @@ function chainSafe(file) {
 }
 function lexists(file) {
   try {
-    fs3.lstatSync(file);
+    fs4.lstatSync(file);
     return true;
   } catch {
     return false;
   }
 }
-function interpreterTrusted(interpreter, want) {
+function interpreterTrusted(interpreter, want, files) {
   let real;
   try {
-    real = fs3.realpathSync(interpreter);
+    real = fs4.realpathSync(interpreter);
   } catch {
     return false;
   }
   const configs = [path3.join(path3.dirname(interpreter), "pyvenv.cfg"), path3.join(path3.dirname(path3.dirname(interpreter)), "pyvenv.cfg")];
-  return onlyOurs(interpreter) && chainSafe(interpreter) && chainSafe(real) && configs.every((config) => !lexists(config) || onlyOurs(config)) && hashMatches(interpreter, want);
+  return onlyOurs(interpreter, files) && chainSafe(interpreter, files) && chainSafe(real, files) && configs.every((config) => !lexists(config) || onlyOurs(config, files)) && hashMatches(interpreter, want);
 }
-function onlyOurs(file) {
+function onlyOurs(file, files) {
   try {
-    const found = fs3.statSync(file);
-    return (found.uid === process.getuid?.() || found.uid === 0) && (found.mode & 18) === 0;
+    const found = fs4.statSync(file);
+    return (found.uid === process.getuid?.() || found.uid === 0) && writableOnlyByOwner(found, files);
   } catch {
     return false;
   }
 }
-function lookupInstalled(home) {
+function lookupInstalled(home, files = ACCOUNT_FILES) {
   const folder = path3.join(home, "agent-hooks");
   const interpreter = recordedInterpreter(folder);
-  return !!interpreter && fs3.existsSync(path3.join(folder, LOOKUP_FILE)) && [folder, path3.join(folder, LOOKUP_FILE), path3.join(folder, RECORD_FILE3)].every(onlyOurs) && chainSafe(path3.join(folder, LOOKUP_FILE)) && interpreterTrusted(interpreter, recordedHash(folder, interpreter));
+  return !!interpreter && fs4.existsSync(path3.join(folder, LOOKUP_FILE)) && [folder, path3.join(folder, LOOKUP_FILE), path3.join(folder, RECORD_FILE3)].every((each) => onlyOurs(each, files)) && chainSafe(path3.join(folder, LOOKUP_FILE), files) && interpreterTrusted(interpreter, recordedHash(folder, interpreter), files);
 }
 function runLookup(home, args) {
   const folder = path3.join(home, "agent-hooks");
   if (!lookupInstalled(home))
     return null;
   try {
-    const out = execFileSync(recordedInterpreter(folder), ["-I", "-S", path3.join(folder, LOOKUP_FILE), ...args], {
+    const out = execFileSync2(recordedInterpreter(folder), ["-I", "-S", path3.join(folder, LOOKUP_FILE), ...args], {
       encoding: "utf8",
       timeout: LOOKUP_TIMEOUT_MS,
       stdio: ["ignore", "pipe", "ignore"],
@@ -121,6 +188,7 @@ var LOOKUP_TIMEOUT_MS, RECORD_FILE3, LOOKUP_FILE, HASHES_KEY, MAX_HASH_BYTES, ha
 var init_runner_lookup = __esm({
   "../../plugins/blackbox/sdk/typescript/dist/platform/runner_lookup.js"() {
     "use strict";
+    init_owner_group();
     LOOKUP_TIMEOUT_MS = 2e3;
     RECORD_FILE3 = "judge-here.json";
     LOOKUP_FILE = "dashboard_lookup.py";
@@ -142,7 +210,7 @@ __export(linux_exports, {
   startTicks: () => startTicks,
   startedAt: () => startedAt
 });
-import * as fs4 from "node:fs";
+import * as fs5 from "node:fs";
 function listenerInodes(table, port) {
   const inodes = /* @__PURE__ */ new Set();
   for (const line of table.split("\n").slice(1)) {
@@ -159,9 +227,9 @@ function listenerInodes(table, port) {
 }
 function readBounded(path6) {
   try {
-    if (fs4.statSync(path6).size > MAX_TABLE_BYTES)
+    if (fs5.statSync(path6).size > MAX_TABLE_BYTES)
       return null;
-    const text2 = fs4.readFileSync(path6, "latin1");
+    const text2 = fs5.readFileSync(path6, "latin1");
     return text2.length > MAX_TABLE_BYTES ? null : text2;
   } catch {
     return null;
@@ -180,22 +248,22 @@ function listeningOwner(port, root = PROC_ROOT) {
     return null;
   const wanted = new Set([...inodes].map((inode) => `socket:[${inode}]`));
   const owners = /* @__PURE__ */ new Set();
-  let entries;
+  let entries2;
   try {
-    entries = fs4.readdirSync(root).filter((name) => /^\d+$/.test(name)).slice(0, MAX_PROCESSES);
+    entries2 = fs5.readdirSync(root).filter((name) => /^\d+$/.test(name)).slice(0, MAX_PROCESSES);
   } catch {
     return null;
   }
-  for (const pid of entries) {
+  for (const pid of entries2) {
     let fds;
     try {
-      fds = fs4.readdirSync(`${root}/${pid}/fd`);
+      fds = fs5.readdirSync(`${root}/${pid}/fd`);
     } catch {
       continue;
     }
     for (const fd of fds) {
       try {
-        if (wanted.has(fs4.readlinkSync(`${root}/${pid}/fd/${fd}`)))
+        if (wanted.has(fs5.readlinkSync(`${root}/${pid}/fd/${fd}`)))
           owners.add(Number(pid));
       } catch {
       }
@@ -205,7 +273,7 @@ function listeningOwner(port, root = PROC_ROOT) {
 }
 function startTicks(pid, root = PROC_ROOT) {
   try {
-    const stat = fs4.readFileSync(`${root}/${pid}/stat`, "latin1");
+    const stat = fs5.readFileSync(`${root}/${pid}/stat`, "latin1");
     const ticks = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]);
     return Number.isInteger(ticks) ? ticks : null;
   } catch {
@@ -215,7 +283,7 @@ function startTicks(pid, root = PROC_ROOT) {
 function startedAt(pid, root = PROC_ROOT, ticksPerSecond = 100) {
   const ticks = startTicks(pid, root);
   try {
-    const boot = Number(/^btime (\d+)$/m.exec(fs4.readFileSync(`${root}/stat`, "latin1"))?.[1]);
+    const boot = Number(/^btime (\d+)$/m.exec(fs5.readFileSync(`${root}/stat`, "latin1"))?.[1]);
     return ticks !== null && Number.isFinite(boot) && boot > 0 ? boot + ticks / ticksPerSecond : null;
   } catch {
     return null;
@@ -4274,7 +4342,7 @@ var Agent = class {
 // ../../plugins/blackbox/sdk/typescript/dist/client.js
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import fs6 from "node:fs";
+import fs7 from "node:fs";
 import path5 from "node:path";
 
 // ../../plugins/blackbox/sdk/typescript/dist/discovery.js
@@ -4359,7 +4427,7 @@ function readOwnerKey(home) {
 }
 
 // ../../plugins/blackbox/sdk/typescript/dist/listener.js
-import * as fs5 from "node:fs";
+import * as fs6 from "node:fs";
 import * as path4 from "node:path";
 import { debuglog } from "node:util";
 var osCode = {};
@@ -4414,7 +4482,7 @@ function listenersOf(marks) {
 }
 function dashboardRecord(home, port) {
   try {
-    const row = JSON.parse(fs5.readFileSync(path4.join(home, "agent-hooks", DASHBOARD_RECORD), "utf8").slice(0, 4096));
+    const row = JSON.parse(fs6.readFileSync(path4.join(home, "agent-hooks", DASHBOARD_RECORD), "utf8").slice(0, 4096));
     if (row?.port !== port || !Number.isInteger(row?.pid))
       return null;
     return {
@@ -7656,8 +7724,8 @@ var Sessions = class extends AgentSessions {
   }
   /** Several kept prompts of one instance in one read (up to 500 `AgentAction.entry_id` values): each that holds kept
    * text, in the order asked, under `keptPrompt`'s rules. */
-  keptPrompts(id, entries) {
-    return this.fetchPage(op("agents.kept_prompts", id), { entries: entries.join(",") });
+  keptPrompts(id, entries2) {
+    return this.fetchPage(op("agents.kept_prompts", id), { entries: entries2.join(",") });
   }
   /** Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold
    * some; never a prompt's text (the switch itself is `settings.set({ recordPromptText })`). */
@@ -8232,7 +8300,7 @@ function settle(options2) {
 }
 function realPath(target) {
   try {
-    return fs6.realpathSync(target);
+    return fs7.realpathSync(target);
   } catch {
     return path5.resolve(target);
   }
@@ -8282,7 +8350,7 @@ var Link = class {
     }
     const transport = new Transport("127.0.0.1", record.port, this.options.timeoutMs);
     const key = this.asAgent ? "" : readOwnerKey(home);
-    if (!this.asAgent && !KEY_PERMISSIONS_CHECKABLE && fs6.existsSync(path5.join(home, KEY_FILE))) {
+    if (!this.asAgent && !KEY_PERMISSIONS_CHECKABLE && fs7.existsSync(path5.join(home, KEY_FILE))) {
       this.ownerUnavailable = NOT_SUPPORTED;
       console.warn(`blackbox: ${NOT_SUPPORTED}`);
     }
@@ -8987,7 +9055,7 @@ function resolveConfig(pluginConfig = {}) {
 }
 
 // src/ruleset.ts
-import { mkdirSync as mkdirSync3, readFileSync as readFileSync9, writeFileSync as writeFileSync3 } from "node:fs";
+import { mkdirSync as mkdirSync3, readFileSync as readFileSync10, writeFileSync as writeFileSync3 } from "node:fs";
 import { homedir as homedir4 } from "node:os";
 import { dirname as dirname3, join as join8 } from "node:path";
 var SCHEMA_ADVISORY = "http://schema.org/identifier";
@@ -9372,7 +9440,7 @@ var RulesetCache = class {
   }
   loadFromDisk(path6) {
     try {
-      const parsed = JSON.parse(readFileSync9(path6, "utf8"));
+      const parsed = JSON.parse(readFileSync10(path6, "utf8"));
       if (parsed && Array.isArray(parsed.injection)) {
         const publicOnly = (rows) => (rows ?? []).filter((row) => row.source !== "community");
         const dependencies = Object.fromEntries(

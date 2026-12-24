@@ -926,12 +926,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,115 Python files, 166,506 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
+1,116 Python files, 166,623 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 211 | 30,351 | `████████████████████` |
-| `kernel/` | 149 | 20,079 | `█████████████` |
+| `kernel/` | 149 | 20,097 | `█████████████` |
 | `detection/` | 89 | 14,988 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 60 | 12,281 | `████████` |
@@ -939,13 +939,13 @@ plugins/blackbox/
 | `engine/` | 66 | 9,774 | `██████` |
 | `ruleset/` | 48 | 9,074 | `██████` |
 | `dashboard/` | 69 | 8,521 | `██████` |
-| `sdk/` | 68 | 8,332 | `█████` |
+| `sdk/` | 69 | 8,428 | `██████` |
 | `sync/` | 42 | 7,279 | `█████` |
 | `setup/` | 22 | 3,055 | `██` |
 | `guard/` | 20 | 2,802 | `██` |
 | `attach/` | 15 | 2,595 | `██` |
 | `audit/` | 15 | 2,403 | `██` |
-| `approvals/` | 15 | 1,998 | `█` |
+| `approvals/` | 15 | 2,001 | `█` |
 | `notify/` | 12 | 1,713 | `█` |
 | `desktop/` | 4 | 913 | `█` |
 | `devtools/` | 2 | 726 | `█` |
@@ -1748,7 +1748,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 149 files · 20,079 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 149 files · 20,097 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1973,7 +1973,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 15 files · 1,998 lines</summary>
+<summary><b><code>approvals/</code></b> · 15 files · 2,001 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2163,7 +2163,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 68 files · 8,332 lines</summary>
+<summary><b><code>sdk/</code></b> · 69 files · 8,428 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2223,6 +2223,7 @@ Click a module to open its file list.
 | `python/blackbox/platform/__init__.py` | The listener proof's OS code (``blackbox.listener``): who listens on a port and when it started, one module per OS |
 | `python/blackbox/platform/linux.py` | Who listens on a loopback TCP port, on Linux: the Python twin of the TypeScript client's ``src/platform/linux.ts`` |
 | `python/blackbox/platform/macos.py` | macOS: who listens on a port and when it started, asked of the hook runner's own lookup, as the TypeScript client's |
+| `python/blackbox/platform/owner_group.py` | Whether a group is the person's own user-private group: the one group a file of theirs may be writable by and still |
 | `python/blackbox/proof.py` | The engine's proof that it is the engine the record names, and the credential the client sends after it |
 | `python/blackbox/routes.py` | The v1 routes as the client knows them: each operation's method, path, scopes and whether it changes |
 | `python/blackbox/testing/__init__.py` | ``FakeEngine``: a test engine for the SDK's own tests and for developers' tests — no Blackbox install |
