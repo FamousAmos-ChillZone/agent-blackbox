@@ -28,7 +28,7 @@ from dataclasses import replace
 from typing import Any, Callable, Mapping
 
 from ..... import audit
-from .....kernel.agent_hosts import product_name
+from .....kernel.agent_hosts import UNKNOWN_AGENT, product_name
 from .....kernel.display_safety import Worded, named
 from .....kernel.settings import write_settings
 from ....shield_api import ShieldApiError
@@ -69,14 +69,10 @@ def _rule_scope(request: PermissionRequest, choice: Choice, in_project: bool) ->
 LASTING = (Choice.AGENT, Choice.ALL, Choice.ALWAYS)
 
 
-#: Who asked, when Blackbox could not tell which agent it was (a refusal seen with no agent name).
-UNKNOWN_AGENT = "An agent"
-
-
 def asker(request: PermissionRequest) -> str:
     """Who asks, in the words every screen shows: the agent's product name ("Claude Code"), or
-    :data:`UNKNOWN_AGENT` when the agent is not known — never a blank (the companion app's dialog
-    reads "An agent in <project> wants to use …" too) — with " in <project>" when it is known."""
+    the kernel's ``UNKNOWN_AGENT`` ("An AI agent") when the agent is not known — never a blank, and the one word
+    every surface and the read-only viewer use — with " in <project>" when it is known."""
     name = product_name(request.agent) if request.agent else UNKNOWN_AGENT
     return name + (f" in {request.project}" if request.project else "")
 

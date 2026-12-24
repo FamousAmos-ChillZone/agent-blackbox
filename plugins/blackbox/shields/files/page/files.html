@@ -171,14 +171,20 @@
       else { say("That could not be protected."); }
     }).catch(function (error) { say(refusal(error, "That could not be protected.")); });
   });
+  // The page's words (content.json), loaded once: its prose, and Blackbox's word for an agent it could not name.
+  // UNKNOWN_AGENT is the fallback when content.json can not be read (never a blank name); both are held equal to
+  // the kernel's agent_hosts.UNKNOWN_AGENT by a test.
+  var UNKNOWN_AGENT = "An AI agent";
+  var content = getJSON("content.json").catch(function () { return {}; });
   function readHits() {
-    files().then(function (shield) { return shield.refusals(50); }).then(function (page) {
+    Promise.all([files().then(function (shield) { return shield.refusals(50); }), content]).then(function (both) {
+      var page = both[0], unknown = String(both[1].unknown_agent || UNKNOWN_AGENT);
       var host = document.getElementById("hits");
       if (!page.items || !page.items.length) return;
       host.textContent = ""; host.className = "";
       page.items.forEach(function (hit) {
         var line = el("div", "row");
-        line.appendChild(el("span", null, (hit.agent || "An AI agent") + " · " + (hit.kind === "protected-mention" ? "a prompt named " : (hit.route || "use") + " ") + hit.item));
+        line.appendChild(el("span", null, (hit.agent || unknown) + " · " + (hit.kind === "protected-mention" ? "a prompt named " : (hit.route || "use") + " ") + hit.item));
         line.appendChild(el("span", "tag " + (hit.decision === "block" ? "blocked" : ""), when(hit.at)));
         host.appendChild(line);
       });
@@ -243,7 +249,7 @@
       });
     }).catch(function () {});
   }
-  getJSON("content.json").then(function (content) {
+  content.then(function (content) {
     document.getElementById("version").textContent = String(content.version || "File Shield");
     ["can", "cannot"].forEach(function (key) {
       var list = document.getElementById(key);
