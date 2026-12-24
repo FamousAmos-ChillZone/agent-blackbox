@@ -16,20 +16,18 @@ from __future__ import annotations
 
 import copy
 import json
+from pathlib import Path
 
 import pytest
 from _blackbox_loader import load_blackbox
 
 attach = load_blackbox("attach")
 
-#: What ``openclaw onboard --non-interactive --install-daemon --auth-choice openrouter-api-key`` left (BB-156's
-#: openclaw.json.blackbox.bak: the provider's plugin enabled in ``plugins.entries``, no ``plugins.allow``).
-ONBOARDED = {
-    "meta": {"lastTouchedVersion": "2026.9.2", "lastTouchedAt": "2026-12-24T17:13:57.000Z"},
-    "agents": {"defaults": {"model": {"primary": "openrouter/auto"}, "workspace": "~/.openclaw/workspace"}},
-    "gateway": {"mode": "local", "port": 18789, "bind": "loopback", "auth": {"mode": "token", "token": "REDACTED"}},
-    "plugins": {"entries": {"openrouter": {"enabled": True}}},
-}
+#: What ``openclaw onboard --non-interactive --install-daemon --auth-choice openrouter-api-key`` wrote on the live
+#: round's Ubuntu guest (OpenClaw 2026.9.2 (3928bad)), verbatim from its openclaw.json.blackbox.bak (the copy attach
+#: kept from before it wrote), the gateway token redacted (LES-145): the provider's plugin enabled in
+#: ``plugins.entries``, no ``plugins.allow`` and no ``plugins.load``.
+ONBOARDED = json.loads((Path(__file__).parent / "fixtures" / "openclaw" / "onboarded-2026.9.2.json").read_text(encoding="utf-8"))
 
 
 @pytest.fixture
@@ -51,9 +49,13 @@ def _read(folder) -> dict:
 
 
 def test_attach_to_a_config_with_no_allow_list_keeps_none(workspace):
+    assert "allow" not in ONBOARDED["plugins"] and "load" not in ONBOARDED["plugins"]   # the shape onboarding wrote
     _write(workspace, ONBOARDED)
     assert attach.attach_openclaw(workspace)["ok"]
-    plugins = _read(workspace)["plugins"]
+    written = _read(workspace)
+    assert {key: written[key] for key in ONBOARDED if key != "plugins"} == {key: value for key, value in ONBOARDED.items()
+                                                                              if key != "plugins"}   # the rest as it was
+    plugins = written["plugins"]
     assert "allow" not in plugins, plugins.get("allow")   # every plugin may still load, the provider's too
     assert plugins["entries"]["openrouter"] == {"enabled": True}
     assert plugins["entries"]["blackbox"]["enabled"] is True
