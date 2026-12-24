@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ae8be0949037a5b83949aa7d716b8ed8fdbf0ad0272e0320c8ac37d925070a82 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:f331072aa6e5c44c13efd43b29bf8ad5edb5d1fa46ae0523a34c1e951f6c1c88 */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -4263,7 +4263,7 @@ var Agent = class {
   async answeredYes(askId) {
     const deadline = Date.now() + this.askTimeoutMs;
     for (; ; ) {
-      const state = (await this.host.permissions.requests()).items.find((ask) => ask.id === askId)?.state ?? "";
+      const state = (await this.host.permissions.asks.list()).items.find((ask) => ask.id === askId)?.state ?? "";
       if (state === "allowed" || state === "denied" || state === "expired" || Date.now() >= deadline)
         return state === "allowed";
       await new Promise((done) => setTimeout(done, POLL_MS));
@@ -4378,6 +4378,8 @@ async function loadPlatformCode(platform = process.platform) {
 }
 void loadPlatformCode();
 var RECORDED_SLACK_SECONDS = 2;
+var LOOPBACK = "127.0.0.1";
+var ANY = { "0.0.0.0": "127.0.0.1", "::": "::1" };
 var PROOF_TTL_MS = 3e4;
 var kept = /* @__PURE__ */ new Map();
 var DASHBOARD_RECORD = "dashboard.json";
@@ -4391,6 +4393,13 @@ function alive(pid) {
 }
 function homesFor(home, env) {
   return home ? [home] : [homeFrom(void 0, env), ...expectedHomes(env)].filter((each) => !!each);
+}
+function whereOf(marks) {
+  if (!Array.isArray(marks) || marks.length === 0)
+    return null;
+  if (!marks.every((mark) => typeof mark?.address === "string" && mark !== null && "reuse_port" in mark))
+    return null;
+  return { addresses: new Set(marks.map((mark) => mark.address)), reusePort: marks.some((mark) => !!mark.reuse_port) };
 }
 function listenersOf(marks) {
   if (!Array.isArray(marks) || marks.length === 0)
@@ -4413,7 +4422,8 @@ function dashboardRecord(home, port) {
       pid: row.pid,
       engineStart: null,
       dashboardStart: Number.isInteger(row.start) ? row.start : null,
-      listeners: listenersOf(row.listeners)
+      listeners: listenersOf(row.listeners),
+      where: whereOf(row.listeners)
     };
   } catch {
     return null;
@@ -4427,8 +4437,15 @@ function recordFor(port, home, env) {
       if (record.port !== port)
         continue;
       const dashboard = dashboardRecord(candidate, port);
-      const listeners = dashboard !== null && dashboard.pid === record.pid ? dashboard.listeners : null;
-      return { home: candidate, pid: record.pid, engineStart: record.startedAt, dashboardStart: null, listeners };
+      const own = dashboard !== null && dashboard.pid === record.pid;
+      return {
+        home: candidate,
+        pid: record.pid,
+        engineStart: record.startedAt,
+        dashboardStart: null,
+        listeners: own ? dashboard.listeners : null,
+        where: own ? dashboard.where : null
+      };
     } catch {
     }
   }
@@ -4472,19 +4489,29 @@ function proveOnMac(port, record, now) {
     kept.set(key, { pid: record.pid, start, at: now() });
   return proof;
 }
-function byMarks(recorded, seen) {
+function reachesRecorded(host, where) {
+  return where.addresses.has(host) || [...where.addresses].some((address) => ANY[address] === host);
+}
+function byMarks(record, seen, host) {
   if (seen === null || seen.length === 0)
     return "could-not-tell";
-  const keys = new Set(seen.map(([inode, cookie]) => `${inode}:${cookie}`));
-  const same = keys.size === recorded.size && [...keys].every((key) => recorded.has(key));
-  return same && seen.every(([, , uid]) => uid === process.getuid?.()) ? "proven" : "not-ours";
+  const recorded = record.listeners ?? /* @__PURE__ */ new Set();
+  const uid = process.getuid?.();
+  const key = ([inode, cookie]) => `${inode}:${cookie}`;
+  if (record.where !== null && !record.where.reusePort) {
+    const mine = new Set(seen.filter(([, , owner]) => owner === uid).map(key));
+    return [...recorded].every((each) => mine.has(each)) && reachesRecorded(host, record.where) ? "proven" : "not-ours";
+  }
+  const keys = new Set(seen.map(key));
+  const same = keys.size === recorded.size && [...keys].every((each) => recorded.has(each));
+  return same && seen.every(([, , owner]) => owner === uid) ? "proven" : "not-ours";
 }
-function proveOnLinux(port, record, root) {
+function proveOnLinux(port, record, host, root) {
   const linux = osCode.linux;
   if (linux === void 0)
     return "could-not-tell";
   if (record.listeners !== null)
-    return byMarks(record.listeners, linux.listeningMarks(port, record.home));
+    return byMarks(record, linux.listeningMarks(port, record.home), host);
   const owner = linux.listeningOwner(port, root);
   if (owner === null)
     return "could-not-tell";
@@ -4492,13 +4519,13 @@ function proveOnLinux(port, record, root) {
     return "not-ours";
   return startHolds(record, linux.startedAt(owner, root), linux.startTicks(owner, root));
 }
-function proveListener(port, home = null, platform = process.platform, env = process.env, root, now = Date.now) {
+function proveListener(port, home = null, platform = process.platform, env = process.env, root, now = Date.now, host = LOOPBACK) {
   if (platform !== "linux" && platform !== "darwin")
     return "unchecked";
   const record = recordFor(port, home, env);
   if (record === null)
     return "could-not-tell";
-  return platform === "darwin" ? proveOnMac(port, record, now) : proveOnLinux(port, record, root);
+  return platform === "darwin" ? proveOnMac(port, record, now) : proveOnLinux(port, record, host, root);
 }
 
 // ../../plugins/blackbox/sdk/typescript/dist/generated/decode.js
@@ -7182,33 +7209,27 @@ var Namespace = class {
     return new Change(true, many ? page(answer, target) : decoded(target, answer.body), null, void 0, void 0, answer.replayed === true);
   }
 };
-var Findings = class extends Namespace {
-  recent(options2 = {}) {
+var AgentFindings = class extends Namespace {
+  list(options2 = {}) {
     return this.fetchPage(op("findings.recent"), { limit: options2.limit ?? 20, cursor: options2.cursor });
   }
   get(id) {
     return this.fetchOne(op("findings.get", id));
   }
+};
+var Findings = class extends AgentFindings {
   /** One finding occurrence; with `conversation`, the conversation around it while the person's switch allows this
    * program (else `ScopeRefused`). Owner only; every read is audited first. */
   occurrence(occurrence, options2 = {}) {
     return this.fetchOne(op("findings.occurrence", occurrence), { include: options2.conversation ? "conversation" : void 0 });
-  }
-  /** This machine's agent sessions for the Local graph tab, newest first, each with its events and threats; no
-   * conversation text (read it by a threat's `occurrence` with `occurrence`). Owner only. */
-  localGraph(options2 = {}) {
-    return this.fetchOne(op("findings.local_graph"), { sessions: options2.sessions ?? 60 });
   }
   /** A watch rule pre-filled from one stored finding (the host or package it names; `suggested` false when none). Owner only. */
   watchSuggestion(occurrence) {
     return this.fetchOne(op("findings.watch", occurrence));
   }
 };
-var AgentPermissions = class extends Namespace {
-  list(agent) {
-    return this.fetchPage(op("permissions.list"), { agent });
-  }
-  requests() {
+var AgentAsks = class extends Namespace {
+  list() {
     return this.fetchPage(op("permissions.requests"));
   }
   /** Ask the person for a permission this agent does not have. */
@@ -7216,7 +7237,32 @@ var AgentPermissions = class extends Namespace {
     return this.post(op("permissions.request"), { capability, what: options2.what ?? "", reason: options2.reason ?? "" });
   }
 };
+var Asks = class extends AgentAsks {
+  /** Answer with one of the ask's `answers` (`always` still answers, as an older client's); `project` keeps an
+   * `agent` or `all` allow to the ask's `project_choice`. Every allow waits for the person; deny applies at once. */
+  answer(askId, answer, options2 = {}) {
+    return this.change(op("permissions.answer", askId), { answer, project: options2.project === true });
+  }
+  /** The permissions Blackbox stopped asking an agent about after several denials (one line each). */
+  heldBack() {
+    return this.fetchPage(op("permissions.held_back"));
+  }
+};
+var AgentPermissions = class extends Namespace {
+  asks;
+  /** @internal `asks`: the person's client passes the owner's part (`Permissions`). */
+  constructor(c, asks = new AgentAsks(c)) {
+    super(c);
+    this.asks = asks;
+  }
+  list(options2 = {}) {
+    return this.fetchPage(op("permissions.list"), { agent: options2.agent });
+  }
+};
 var Permissions = class extends AgentPermissions {
+  constructor(c) {
+    super(c, new Asks(c));
+  }
   /** Tightening applies at once; loosening resolves to a held change. */
   set(capability, mode2, options2 = {}) {
     return this.change(op("permissions.set"), {
@@ -7226,15 +7272,6 @@ var Permissions = class extends AgentPermissions {
       project: options2.project ?? null,
       ...options2.ports?.length ? { ports: options2.ports } : {}
     }, true);
-  }
-  /** Answer with one of the ask's `answers` (`always` still answers, as an older client's); `project` keeps an
-   * `agent` or `all` allow to the ask's `project_choice`. Every allow waits for the person; deny applies at once. */
-  answer(askId, answer, project = false) {
-    return this.change(op("permissions.answer", askId), { answer, project });
-  }
-  /** The permissions Blackbox stopped asking an agent about after several denials (one line each). */
-  heldBack() {
-    return this.fetchPage(op("permissions.held_back"));
   }
   /** The permissions card: each permission explained where it is set, the exceptions, the agents waiting for a
    * restart and the lists no setting relaxes — for every agent, or one agent and/or one project. */
@@ -7255,14 +7292,10 @@ var Permissions = class extends AgentPermissions {
   }
   /** Accept a place this machine could not close to agents as open (that waits for the person). */
   acceptOpenPlace(place) {
-    return this.change(op("permissions.open_place_accept"), typeof place === "string" ? { path: place } : place);
+    return this.change(op("permissions.open_place_accept"), place);
   }
   clearOpenPlace(place) {
     return this.change(op("permissions.open_place_clear"), place);
-  }
-  /** Stop a running agent that still has its old permissions, so it restarts with the new ones (the person confirms). */
-  stopForRestart(instance) {
-    return this.change(op("permissions.stop_for_restart"), { instance });
   }
 };
 var Threats = class extends Namespace {
@@ -7282,7 +7315,6 @@ var OwnerThreats = class extends Threats {
   acceptListing() {
     return this.change(op("threats.accept_listing"), {});
   }
-  /** What the verified graph says about one rule, by its identifier (a finding's rule id); NotFound when unlisted. */
   /** One page of a threat-graph tier (`public` or `community`) after the filters, with the totals of the whole filtered result. */
   browse(options2 = {}) {
     const params = {};
@@ -7296,6 +7328,7 @@ var OwnerThreats = class extends Threats {
   community() {
     return this.fetchOne(op("threats.community"));
   }
+  /** What the verified graph says about one rule, by its identifier (a finding's rule id); NotFound when unlisted. */
   rule(identifier) {
     return this.fetchOne(op("threats.rule", identifier));
   }
@@ -7304,22 +7337,23 @@ var Settings = class extends Namespace {
   get() {
     return this.fetchOne(op("settings.get"));
   }
-  /** Lowering protection resolves to a held change (sharing consent is not a setting). */
-  update(change) {
-    return this.change(op("settings.update"), Object.fromEntries(Object.entries(change).filter(([, value]) => value !== null && value !== void 0)));
-  }
-  /** Delete every kept prompt text now; it can not be undone (the entries, findings and audit trail stay). The
-   * answer says only how many entries lost their text: read the state after with `agents.prompt_text`. */
-  deletePromptText() {
-    return this.post(op("settings.delete_prompt_text"), {});
-  }
-  /** The person's agent history to keep, a page at a time (oldest first, with its total); never a prompt's text. */
-  exportHistory(options2 = {}) {
-    return this.fetchPage(op("settings.export_history"), { limit: options2.limit ?? 10, cursor: options2.cursor ?? null });
+  /** Change the named settings; a field left out stays as it is. Lowering protection resolves to a held change.
+   * `notifications`: only the policy fields it names change. `conversationText`: who may read the conversation text
+   * Blackbox keeps ("off", "this-dashboard" or "on"). `categories`: the detection categories to change, each by its key.
+   * `protectedPaths`: the WHOLE list of protected file paths (it replaces the saved one). `historyDays`: how long the
+   * agent history is kept (1-365). The rest as the Python client's `settings.set`. */
+  set(options2) {
+    const wire = {};
+    for (const [name, value] of Object.entries(options2)) {
+      if (value !== null && value !== void 0)
+        wire[name.replace(/[A-Z]/g, (letter) => "_" + letter.toLowerCase())] = value;
+    }
+    return this.change(op("settings.update"), wire);
   }
 };
 var Approvals = class extends Namespace {
-  waiting() {
+  /** The changes waiting for the person's yes. */
+  list() {
     return this.fetchPage(op("approvals.waiting"));
   }
   get(id) {
@@ -7354,306 +7388,6 @@ var Approvals = class extends Namespace {
     return this.change(op("approvals.pair"), { key: String(key), proof: String(options2.proof ?? "") });
   }
 };
-var OwnAgents = class extends Namespace {
-  /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
-  instances(options2 = {}) {
-    return this.fetchPage(op("agents.instances"), {
-      state: options2.state ?? "live",
-      limit: options2.limit ?? 20,
-      cursor: options2.cursor,
-      wait: options2.wait,
-      agent: options2.agent,
-      project: options2.project,
-      since: options2.since,
-      until: options2.until,
-      outcome: options2.outcome,
-      kind: options2.kind
-    });
-  }
-  instance(id) {
-    return this.fetchOne(op("agents.instance", id));
-  }
-  /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
-  actions(id, options2 = {}) {
-    return this.fetchPage(op("agents.instance_actions", id), { limit: options2.limit ?? 50, cursor: options2.cursor });
-  }
-};
-var Agents = class extends OwnAgents {
-  list() {
-    return this.fetchPage(op("agents.list"));
-  }
-  /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
-  profile(agent, home, project) {
-    return this.fetchOne(op("agents.profile"), { agent, home, project });
-  }
-  /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
-  historyFacets(kind = "session") {
-    return this.fetchOne(op("agents.history_facets"), { kind });
-  }
-  /** Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running. */
-  profiles() {
-    return this.fetchPage(op("agents.profiles"));
-  }
-  /** One process: whose agent session it is, its program, its code signer and its sandbox. */
-  process(pid) {
-    return this.fetchOne(op("agents.process", Math.trunc(pid)));
-  }
-  /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
-  coverage() {
-    return this.fetchPage(op("agents.coverage"));
-  }
-  /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
-  /** Install a coding agent's hooks (`agent` as `coverage()` names it), or remove them: removing waits for the person. */
-  setHooks(agent, on = true) {
-    return this.change(op("agents.set_hooks", agent), { on });
-  }
-  /** What Blackbox protects, per coding agent: the platform map and test registry, what is installed here and the
-   * newer-than-tested notice. */
-  map() {
-    return this.fetchOne(op("agents.map"));
-  }
-  unprotected() {
-    return this.fetchPage(op("agents.unprotected"));
-  }
-  protect(id, on = true) {
-    return this.change(op("agents.protect", id), { on });
-  }
-  /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
-  /** Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold
-   * some; never a prompt's text (the switch itself is in the settings). */
-  promptText() {
-    return this.fetchOne(op("agents.prompt_text"));
-  }
-  forget(id) {
-    return this.change(op("agents.forget", id), {});
-  }
-  /** The Connected agents strip: one card per protected agent, whether it is active and its findings. */
-  connected() {
-    return this.fetchPage(op("agents.connected"));
-  }
-  /** Whether new agents are protected automatically, the agents not protected, and the recent automatic ones. */
-  attachCoverage() {
-    return this.fetchOne(op("agents.attach_coverage"));
-  }
-  /** Protect every agent, now and later (never one the person switched off): how many, and every error. A half that
-   * failed is still an answer, not a thrown error: read `errors`. */
-  protectAll() {
-    return this.post(op("agents.protect_all"), {});
-  }
-  rescan() {
-    return this.post(op("agents.rescan"), {});
-  }
-  /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
-   * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */
-  keptPrompt(id, entry) {
-    return this.fetchOne(op("agents.kept_prompt", id), { entry });
-  }
-  /** Several kept prompts of one instance in one read (up to 500 `AgentAction.entry_id` values): each that holds kept
-   * text, in the order asked, under `keptPrompt`'s rules. */
-  keptPrompts(id, entries) {
-    return this.fetchPage(op("agents.kept_prompts", id), { entries: entries.join(",") });
-  }
-};
-var NetworkShield = class extends Namespace {
-  system() {
-    return this.fetchOne(op("shields.network.system"));
-  }
-  traffic() {
-    return this.fetchOne(op("shields.network.traffic"));
-  }
-  ssh() {
-    return this.fetchOne(op("shields.network.ssh"));
-  }
-  freeze() {
-    return this.fetchOne(op("shields.network.freeze"));
-  }
-  lists() {
-    return this.fetchPage(op("shields.network.lists"));
-  }
-  remote() {
-    return this.fetchOne(op("shields.network.remote"));
-  }
-  /** What is exposed on this machine: what listens for connections, what starts by itself, the tamper look. */
-  exposure() {
-    return this.fetchOne(op("shields.network.exposure"));
-  }
-  /** How well this machine is set up: the score, each check and the fixes wanted and applied. */
-  posture() {
-    return this.fetchOne(op("shields.network.posture"));
-  }
-  /** Ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person). */
-  postureFix(fix, apply = true) {
-    return this.change(op("shields.network.posture_fix"), { fix, apply });
-  }
-  /** Ask the system protection helper for a fresh posture look (at once). */
-  postureRefresh() {
-    return this.change(op("shields.network.posture_refresh"), {});
-  }
-  /** Switch the tamper guard on (at once) or off (while it is on, that waits for the person). */
-  tamperGuard(on) {
-    return this.change(op("shields.network.tamper_guard"), { on });
-  }
-  /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
-   * the shield's alerts. */
-  overview() {
-    return this.fetchOne(op("shields.network.overview"));
-  }
-  /** What this machine knows of `ip`: the name DNS Shield saw it looked up as, and when; country and network are
-   * "unknown" (Blackbox never asks an outside service). */
-  address(ip) {
-    return this.fetchOne(op("shields.network.address"), { ip });
-  }
-  /** The latest names the helper refused, newest first (at most `limit`, 300 at most). */
-  blocks(limit = 100) {
-    return this.fetchPage(op("shields.network.blocks"), { limit });
-  }
-  /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
-  sshSettings(options2) {
-    return this.change(op("shields.network.ssh_settings"), {
-      remove_unreadable: options2.removeUnreadable ?? [],
-      ...options2.level !== void 0 ? { level: options2.level } : {}
-    });
-  }
-  /** Let the key with this SHA256 fingerprint log in as `users` (that waits for the person). */
-  /** Let the key with this SHA256 fingerprint log in as `users`, under `label` ("" names it by the key's comment);
-   * that waits for the person. */
-  approveKey(fingerprint, users = [], label = "") {
-    return this.change(op("shields.network.approve_key"), { fingerprint, users, ...label ? { label } : {} });
-  }
-  unapproveKey(fingerprint) {
-    return this.change(op("shields.network.unapprove_key"), { fingerprint });
-  }
-  /** Remove a key from `user`'s authorized-keys file (the system protection helper does it). */
-  removeKey(user, fingerprint) {
-    return this.change(op("shields.network.remove_key"), { user, fingerprint });
-  }
-  /** Freeze this machine now (at once): only approved SSH keys and the organisation's addresses stay reachable.
-   * `reason` is shown with the freeze; `autoReleaseSeconds` lifts it by itself after that long (0 never). */
-  freezeMachine(options2 = {}) {
-    return this.change(op("shields.network.freeze_machine"), { reason: options2.reason ?? "", auto_release_seconds: options2.autoReleaseSeconds ?? 0 });
-  }
-  /** Lift the freeze: with the organisation's release code, or the person's own yes (that waits for them). */
-  unfreeze(releaseCode) {
-    return this.change(op("shields.network.unfreeze"), releaseCode ? { by: "code", release_code: releaseCode } : { by: "local" });
-  }
-  /** Lift the freeze with the organisation's signed release: its ed25519 signature and the command, expiry and machine
-   * it is bound to (that waits for the person). */
-  unfreezeSigned(signatureHex, options2 = {}) {
-    return this.change(op("shields.network.unfreeze"), {
-      by: "organisation",
-      signature_hex: signatureHex,
-      command_id: options2.commandId ?? "",
-      expires_at: options2.expiresAt ?? 0,
-      machine_id: options2.machineId ?? ""
-    });
-  }
-  /** Accept a public list's new size (that waits for the person); the change's value is every list. */
-  acceptListSize(list) {
-    return this.change(op("shields.network.accept_list_size"), { list }, true);
-  }
-  /** Lock or unlock remote access, switch the automatic block on or off, and/or set its rules (`failures` failed logins
-   * within `windowMinutes` block an address for `blockMinutes`); unlocking, off and a looser rule wait for the person. */
-  remoteSettings(options2) {
-    const fields2 = [
-      ["lock", options2.lock],
-      ["brute_force_enabled", options2.autoBlock],
-      ["brute_force_failures", options2.failures],
-      ["brute_force_window_minutes", options2.windowMinutes],
-      ["brute_force_block_minutes", options2.blockMinutes]
-    ];
-    return this.change(op("shields.network.remote_settings"), Object.fromEntries(fields2.filter(([, value]) => value !== void 0)));
-  }
-  /** End a live remote session (its `RemoteSession.id`): at once, the system protection helper ends it. */
-  endSession(sessionId) {
-    return this.change(op("shields.network.end_session"), { session_id: sessionId });
-  }
-  /** Refuse `ip` inbound for `minutes` (5 to 10080): at once, it only protects more. */
-  blockAddress(ip, minutes = 60) {
-    return this.change(op("shields.network.block_address"), { ip, minutes });
-  }
-  /** Unblock an address the automatic block blocked (that waits for the person). */
-  unblock(ip) {
-    return this.change(op("shields.network.unblock"), { ip });
-  }
-};
-var FileShield = class extends Namespace {
-  protected() {
-    return this.fetchPage(op("shields.files.protected"));
-  }
-  /** Protect one more file or folder (from `~/` or `/`); the change's value is the protected list. */
-  protect(path6) {
-    return this.change(op("shields.files.protect"), { path: path6 }, true);
-  }
-  /** Stop protecting a file or folder: it turns protection down, so it waits for the person. */
-  unprotect(path6) {
-    return this.change(op("shields.files.unprotect"), { path: path6 }, true);
-  }
-  refusals(limit = 50) {
-    return this.fetchPage(op("shields.files.refusals"), { limit });
-  }
-  /** The real-time changes after `cursor`; read on from the page's `next_cursor` (also when it is empty). */
-  changes(cursor) {
-    return this.fetchPage(op("shields.files.changes"), { cursor });
-  }
-  sandbox() {
-    return this.fetchOne(op("shields.files.sandbox"));
-  }
-  /** Relaunch GUI editor `app` (`cursor` | `windsurf`) inside the sandbox. */
-  openInSandbox(app) {
-    return this.change(op("shields.files.open"), { app });
-  }
-};
-var Shields = class extends Namespace {
-  network;
-  files;
-  constructor(c) {
-    super(c);
-    this.network = new NetworkShield(c);
-    this.files = new FileShield(c);
-  }
-  list() {
-    return this.fetchPage(op("shields.list"));
-  }
-  get(id) {
-    return this.fetchOne(op("shields.get", id));
-  }
-  /** The shield's local events report, newest first (never the person's request in a list). */
-  events(id) {
-    return this.fetchPage(op("shields.events", id));
-  }
-  /** One event whole (the person's request and its story, which never quotes it) by its `event_id`, while the person's
-   * conversation-text switch allows this program (else `ScopeRefused`). */
-  event(id, eventId) {
-    return this.fetchOne(op("shields.event", id), { event: eventId });
-  }
-  /** What installed add-ons serve on this shield: each addition's method, query names and data's JSON Schema. */
-  additions(id) {
-    return this.fetchPage(op("shields.additions", id));
-  }
-  /** Read addition `name` (it only reads); `params` are its own query names (the listing's). Its `data` is the add-on's
-   * record as JSON: decode it with your own type or the listing's schema. */
-  addition(id, name, params = {}) {
-    return this.fetchOne(op("shields.addition", id), { ...params, name });
-  }
-  /** Send `body` (the add-on's own) to addition `name`; one that may turn protection down waits for the person. */
-  changeAddition(id, name, body) {
-    return this.change(op("shields.change_addition", id), { name, body });
-  }
-  /** The shield's settings form (its fields, the engage switch first) and its saved values. */
-  settings(id) {
-    return this.fetchOne(op("shields.settings", id));
-  }
-  /** Switch the shield on or off and/or replace some fields' values (by key), or remove stored entries not in force
-   * (by key, their text). What is not named is kept; turning protection down waits for the person. */
-  updateSettings(id, options2) {
-    const pairs = (found = {}) => Object.entries(found).map(([key, values]) => ({ key, values }));
-    return this.change(op("shields.update_settings", id), {
-      values: pairs(options2.values),
-      remove_unreadable: pairs(options2.removeUnreadable),
-      ...options2.enabled !== void 0 ? { enabled: options2.enabled } : {}
-    });
-  }
-};
 var Notifications = class extends Namespace {
   /** The notices after `since` (default: after the delivered cursor, what nobody has shown yet), oldest first, at most
    * `limit`; with `wait` seconds (at most 25), the engine answers once one arrives or the time is up. */
@@ -7686,7 +7420,7 @@ var Notifications = class extends Namespace {
 };
 var Activity = class extends Namespace {
   /** One page, newest first; `total` is how many entries there are in all. */
-  recent(options2 = {}) {
+  list(options2 = {}) {
     return this.fetchPage(op("activity.recent"), { limit: options2.limit ?? 20, cursor: options2.cursor });
   }
 };
@@ -7699,8 +7433,8 @@ var Protection = class extends Namespace {
   get() {
     return this.fetchOne(op("protection.get"));
   }
-  set(stopped) {
-    return this.change(op("protection.set"), { stopped });
+  set(options2) {
+    return this.change(op("protection.set"), { stopped: options2.stopped === true });
   }
 };
 var MAX_JOB_POLL_MS = 5e3;
@@ -7865,6 +7599,374 @@ var Events = class {
       kinds: kind === "*" ? void 0 : [kind]
     });
     return new Subscription(stream, kind, handler);
+  }
+};
+
+// ../../plugins/blackbox/sdk/typescript/dist/agent_namespaces.js
+var AgentSessions = class extends Namespace {
+  /** The agent sessions running now (state "live") or ended ("ended", newest first); an agent sees only its own. */
+  list(options2 = {}) {
+    return this.fetchPage(op("agents.instances"), {
+      state: options2.state ?? "live",
+      limit: options2.limit ?? 20,
+      cursor: options2.cursor,
+      wait: options2.wait,
+      agent: options2.agent,
+      project: options2.project,
+      since: options2.since,
+      until: options2.until,
+      outcome: options2.outcome,
+      kind: options2.kind
+    });
+  }
+  get(id) {
+    return this.fetchOne(op("agents.instance", id));
+  }
+  /** An instance's timeline, oldest first, a page at a time; never a prompt's text. */
+  actions(id, options2 = {}) {
+    return this.fetchPage(op("agents.instance_actions", id), { limit: options2.limit ?? 50, cursor: options2.cursor });
+  }
+};
+var Sessions = class extends AgentSessions {
+  /** The agents and project folders a history view of one kind (session or sub-agent) offers to narrow by. */
+  facets(options2 = {}) {
+    return this.fetchOne(op("agents.history_facets"), { kind: options2.kind ?? "session" });
+  }
+  /** This machine's agent sessions for the Local graph tab, newest first, each with its events and threats; no
+   * conversation text (read it by a threat's `occurrence` with `bb.findings.occurrence`). `limit`: how many sessions
+   * (the wire's `sessions`). Owner only. */
+  graph(options2 = {}) {
+    return this.fetchOne(op("findings.local_graph"), { sessions: options2.limit ?? 60 });
+  }
+  /** The person's agent history to keep, a page at a time (oldest first, with its total); never a prompt's text. */
+  export(options2 = {}) {
+    return this.fetchPage(op("settings.export_history"), { limit: options2.limit ?? 10, cursor: options2.cursor ?? null });
+  }
+  /** Stop a running agent that still has its old permissions, so it restarts with the new ones (the person confirms). */
+  stopForRestart(instance) {
+    return this.change(op("permissions.stop_for_restart"), { instance });
+  }
+  /** A prompt the person chose to keep, as one timeline entry (`AgentAction.entry_id`), while the person's switch
+   * allows this program (else `ScopeRefused`) and recording is on (else `NotFound`). */
+  keptPrompt(id, entry) {
+    return this.fetchOne(op("agents.kept_prompt", id), { entry });
+  }
+  /** Several kept prompts of one instance in one read (up to 500 `AgentAction.entry_id` values): each that holds kept
+   * text, in the order asked, under `keptPrompt`'s rules. */
+  keptPrompts(id, entries) {
+    return this.fetchPage(op("agents.kept_prompts", id), { entries: entries.join(",") });
+  }
+  /** Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold
+   * some; never a prompt's text (the switch itself is `settings.set({ recordPromptText })`). */
+  promptText() {
+    return this.fetchOne(op("agents.prompt_text"));
+  }
+  /** Delete every kept prompt text now; it can not be undone (the entries, findings and audit trail stay). The
+   * answer says only how many entries lost their text: read the state after with `promptText`. */
+  deletePromptText() {
+    return this.post(op("settings.delete_prompt_text"), {});
+  }
+};
+var OwnAgents = class extends Namespace {
+  sessions;
+  /** @internal `sessions`: the person's client passes the owner's part (`Agents`). */
+  constructor(c, sessions = new AgentSessions(c)) {
+    super(c);
+    this.sessions = sessions;
+  }
+};
+var Agents = class extends OwnAgents {
+  constructor(c) {
+    super(c, new Sessions(c));
+  }
+  list() {
+    return this.fetchPage(op("agents.list"));
+  }
+  protect(id, options2 = {}) {
+    return this.change(op("agents.protect", id), { on: options2.on ?? true });
+  }
+  /** Protect every agent, now and later (never one the person switched off): how many, and every error. A half that
+   * failed is still an answer, not a thrown error: read `errors`. */
+  protectAll() {
+    return this.post(op("agents.protect_all"), {});
+  }
+  /** Re-trust a developer's own agent (`custom:<name>`): the next use from your own program binds it again; waits for the person. */
+  forget(id) {
+    return this.change(op("agents.forget", id), {});
+  }
+  rescan() {
+    return this.post(op("agents.rescan"), {});
+  }
+  /** The Connected agents strip: one card per protected agent, whether it is active and its findings. */
+  connected() {
+    return this.fetchPage(op("agents.connected"));
+  }
+  /** Whether new agents are protected automatically, the agents not protected, and the recent automatic ones. */
+  autoProtection() {
+    return this.fetchOne(op("agents.attach_coverage"));
+  }
+  /** What Blackbox protects, per coding agent: the platform map and test registry, what is installed here and the
+   * newer-than-tested notice. */
+  map() {
+    return this.fetchOne(op("agents.map"));
+  }
+  /** Each coding agent kind: whether Blackbox's hooks are in it, and its processes running with no session. */
+  coverage() {
+    return this.fetchPage(op("agents.coverage"));
+  }
+  /** Install a coding agent's hooks (`agent` as `coverage()` names it), or remove them: removing waits for the person. */
+  setHooks(agent, options2 = {}) {
+    return this.change(op("agents.set_hooks", agent), { on: options2.on ?? true });
+  }
+  /** Every config home of every agent: whether Blackbox's hooks are in it and what keeps them from running. */
+  profiles() {
+    return this.fetchPage(op("agents.profiles"));
+  }
+  /** What one profile (an agent and its config home, as `profiles()` lists it) runs under, from the real files. */
+  profile(agent, home, options2 = {}) {
+    return this.fetchOne(op("agents.profile"), { agent, home, project: options2.project });
+  }
+  /** One process: whose agent session it is, its program, its code signer and its sandbox. */
+  process(pid) {
+    return this.fetchOne(op("agents.process", Math.trunc(pid)));
+  }
+  /** Each agent process running now with no Blackbox session: its agent, how it was started, its folder and why. */
+  unprotected() {
+    return this.fetchPage(op("agents.unprotected"));
+  }
+};
+
+// ../../plugins/blackbox/sdk/typescript/dist/shield_namespaces.js
+var NetworkSsh = class extends Namespace {
+  get() {
+    return this.fetchOne(op("shields.network.ssh"));
+  }
+  /** Set SSH access's level (lowering it waits for the person) and/or remove stored approvals not in force. */
+  set(options2) {
+    return this.change(op("shields.network.ssh_settings"), {
+      remove_unreadable: options2.removeUnreadable ?? [],
+      ...options2.level !== void 0 ? { level: options2.level } : {}
+    });
+  }
+  /** Let the key with this SHA256 fingerprint log in as `users`, under `label` ("" names it by the key's comment);
+   * that waits for the person. */
+  approve(fingerprint, options2 = {}) {
+    return this.change(op("shields.network.approve_key"), {
+      fingerprint,
+      users: options2.users ?? [],
+      ...options2.label ? { label: options2.label } : {}
+    });
+  }
+  unapprove(fingerprint) {
+    return this.change(op("shields.network.unapprove_key"), { fingerprint });
+  }
+  /** Remove a key from `user`'s authorized-keys file (the system protection helper does it). */
+  remove(user, fingerprint) {
+    return this.change(op("shields.network.remove_key"), { user, fingerprint });
+  }
+};
+var NetworkFreeze = class extends Namespace {
+  get() {
+    return this.fetchOne(op("shields.network.freeze"));
+  }
+  /** Freeze this machine now (at once): only approved SSH keys and the organisation's addresses stay reachable.
+   * `reason` is shown with the freeze; `autoReleaseSeconds` lifts it by itself after that long (0 never). */
+  start(options2 = {}) {
+    return this.change(op("shields.network.freeze_machine"), {
+      reason: options2.reason ?? "",
+      auto_release_seconds: options2.autoReleaseSeconds ?? 0
+    });
+  }
+  /** Lift the freeze: with the organisation's release code, or the person's own yes (that waits for them). */
+  lift(options2 = {}) {
+    return this.change(op("shields.network.unfreeze"), options2.releaseCode ? { by: "code", release_code: options2.releaseCode } : { by: "local" });
+  }
+  /** Lift the freeze with the organisation's signed release: its ed25519 signature and the command, expiry and machine
+   * it is bound to (that waits for the person). */
+  liftSigned(signatureHex, options2 = {}) {
+    return this.change(op("shields.network.unfreeze"), {
+      by: "organisation",
+      signature_hex: signatureHex,
+      command_id: options2.commandId ?? "",
+      expires_at: options2.expiresAt ?? 0,
+      machine_id: options2.machineId ?? ""
+    });
+  }
+};
+var NetworkRemote = class extends Namespace {
+  get() {
+    return this.fetchOne(op("shields.network.remote"));
+  }
+  /** Lock or unlock remote access, switch the automatic block on or off, and/or set its rules (`failures` failed logins
+   * within `windowMinutes` block an address for `blockMinutes`); unlocking, off and a looser rule wait for the person. */
+  set(options2) {
+    const fields2 = [
+      ["lock", options2.lock],
+      ["brute_force_enabled", options2.autoBlock],
+      ["brute_force_failures", options2.failures],
+      ["brute_force_window_minutes", options2.windowMinutes],
+      ["brute_force_block_minutes", options2.blockMinutes]
+    ];
+    return this.change(op("shields.network.remote_settings"), Object.fromEntries(fields2.filter(([, value]) => value !== void 0)));
+  }
+  /** End a live remote session (its `RemoteSession.id`): at once, the system protection helper ends it. */
+  endSession(sessionId) {
+    return this.change(op("shields.network.end_session"), { session_id: sessionId });
+  }
+  /** Refuse `ip` inbound for `minutes` (5 to 10080): at once, it only protects more. */
+  block(ip, options2 = {}) {
+    return this.change(op("shields.network.block_address"), { ip, minutes: options2.minutes ?? 60 });
+  }
+  /** Unblock an address the automatic block blocked (that waits for the person). */
+  unblock(ip) {
+    return this.change(op("shields.network.unblock"), { ip });
+  }
+};
+var NetworkPosture = class extends Namespace {
+  /** How well this machine is set up: the score, each check and the fixes wanted and applied. */
+  get() {
+    return this.fetchOne(op("shields.network.posture"));
+  }
+  /** Ask for a one-click fix (at once) or its undo (`apply: false`; undoing a wanted fix waits for the person). */
+  fix(fix, options2 = {}) {
+    return this.change(op("shields.network.posture_fix"), { fix, apply: options2.apply ?? true });
+  }
+  /** Ask the system protection helper for a fresh posture look (at once). */
+  refresh() {
+    return this.change(op("shields.network.posture_refresh"), {});
+  }
+  /** What is exposed on this machine: what listens for connections, what starts by itself, the tamper look. */
+  exposure() {
+    return this.fetchOne(op("shields.network.exposure"));
+  }
+  /** Switch the tamper guard on (at once) or off (while it is on, that waits for the person). */
+  setTamperGuard(options2) {
+    return this.change(op("shields.network.tamper_guard"), { on: options2.on === true });
+  }
+};
+var NetworkShield = class extends Namespace {
+  ssh;
+  freeze;
+  remote;
+  posture;
+  constructor(c) {
+    super(c);
+    this.ssh = new NetworkSsh(c);
+    this.freeze = new NetworkFreeze(c);
+    this.remote = new NetworkRemote(c);
+    this.posture = new NetworkPosture(c);
+  }
+  /** The page's top: the protections in force, the helper's report, the threat graph, the busiest refused names and
+   * the shield's alerts. */
+  overview() {
+    return this.fetchOne(op("shields.network.overview"));
+  }
+  system() {
+    return this.fetchOne(op("shields.network.system"));
+  }
+  traffic() {
+    return this.fetchOne(op("shields.network.traffic"));
+  }
+  /** What this machine knows of `ip`: the name DNS Shield saw it looked up as, and when; country and network are
+   * "unknown" (Blackbox never asks an outside service). */
+  address(ip) {
+    return this.fetchOne(op("shields.network.address"), { ip });
+  }
+  /** The latest names the helper refused, newest first (at most `limit`, 300 at most). */
+  blocked(options2 = {}) {
+    return this.fetchPage(op("shields.network.blocks"), { limit: options2.limit ?? 100 });
+  }
+  lists() {
+    return this.fetchPage(op("shields.network.lists"));
+  }
+  /** Accept a public list's new size (that waits for the person); the change's value is every list. */
+  acceptListSize(listId) {
+    return this.change(op("shields.network.accept_list_size"), { list: listId }, true);
+  }
+};
+var FileSandbox = class extends Namespace {
+  get() {
+    return this.fetchOne(op("shields.files.sandbox"));
+  }
+  /** Relaunch GUI editor `app` (`cursor` | `windsurf`) inside the sandbox. */
+  open(app) {
+    return this.change(op("shields.files.open"), { app });
+  }
+};
+var FileShield = class extends Namespace {
+  sandbox;
+  constructor(c) {
+    super(c);
+    this.sandbox = new FileSandbox(c);
+  }
+  list() {
+    return this.fetchPage(op("shields.files.protected"));
+  }
+  /** Protect one more file or folder (from `~/` or `/`); the change's value is the protected list. */
+  add(path6) {
+    return this.change(op("shields.files.protect"), { path: path6 }, true);
+  }
+  /** Stop protecting a file or folder: it turns protection down, so it waits for the person. */
+  remove(path6) {
+    return this.change(op("shields.files.unprotect"), { path: path6 }, true);
+  }
+  refusals(options2 = {}) {
+    return this.fetchPage(op("shields.files.refusals"), { limit: options2.limit ?? 50 });
+  }
+  /** The real-time changes after `cursor`; read on from the page's `next_cursor` (also when it is empty). */
+  changes(options2 = {}) {
+    return this.fetchPage(op("shields.files.changes"), { cursor: options2.cursor });
+  }
+};
+var Shields = class extends Namespace {
+  network;
+  files;
+  constructor(c) {
+    super(c);
+    this.network = new NetworkShield(c);
+    this.files = new FileShield(c);
+  }
+  list() {
+    return this.fetchPage(op("shields.list"));
+  }
+  get(id) {
+    return this.fetchOne(op("shields.get", id));
+  }
+  /** The shield's local events report, newest first (never the person's request in a list). */
+  events(id) {
+    return this.fetchPage(op("shields.events", id));
+  }
+  /** One event whole (the person's request and its story, which never quotes it) by its `event_id`, while the person's
+   * conversation-text switch allows this program (else `ScopeRefused`). */
+  event(id, eventId) {
+    return this.fetchOne(op("shields.event", id), { event: eventId });
+  }
+  /** The shield's settings form (its fields, the engage switch first) and its saved values. */
+  settings(id) {
+    return this.fetchOne(op("shields.settings", id));
+  }
+  /** Switch the shield on or off and/or replace some fields' values (by key), or remove stored entries not in force
+   * (by key, their text). What is not named is kept; turning protection down waits for the person. */
+  setSettings(id, options2) {
+    const pairs = (found = {}) => Object.entries(found).map(([key, values]) => ({ key, values }));
+    return this.change(op("shields.update_settings", id), {
+      values: pairs(options2.values),
+      remove_unreadable: pairs(options2.removeUnreadable),
+      ...options2.enabled !== void 0 ? { enabled: options2.enabled } : {}
+    });
+  }
+  /** What installed add-ons serve on this shield: each addition's method, query names and data's JSON Schema. */
+  additions(id) {
+    return this.fetchPage(op("shields.additions", id));
+  }
+  /** Read addition `name` (it only reads); `params` are its own query names (the listing's). Its `data` is the add-on's
+   * record as JSON: decode it with your own type or the listing's schema. */
+  addition(id, name, params = {}) {
+    return this.fetchOne(op("shields.addition", id), { ...params, name });
+  }
+  /** Send `body` (the add-on's own) to addition `name`; one that may turn protection down waits for the person. */
+  changeAddition(id, name, body) {
+    return this.change(op("shields.change_addition", id), { name, body });
   }
 };
 
@@ -8222,17 +8324,21 @@ var AgentClient = class {
   events;
   permissions;
   threats;
-  /** Its own session (an agent's client); the person's client narrows it to every session (`ns.Agents`). */
+  /** Its own sessions (an agent's client: `agents.sessions`); the person's client narrows it to every agent and every
+   * session (`Agents`). */
   agents;
   #link;
   /** @internal Build it with `connect()`. */
   constructor(link) {
     this.#link = link;
-    this.findings = new Findings(this);
+    this.findings = this.makeFindings();
     this.events = new Events(this);
     this.agents = this.makeAgents();
     this.permissions = this.makePermissions();
     this.threats = this.makeThreats();
+  }
+  makeFindings() {
+    return new AgentFindings(this);
   }
   makeAgents() {
     return new OwnAgents(this);
@@ -8346,8 +8452,8 @@ var AgentClient = class {
    * once and answers its first outcome (`Change.replayed`). Use it to retry a change whose answer was lost:
    *
    *   await bb.withIdempotencyKey(async () => {
-   *     try { await bb.settings.update({ mode: "block" }); }
-   *     catch (error) { if (error instanceof EngineConnectionLost) await bb.settings.update({ mode: "block" }); else throw error; }
+   *     try { await bb.settings.set({ mode: "block" }); }
+   *     catch (error) { if (error instanceof EngineConnectionLost) await bb.settings.set({ mode: "block" }); else throw error; }
    *   });
    *
    * Changes are still never retried for you. A key names one change: another change under it is refused
@@ -8429,6 +8535,9 @@ var Client = class extends AgentClient {
     this.notifications = new Notifications(this);
     this.activity = new Activity(this);
     this.overview = new Overview(this);
+  }
+  makeFindings() {
+    return new Findings(this);
   }
   makeAgents() {
     return new Agents(this);

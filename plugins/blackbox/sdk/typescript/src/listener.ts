@@ -56,6 +56,10 @@ void loadPlatformCode();   // started now, never awaited here (see above)
 export type ListenerProof = "proven" | "not-ours" | "could-not-tell" | "unchecked";
 /** How much later than its record the listener may have started (the record is written right after the bind). */
 const RECORDED_SLACK_SECONDS = 2;
+/** Where the client connects to the engine (its transport's host): the default *host* of a proof. */
+const LOOPBACK = "127.0.0.1";
+/** The loopback a client reaches a listener bound to every address through (the hook runner's `identity._ANY`). */
+const ANY: Record<string, string> = { "0.0.0.0": "127.0.0.1", "::": "::1" };
 /** How long a macOS proof is kept (each one starts a Python process, ~50 ms): re-proved after it, or sooner when the
  * record names another listener or that process is gone. A failed proof is never kept. */
 export const PROOF_TTL_MS = 30_000;
@@ -82,13 +86,30 @@ function homesFor(home: string | null, env: NodeJS.ProcessEnv): string[] {
  * - from an engine that writes none (1.9.x), the dashboard's own record (`agent-hooks/dashboard.json`, the one the hook
  *   runner proves against): its pid, and `dashboardStart` in this OS's own units (equal), or null when it keeps none.
  * `listeners`: the `inode:cookie` of the dashboard's own listening sockets where its record carries them (Linux),
- * else null. */
+ * else null. `where`: their bound addresses and whether any allows SO_REUSEPORT, where the record says (a dashboard
+ * from 1.10 on), else null. */
 interface Recorded {
   home: string;
   pid: number;
   engineStart: number | null;
   dashboardStart: number | null;
   listeners: Set<string> | null;
+  where: Where | null;
+}
+
+/** Where the dashboard's recorded sockets listen: their bound addresses, and whether any lets another socket listen on
+ * the same address and port (SO_REUSEPORT). The hook runner's `identity.Where`. */
+interface Where {
+  addresses: Set<string>;
+  reusePort: boolean;
+}
+
+/** The recorded sockets' `Where`; null when any mark lacks its address or reuse_port (an older record: the exact-set
+ * rule decides). */
+function whereOf(marks: unknown): Where | null {
+  if (!Array.isArray(marks) || marks.length === 0) return null;
+  if (!marks.every((mark) => typeof mark?.address === "string" && mark !== null && "reuse_port" in mark)) return null;
+  return { addresses: new Set(marks.map((mark) => mark.address as string)), reusePort: marks.some((mark) => !!mark.reuse_port) };
 }
 
 /** The recorded `[{inode, cookie}, ...]` as `inode:cookie` keys; null when there are none or one is not that shape
@@ -109,7 +130,7 @@ function dashboardRecord(home: string, port: number): Recorded | null {
     const row = JSON.parse(fs.readFileSync(path.join(home, "agent-hooks", DASHBOARD_RECORD), "utf8").slice(0, 4096));
     if (row?.port !== port || !Number.isInteger(row?.pid)) return null;
     return { home, pid: row.pid, engineStart: null, dashboardStart: Number.isInteger(row.start) ? row.start : null,
-             listeners: listenersOf(row.listeners) };
+             listeners: listenersOf(row.listeners), where: whereOf(row.listeners) };
   } catch {
     return null;
   }
@@ -126,8 +147,9 @@ function recordFor(port: number, home: string | null, env: NodeJS.ProcessEnv): R
       // The marks of the engine's own dashboard record only: the same home, port and pid (the one process writes both,
       // its dashboard record first, once it holds the port).
       const dashboard = dashboardRecord(candidate, port);
-      const listeners = dashboard !== null && dashboard.pid === record.pid ? dashboard.listeners : null;
-      return { home: candidate, pid: record.pid, engineStart: record.startedAt, dashboardStart: null, listeners };
+      const own = dashboard !== null && dashboard.pid === record.pid;
+      return { home: candidate, pid: record.pid, engineStart: record.startedAt, dashboardStart: null,
+               listeners: own ? dashboard.listeners : null, where: own ? dashboard.where : null };
     } catch {
       // no engine recorded there
     }
@@ -170,24 +192,43 @@ function proveOnMac(port: number, record: Recorded, now: () => number): Listener
   return proof;
 }
 
-/**
- * The proof by the dashboard's recorded socket marks, the hook runner's rule (its `identity._by_marks`): every LISTEN
- * socket on the port (*seen*: `[inode, cookie, uid]`, from the kernel through the runner's lookup) is exactly a recorded
- * one, all made by this user. WHY: the dashboard makes itself undumpable, so no reader of descriptors can name its pid
- * on Linux; a socket's cookie is the kernel's, unique for the whole boot. Another cookie, a second listener or another
- * user's socket: "not-ours". No listener, or the kernel not asked: "could-not-tell". The Python client's `_by_marks`.
- */
-function byMarks(recorded: Set<string>, seen: Array<[number, number, number]> | null): ListenerProof {
-  if (seen === null || seen.length === 0) return "could-not-tell";
-  const keys = new Set(seen.map(([inode, cookie]) => `${inode}:${cookie}`));
-  const same = keys.size === recorded.size && [...keys].every((key) => recorded.has(key));
-  return same && seen.every(([, , uid]) => uid === process.getuid?.()) ? "proven" : "not-ours";
+/** Whether a connection to *host* lands on a recorded socket: *host* is one of their addresses, or the loopback of a
+ * recorded every-address socket; never a name to look up (`localhost` may resolve to `::1` first). */
+function reachesRecorded(host: string, where: Where): boolean {
+  return where.addresses.has(host) || [...where.addresses].some((address) => ANY[address] === host);
 }
 
-function proveOnLinux(port: number, record: Recorded, root?: string): ListenerProof {
+/**
+ * The proof by the dashboard's recorded socket marks, the hook runner's rule (its `identity._by_marks`), from the
+ * kernel's LISTEN sockets on the port (*seen*: `[inode, cookie, uid]`, through the runner's lookup). WHY: the dashboard
+ * makes itself undumpable, so no reader of descriptors can name its pid on Linux; a socket's cookie is the kernel's,
+ * unique for the whole boot, and its uid is who made it.
+ *
+ * With the record's addresses (`Where`) and no SO_REUSEPORT on its sockets: every recorded socket is there with its
+ * cookie and this user's uid, and *host* (where this client connects) is a recorded address. Another listener
+ * elsewhere (a stranger's `::1` beside the dashboard's `127.0.0.1`) does not unprove it: this client never talks to
+ * it, and the kernel refuses a second listener on a recorded address and port without SO_REUSEPORT. With SO_REUSEPORT,
+ * or a record without addresses: every listener on the port is exactly a recorded one, all this user's. No listener,
+ * or the kernel not asked: "could-not-tell". The Python client's `_by_marks`.
+ */
+function byMarks(record: Recorded, seen: Array<[number, number, number]> | null, host: string): ListenerProof {
+  if (seen === null || seen.length === 0) return "could-not-tell";
+  const recorded = record.listeners ?? new Set<string>();
+  const uid = process.getuid?.();
+  const key = ([inode, cookie]: [number, number, number]): string => `${inode}:${cookie}`;
+  if (record.where !== null && !record.where.reusePort) {
+    const mine = new Set(seen.filter(([, , owner]) => owner === uid).map(key));
+    return [...recorded].every((each) => mine.has(each)) && reachesRecorded(host, record.where) ? "proven" : "not-ours";
+  }
+  const keys = new Set(seen.map(key));
+  const same = keys.size === recorded.size && [...keys].every((each) => recorded.has(each));
+  return same && seen.every(([, , owner]) => owner === uid) ? "proven" : "not-ours";
+}
+
+function proveOnLinux(port: number, record: Recorded, host: string, root?: string): ListenerProof {
   const linux = osCode.linux;
   if (linux === undefined) return "could-not-tell";   // its code is not loaded (loadPlatformCode): no proof
-  if (record.listeners !== null) return byMarks(record.listeners, linux.listeningMarks(port, record.home));
+  if (record.listeners !== null) return byMarks(record, linux.listeningMarks(port, record.home), host);
   const owner = linux.listeningOwner(port, root);
   if (owner === null) return "could-not-tell";
   if (owner !== record.pid) return "not-ours";
@@ -198,12 +239,14 @@ function proveOnLinux(port: number, record: Recorded, root?: string): ListenerPr
  * Whether the process listening on *port* is the engine recorded in *home* (module doc). Synchronous: the OS code it
  * asks must already be loaded. `connect()` loads it, or await `loadPlatformCode()` first; until then the answer is
  * "could-not-tell".
+ * *host*: the address this program connects to the engine on (the client's own, 127.0.0.1): on Linux a dashboard
+ * proved by its recorded socket marks must be reached there.
  */
 export function proveListener(port: number, home: string | null = null, platform: string = process.platform,
                               env: NodeJS.ProcessEnv = process.env, root?: string,
-                              now: () => number = Date.now): ListenerProof {
+                              now: () => number = Date.now, host: string = LOOPBACK): ListenerProof {
   if (platform !== "linux" && platform !== "darwin") return "unchecked";
   const record = recordFor(port, home, env);
   if (record === null) return "could-not-tell";
-  return platform === "darwin" ? proveOnMac(port, record, now) : proveOnLinux(port, record, root);
+  return platform === "darwin" ? proveOnMac(port, record, now) : proveOnLinux(port, record, host, root);
 }

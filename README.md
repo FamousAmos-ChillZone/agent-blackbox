@@ -926,27 +926,27 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,108 Python files, 166,090 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
+1,115 Python files, 166,422 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 211 | 30,346 | `████████████████████` |
+| `shields/` | 211 | 30,351 | `████████████████████` |
 | `kernel/` | 149 | 20,079 | `█████████████` |
-| `detection/` | 89 | 14,977 | `██████████` |
+| `detection/` | 89 | 14,988 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 60 | 12,364 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
 | `engine/` | 66 | 9,766 | `██████` |
 | `ruleset/` | 48 | 8,965 | `██████` |
 | `dashboard/` | 69 | 8,520 | `██████` |
-| `sdk/` | 61 | 8,035 | `█████` |
+| `sdk/` | 68 | 8,329 | `█████` |
 | `sync/` | 42 | 7,258 | `█████` |
 | `setup/` | 22 | 3,055 | `██` |
 | `guard/` | 20 | 2,802 | `██` |
 | `attach/` | 15 | 2,595 | `██` |
 | `audit/` | 15 | 2,403 | `██` |
 | `approvals/` | 15 | 1,998 | `█` |
-| `notify/` | 12 | 1,691 | `█` |
+| `notify/` | 12 | 1,713 | `█` |
 | `desktop/` | 4 | 913 | `█` |
 | `devtools/` | 2 | 726 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -991,7 +991,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 89 files · 14,977 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 89 files · 14,988 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1144,7 +1144,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 211 files · 30,346 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 211 files · 30,351 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -2130,7 +2130,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>notify/</code></b> · 12 files · 1,691 lines</summary>
+<summary><b><code>notify/</code></b> · 12 files · 1,713 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2163,7 +2163,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 61 files · 8,035 lines</summary>
+<summary><b><code>sdk/</code></b> · 68 files · 8,329 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2195,11 +2195,18 @@ Click a module to open its file list.
 | `python/blackbox/_namespaces/__init__.py` | The owner namespaces split out of:mod:`blackbox.namespaces` by the size and folder alarms: Network Shield's |
 | `python/blackbox/_namespaces/activity.py` | The activity trail's namespace of a client (``bb.activity``), the owner's: what the audit log saw, newest first |
 | `python/blackbox/_namespaces/approvals.py` | The held changes' namespace of a client (``bb.approvals``): what waits for the person, and ``blackbox approve``'s |
+| `python/blackbox/_namespaces/asks.py` | The permission asks' namespace of a client (``bb.permissions.asks``): an agent asking the person for a permission |
+| `python/blackbox/_namespaces/files.py` | File Shield's namespace of a client (``bb.shields.files``): the files and folders protected from agents, its |
 | `python/blackbox/_namespaces/jobs.py` | The long calls' namespace of a client (``bb.jobs``): read one job, or follow it to its end with its progress |
-| `python/blackbox/_namespaces/network.py` | Network Shield's namespace of a client (``bb.shields.network``): the Network Shield page's reads and writes (engine |
+| `python/blackbox/_namespaces/network/__init__.py` | Network Shield's namespace of a client (``bb.shields.network``): the machine, its internet traffic and the public |
+| `python/blackbox/_namespaces/network/freeze.py` | The freeze, a subject of Network Shield (``bb.shields.network.freeze``): whether this machine is frozen, freezing |
+| `python/blackbox/_namespaces/network/posture.py` | Posture, a subject of Network Shield (``bb.shields.network.posture``): how well this machine is set up, what it |
+| `python/blackbox/_namespaces/network/remote.py` | Remote access, a subject of Network Shield (``bb.shields.network.remote``): who is logged in, the lock and the |
+| `python/blackbox/_namespaces/network/ssh.py` | SSH access, a subject of Network Shield (``bb.shields.network.ssh``): its level and the keys that may log in |
 | `python/blackbox/_namespaces/notifications.py` | The notifications namespace of a client (``bb.notifications``): the feed a companion app shows, the delivery lease |
 | `python/blackbox/_namespaces/overview.py` | The overview's namespace of a client (``bb.overview``), the owner's: is this machine protected right now, and what |
-| `python/blackbox/_namespaces/permissions.py` | The owner's permissions namespace of a client (``bb.permissions``): every agent's permissions, the asks' answers and |
+| `python/blackbox/_namespaces/permissions.py` | The owner's permissions namespace of a client (``bb.permissions``): every agent's permissions, the permissions card (what it draws and the changes it makes), split out of ``namespaces`` by the size alarm. An |
+| `python/blackbox/_namespaces/sessions.py` | The agent sessions' namespace of a client (``bb.agents.sessions``): what the agents did. Their sessions now and |
 | `python/blackbox/_namespaces/settings.py` | The protection settings' namespace of a client (``bb.settings``), the owner's. Split out of |
 | `python/blackbox/_namespaces/threats.py` | The threat graph's namespace of a client (``bb.threats``): how current it is, one value's match, and for the owner |
 | `python/blackbox/_record.py` | The base every client record extends: ``from_json`` with nested records, tuples, defaults and ``extra`` |

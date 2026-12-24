@@ -35,5 +35,7 @@ export declare const PROOF_TTL_MS = 30000;
  * Whether the process listening on *port* is the engine recorded in *home* (module doc). Synchronous: the OS code it
  * asks must already be loaded. `connect()` loads it, or await `loadPlatformCode()` first; until then the answer is
  * "could-not-tell".
+ * *host*: the address this program connects to the engine on (the client's own, 127.0.0.1): on Linux a dashboard
+ * proved by its recorded socket marks must be reached there.
  */
-export declare function proveListener(port: number, home?: string | null, platform?: string, env?: NodeJS.ProcessEnv, root?: string, now?: () => number): ListenerProof;
+export declare function proveListener(port: number, home?: string | null, platform?: string, env?: NodeJS.ProcessEnv, root?: string, now?: () => number, host?: string): ListenerProof;

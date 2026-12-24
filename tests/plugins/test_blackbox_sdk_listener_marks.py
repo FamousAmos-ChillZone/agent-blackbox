@@ -6,10 +6,14 @@ dashboard. The dashboard records each listening socket's inode and cookie (``age
 ``listeners``). The hook runner proves those from the kernel's socket table (sock_diag) and the SDK now does the same,
 by the same rule (``agent_hooks.protect.identity._by_marks``):
 
-- "proven": the LISTEN sockets on the port (loopback or every address) are exactly the recorded ones, all made by this
-  user;
-- "not-ours": another cookie (a squatter after the dashboard stopped), another listener beside it, or another user's;
-- "could-not-tell": the kernel names no listener, or can not be asked.
+- a record with each socket's address and no SO_REUSEPORT (a dashboard from 1.10 on): "proven" when every recorded
+  socket is there with its cookie and this user's uid, and the host the client connects to (``host``, by default its
+  own 127.0.0.1) is a recorded address or the loopback of a recorded every-address socket, never a name such as
+  ``localhost``. A stranger's listener elsewhere on the port (``::1`` beside ``127.0.0.1``) does not unprove it.
+- a record whose sockets allow SO_REUSEPORT, or one without addresses: "proven" only when the LISTEN sockets on the port
+  are exactly the recorded ones, all made by this user;
+- otherwise "not-ours" (another cookie: a squatter after the dashboard stopped; a missing recorded socket; another
+  user's), and "could-not-tell" when the kernel names no listener or can not be asked.
 
 A record without marks (macOS, an older dashboard) keeps the pid path. The marks are taken from the dashboard's record
 in the engine's own home, and only when that record names the engine's port and pid.
@@ -51,8 +55,10 @@ pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="no listener pro
 HARNESS = """
 import { loadPlatformCode, proveListener } from "%(src)s/listener.ts";
 await loadPlatformCode("linux");
-process.stdout.write(JSON.stringify({ proof: proveListener(%(port)d, %(home)s, "linux", {}) }));
+process.stdout.write(JSON.stringify({ proof: proveListener(%(port)d, %(home)s, "linux", {}, undefined, Date.now, %(host)s) }));
 """
+#: A record from 1.10 on: the socket's bound address and whether it allows SO_REUSEPORT.
+PLACED = [{"inode": 555, "cookie": 7_000_001, "address": "127.0.0.1", "reuse_port": False}]
 
 
 def _home(tmp: Path, *, listeners=RECORDED, dashboard_pid: int = 4242, engine: dict | None = None) -> Path:
@@ -72,21 +78,23 @@ def _fake_lookup(home: Path, answer: str) -> None:
         f"import sys\nassert sys.argv[1:] == ['--marks', '{PORT}'], sys.argv\nprint({answer!r})\n", encoding="utf-8")
 
 
-def _typescript(tmp: Path, home: Path) -> str:
+def _typescript(tmp: Path, home: Path, host: str = "127.0.0.1") -> str:
     script = tmp / "marks.mts"
-    script.write_text(HARNESS % {"src": SRC.as_uri(), "home": json.dumps(str(home)), "port": PORT}, encoding="utf-8")
+    script.write_text(HARNESS % {"src": SRC.as_uri(), "home": json.dumps(str(home)), "port": PORT, "host": json.dumps(host)},
+                      encoding="utf-8")
     done = subprocess.run([TSX, str(script)], capture_output=True, text=True, timeout=120, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     return json.loads(done.stdout)["proof"]
 
 
-def _prove(tmp: Path, home: Path, client: str, marks, monkeypatch) -> str:
-    """*client*'s proof on Linux for *home*, the kernel naming *marks* (``(inode, cookie, uid)``; None: not asked)."""
+def _prove(tmp: Path, home: Path, client: str, marks, monkeypatch, host: str = "127.0.0.1") -> str:
+    """*client*'s proof on Linux for *home*, connecting to *host*, the kernel naming *marks* (``(inode, cookie, uid)``;
+    None: not asked)."""
     if client == "python":
         monkeypatch.setattr(sdk_linux, "listening_marks", lambda port: None if marks is None else set(marks), raising=False)
-        return blackbox.prove_listener(PORT, home, platform="linux", environ={}, root=str(tmp / "no-proc"))
+        return blackbox.prove_listener(PORT, home, platform="linux", environ={}, root=str(tmp / "no-proc"), host=host)
     _fake_lookup(home, json.dumps({"marks": None if marks is None else [list(mark) for mark in marks]}))
-    return _typescript(tmp, home)
+    return _typescript(tmp, home, host)
 
 
 @pytest.mark.parametrize("marks, proof", [
@@ -100,6 +108,28 @@ def _prove(tmp: Path, home: Path, client: str, marks, monkeypatch) -> str:
 @pytest.mark.parametrize("client", CLIENTS)
 def test_on_linux_the_recorded_socket_marks_prove_the_dashboard(tmp_path, monkeypatch, marks, proof, client):
     assert _prove(tmp_path, _home(tmp_path), client, marks, monkeypatch) == proof
+
+
+STRANGER_ON_V6 = (556, 7_000_009, ME + 1)   # another user's listener on [::1]:PORT, beside the dashboard's 127.0.0.1
+
+
+@pytest.mark.parametrize("listeners, marks, host, proof", [
+    (PLACED, {(555, 7_000_001, ME), STRANGER_ON_V6}, "127.0.0.1", "proven"),      # the stranger is elsewhere: not asked
+    (PLACED, {(555, 7_000_001, ME), STRANGER_ON_V6}, "::1", "not-ours"),          # toward ::1: the stranger answers
+    (PLACED, {(555, 7_000_001, ME)}, "localhost", "not-ours"),                    # a name is never a recorded address
+    (PLACED, {(555, 7_000_002, ME)}, "127.0.0.1", "not-ours"),                    # the recorded socket is gone
+    (PLACED, {(555, 7_000_001, ME + 1)}, "127.0.0.1", "not-ours"),                # the recorded socket, another user's
+    ([{**PLACED[0], "reuse_port": True}], {(555, 7_000_001, ME), STRANGER_ON_V6}, "127.0.0.1", "not-ours"),  # exact set
+    ([{**PLACED[0], "address": "0.0.0.0"}], {(555, 7_000_001, ME)}, "127.0.0.1", "proven"),   # every address: its loopback
+    ([{**PLACED[0], "address": "0.0.0.0"}], {(555, 7_000_001, ME)}, "::1", "not-ours"),       # ... not the other family's
+])
+@pytest.mark.parametrize("client", CLIENTS)
+def test_a_record_with_addresses_proves_the_recorded_sockets_where_the_client_connects(tmp_path, monkeypatch, listeners,
+                                                                                       marks, host, proof, client):
+    """The runner's rule since its record carries addresses (BB-LINUX-PENDING-f57164): a stranger's listener on another
+    address of the port does not unprove the dashboard, a connection toward an address it does not hold is never
+    proven by it, and a socket that allows SO_REUSEPORT keeps the exact set."""
+    assert _prove(tmp_path, _home(tmp_path, listeners=listeners), client, marks, monkeypatch, host) == proof
 
 
 @pytest.mark.parametrize("dashboard_pid, proof", [
@@ -136,7 +166,8 @@ inode = os.fstat(server.fileno()).st_ino
 ctypes.CDLL(None, use_errno=True).prctl(4, 0, 0, 0, 0)   # PR_SET_DUMPABLE 0, as kernel.process_guard does
 os.makedirs(os.path.join(home, "agent-hooks"), exist_ok=True)
 with open(os.path.join(home, "agent-hooks", "dashboard.json"), "w", encoding="utf-8") as record:
-    json.dump({"pid": os.getpid(), "port": port, "start": None, "listeners": [{"inode": inode, "cookie": cookie}]}, record)
+    json.dump({"pid": os.getpid(), "port": port, "start": None,
+               "listeners": [{"inode": inode, "cookie": cookie, "address": "127.0.0.1", "reuse_port": False}]}, record)
 print(port, flush=True)
 sys.stdin.read()
 """
@@ -171,8 +202,8 @@ def test_on_the_real_kernel_the_typescript_client_proves_an_undumpable_listener_
     (home / "agent-hooks" / "judge-here.json").write_text(runner_record(sys.executable), encoding="utf-8")
     shutil.copyfile(RUNNER_LOOKUP, home / "agent-hooks" / "dashboard_lookup.py")
     script = tmp_path / "real.mts"
-    script.write_text(HARNESS.replace("%(port)d", str(port)) % {"src": SRC.as_uri(), "home": json.dumps(str(home))},
-                      encoding="utf-8")
+    script.write_text(HARNESS.replace("%(port)d", str(port)) % {"src": SRC.as_uri(), "home": json.dumps(str(home)),
+                                                                 "host": json.dumps("127.0.0.1")}, encoding="utf-8")
     done = subprocess.run([TSX, str(script)], capture_output=True, text=True, timeout=120, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
     assert json.loads(done.stdout)["proof"] == "proven"
