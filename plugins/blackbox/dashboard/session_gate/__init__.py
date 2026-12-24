@@ -49,6 +49,7 @@ from ... import agent_hooks, approvals, engine
 from ...kernel import constants, display_safety, key_files
 from ...kernel.bounded_files import atomic_write, read_json_object
 from ...kernel.browser_boundary import LOOPBACK_HOSTS, BrowserBoundary, ReadTokenAnswer
+from ...kernel.secret_compare import same_secret
 
 #: The hashes of the paired browsers' cookies (a key file too).
 BROWSERS_FILE = key_files.DASHBOARD_BROWSERS
@@ -112,7 +113,8 @@ def _paired_hashes() -> list[str]:
 def paired_browser(request: Any) -> bool:
     """True when *request* carries the cookie of a browser the person paired."""
     cookie = str(request.cookies.get(BROWSER_COOKIE) or "")
-    return bool(cookie) and any(secrets.compare_digest(_hash(cookie), known) for known in _paired_hashes())
+    # kernel.secret_compare: one remembered entry that is not ASCII matches nothing, never a 500 for every browser
+    return bool(cookie) and any(same_secret(_hash(cookie), known) for known in _paired_hashes())
 
 
 def _pair_new_browser() -> str:
