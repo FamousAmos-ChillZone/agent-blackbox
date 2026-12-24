@@ -253,29 +253,58 @@ def test_packages_are_used_only_through_their_entry():
     assert not violations, "\n".join(violations)
 
 
-def _foreign_private_reaches(path: Path, source: str) -> list[str]:
-    """Every ``name…._private`` in *source* whose ``name`` was imported from ANOTHER package: an attribute
-    reach past that package's entry, which the import check above cannot see (``_graph_entries =
-    ruleset.browse_page._graph_entries`` imports only ``ruleset``)."""
-    owner = _owner(path)
+#: The names the plugin is imported by absolutely: from the repo root, and as Hermes' plugin loader names it.
+PLUGIN_IMPORT_NAMES = ("plugins.blackbox", "hermes_plugins.blackbox")
+
+
+def _plugin_parts(dotted: str) -> list[str] | None:
+    """The plugin-relative parts of *dotted* (``plugins.blackbox.ruleset.x`` -> ``["ruleset", "x"]``), or None when it
+    is not the plugin."""
+    for root in PLUGIN_IMPORT_NAMES:
+        if dotted == root or dotted.startswith(root + "."):
+            return dotted[len(root):].split(".")[1:]
+    return None
+
+
+def _bound_modules(path: Path, tree: ast.AST) -> dict[str, str]:
+    """``{name bound in the file: the dotted name it stands for}`` for every import that can reach the plugin —
+    relative ones resolved to ``plugins.blackbox.…``, absolute ones as written, a bare ``import a.b`` binding ``a``."""
     package = list(path.relative_to(PLUGIN).parent.parts)
-    tree = ast.parse(source)
-    foreign: set[str] = set()
+    bound: dict[str, str] = {}
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.level:
-            base = package[: len(package) - (node.level - 1)] if node.level > 1 else package
-            target = base + (node.module.split(".") if node.module else [])
+        if isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = package[: len(package) - (node.level - 1)] if node.level > 1 else package
+                module = ".".join([PLUGIN_IMPORT_NAMES[0], *base, *([node.module] if node.module else [])])
+            else:
+                module = node.module or ""
             for alias in node.names:
-                head = (target or [alias.name])[0]
-                if head != owner and (PLUGIN / head).is_dir():
-                    foreign.add(alias.asname or alias.name)
+                bound[alias.asname or alias.name] = f"{module}.{alias.name}"
+        elif isinstance(node, ast.Import):
+            for alias in node.names:
+                bound[alias.asname or alias.name.split(".")[0]] = alias.name if alias.asname else alias.name.split(".")[0]
+    return bound
+
+
+def _foreign_private_reaches(path: Path, source: str) -> list[str]:
+    """Every ``name…._private`` in *source* whose ``name`` was imported from ANOTHER package, by a relative import or
+    an absolute one (``plugins.blackbox.<pkg>``, ``hermes_plugins.blackbox.<pkg>``): an attribute reach past that
+    package's entry, which the import check above cannot see (``_graph_entries = ruleset.browse_page._graph_entries``
+    imports only ``ruleset``)."""
+    owner = _owner(path)
+    tree = ast.parse(source)
+    bound = _bound_modules(path, tree)
     reaches = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and node.attr.startswith("_") and not node.attr.startswith("__"):
-            root = node.value
+            chain, root = [], node.value
             while isinstance(root, ast.Attribute):
+                chain.insert(0, root.attr)
                 root = root.value
-            if isinstance(root, ast.Name) and root.id in foreign:
+            if not isinstance(root, ast.Name) or root.id not in bound:
+                continue
+            parts = _plugin_parts(".".join([bound[root.id], *chain]))
+            if parts and parts[0] != owner and (PLUGIN / parts[0]).is_dir():
                 reaches.append(f"{path.relative_to(PLUGIN)}:{node.lineno} reads {ast.unparse(node)}")
     return reaches
 
@@ -294,6 +323,22 @@ def test_the_private_reach_guard_sees_aliases_and_defaults():
     assert _foreign_private_reaches(path, "from ..kernel import code_signing as s\ndef f(run=s._run): pass\n")
     assert not _foreign_private_reaches(path, "from . import graph_pages\n_x = graph_pages._own\n")
     assert not _foreign_private_reaches(path, "from .. import ruleset\nx = ruleset.browse_page.page_response\n")
+
+
+def test_the_private_reach_guard_sees_absolute_imports_of_the_plugin():
+    """Self-test (the review, Low): an absolute import of the plugin (``plugins.blackbox.<pkg>``, or the name the
+    plugin loader gives it, ``hermes_plugins.blackbox.<pkg>``) is mapped to its package as a relative one is: a
+    ``from`` import, an ``import … as`` and a bare ``import`` read through its full dotted name are each caught; the
+    file's own package and a public name are not."""
+    path = PLUGIN / "dashboard" / "example.py"
+    assert _foreign_private_reaches(path, "from plugins.blackbox.ruleset import browse_page\n_x = browse_page._entries\n")
+    assert _foreign_private_reaches(path, "from plugins.blackbox import ruleset\n_x = ruleset.browse_page._entries\n")
+    assert _foreign_private_reaches(path, "import plugins.blackbox.kernel.code_signing as s\ndef f(run=s._run): pass\n")
+    assert _foreign_private_reaches(path, "import plugins.blackbox.ruleset\n_x = plugins.blackbox.ruleset._entries\n")
+    assert _foreign_private_reaches(path, "from hermes_plugins.blackbox.ruleset import browse_page\n_x = browse_page._e\n")
+    assert not _foreign_private_reaches(path, "from plugins.blackbox.dashboard import graph_pages\n_x = graph_pages._own\n")
+    assert not _foreign_private_reaches(path, "import plugins.blackbox.dashboard\n_x = plugins.blackbox.dashboard._own\n")
+    assert not _foreign_private_reaches(path, "from plugins.blackbox import ruleset\nx = ruleset.browse_page.page_response\n")
 
 
 # ------------------------------------------------------------------------- SIZE
