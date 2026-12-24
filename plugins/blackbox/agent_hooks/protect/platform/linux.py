@@ -7,6 +7,7 @@ Usage::
 
     listening_owner(9700)   # -> the pid of the one process listening on 127.0.0.1/::1:9700, or None
     listening_marks(9700)   # -> {(inode, cookie, uid)} of every listener there, None when the kernel can not be asked
+    python3 -I dashboard_lookup.py --marks 9700   # the same, as one JSON line, for a program that is not Python
 
 How: the listening sockets on that port come from the kernel — one ``NETLINK_SOCK_DIAG`` dump of
 LISTEN sockets only (bounded by how many listeners the machine has, never by its connections; LES-183),
@@ -21,9 +22,11 @@ the runner does then is its caller's decision.
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 import struct
+import sys
 
 PROC_ROOT = "/proc"
 #: linux/netlink.h, linux/sock_diag.h, linux/inet_diag.h, linux/tcp_states.h.
@@ -201,3 +204,26 @@ def listening_marks(port: int) -> set[tuple[int, int, int]] | None:
         return _kernel_marks(port)
     except (OSError, AttributeError, ValueError):
         return None
+
+
+def main(argv: list[str]) -> int:
+    """``dashboard_lookup.py --marks <port>``: :func:`listening_marks` as one JSON line on stdout,
+    ``{"marks": [[inode, cookie, uid], ...]}``, or ``{"marks": null}`` when the kernel can not be asked. WHY a command
+    too: the SDK's TypeScript client (OpenClaw's verdict client among its users) is Node, which has no netlink; it
+    runs THIS file with the interpreter the hook runner was recorded with, so there is one reader of the kernel's
+    socket marks, not a second one in TypeScript (the macOS lookup's command alike)."""
+    if len(argv) != 3 or argv[1] != "--marks":
+        print(json.dumps({"marks": None}))
+        return 2
+    try:
+        port = int(argv[2])
+    except ValueError:
+        print(json.dumps({"marks": None}))
+        return 2
+    marks = listening_marks(port)
+    print(json.dumps({"marks": None if marks is None else sorted([inode, cookie, uid] for inode, cookie, uid in marks)}))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

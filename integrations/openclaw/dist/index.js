@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9694a90f59639f34f042b50c72bd9ad330bae1e10ce2639743ebcdb4228ab4c7 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ae8be0949037a5b83949aa7d716b8ed8fdbf0ad0272e0320c8ac37d925070a82 */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -14,6 +14,122 @@ var __export = (target, all) => {
     __defProp(target, name, { get: all[name], enumerable: true });
 };
 
+// ../../plugins/blackbox/sdk/typescript/dist/platform/runner_lookup.js
+import { execFileSync } from "node:child_process";
+import { createHash as createHash5 } from "node:crypto";
+import * as fs3 from "node:fs";
+import * as path3 from "node:path";
+function readRecord2(folder) {
+  try {
+    const record = JSON.parse(fs3.readFileSync(path3.join(folder, RECORD_FILE3), "utf8"));
+    return record && typeof record === "object" ? record : {};
+  } catch {
+    return {};
+  }
+}
+function recordedInterpreter(folder) {
+  const listed = readRecord2(folder).interpreters;
+  return (Array.isArray(listed) ? listed : []).find((each) => typeof each === "string" && path3.isAbsolute(each)) ?? "";
+}
+function recordedHash(folder, interpreter) {
+  const found = readRecord2(folder)[HASHES_KEY];
+  const digest = found && typeof found === "object" ? found[interpreter] : void 0;
+  return typeof digest === "string" ? digest : "";
+}
+function hashMatches(interpreter, want) {
+  if (!want)
+    return false;
+  try {
+    const real = fs3.realpathSync(interpreter);
+    const found = fs3.statSync(real, { bigint: true });
+    if (Number(found.size) > MAX_HASH_BYTES)
+      return false;
+    const identity = `${found.ino}:${found.size}:${found.ctimeNs}:${found.mtimeNs}`;
+    const last = hashed.get(real);
+    const digest = last?.identity === identity ? last.digest : createHash5("sha256").update(fs3.readFileSync(real)).digest("hex");
+    hashed.set(real, { identity, digest });
+    return digest === want;
+  } catch {
+    return false;
+  }
+}
+function safeFolder(folder) {
+  try {
+    const found = fs3.statSync(folder);
+    const owner = found.uid === process.getuid?.() || found.uid === 0;
+    return owner && ((found.mode & 18) === 0 || found.uid === 0 && (found.mode & 512) !== 0);
+  } catch {
+    return false;
+  }
+}
+function chainSafe(file) {
+  for (let folder = path3.dirname(path3.resolve(file)); ; folder = path3.dirname(folder)) {
+    if (!safeFolder(folder))
+      return false;
+    if (path3.dirname(folder) === folder)
+      return true;
+  }
+}
+function lexists(file) {
+  try {
+    fs3.lstatSync(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function interpreterTrusted(interpreter, want) {
+  let real;
+  try {
+    real = fs3.realpathSync(interpreter);
+  } catch {
+    return false;
+  }
+  const configs = [path3.join(path3.dirname(interpreter), "pyvenv.cfg"), path3.join(path3.dirname(path3.dirname(interpreter)), "pyvenv.cfg")];
+  return onlyOurs(interpreter) && chainSafe(interpreter) && chainSafe(real) && configs.every((config) => !lexists(config) || onlyOurs(config)) && hashMatches(interpreter, want);
+}
+function onlyOurs(file) {
+  try {
+    const found = fs3.statSync(file);
+    return (found.uid === process.getuid?.() || found.uid === 0) && (found.mode & 18) === 0;
+  } catch {
+    return false;
+  }
+}
+function lookupInstalled(home) {
+  const folder = path3.join(home, "agent-hooks");
+  const interpreter = recordedInterpreter(folder);
+  return !!interpreter && fs3.existsSync(path3.join(folder, LOOKUP_FILE)) && [folder, path3.join(folder, LOOKUP_FILE), path3.join(folder, RECORD_FILE3)].every(onlyOurs) && chainSafe(path3.join(folder, LOOKUP_FILE)) && interpreterTrusted(interpreter, recordedHash(folder, interpreter));
+}
+function runLookup(home, args) {
+  const folder = path3.join(home, "agent-hooks");
+  if (!lookupInstalled(home))
+    return null;
+  try {
+    const out = execFileSync(recordedInterpreter(folder), ["-I", "-S", path3.join(folder, LOOKUP_FILE), ...args], {
+      encoding: "utf8",
+      timeout: LOOKUP_TIMEOUT_MS,
+      stdio: ["ignore", "pipe", "ignore"],
+      env: { PATH: "/usr/bin:/bin" }
+    });
+    return JSON.parse(out.trim().split("\n").pop() || "null");
+  } catch {
+    return null;
+  }
+}
+var LOOKUP_TIMEOUT_MS, RECORD_FILE3, LOOKUP_FILE, HASHES_KEY, MAX_HASH_BYTES, hashed;
+var init_runner_lookup = __esm({
+  "../../plugins/blackbox/sdk/typescript/dist/platform/runner_lookup.js"() {
+    "use strict";
+    LOOKUP_TIMEOUT_MS = 2e3;
+    RECORD_FILE3 = "judge-here.json";
+    LOOKUP_FILE = "dashboard_lookup.py";
+    HASHES_KEY = "interpreter_hashes";
+    MAX_HASH_BYTES = 256 * 1024 * 1024;
+    hashed = /* @__PURE__ */ new Map();
+  }
+});
+
 // ../../plugins/blackbox/sdk/typescript/dist/platform/linux.js
 var linux_exports = {};
 __export(linux_exports, {
@@ -21,11 +137,12 @@ __export(linux_exports, {
   MAX_TABLE_BYTES: () => MAX_TABLE_BYTES,
   PROC_ROOT: () => PROC_ROOT,
   listenerInodes: () => listenerInodes,
+  listeningMarks: () => listeningMarks,
   listeningOwner: () => listeningOwner,
   startTicks: () => startTicks,
   startedAt: () => startedAt
 });
-import * as fs3 from "node:fs";
+import * as fs4 from "node:fs";
 function listenerInodes(table, port) {
   const inodes = /* @__PURE__ */ new Set();
   for (const line of table.split("\n").slice(1)) {
@@ -42,9 +159,9 @@ function listenerInodes(table, port) {
 }
 function readBounded(path6) {
   try {
-    if (fs3.statSync(path6).size > MAX_TABLE_BYTES)
+    if (fs4.statSync(path6).size > MAX_TABLE_BYTES)
       return null;
-    const text2 = fs3.readFileSync(path6, "latin1");
+    const text2 = fs4.readFileSync(path6, "latin1");
     return text2.length > MAX_TABLE_BYTES ? null : text2;
   } catch {
     return null;
@@ -65,20 +182,20 @@ function listeningOwner(port, root = PROC_ROOT) {
   const owners = /* @__PURE__ */ new Set();
   let entries;
   try {
-    entries = fs3.readdirSync(root).filter((name) => /^\d+$/.test(name)).slice(0, MAX_PROCESSES);
+    entries = fs4.readdirSync(root).filter((name) => /^\d+$/.test(name)).slice(0, MAX_PROCESSES);
   } catch {
     return null;
   }
   for (const pid of entries) {
     let fds;
     try {
-      fds = fs3.readdirSync(`${root}/${pid}/fd`);
+      fds = fs4.readdirSync(`${root}/${pid}/fd`);
     } catch {
       continue;
     }
     for (const fd of fds) {
       try {
-        if (wanted.has(fs3.readlinkSync(`${root}/${pid}/fd/${fd}`)))
+        if (wanted.has(fs4.readlinkSync(`${root}/${pid}/fd/${fd}`)))
           owners.add(Number(pid));
       } catch {
       }
@@ -88,7 +205,7 @@ function listeningOwner(port, root = PROC_ROOT) {
 }
 function startTicks(pid, root = PROC_ROOT) {
   try {
-    const stat = fs3.readFileSync(`${root}/${pid}/stat`, "latin1");
+    const stat = fs4.readFileSync(`${root}/${pid}/stat`, "latin1");
     const ticks = Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[19]);
     return Number.isInteger(ticks) ? ticks : null;
   } catch {
@@ -98,16 +215,25 @@ function startTicks(pid, root = PROC_ROOT) {
 function startedAt(pid, root = PROC_ROOT, ticksPerSecond = 100) {
   const ticks = startTicks(pid, root);
   try {
-    const boot = Number(/^btime (\d+)$/m.exec(fs3.readFileSync(`${root}/stat`, "latin1"))?.[1]);
+    const boot = Number(/^btime (\d+)$/m.exec(fs4.readFileSync(`${root}/stat`, "latin1"))?.[1]);
     return ticks !== null && Number.isFinite(boot) && boot > 0 ? boot + ticks / ticksPerSecond : null;
   } catch {
     return null;
   }
 }
+function listeningMarks(port, home) {
+  const answer = runLookup(home, ["--marks", String(port)]);
+  const marks = answer?.marks;
+  if (!Array.isArray(marks))
+    return null;
+  const whole = marks.every((mark) => Array.isArray(mark) && mark.length === 3 && mark.every((part) => Number.isSafeInteger(part)));
+  return whole ? marks : null;
+}
 var PROC_ROOT, MAX_PROCESSES, MAX_TABLE_BYTES, LISTEN, LOOPBACK_OR_ANY;
 var init_linux = __esm({
   "../../plugins/blackbox/sdk/typescript/dist/platform/linux.js"() {
     "use strict";
+    init_runner_lookup();
     PROC_ROOT = "/proc";
     MAX_PROCESSES = 4096;
     MAX_TABLE_BYTES = 8 * 1024 * 1024;
@@ -126,125 +252,17 @@ var init_linux = __esm({
 // ../../plugins/blackbox/sdk/typescript/dist/platform/macos.js
 var macos_exports = {};
 __export(macos_exports, {
-  LOOKUP_TIMEOUT_MS: () => LOOKUP_TIMEOUT_MS,
   listenerOf: () => listenerOf,
   lookupInstalled: () => lookupInstalled
 });
-import { execFileSync } from "node:child_process";
-import { createHash as createHash5 } from "node:crypto";
-import * as fs4 from "node:fs";
-import * as path3 from "node:path";
-function readRecord2(folder) {
-  try {
-    const record = JSON.parse(fs4.readFileSync(path3.join(folder, RECORD_FILE3), "utf8"));
-    return record && typeof record === "object" ? record : {};
-  } catch {
-    return {};
-  }
-}
-function recordedInterpreter(folder) {
-  const listed = readRecord2(folder).interpreters;
-  return (Array.isArray(listed) ? listed : []).find((each) => typeof each === "string" && path3.isAbsolute(each)) ?? "";
-}
-function recordedHash(folder, interpreter) {
-  const found = readRecord2(folder)[HASHES_KEY];
-  const digest = found && typeof found === "object" ? found[interpreter] : void 0;
-  return typeof digest === "string" ? digest : "";
-}
-function hashMatches(interpreter, want) {
-  if (!want)
-    return false;
-  try {
-    const real = fs4.realpathSync(interpreter);
-    const found = fs4.statSync(real, { bigint: true });
-    if (Number(found.size) > MAX_HASH_BYTES)
-      return false;
-    const identity = `${found.ino}:${found.size}:${found.ctimeNs}:${found.mtimeNs}`;
-    const last = hashed.get(real);
-    const digest = last?.identity === identity ? last.digest : createHash5("sha256").update(fs4.readFileSync(real)).digest("hex");
-    hashed.set(real, { identity, digest });
-    return digest === want;
-  } catch {
-    return false;
-  }
-}
-function safeFolder(folder) {
-  try {
-    const found = fs4.statSync(folder);
-    const owner = found.uid === process.getuid?.() || found.uid === 0;
-    return owner && ((found.mode & 18) === 0 || found.uid === 0 && (found.mode & 512) !== 0);
-  } catch {
-    return false;
-  }
-}
-function chainSafe(file) {
-  for (let folder = path3.dirname(path3.resolve(file)); ; folder = path3.dirname(folder)) {
-    if (!safeFolder(folder))
-      return false;
-    if (path3.dirname(folder) === folder)
-      return true;
-  }
-}
-function lexists(file) {
-  try {
-    fs4.lstatSync(file);
-    return true;
-  } catch {
-    return false;
-  }
-}
-function interpreterTrusted(interpreter, want) {
-  let real;
-  try {
-    real = fs4.realpathSync(interpreter);
-  } catch {
-    return false;
-  }
-  const configs = [path3.join(path3.dirname(interpreter), "pyvenv.cfg"), path3.join(path3.dirname(path3.dirname(interpreter)), "pyvenv.cfg")];
-  return onlyOurs(interpreter) && chainSafe(interpreter) && chainSafe(real) && configs.every((config) => !lexists(config) || onlyOurs(config)) && hashMatches(interpreter, want);
-}
-function onlyOurs(file) {
-  try {
-    const found = fs4.statSync(file);
-    return (found.uid === process.getuid?.() || found.uid === 0) && (found.mode & 18) === 0;
-  } catch {
-    return false;
-  }
-}
-function lookupInstalled(home) {
-  const folder = path3.join(home, "agent-hooks");
-  const interpreter = recordedInterpreter(folder);
-  return !!interpreter && fs4.existsSync(path3.join(folder, LOOKUP_FILE)) && [folder, path3.join(folder, LOOKUP_FILE), path3.join(folder, RECORD_FILE3)].every(onlyOurs) && chainSafe(path3.join(folder, LOOKUP_FILE)) && interpreterTrusted(interpreter, recordedHash(folder, interpreter));
-}
 function listenerOf(port, home) {
-  const folder = path3.join(home, "agent-hooks");
-  const interpreter = recordedInterpreter(folder);
-  const lookup2 = path3.join(folder, LOOKUP_FILE);
-  if (!lookupInstalled(home))
-    return null;
-  try {
-    const out = execFileSync(interpreter, ["-I", "-S", lookup2, String(port)], {
-      encoding: "utf8",
-      timeout: LOOKUP_TIMEOUT_MS,
-      stdio: ["ignore", "pipe", "ignore"],
-      env: { PATH: "/usr/bin:/bin" }
-    });
-    const answer = JSON.parse(out.trim().split("\n").pop() || "{}");
-    return Number.isInteger(answer?.pid) && Number.isInteger(answer?.start) ? { pid: answer.pid, start: answer.start } : null;
-  } catch {
-    return null;
-  }
+  const answer = runLookup(home, [String(port)]);
+  return Number.isInteger(answer?.pid) && Number.isInteger(answer?.start) ? { pid: answer.pid, start: answer.start } : null;
 }
-var LOOKUP_TIMEOUT_MS, RECORD_FILE3, LOOKUP_FILE, HASHES_KEY, MAX_HASH_BYTES, hashed;
 var init_macos = __esm({
   "../../plugins/blackbox/sdk/typescript/dist/platform/macos.js"() {
     "use strict";
-    LOOKUP_TIMEOUT_MS = 2e3;
-    RECORD_FILE3 = "judge-here.json";
-    LOOKUP_FILE = "dashboard_lookup.py";
-    HASHES_KEY = "interpreter_hashes";
-    MAX_HASH_BYTES = 256 * 1024 * 1024;
-    hashed = /* @__PURE__ */ new Map();
+    init_runner_lookup();
   }
 });
 
@@ -4374,12 +4392,29 @@ function alive(pid) {
 function homesFor(home, env) {
   return home ? [home] : [homeFrom(void 0, env), ...expectedHomes(env)].filter((each) => !!each);
 }
+function listenersOf(marks) {
+  if (!Array.isArray(marks) || marks.length === 0)
+    return null;
+  const keys = /* @__PURE__ */ new Set();
+  for (const mark of marks) {
+    if (!Number.isSafeInteger(mark?.inode) || !Number.isSafeInteger(mark?.cookie))
+      return null;
+    keys.add(`${mark.inode}:${mark.cookie}`);
+  }
+  return keys.size === marks.length ? keys : null;
+}
 function dashboardRecord(home, port) {
   try {
     const row = JSON.parse(fs5.readFileSync(path4.join(home, "agent-hooks", DASHBOARD_RECORD), "utf8").slice(0, 4096));
     if (row?.port !== port || !Number.isInteger(row?.pid))
       return null;
-    return { home, pid: row.pid, engineStart: null, dashboardStart: Number.isInteger(row.start) ? row.start : null };
+    return {
+      home,
+      pid: row.pid,
+      engineStart: null,
+      dashboardStart: Number.isInteger(row.start) ? row.start : null,
+      listeners: listenersOf(row.listeners)
+    };
   } catch {
     return null;
   }
@@ -4389,8 +4424,11 @@ function recordFor(port, home, env) {
   for (const candidate of homes) {
     try {
       const record = readRecord(candidate);
-      if (record.port === port)
-        return { home: candidate, pid: record.pid, engineStart: record.startedAt, dashboardStart: null };
+      if (record.port !== port)
+        continue;
+      const dashboard = dashboardRecord(candidate, port);
+      const listeners = dashboard !== null && dashboard.pid === record.pid ? dashboard.listeners : null;
+      return { home: candidate, pid: record.pid, engineStart: record.startedAt, dashboardStart: null, listeners };
     } catch {
     }
   }
@@ -4434,10 +4472,19 @@ function proveOnMac(port, record, now) {
     kept.set(key, { pid: record.pid, start, at: now() });
   return proof;
 }
+function byMarks(recorded, seen) {
+  if (seen === null || seen.length === 0)
+    return "could-not-tell";
+  const keys = new Set(seen.map(([inode, cookie]) => `${inode}:${cookie}`));
+  const same = keys.size === recorded.size && [...keys].every((key) => recorded.has(key));
+  return same && seen.every(([, , uid]) => uid === process.getuid?.()) ? "proven" : "not-ours";
+}
 function proveOnLinux(port, record, root) {
   const linux = osCode.linux;
   if (linux === void 0)
     return "could-not-tell";
+  if (record.listeners !== null)
+    return byMarks(record.listeners, linux.listeningMarks(port, record.home));
   const owner = linux.listeningOwner(port, root);
   if (owner === null)
     return "could-not-tell";
