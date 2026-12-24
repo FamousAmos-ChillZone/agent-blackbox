@@ -387,8 +387,11 @@ def run(client, cfg, args):
     except _RulesNotReady as why:
         return _rules_not_ready(progress, args, why)
     except DkgError as exc:
-        # Detailed peer/endpoint errors stay in the DKG log; the node's own reason for a failed job is kept.
-        progress.record("failed", "snapshot-recovery-unavailable", error=str(exc))
+        # Detailed peer/endpoint errors stay in the DKG log; the node's own reason for a failed job is kept, and how
+        # far it got ("N/M committed": the job's reply has no counts while it runs), so status shows the progress.
+        counted = state.committed_of(str(exc))
+        progress.record("failed", "snapshot-recovery-unavailable", error=str(exc),
+                        result={"committed": counted[0], "assets": counted[1]} if counted else None)
         if str(exc).startswith("SNAPSHOT_RECOVERY_FAILED"):
             state.note_snapshot_job(str(exc).partition(": ")[2] or "SNAPSHOT_RECOVERY_FAILED")
         print(f"Snapshot sync unavailable: {exc}")
