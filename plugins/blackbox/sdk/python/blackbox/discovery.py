@@ -29,6 +29,8 @@ from . import errors
 RECORD_FILE = "engine.json"
 KEY_FILE = "dashboard-change.key"
 HOME_ENV, PORT_ENV, HERMES_HOME_ENV = "BLACKBOX_HOME", "BLACKBOX_PORT", "HERMES_HOME"
+#: The folder a Hermes root keeps its named profiles in: a profile runs with ``HERMES_HOME=<root>/profiles/<name>``.
+PROFILES_FOLDER = "profiles"
 #: Whether this system can tell an owner-only key file (POSIX modes and owners). Not on Windows: owner access is
 #: then not supported, and the client says so (``owner_unavailable``) instead of trusting a file it can not judge.
 KEY_PERMISSIONS_CHECKABLE = os.name != "nt"
@@ -85,10 +87,14 @@ def read_record(home: Path) -> EngineRecord:
 
 def expected_homes(environ: Mapping[str, str] = os.environ) -> list[Path]:
     """The homes an owner client believes when it found the engine by asking the port (J14): the engine home of
-    the Hermes home in use, ``<HERMES_HOME>/blackbox``, by default ``~/.hermes/blackbox``. A listener naming any
+    the Hermes root in use, ``<root>/blackbox``, by default ``~/.hermes/blackbox``. The root is ``HERMES_HOME``,
+    or for a named profile (``HERMES_HOME=<root>/profiles/<name>``) the root it belongs to: every profile shares
+    the root's one engine, as the plugin keeps it (Hermes' ``get_default_hermes_root``). A listener naming any
     other home could be a program that set up a home and a key of its own; give ``home=`` to use one."""
     hermes = environ.get(HERMES_HOME_ENV, "").strip()
     base = Path(hermes).expanduser() if hermes else Path.home() / ".hermes"   # health: allow HX001 -- the standalone client can not import hermes_constants; HERMES_HOME wins when set
+    if base.parent.name == PROFILES_FOLDER:
+        base = base.parent.parent
     return [base / "blackbox"]
 
 
@@ -118,6 +124,7 @@ __all__ = [
     "KEY_FILE",
     "KEY_PERMISSIONS_CHECKABLE",
     "NOT_SUPPORTED",
+    "PROFILES_FOLDER",
     "RECORD_FILE",
     "EngineRecord",
     "expected_homes",

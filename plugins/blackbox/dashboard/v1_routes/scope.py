@@ -28,13 +28,13 @@ from __future__ import annotations
 
 import logging
 import re
-import secrets
 import time
 import threading
 from dataclasses import dataclass, replace
 from typing import Any, Optional
 
 from ... import agent_hooks, audit, engine
+from ...kernel import secret_compare
 from ..session_gate import asker_of
 
 OWNER, AGENT, UNIDENTIFIED, VIEWER = (engine.contract.OWNER, engine.contract.AGENT, engine.contract.UNIDENTIFIED,
@@ -114,10 +114,9 @@ def _record_escalation(event: str, identifier: str, title: str, *, pid: int, cli
 
 
 def _presents(request: Any, expected: str) -> bool:
-    """Whether *request*'s token header is *expected* (constant time; compared as UTF-8 bytes, as the browser
-    boundary compares: ``compare_digest`` refuses a str outside ASCII)."""
+    """Whether *request*'s token header is *expected* (``kernel.secret_compare``: constant time, as bytes)."""
     presented = request.headers.get(TOKEN_HEADER, "")
-    return bool(presented and expected) and secrets.compare_digest(presented.encode("utf-8"), expected.encode("utf-8"))
+    return bool(presented) and secret_compare.same_secret(presented, expected)
 
 
 def presents_viewer_key(request: Any, change_token: str) -> bool:

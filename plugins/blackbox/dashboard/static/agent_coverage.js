@@ -46,14 +46,7 @@
   }
 
   /** The v1 client's agents namespace (AgentAttachCoverage, AgentProtectAll, Agent): imported once, on first use. */
-  var agentsPromise = null;
-  function agents() {
-    if (!agentsPromise) {
-      agentsPromise = import("/v1-client.js").then(function (client) { return client.engine().agents; })
-        .catch(function (failure) { agentsPromise = null; throw failure; });   // tried again on the next read
-    }
-    return agentsPromise;
-  }
+  function agents() { return window.blackboxV1().then(function (engine) { return engine.agents; }); }   // /v1-loader.js
 
   // The v1 Agent whose kind and folder are the coverage row's, through every page of the list (null: none).
   function findAgent(page, agent) {

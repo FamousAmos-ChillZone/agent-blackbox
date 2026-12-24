@@ -400,3 +400,18 @@ def test_an_uninstall_needs_no_key_folder(home, monkeypatch):
     monkeypatch.setattr(system_helper, "account_key_folder", None)   # an OS without the reader yet (Linux, for now)
     dialog = Dialog()
     assert _run("uninstall", dialog=dialog)[0] == 0 and dialog.calls
+
+
+def test_a_manifest_with_no_helper_for_this_machine_is_a_refusal_with_its_row(home, monkeypatch):
+    """Review FOLLOW: ``root_ticket.release()`` raises when the release manifest names no helper for this machine;
+    outside the refusal chain the run ended in a traceback and left no row, though every request leaves one."""
+    rows = _audit(monkeypatch)
+    _issue("install")
+
+    def no_helper():
+        raise ValueError("the release manifest names no helper for blackbox-netd-plan9-mips")
+    monkeypatch.setattr(elevate.root_ticket, "release", no_helper)
+    dialog = Dialog()
+    code, said = _run(dialog=dialog)
+    assert code == elevate.REFUSED and not dialog.calls and "names no helper" in said
+    assert [row["event"] for row in rows] == ["refused"] and "names no helper" in rows[0]["reason"]

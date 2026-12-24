@@ -40,7 +40,7 @@ BLOCKS = ["function $(", "function esc(", "function num(", "function asList(", "
           "function findingTime(", "function profileOf(", "function agentName(", "function fwLabel(",
           "var FINDINGS_PAGE", "var findingsRequestGeneration", "var findingsCache", "var sandboxLocal", "var findingsSort",
           "var threatAlertsEnabled", "var knownFindingKeys", "var knownFindingOrder", "var MAX_KNOWN_FINDINGS",
-          "var unreadThreatCount", "var findingsRendered", "var v1Promise", "function v1(",
+          "var unreadThreatCount", "var findingsRendered", "function v1(",
           "var findingsMoreBtn", "if (findingsMoreBtn) findingsMoreBtn.addEventListener(",
           "function findingDisplayKey(", "function findingRepresentativeRank(", "function dedupeFindings(",
           "function findingNotificationKey(", "function processThreatNotifications(", "function sortedFindings(",

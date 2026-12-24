@@ -1,10 +1,10 @@
 """Network Shield's setting: on or off, which protections, which public lists, and the lists the
 operator keeps (allow, block, and the hosts an AI agent may reach under lockdown).
 
-Founder direction (Amos, 2026-11-20): Network Shield is the second shield, switched on in the
+Product decision (2026-11-20): Network Shield is the second shield, switched on in the
 app like Trader Shield. Off (the default) it watches nothing and blocks nothing.
 
-What runs where (Amos, 2026-11-21): agent network lockdown and the block list run in Blackbox's
+What runs where (product decision, 2026-11-21): agent network lockdown and the block list run in Blackbox's
 own guard, so they always work. DNS Shield, the Threat Firewall, cutting connections and SSH
 lockdown are decided here too, and applied by the system protection helper (:mod:`.helper`) — a
 small root daemon Blackbox's installer offers (or a companion app installs); without it they say

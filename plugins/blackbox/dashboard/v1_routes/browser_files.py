@@ -19,6 +19,8 @@ from typing import Any
 #: The committed browser build of the TypeScript client, and the page's module.
 DIST = Path(__file__).resolve().parents[2] / "sdk" / "typescript" / "dist"
 PAGE_MODULE = Path(__file__).resolve().parents[1] / "static" / "v1_client.js"
+#: The one classic loader of that module every page and script uses (``/v1-loader.js``: kept, loaded again after a failure).
+PAGE_LOADER = PAGE_MODULE.with_name("v1_loader.js")
 #: ``dist/core.js`` and every file it imports (``@umanitek/blackbox/core``).
 #: A file the contract generator writes sits in ``generated/``, named with that folder: the list is matched whole.
 CORE_FILES = ("core.js", "errors.js", "events.js", "generated/decode.js", "generated/models.js", "namespaces.js",
@@ -40,5 +42,10 @@ def register(app: Any) -> None:
     app.add_api_route("/sdk/core/{name:path}", core_file, methods=["GET"], include_in_schema=False)
     app.add_api_route("/v1-client.js", page_module, methods=["GET"], include_in_schema=False)
 
+    def page_loader() -> Any:   # the one classic loader every page and script loads the v1 client through
+        return FileResponse(str(PAGE_LOADER), media_type="application/javascript", headers=NO_CACHE)
 
-__all__ = ["CORE_FILES", "DIST", "PAGE_MODULE", "register"]
+    app.add_api_route("/v1-loader.js", page_loader, methods=["GET"], include_in_schema=False)
+
+
+__all__ = ["CORE_FILES", "DIST", "PAGE_LOADER", "PAGE_MODULE", "register"]

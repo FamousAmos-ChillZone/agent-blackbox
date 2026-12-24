@@ -38,14 +38,7 @@
   }
   function profileHref(row) { return V.href("profile", { agent: row.agent, home: row.home }); }
   /** The v1 client's agents namespace (AgentProfile list, AgentProfileDetail): imported once, on the first page drawn. */
-  var agentsPromise = null;
-  function agents() {
-    if (!agentsPromise) {
-      agentsPromise = import("/v1-client.js").then(function (client) { return client.engine().agents; })
-        .catch(function (error) { agentsPromise = null; throw error; });   // tried again on the next page drawn
-    }
-    return agentsPromise;
-  }
+  function agents() { return window.blackboxV1().then(function (engine) { return engine.agents; }); }   // /v1-loader.js
   function profileRows() {
     return agents().then(function (api) { return api.profiles(); }).then(function (page) { return list(obj(page).items).map(obj); });
   }

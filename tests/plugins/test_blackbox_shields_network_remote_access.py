@@ -262,9 +262,9 @@ def test_remote_control_apps_and_tunnels_are_recognised_by_the_program():
 
 
 def test_tailscale_status_names_each_machine():
-    names_by_ip = names.parse_tailscale('{"Self": {"HostName": "Amos Mac 64", "TailscaleIPs": ["100.64.0.9"]},'
+    names_by_ip = names.parse_tailscale('{"Self": {"HostName": "Alex Mac 64", "TailscaleIPs": ["100.64.0.9"]},'
                                         ' "Peer": {"k": {"HostName": "Main Mac", "TailscaleIPs": ["100.101.102.103", "fd7a::1"]}}}')
-    assert names_by_ip == {"100.64.0.9": "Amos Mac 64", "100.101.102.103": "Main Mac", "fd7a::1": "Main Mac"}
+    assert names_by_ip == {"100.64.0.9": "Alex Mac 64", "100.101.102.103": "Main Mac", "fd7a::1": "Main Mac"}
     assert names.parse_tailscale("not json") == {}
 
 

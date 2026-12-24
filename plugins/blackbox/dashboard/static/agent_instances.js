@@ -184,16 +184,9 @@
     root.hidden = false;
   }
 
-  /** The v1 client's agents namespace (AgentInstance pages): imported once, on the first poll or page that asks
-      (agent_pages.js reads it as BlackboxAgentViews.agents()). */
-  var agentsPromise = null;
-  function agents() {
-    if (!agentsPromise) {
-      agentsPromise = import("/v1-client.js").then(function (client) { return client.engine().agents; })
-        .catch(function (error) { agentsPromise = null; throw error; });   // tried again on the next poll or page
-    }
-    return agentsPromise;
-  }
+  /** The v1 client's agents namespace (AgentInstance pages), through the page's one loader (/v1-loader.js: loaded on
+      first use, again after a failure; agent_pages.js reads it as BlackboxAgentViews.agents()). */
+  function agents() { return window.blackboxV1().then(function (engine) { return engine.agents; }); }
 
   function mount() {
     var root = document.getElementById("agent-instances-root");

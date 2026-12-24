@@ -8,7 +8,14 @@ const STATIC = new URL("../../plugins/blackbox/dashboard/static/", import.meta.u
 const CORE = new URL("../../plugins/blackbox/sdk/typescript/dist/", import.meta.url);
 const SERVED = { "/permission-card-v1.js": new URL("permission_card_v1.js", STATIC), "/v1-client.js": new URL("v1_client.js", STATIC) };
 
+// BB_V1_CLIENT_FAILS=N: the first N loads of the v1 client fail (a network hiccup, the engine restarting).
+let clientFailures = Number(process.env.BB_V1_CLIENT_FAILS || 0);
+
 export async function resolve(specifier, context, next) {
+  if (specifier === "/v1-client.js" && clientFailures > 0) {
+    clientFailures -= 1;
+    return { url: `data:text/javascript,throw new Error("the v1 client did not load ${clientFailures}")`, shortCircuit: true, format: "module" };
+  }
   if (SERVED[specifier]) return { url: SERVED[specifier].href, shortCircuit: true, format: "module" };
   if (specifier.startsWith("/sdk/core/")) return { url: new URL(specifier.slice("/sdk/core/".length), CORE).href, shortCircuit: true, format: "module" };
   return next(specifier, context);

@@ -170,7 +170,7 @@ def events_payload(shield_id: str, settings: Callable[[], Any]) -> list[Any] | N
     """*shield_id*'s events report as served, sanitised once; None when no shield has that id. *settings* reads the
     Blackbox settings (the app's ``engine.Wiring.config``).
 
-    In sandbox mode the Playground's tests are events too (Amos, 2026-10-27): the same report
+    In sandbox mode the Playground's tests are events too (product decision, 2026-10-27): the same report
     read from the sandbox's own logs, each marked ``"sandbox": true``, merged newest first —
     the real logs are never mixed with them anywhere but on this page."""
     shield = shields.get(shield_id)

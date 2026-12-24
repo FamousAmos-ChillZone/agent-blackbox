@@ -8,7 +8,7 @@ it works again; history is kept for the days the person set; by default NO promp
 Blackbox file; with recording on (a choice that waits for the person's confirmation) the redacted
 text is kept in the instance timeline only, served only with the session token, absent again when
 recording is off, deletable at once, exportable — and never part of a finding or the audit log.
-Amos, 2026-11-22 (prompt text: off by default; a person or organisation may turn it on).
+Product decision, 2026-11-22 (prompt text: off by default; a person or organisation may turn it on).
 """
 
 from __future__ import annotations

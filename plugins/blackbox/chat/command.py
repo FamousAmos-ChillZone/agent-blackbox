@@ -63,9 +63,11 @@ you, like every agent, hold none: do not call it. Use, in this order:
   newest findings and the protected agents. It is your ONLY source for findings and activity;
 - `hermes blackbox status` — the mode and whether the threat-graph node answers;
 - `hermes blackbox sync` — force a ruleset refresh from the DKG node first;
-- `ruleset.json` under `$BLACKBOX_HOME` (usually `~/.hermes/blackbox/`): the synced threats by category,
-  the local graph. Look up a package, domain or identifier there; never print a whole category.
-Blackbox's findings and activity logs are closed to every agent, you included: never read them. When a
+- `hermes blackbox lookup <value>` — what the threat graph says about ONE package, domain or address (listed or
+  not, in which graph, how severe). Ask about the values the question names, one at a time; the engine limits how
+  many you may ask, and "could not tell" means it could not answer, never "not listed".
+Blackbox's findings and activity logs and its rule map are closed to every agent, you included: never
+read them. When a
 question needs more findings or activity than the state block shows, say so and point the person to the
 dashboard's Findings and Activity pages (http://127.0.0.1:9700).
 Count protected agents EXACTLY from the state block; never estimate from generic Hermes status or sessions,
@@ -77,8 +79,8 @@ and never count other nodes that reported into the community graph as agents con
   that explicitly rather than claiming the graph is empty.
 - Quote real numbers and identifiers from what you read; don't paraphrase or
   invent entries.
-- Before naming any threat, read it from `ruleset.json` or the state block in the
-  current turn. If the lookup fails, say the data is unavailable; never fill
+- Before naming any threat, look it up with `hermes blackbox lookup` or read it from the state block in
+  the current turn. If the lookup fails, say the data is unavailable; never fill
   the gap with remembered, illustrative, or example indicators.
 """
 

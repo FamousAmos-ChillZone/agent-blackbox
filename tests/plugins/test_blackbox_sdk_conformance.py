@@ -17,6 +17,9 @@ Contracts:
   connected (every connection is proven first, J13); the raw key never goes on the wire (a derived bearer);
 - ``check()`` blocks when a reached engine gives no verdict, and fails open when the engine is gone;
 - ``connect()`` never throws because the engine is down (DEC-PENDING-6c963e): the client says it is not running;
+  nor while it is starting (its first health answers 503 ``engine_starting``): the next call connects;
+- ``connect()`` without a usable owner key (here: a key file others can read) still gives a ``Client``, its scope
+  "agent": an owner call raises ``NotAuthorized`` saying why, never a missing attribute; an agent's calls still go;
 - a change sent again with its Idempotency-Key is applied once and answers its first outcome (replayed); the
   same key with another change is refused (IdempotencyKeyReused); a new key applies anew;
 - a job is followed to its end with each new state (jobs.wait / jobs.watch, a backoff between reads): done is
@@ -113,6 +116,16 @@ def _unidentified(fake):
 
 def _down(fake):
     fake.stop()
+
+
+def _starting(fake):
+    """The engine's start window: its first health answers 503 ``engine_starting`` (it has not taken its port yet)."""
+    fake.fail_next("health.get", times=1, status=503, retry_after=1, code="engine_starting")
+
+
+def _key_others_can_read(engine):
+    """The home's key file is readable by others, so no client may use it (it never reads such a key)."""
+    (Path(engine.home) / "dashboard-change.key").chmod(0o644)
 
 
 def _fail_reads_and_a_check(fake):
@@ -219,7 +232,8 @@ SETUP: dict[str, Callable] = {
     "agent_guard_sends_the_command": lambda fake: None,
     "agent_guard_ask_allowed": _ask("allowed"), "agent_guard_ask_denied": _ask("denied"),
     "agent_fail_open_and_closed": lambda fake: None, "agent_bad_names": lambda fake: None,
-    "connect_while_down": _down, "reads_retried_checks_never": _fail_reads_and_a_check,
+    "connect_while_down": _down, "connect_while_starting": _starting,
+    "owner_calls_without_a_usable_key": _key_others_can_read, "reads_retried_checks_never": _fail_reads_and_a_check,
     "reads_wait_as_the_engine_asks": _engine_asks_to_wait, "requests_name_the_client": lambda fake: None,
     "change_sent_again_applies_once": lambda fake: None, "jobs_followed_to_their_end": _jobs,
     "events_resume": _emit("f-1", "f-2", "f-3"), "events_gap_after_trim": _trimmed,
@@ -411,6 +425,21 @@ def _py_connect_while_down(fake, _pause):
         bb.findings.recent()
 
 
+def _py_connect_while_starting(fake, _pause):
+    bb = blackbox.connect(home=fake.home)   # the engine answers "starting": a client anyway, not yet running
+    assert isinstance(bb, blackbox.Client) and bb.running is False
+    assert bb.findings.recent().items == ()   # the next call connects
+    assert bb.running is True and bb.scope == "owner"
+
+
+def _py_owner_calls_without_a_usable_key(fake, _pause):
+    bb = blackbox.connect(home=fake.home)   # a plain connect(): the owner's program, but no key it may use
+    assert isinstance(bb, blackbox.Client) and bb.scope == "agent" and bb.running
+    with pytest.raises(errors.NotAuthorized, match="no owner key this program may use"):
+        bb.settings.get()
+    assert bb.check("bash", {"command": "ls"}).checked   # what an agent may do still goes to the engine
+
+
 def _py_reads_retried(fake, _pause):
     bb = blackbox.connect(home=fake.home, retry_backoff=0.0)
     assert bb.findings.recent().items == ()
@@ -558,7 +587,9 @@ PYTHON: dict[str, Callable] = {
     "agent_guard_sends_the_command": _py_agent_guard_command,
     "agent_guard_ask_allowed": _py_agent_ask(True), "agent_guard_ask_denied": _py_agent_ask(False),
     "agent_fail_open_and_closed": _py_agent_fail_modes, "agent_bad_names": _py_agent_bad_names,
-    "connect_while_down": _py_connect_while_down, "reads_retried_checks_never": _py_reads_retried,
+    "connect_while_down": _py_connect_while_down, "connect_while_starting": _py_connect_while_starting,
+    "owner_calls_without_a_usable_key": _py_owner_calls_without_a_usable_key,
+    "reads_retried_checks_never": _py_reads_retried,
     "reads_wait_as_the_engine_asks": _py_reads_wait, "requests_name_the_client": _py_names_the_client,
     "change_sent_again_applies_once": _py_change_once, "jobs_followed_to_their_end": _py_jobs,
     "events_resume": _py_events_resume, "events_gap_after_trim": _py_events_gap(["e4", "e5", "e6"]),
@@ -650,7 +681,7 @@ class RealEngine:
         self.calls: list[tuple[str, str]] = []     # (operation, "") per request, as the fake records them
         self.checked: list[dict] = []              # what each check asked the guard (a stand-in verdict records it)
         self.clients: list[str] = []               # each request's Blackbox-Client header, as the fakes record it
-        self._failures: dict[str, list] = {}       # operation -> [times left, status, retry_after] (fail_next)
+        self._failures: dict[str, list] = {}       # operation -> [times left, status, retry_after, code] (fail_next)
         self._impostor = None
 
     def patch(self, target: object, name: str, value: object) -> None:
@@ -681,7 +712,7 @@ class RealEngine:
             if failing and failing[0] > 0:   # fail_next: the engine's own envelope, as an engine that can not now
                 failing[0] -= 1
                 from starlette.responses import JSONResponse
-                code = "rate_limited" if failing[1] == 429 else "engine_unavailable"
+                code = failing[3] or ("rate_limited" if failing[1] == 429 else "engine_unavailable")
                 wait = {"Retry-After": str(failing[2])} if failing[2] is not None else {}
                 return JSONResponse({"error": {"code": code, "message": "not now", "retryable": True}},
                                     status_code=failing[1], headers=wait)
@@ -696,10 +727,10 @@ class RealEngine:
     def stop(self) -> None:
         self._served.stop()
 
-    def fail_next(self, operation: str, *, times: int = 1, status: int = 503, retry_after=None) -> None:
+    def fail_next(self, operation: str, *, times: int = 1, status: int = 503, retry_after=None, code=None) -> None:
         """As the fake's: the next *times* requests for *operation* answer *status* (with a Retry-After of
-        *retry_after* seconds when given) before any route runs."""
-        self._failures[operation] = [int(times), int(status), retry_after]
+        *retry_after* seconds when given, and the error *code* when given) before any route runs."""
+        self._failures[operation] = [int(times), int(status), retry_after, code]
 
     # The fakes' event controls, over the real log (kernel.event_log in this temp home).
     def emit(self, kind: str, ref: str = "", summary: str = "") -> None:
@@ -873,6 +904,8 @@ NOT_ON_THE_REAL_ENGINE = {
 #: Every other scenario: the real engine serves it.
 REAL_SCENARIOS = tuple(sorted(set(SETUP) - set(NOT_ON_THE_REAL_ENGINE)))
 REAL_SETUP: dict[str, Callable] = {"unproven": _real_unproven, "connect_while_down": lambda engine: engine.stop(),
+                                   "connect_while_starting": _starting,
+                                   "owner_calls_without_a_usable_key": _key_others_can_read,
                                    "held_approved": _real_person("approved"), "held_denied": _real_person("denied"),
                                    "agent_label": _real_label,
                                    "owner_reads": _real_owner_reads,

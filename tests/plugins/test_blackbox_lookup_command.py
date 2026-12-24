@@ -1,0 +1,59 @@
+"""``blackbox lookup <value>`` asks the engine's threat lookup about one value: the assistant's way to look a package,
+domain or address up now that the rule map is closed to agents (decided after the 1.10 review).
+
+Contracts:
+- it asks the engine (``threats.lookup``, through the bundled SDK: an agent's client when the program holds no owner
+  key, which the engine rate-limits) and says whether the value is listed, in which graph, how severe;
+- a value not listed is said as not listed; an engine that does not run, or a graph it could not ask, is could-not-tell
+  (exit 3), never "not listed"; too many lookups says when to try again (exit 4).
+"""
+
+from __future__ import annotations
+
+import argparse
+from types import SimpleNamespace
+
+import pytest
+from _blackbox_loader import load_blackbox
+
+cli = load_blackbox("cli")
+bundled_sdk = load_blackbox("kernel.bundled_sdk")
+
+
+def _run(monkeypatch, capsys, lookup=None, running=True) -> tuple[int, str]:
+    errors = bundled_sdk.client().errors
+    engine = SimpleNamespace(running=running, threats=SimpleNamespace(lookup=lookup))
+    fake_sdk = SimpleNamespace(connect=lambda **kwargs: engine, errors=errors)
+    monkeypatch.setattr(bundled_sdk, "client", lambda: fake_sdk)
+    parser = argparse.ArgumentParser()
+    cli.setup_cli(parser)
+    args = parser.parse_args(["lookup", "evil.example"])
+    code = args.func(args)
+    return code, capsys.readouterr().out
+
+
+def test_a_listed_value_is_named_with_its_graph_and_severity(monkeypatch, capsys):
+    match = SimpleNamespace(value="evil.example", found=True, tier="verified", category="ioc", severity="high", title="C2 server")
+    code, out = _run(monkeypatch, capsys, lookup=lambda value: match)
+    assert code == 0 and "evil.example" in out and "LISTED" in out and "verified" in out and "high" in out
+
+
+def test_a_value_not_listed_is_said_so(monkeypatch, capsys):
+    code, out = _run(monkeypatch, capsys, lookup=lambda value: SimpleNamespace(value=value, found=False, tier=None,
+                                                                                    category=None, severity=None, title=None))
+    assert code == 0 and "not listed" in out
+
+
+def test_no_engine_is_could_not_tell_never_not_listed(monkeypatch, capsys):
+    code, out = _run(monkeypatch, capsys, running=False)
+    assert code == 3 and "could not tell" in out and "not listed" not in out
+
+
+@pytest.mark.parametrize("error_name, code_wanted", [("RateLimited", 4), ("BlackboxError", 3)])
+def test_a_refused_or_failed_lookup_is_said_with_its_code(monkeypatch, capsys, error_name, code_wanted):
+    errors = bundled_sdk.client().errors
+
+    def refused(value):
+        raise getattr(errors, error_name)("too many lookups; try again in 7 s" if error_name == "RateLimited" else "graph down")
+    code, out = _run(monkeypatch, capsys, lookup=refused)
+    assert code == code_wanted and "not listed" not in out

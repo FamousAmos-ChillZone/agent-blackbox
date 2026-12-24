@@ -5,7 +5,7 @@ that agent's documented format; Blackbox's hook entries sit beside the user's ow
 exactly as they were when removed; a broken or missing dashboard never stops an agent (fail-open);
 every event lands in the agent's own audit log with a hashed session id, so Agent activity shows
 its sessions; the Agents list never says "connected" before an event has been seen.
-Amos, 2026-11-21: protect Claude Code, Codex, Cursor, Gemini, Copilot, Windsurf, Cline, OpenCode.
+Product decision, 2026-11-21: protect Claude Code, Codex, Cursor, Gemini, Copilot, Windsurf, Cline, OpenCode.
 """
 
 from __future__ import annotations

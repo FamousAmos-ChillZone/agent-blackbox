@@ -69,7 +69,7 @@ def test_an_errors_code_lists_every_code_the_engine_sends():
 
 def test_the_python_client_types_a_field_with_known_values_as_those_or_any_string():
     hints = typing.get_type_hints(client_models.Health)
-    assert hints["state"] == (typing.Literal["on", "degraded", "off"] | str)
+    assert hints["state"] == (typing.Literal["on", "degraded", "off", "starting"] | str)
     assert client_models.Health.from_json({"state": "a-state-a-newer-engine-sends"}).state == "a-state-a-newer-engine-sends"
 
 

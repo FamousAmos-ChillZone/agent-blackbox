@@ -12,6 +12,7 @@ Shield's own data faked (``_v1_network``). Contracts:
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -46,11 +47,11 @@ def _answers(v1) -> list:
     return answers + [["content.json", {}], ["attacks.json", {}]]
 
 
-def _render(tmp_path: Path, fixture: dict) -> dict:
+def _render(tmp_path: Path, fixture: dict, env: dict | None = None) -> dict:
     path = tmp_path / "fixture.json"
     path.write_text(json.dumps({"hosts": HOSTS, **fixture}), encoding="utf-8")
     done = subprocess.run([NODE, str(RENDER), str(PAGE), str(path)], capture_output=True, text=True, timeout=60,
-                          check=False)
+                          check=False, env={**os.environ, **(env or {})})
     assert done.returncode == 0, done.stderr[-2000:]
     drawn = json.loads(done.stdout)
     assert drawn["errors"] == [], drawn["errors"]
@@ -94,3 +95,12 @@ def test_each_button_sends_its_v1_change(tmp_path, monkeypatch, frozen, host, te
     drawn = _render(tmp_path, {"answers": _answers(v1), "clicks": [[host, text]]})
     assert drawn["posts"] == [[BASE + path, body]]
     assert not [url for url in drawn["gets"] if OLD_API in url]
+
+
+def test_a_v1_client_that_did_not_load_is_loaded_again_on_the_next_read(tmp_path, monkeypatch):
+    """Review FOLLOW: the page imported /v1-client.js once and kept the failed promise, so one failed load (the engine
+    restarting) left the Network Shield page dead until a reload. The next poll now loads the client again."""
+    v1 = network_v1(tmp_path, monkeypatch)
+    drawn = _render(tmp_path, {"answers": _answers(v1), "run_intervals": True}, env={"BB_V1_CLIENT_FAILS": "1"})
+    live = [url for url in drawn["gets"] if url.startswith(BASE)]
+    assert any(url.split("?")[0] == BASE + "/system" for url in live), drawn["gets"]

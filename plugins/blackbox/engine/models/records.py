@@ -48,9 +48,10 @@ ERROR_CODES = ("engine_unavailable", "engine_starting", "engine_identity_unprove
 @dataclass(frozen=True)
 class Health:
     """The engine's coarse health, readable by any local program: on, degraded or off, what it serves and
-    where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine)."""
+    where its home is. ``proof`` answers a ``nonce`` (the client's check that it is the recorded engine). A client
+    answers ``off`` itself when no engine answers, and ``starting`` while the engine is in its start window."""
 
-    state: str = one_of("on", "degraded", "off")
+    state: str = one_of("on", "degraded", "off", "starting")
     api: str = ""
     engine_version: str = ""
     home: str = ""

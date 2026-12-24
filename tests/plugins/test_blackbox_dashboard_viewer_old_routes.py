@@ -28,7 +28,7 @@ from tests.waiting import wait_until
 #: The old GETs the read-only view may read (the reviewed list; widening it is a reviewed change to this test).
 LISTED = {
     # the page's static files: the shell, its scripts, brand assets, fonts, the vendored graph bundle, help pages
-    "/", "/assets/{name}", "/fonts/{name}", "/vendor/{name}", "/browser-pair.js", "/v1-client.js", "/sdk/core/{name:path}",
+    "/", "/assets/{name}", "/fonts/{name}", "/vendor/{name}", "/browser-pair.js", "/v1-client.js", "/v1-loader.js", "/sdk/core/{name:path}",
     "/docs/errors/{code}", "/shields.js", "/playground.js", "/model-connect.js", "/agent-coverage.js",
     "/agent-instances.js", "/agent-pages.js", "/agent-profiles.js", "/approvals.js", "/notifications.js",
     "/notify-allow.js", "/protection.js", "/security.js", "/permission-card.js", "/permission-card-v1.js",

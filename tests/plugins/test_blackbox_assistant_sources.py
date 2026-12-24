@@ -52,4 +52,5 @@ def test_the_assistant_is_told_to_read_no_log_closed_to_agents(tmp_path, monkeyp
 def test_the_assistant_is_pointed_at_the_state_block_and_the_dashboard_for_findings_and_activity():
     soul = command._BLACKBOX_SOUL
     assert "state block" in soul and "Findings" in soul and "Activity" in soul
-    assert "ruleset.json" in soul   # the synced rules stay its lookup (not a closed log)
+    # its lookup is the engine's, one value at a time (the rule map is closed to agents too)
+    assert "hermes blackbox lookup" in soul and "ruleset.json" not in soul + state_brief._HEADER

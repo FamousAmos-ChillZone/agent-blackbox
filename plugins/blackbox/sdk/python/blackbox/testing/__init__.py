@@ -37,7 +37,7 @@ import threading
 import time
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional, overload
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .. import client, discovery, errors, models, proof
@@ -101,7 +101,7 @@ class FakeEngine:
         self.actions, self.profiles = agents.seeded_details()
         self._asks: list[models.Ask] = []
         self._released = threading.Event()
-        self._failures: dict[str, list[tuple[int, Optional[int]]]] = {}   # operation -> (status, retry_after) first
+        self._failures: dict[str, list[tuple[int, Optional[int], Optional[str]]]] = {}   # operation -> (status, retry_after, code)
         self._log = EventLog(self._released)
         self._verdict = models.Verdict(decision="allow", checked=True)
         self._findings: list[models.Finding] = []
@@ -115,8 +115,14 @@ class FakeEngine:
         self._thread = threading.Thread(target=self._server.serve_forever, name="blackbox-fake-engine", daemon=True)   # health: allow HX012 -- the client imports nothing of Hermes; a test server's thread carries no profile scope
 
     # -- the test's controls -------------------------------------------------------------------------------
-    def connect(self, *, as_agent: bool = False) -> client.Client:
-        """A client connected to this fake (owner unless *as_agent*)."""
+    @overload
+    def connect(self, *, as_agent: Literal[True]) -> client.AgentClient: ...
+    @overload
+    def connect(self, *, as_agent: Literal[False] = False) -> client.Client: ...
+    @overload
+    def connect(self, *, as_agent: bool = False) -> client.Client | client.AgentClient: ...
+    def connect(self, *, as_agent: bool = False) -> client.AgentClient:
+        """A client connected to this fake (owner unless *as_agent*), typed as :func:`blackbox.connect` is."""
         return client.connect(home=self.home, as_agent=as_agent)
 
     def script_check(self, verdict: models.Verdict) -> None:
@@ -146,11 +152,13 @@ class FakeEngine:
         self._log.reset()
 
     def fail_next(self, operation: str, *, times: int = 1, status: int = 503,
-                  retry_after: Optional[int] = None) -> None:
+                  retry_after: Optional[int] = None, code: Optional[str] = None) -> None:
         """The next *times* calls of *operation* answer *status* (a 5xx or a 429 is marked retryable), with a
-        ``Retry-After`` of *retry_after* seconds when given, then it serves again: for testing a client's retries."""
+        ``Retry-After`` of *retry_after* seconds when given, then it serves again: for testing a client's retries.
+        *code* is the error code the answer carries (default: the status's, as ``errors.BY_STATUS``); for example
+        ``fail_next("health.get", code="engine_starting")`` answers as an engine still starting does."""
         with self._lock:
-            self._failures.setdefault(operation, []).extend([(status, retry_after)] * times)
+            self._failures.setdefault(operation, []).extend([(status, retry_after, code)] * times)
 
     def answer(self, operation: str, record: object) -> None:
         """What *operation* answers from now on (a record or a dict; for a list operation, a list of them), in
@@ -354,9 +362,9 @@ class FakeEngine:
                 self._admit(route, scope)
                 with self._lock:
                     queued = self._failures.get(route.operation)
-                    status, wait = queued.pop(0) if queued else (0, None)
+                    status, wait, code = queued.pop(0) if queued else (0, None, None)
                 if status:
-                    raise _Refused(status, errors.BY_STATUS.get(status, "internal" if status >= 500 else "invalid_request"),
+                    raise _Refused(status, code or errors.BY_STATUS.get(status, "internal" if status >= 500 else "invalid_request"),
                                    f"the fake engine answered {status} on purpose",
                                    retryable=status >= 500 or status == 429, retry_after=wait)
                 return 200, _plain(self._serve(route, unquote(found.group(1)) if found.groups() else "", query, body))

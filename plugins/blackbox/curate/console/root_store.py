@@ -2,7 +2,7 @@
 
 The key console's node holds root A only as ``<curate home>/root_a.enc.pem``:
 PKCS8 encrypted with the ``cryptography`` library's ``BestAvailableEncryption``
-under a passphrase Amos types for each signature and the node never stores.
+under a passphrase the curator types for each signature and the node never stores.
 It does not reuse ``kernel.reporter_key.ReporterKeyStore`` — that store writes
 ``NoEncryption()`` and is kernel code two modules share — so the root gets this
 curate-only store.

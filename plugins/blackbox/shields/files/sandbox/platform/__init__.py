@@ -1,4 +1,4 @@
-"""The operating-system seam of the agent sandbox: one module per OS (per-OS structure, Amos
+"""The operating-system seam of the agent sandbox: one module per OS (per-OS structure, product decision
 2026-11-21) — ``macos/`` (Seatbelt), ``linux/`` (``blackbox-sandbox``: namespaces, seccomp,
 Landlock scopes), ``unsupported.py`` elsewhere (with the Windows port described); the POSIX ports
 share ``posix_scripts.py``. Only this machine's module is imported or copied (``kernel.os_layout``).

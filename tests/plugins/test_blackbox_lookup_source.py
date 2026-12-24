@@ -1,4 +1,4 @@
-"""Where a verified answer came from is never silent (DKG-lookup, Amos 2026-10-10):
+"""Where a verified answer came from is never silent (DKG-lookup, product decision 2026-10-10):
 the panel line, the status text and the finding itself say when the local index
 answered because the graph store was down."""
 

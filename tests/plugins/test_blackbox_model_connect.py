@@ -224,7 +224,7 @@ def test_nous_sign_in_runs_hermes_then_chooses_the_account_model():
 
 
 def test_after_approval_the_panel_says_it_is_connecting_and_it_cannot_be_cancelled():
-    """2026-11-19 (Amos): the panel looked frozen between approval and done — it now says "finishing"."""
+    """2026-11-19 (product decision): the panel looked frozen between approval and done — it now says "finishing"."""
     seen = {}
     flow = None
 

@@ -26,6 +26,8 @@ They describe the SDK as it ships with Blackbox.
     on macOS, a program the system's launcher or Terminal starts for an agent that was itself started from a
     terminal (the app the system holds responsible is the terminal, not the agent). Run agents in Blackbox's
     sandbox, where these programs stay the agent's.
+  - A program of the same user outside the sandbox can delay or drop events (each one counted and logged); in the
+    sandbox it can not reach them.
   - Another local program, with no owner key and not an agent's, may only ask whether Blackbox is running, read the
     threat graph's status and ask for a check ([`scope_refused`](errors/scope_refused.md) for the rest).
 - **Agents cannot loosen their own rules.** Code an agent runs may check, ask and read about
@@ -66,6 +68,17 @@ Where an agent documents a cap of its own below that, Blackbox writes the cap an
 
 On every other agent, every hook that can stop an action (before a tool runs, a prompt, a tool's
 output) has the full wait.
+
+## What agents may not read
+
+An agent can not read what Blackbox recorded about agents (the findings and activity logs, the event log, each
+agent's records) or its local rule map. It asks the engine instead: `hermes blackbox status` for the counts, and
+`hermes blackbox lookup <value>` for one package, domain or address at a time, which the engine limits for an agent.
+
+One case follows from that. A sandboxed agent's hook asks the engine first. Only when the engine does not answer does
+the hook judge the call itself, and inside the sandbox it can not read the rule map, so it judges without the threat
+graph's rules. The local checks still run (Blackbox's own files, protected paths, startup places, keys). The agent can
+not cause this from inside the sandbox: it can not stop or signal the engine.
 
 ## How the key file is kept from agents
 
