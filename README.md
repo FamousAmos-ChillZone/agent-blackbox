@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,100 Python files, 163,467 lines, counted from the code on 2026-12-23 (`scripts/blackbox-readme-inventory.py`).
+1,101 Python files, 163,491 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -939,7 +939,7 @@ plugins/blackbox/
 | `engine/` | 66 | 9,525 | `██████` |
 | `ruleset/` | 48 | 8,925 | `██████` |
 | `dashboard/` | 69 | 8,409 | `██████` |
-| `sdk/` | 60 | 7,498 | `█████` |
+| `sdk/` | 61 | 7,522 | `█████` |
 | `sync/` | 41 | 7,129 | `█████` |
 | `setup/` | 22 | 3,060 | `██` |
 | `guard/` | 20 | 2,769 | `██` |
@@ -2156,7 +2156,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 60 files · 7,498 lines</summary>
+<summary><b><code>sdk/</code></b> · 61 files · 7,522 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2164,6 +2164,7 @@ Click a module to open its file list.
 | `example_apps/python/guarded_bot.py` | A guarded bot: your own agent, protected by Blackbox with a few lines |
 | `python/blackbox/__init__.py` | The Blackbox engine client for Python: the standard way an application uses the local Blackbox engine |
 | `python/blackbox/_engine_floor/__init__.py` | Whether the engine is one this SDK works with: the API it speaks and the oldest engine version it accepts |
+| `python/blackbox/_link/__init__.py` | The connection state one client keeps (``client.Link``): where the engine is, and, once it answered and proved |
 | `python/blackbox/_models/__init__.py` | The generated parts of ``blackbox.models`` (one per engine records module). Import the records from |
 | `python/blackbox/_models/addition.py` | The engine SDK's addition screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
 | `python/blackbox/_models/agent.py` | The engine SDK's agent screen's records, as the client receives them: a part of ``models.py``, which re-exports them |
