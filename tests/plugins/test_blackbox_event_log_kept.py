@@ -304,3 +304,15 @@ def test_past_the_most_that_may_wait_an_event_is_lost_loudly_and_the_first_ones_
     assert _refs(log.after("")) == ["f-0", "f-1", "f-2"]
     log.emit("finding", "f-5")
     assert _refs(log.after(""))[-1] == "f-5"
+
+
+def test_only_the_newest_few_damaged_files_are_kept(log, monkeypatch):
+    monkeypatch.setattr(log.waiting, "MAX_DAMAGED", 2, raising=False)
+    for n in range(4):
+        path = log.folder() / "waiting" / f"{9 - n}-odd.json"      # the names say nothing about which is newest
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("{half", encoding="utf-8")
+        log.after("")
+        for age, name in enumerate(sorted(path.parent.glob("*.damaged"), key=lambda each: each.name)):
+            os.utime(name, (1000 - age, 1000 - age))               # the file set aside last is the newest
+    assert sorted(each.name for each in path.parent.iterdir()) == ["6-odd.damaged", "7-odd.damaged"]
