@@ -29,7 +29,7 @@ import stat
 import sys
 import threading
 from contextlib import contextmanager
-from typing import Callable, Generic, Hashable, Iterator, Optional, TypeVar
+from typing import Callable, Generic, Hashable, Iterable, Iterator, Optional, TypeVar
 
 from .. import agent_hosts, constants
 from .xdg_homes import DEFAULTS, OWN_ENVIRONMENT_D, SYSTEM_ENVIRONMENT_D
@@ -105,6 +105,7 @@ class Consulted:
         self.stamps: dict[tuple[str, str], Stamp] = {}
         self.parts: list[Consulted] = []   # the records of the readings this one is built on (:meth:`include`)
         self.whole = True   # False once a path could not be followed to its end: the reading is never kept
+        self.homes: list[str] = []   # the homes this reading is keyed on (walked even inside the automounted map)
 
     def _keep(self, kind: str, path: str) -> Stamp:
         key = (kind, path)
@@ -146,7 +147,7 @@ class Consulted:
                     following += [os.path.join(folder, name) for name in names if fnmatch.fnmatchcase(name, part)]
                 else:
                     step = os.path.join(folder, part)
-                    if automounted(step):   # /*/.codex/… meets /home: never a lookup there (see AUTOMOUNTED)
+                    if automounted(step, self.homes):   # /*/.codex/… meets /home: never a lookup there (see AUTOMOUNTED)
                         continue
                     self.folder(step)
                     following += [step] if os.path.lexists(step) else []
@@ -167,7 +168,7 @@ class Consulted:
         current, parts = os.sep, [part for part in path.split(os.sep) if part]
         for at, part in enumerate(parts):
             step = os.path.join(current, part)
-            if automounted(step):   # a name in macOS's automounted home map is never looked up (BB-151: 25 ms each)
+            if automounted(step, self.homes):   # a name in macOS's automounted home map, not a home (BB-151: 25 ms each)
                 return
             found = self._keep(ENTRY, step)
             if found is None:
@@ -248,9 +249,22 @@ MAX_KEYS = 16
 AUTOMOUNTED = ("/home/", "/System/Volumes/Data/home/") if sys.platform == "darwin" else ()
 
 
-def automounted(path: str) -> bool:
-    """True for a path inside macOS's automounted home map (:data:`AUTOMOUNTED`): never looked up."""
-    return any(os.path.normpath(path).startswith(folder) for folder in AUTOMOUNTED)
+def automounted(path: str, homes: Iterable[str] = ()) -> bool:
+    """True for a path inside macOS's automounted home map (:data:`AUTOMOUNTED`) that is never looked up: any name there
+    but the person's own home and the way to it. WHY the home is not (review AM1): a network home at ``/home/<name>``
+    lives in that map, and skipping it left every reading of the person's own places with no record. *homes*: the
+    homes the reading is keyed on, besides this process's (``$HOME``, as given and resolved)."""
+    place = os.path.normpath(path)
+    if not any(place.startswith(folder) for folder in AUTOMOUNTED):
+        return False
+    return not any(place == home or place.startswith(home + os.sep) or home.startswith(place + os.sep)
+                   for home in {*_own_homes(), *(os.path.normpath(str(home)) for home in homes if home)})
+
+
+def _own_homes() -> tuple[str, ...]:
+    """This process's home, as given and as resolved (a link into the map, or the map's own spelling)."""
+    given = os.path.expanduser("~")
+    return tuple({os.path.normpath(given), os.path.realpath(given)})
 
 
 def hook_key(home: str, prefixes: tuple[str, ...]) -> tuple[Hashable, ...]:
@@ -266,10 +280,11 @@ def record_hook_inputs(home: str, prefixes: tuple[str, ...], seen: Consulted) ->
     plugin folders and environment.d's folders and files (which move ``$XDG_CONFIG_HOME`` / ``$XDG_DATA_HOME``).
     WHY each: :func:`..homebrew_folders`, :func:`..agent_code_folders`, ``hermes_plugins.folders`` and
     ``xdg_homes.moved`` look there, and a change there changes the places (a drift test holds the list)."""
+    seen.homes += [home, os.path.realpath(home)] if home else []   # its own home is walked, in the map or not
     root = home.rstrip("/")
     for template in prefixes:
         prefix = template.replace("{home}", root)
-        if ("{home}" not in template or home) and not automounted(prefix):
+        if ("{home}" not in template or home) and not automounted(prefix, (home,)):
             seen.folder(os.path.join(prefix, "Homebrew"))
             seen.folder(os.path.join(prefix, "bin", "brew"))
     for host in agent_hosts.HOSTS:
