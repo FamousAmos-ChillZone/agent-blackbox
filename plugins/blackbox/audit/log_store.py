@@ -301,6 +301,20 @@ def _findings_files() -> list[tuple[Path, str]]:
     return [(log_file(protected_defaults.AGENT_FINDINGS), "hermes"), *_each_agents(protected_defaults.AGENT_FINDINGS)]
 
 
+def findings_readable() -> bool:
+    """True when every findings log that is there can be opened. WHY (DEC-385): the logs are closed to agents, and a
+    refused read comes back as no rows — a 0 nobody read; a caller then says it could not tell."""
+    for path, _framework in _findings_files():
+        try:
+            with open(path, "rb"):
+                pass
+        except FileNotFoundError:
+            continue
+        except OSError:
+            return False
+    return True
+
+
 def _audit_files() -> list[tuple[Path, str]]:
     """Return routine audit logs for Hermes and every attached framework."""
     return [(log_file(protected_defaults.AGENT_AUDIT), "hermes"), *_each_agents(protected_defaults.AGENT_AUDIT)]
