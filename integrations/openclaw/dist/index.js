@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9694a90f59639f34f042b50c72bd9ad330bae1e10ce2639743ebcdb4228ab4c7 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:bc954e91cc79110ea5338ff6318681b3631464cd0b6d5ea726edf3e2dc42f09d */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -123,13 +123,7 @@ var init_linux = __esm({
   }
 });
 
-// ../../plugins/blackbox/sdk/typescript/dist/platform/macos.js
-var macos_exports = {};
-__export(macos_exports, {
-  LOOKUP_TIMEOUT_MS: () => LOOKUP_TIMEOUT_MS,
-  listenerOf: () => listenerOf,
-  lookupInstalled: () => lookupInstalled
-});
+// ../../plugins/blackbox/sdk/typescript/dist/platform/runner_lookup.js
 import { execFileSync } from "node:child_process";
 import { createHash as createHash5 } from "node:crypto";
 import * as fs4 from "node:fs";
@@ -216,28 +210,25 @@ function lookupInstalled(home) {
   const interpreter = recordedInterpreter(folder);
   return !!interpreter && fs4.existsSync(path3.join(folder, LOOKUP_FILE)) && [folder, path3.join(folder, LOOKUP_FILE), path3.join(folder, RECORD_FILE3)].every(onlyOurs) && chainSafe(path3.join(folder, LOOKUP_FILE)) && interpreterTrusted(interpreter, recordedHash(folder, interpreter));
 }
-function listenerOf(port, home) {
+function runLookup(home, args) {
   const folder = path3.join(home, "agent-hooks");
-  const interpreter = recordedInterpreter(folder);
-  const lookup2 = path3.join(folder, LOOKUP_FILE);
   if (!lookupInstalled(home))
     return null;
   try {
-    const out = execFileSync(interpreter, ["-I", "-S", lookup2, String(port)], {
+    const out = execFileSync(recordedInterpreter(folder), ["-I", "-S", path3.join(folder, LOOKUP_FILE), ...args], {
       encoding: "utf8",
       timeout: LOOKUP_TIMEOUT_MS,
       stdio: ["ignore", "pipe", "ignore"],
       env: { PATH: "/usr/bin:/bin" }
     });
-    const answer = JSON.parse(out.trim().split("\n").pop() || "{}");
-    return Number.isInteger(answer?.pid) && Number.isInteger(answer?.start) ? { pid: answer.pid, start: answer.start } : null;
+    return JSON.parse(out.trim().split("\n").pop() || "null");
   } catch {
     return null;
   }
 }
 var LOOKUP_TIMEOUT_MS, RECORD_FILE3, LOOKUP_FILE, HASHES_KEY, MAX_HASH_BYTES, hashed;
-var init_macos = __esm({
-  "../../plugins/blackbox/sdk/typescript/dist/platform/macos.js"() {
+var init_runner_lookup = __esm({
+  "../../plugins/blackbox/sdk/typescript/dist/platform/runner_lookup.js"() {
     "use strict";
     LOOKUP_TIMEOUT_MS = 2e3;
     RECORD_FILE3 = "judge-here.json";
@@ -245,6 +236,23 @@ var init_macos = __esm({
     HASHES_KEY = "interpreter_hashes";
     MAX_HASH_BYTES = 256 * 1024 * 1024;
     hashed = /* @__PURE__ */ new Map();
+  }
+});
+
+// ../../plugins/blackbox/sdk/typescript/dist/platform/macos.js
+var macos_exports = {};
+__export(macos_exports, {
+  listenerOf: () => listenerOf,
+  lookupInstalled: () => lookupInstalled
+});
+function listenerOf(port, home) {
+  const answer = runLookup(home, [String(port)]);
+  return Number.isInteger(answer?.pid) && Number.isInteger(answer?.start) ? { pid: answer.pid, start: answer.start } : null;
+}
+var init_macos = __esm({
+  "../../plugins/blackbox/sdk/typescript/dist/platform/macos.js"() {
+    "use strict";
+    init_runner_lookup();
   }
 });
 

@@ -121,7 +121,7 @@ def test_the_typescript_clients_build_loads_from_each_oss_installed_copy(tmp_pat
     if node is None:
         pytest.skip("Node is not installed")
     dist = _sdk_copy(tmp_path, system) / "sdk" / "typescript" / "dist"
-    kept = {p.name.split(".", 1)[0] for p in (dist / "platform").iterdir()}
+    kept = {p.name.split(".", 1)[0] for p in (dist / "platform").iterdir()} & set(os_layout.OS_FOLDERS.values())
     assert kept == ({os_layout.os_folder(system)} if system != "win32" else set()), "the copy keeps only this OS's build"
     home = tmp_path / "home"
     done = subprocess.run([node, "--input-type=module", "-e", _NODE_CHILD, system, str(dist), str(home / "blackbox"),
