@@ -180,10 +180,10 @@ def snapshot_backoff() -> str:
 _COMMITTED = re.compile(r"\b([0-9]{1,9})/([0-9]{1,9}) committed\b")
 
 
-def committed_of(reason: str) -> Optional[tuple[int, int]]:
-    """(committed, assets) from a failed snapshot job's reason, or None when it says neither."""
+def committed_of(reason: str) -> Optional[dict[str, int]]:
+    """``{"committed": N, "assets": M}`` from a failed snapshot job's reason, or None when it says neither."""
     found = _COMMITTED.search(reason or "")
-    return (int(found.group(1)), int(found.group(2))) if found else None
+    return {"committed": int(found.group(1)), "assets": int(found.group(2))} if found else None
 
 
 def note_snapshot_job(failed_reason: str = "") -> None:
@@ -198,10 +198,10 @@ def note_snapshot_job(failed_reason: str = "") -> None:
     if not failed_reason and not record:
         return
     counted = committed_of(failed_reason)
-    best = max(int(record.get("committed") or 0), counted[0] if counted else 0)
+    best = max(int(record.get("committed") or 0), counted["committed"] if counted else 0)
     if not failed_reason:
         new: dict[str, Any] = {}
-    elif counted and counted[0] > int(record.get("committed") or 0):
+    elif counted and counted["committed"] > int(record.get("committed") or 0):
         new = {"committed": best, "progressed_at": time.time(), "reason": failed_reason}
     else:
         new = {"failures": int(record.get("failures") or 0) + 1, "failed_at": time.time(), "reason": failed_reason,

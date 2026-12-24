@@ -217,15 +217,17 @@ def test_a_job_is_started_for_assets_that_changed(tmp_path, local_server, monkey
 
 
 def test_after_a_failed_job_the_next_automatic_one_waits_its_back_off(tmp_path, local_server, monkeypatch, capsys):
+    """A job that commits nothing new (the same 847 again: a busy store) backs off (BB-120)."""
     url, calls, server_state = local_server
     server_state.update(terminal="failed", error="Snapshot recovery incomplete: 847/2815 committed")
     _reasons(monkeypatch, _Scope(changed=["urn:a"]), home=tmp_path)
     configured = replace(cfg(tmp_path), dkg_url=url)
-    _run(configured)
-    server_state.pop("request", None)                 # the node is idle again
+    for _ in range(2):   # the first got 847 (progress, so the next goes on); the second got none more
+        _run(configured)
+        server_state.pop("request", None)             # the node is idle again
     capsys.readouterr()
     assert _run(configured) == 0
-    assert _posts(calls) == 1, "a second job started right after the first failed"
+    assert _posts(calls) == 2, "a job started right after one that committed nothing new"
     said = capsys.readouterr().out
     assert "last DKG snapshot job failed" in said and "847/2815" in said and "next try" in said
 
