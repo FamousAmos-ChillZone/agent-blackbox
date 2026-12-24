@@ -311,7 +311,8 @@ def test_another_node_still_demotes_loaded_on_its_first_reading(home):
 def _answering_iocs(monkeypatch, answer: LookupAnswer) -> Ruleset:
     """A ruleset whose store answers *answer* for indicators (a scope is built and the store is up)."""
     rules = Ruleset(context_graph_id=GRAPH)
-    monkeypatch.setattr(Ruleset, "live_lookup", lambda self: SimpleNamespace(iocs=lambda identifiers: answer))
+    monkeypatch.setattr(Ruleset, "live_lookup", lambda self: SimpleNamespace(iocs=lambda identifiers: answer,
+                                                                             packages=lambda packages: answer))
     return rules
 
 
