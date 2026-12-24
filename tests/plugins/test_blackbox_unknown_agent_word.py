@@ -59,10 +59,12 @@ def test_an_asks_event_names_the_agent_by_its_product_name_or_the_kernels_word(a
     assert event["summary"] == f"{named} asks for docker"
 
 
-def test_the_file_shield_page_takes_the_word_from_its_content_and_keeps_no_copy():
-    """The page is a static file: its words come from its own content.json, held here to the kernel's word."""
+def test_the_file_shield_page_takes_the_kernels_word_from_its_content_and_falls_back_to_it():
+    """The page is a static file: its word comes from its own content.json, and when that can not be read, from its
+    one fallback (never a blank name). Both are held here to the kernel's word, and the page spells no other."""
     with open(PAGE + "content.json", encoding="utf-8") as handle:
         assert json.load(handle)["unknown_agent"] == UNKNOWN
     with open(PAGE + "files.html", encoding="utf-8") as handle:
         page = handle.read()
-    assert UNKNOWN not in page and '"An agent"' not in page
+    assert f'var UNKNOWN_AGENT = "{UNKNOWN}";' in page and "unknown_agent || UNKNOWN_AGENT" in page
+    assert page.count(UNKNOWN) == 1 and '"An agent"' not in page
