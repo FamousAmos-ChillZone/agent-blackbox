@@ -135,11 +135,7 @@ def bad_inputs(kind: str) -> list[tuple[str, object]]:
     return [("odd", each) for each in ODD]   # a number is text on the wire too: a word's only bad input is an odd one
 
 
-#: Bad input the engine takes today, each fixed on the engine's side (the release's engine work): held here, so the test
-#: turns red (XPASS) the day the fix lands and its mark comes off.
-ENGINE_GAPS = {
-    ("shields.network.remote.set", "window_minutes", "negative"): "the engine takes a negative window_minutes",
-    ("shields.network.remote.set", "block_minutes", "negative"): "the engine takes a negative block_minutes",
-    ("notifications.lease", "seconds", "negative"): "the engine takes a negative lease time",
-    ("notifications.mark_delivered", "seq", "negative"): "the engine takes a negative delivered sequence",
-}
+#: Bad input the engine still takes, (call, parameter, why) to the reason, each held as a strict xfail until the
+#: engine's fix lands (the test then turns red, XPASS, and its entry comes off). None today: the v1 writes refuse a
+#: negative number in their body since the write-number fix.
+ENGINE_GAPS: dict[tuple[str, str, str], str] = {}
