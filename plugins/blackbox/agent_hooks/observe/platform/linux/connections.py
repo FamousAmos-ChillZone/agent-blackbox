@@ -19,7 +19,7 @@ import os
 import socket
 import struct
 
-from .login_processes import logins_own_process, never_the_asker as _never_the_asker
+from .login_processes import never_an_agents, never_the_asker as _never_the_asker
 
 PROC_ROOT = "/proc"
 
@@ -169,8 +169,10 @@ def _holders(wanted: str, proc_root: str, uid: int, cgroup_root: str) -> set[int
         if owner is None:
             continue   # gone
         owners[int(os.path.basename(folder))] = owner
-        if owner not in (uid, UNKNOWN_UID):
-            continue   # another user's
+        if owner not in (uid, UNKNOWN_UID) or int(os.path.basename(folder)) == os.getpid():
+            # Another user's, or the dashboard itself (A1): it holds the server end of what it judges, and a
+            # client end it holds is its own call, never a program asking: it is never named.
+            continue
         looked += 1
         if looked > MAX_PROCESSES:
             return None
@@ -191,7 +193,7 @@ def _holders(wanted: str, proc_root: str, uid: int, cgroup_root: str) -> set[int
     # the socket; an unrelated one could not have it (DEC-254).
     unseen = [pid for pid in relatives if owners.get(pid, UNKNOWN_UID) == UNKNOWN_UID and not _never_the_asker(pid, proc_root)]
     candidates = [hidden for hidden in unreadable if (hidden in relatives or _could_share(hidden, holder, proc_root))
-                  and not logins_own_process(hidden, holder, uid, proc_root, cgroup_root)] + unseen
+                  and not never_an_agents(hidden, holder, uid, proc_root, cgroup_root)] + unseen
     budget = [REREAD_BUDGET]   # one lookup's re-reads share it (_holds_none_of)
     if any(not _holds_none_of(hidden, wanted, proc_root, budget) for hidden in candidates):
         return None
@@ -290,6 +292,8 @@ def _relatives(holder: int, proc_root: str, cgroup_root: str) -> set[int] | None
             break   # current, an ancestor already counted, can not be read: it counts as it is
         if parent <= 1:
             break
+        if parent == holder or parent in found:
+            return None   # a chain that loops (a pid reused while the walk ran): could-not-tell, never a hang
         found.add(parent)
         current = parent
     queue, seen = [holder], {holder}

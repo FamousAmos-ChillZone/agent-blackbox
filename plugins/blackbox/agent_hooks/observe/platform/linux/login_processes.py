@@ -1,7 +1,7 @@
 """The processes of the person's whose descriptors this user can not read and that still can not be the asker
 of a connection: the dashboard itself and the person's sshd session (:func:`never_the_asker`), the ssh-agent a
 desktop login started for itself (:func:`sessions_own_ssh_agent`) and the person's service manager
-(:func:`users_own_manager`) — told apart from an agent's look-alike by what only root and the kernel write.
+(:func:`users_own_manager`), and a setuid-root program (:func:`runs_with_roots_privilege`) — told apart from an agent's look-alike by what only root and the kernel write.
 
 The ssh-agent (BB-LINUX-PENDING-51acca, live round 2026-12-24, Xfce on Ubuntu 24.04):
 
@@ -235,11 +235,27 @@ def users_own_manager(hidden: int, uid: int, proc_root: str) -> bool:
     return abs(boot + found[2] / os.sysconf("SC_CLK_TCK") - began) <= MANAGER_SECONDS
 
 
-def logins_own_process(hidden: int, holder: int, uid: int, proc_root: str, cgroup_root: str) -> bool:
-    """Whether unreadable process *hidden* is one of the person's own login processes that can not be the
-    asker: the login's ssh-agent or the person's service manager (module doc)."""
-    return users_own_manager(hidden, uid, proc_root) or sessions_own_ssh_agent(hidden, holder, uid, proc_root, cgroup_root)
+def runs_with_roots_privilege(hidden: int, uid: int, proc_root: str) -> bool:
+    """Whether *hidden*, a process of the person's (real uid *uid*), runs with root's EFFECTIVE uid: a setuid-root
+    program (``fusermount3``, ``pkexec`` asking). WHY it is not an agent's (A2, the same reasoning as the
+    capability rule): only a root-owned file with the setuid bit gives a person's process root's effective uid,
+    the kernel runs it under secure-exec (LD_PRELOAD and its kin ignored) and refuses the person ptrace, so its
+    code is root's file's. A program that drops back to the person is dumpable again once it runs another
+    program, and is read like any other; one setuid to another ordinary user proves nothing and still counts."""
+    try:
+        with open(os.path.join(proc_root, str(hidden), "status"), encoding="ascii", errors="replace") as status:
+            ids = next((line.split()[1:3] for line in status if line.startswith("Uid:")), [])
+        return len(ids) == 2 and int(ids[0]) == uid and int(ids[1]) == 0
+    except (OSError, ValueError):
+        return False
+
+
+def never_an_agents(hidden: int, holder: int, uid: int, proc_root: str, cgroup_root: str) -> bool:
+    """Whether unreadable process *hidden* can not be an agent's, though it could share *holder*'s socket: a
+    setuid-root program, the person's service manager or the login's ssh-agent (module doc)."""
+    return (runs_with_roots_privilege(hidden, uid, proc_root) or users_own_manager(hidden, uid, proc_root)
+            or sessions_own_ssh_agent(hidden, holder, uid, proc_root, cgroup_root))
 
 
 __all__ = ["MANAGER_SECONDS", "RECORD_OWNER", "SESSIONS_ROOT", "SSH_AGENT_NAME", "STARTUP_SECONDS", "USERS_ROOT",
-           "logins_own_process", "never_the_asker", "sessions_own_ssh_agent", "users_own_manager"]
+           "never_an_agents", "never_the_asker", "runs_with_roots_privilege", "sessions_own_ssh_agent", "users_own_manager"]

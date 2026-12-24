@@ -331,3 +331,63 @@ def test_pairing_reads_the_packages_preload_as_no_automation(browser, monkeypatc
     assert asker.automation_of([1600], command) == ""
     carried["value"] = "/home/person/.local/lib/inject.so"
     assert asker.automation_of([1600], command) == "LD_PRELOAD"
+
+
+# --- The dashboard itself, a setuid program, a parent chain that loops (follow-ups A1, A2, b) ---------------
+
+
+def test_the_dashboard_is_never_named_the_client_of_a_connection(lookup):
+    """A1: the dashboard holds the server end of every connection it judges; when it also holds the client end
+    (its own call to itself), it is not a program asking: never named, could-not-tell instead."""
+    root, owner = lookup
+    _xfce_login(root)
+    (root / "1600" / "fd" / "1").unlink()                                # Firefox no longer holds it
+    _process(root, os.getpid(), 900, "hermes", 9500, cgroup=f"/user.slice/user-{UID}.slice/user@{UID}.service/app.slice/blackbox-dashboard.service",
+             links=["socket:[555]", "socket:[556]"])
+    assert owner() is None
+
+
+def _setuid(root, pid: int, parent: int, name: str, cgroup: str = SCOPE, effective: int = 0) -> None:
+    """A setuid program the person started: its real uid the person's, its effective uid root's (or *effective*);
+    the kernel refuses the person its descriptors."""
+    _process(root, pid, parent, name, LOGIN + 9100, cgroup=cgroup)
+    (root / str(pid) / "task" / str(pid)).mkdir(parents=True)   # its children list: the kernel shows it to anyone
+    (root / str(pid) / "task" / str(pid) / "children").touch()
+    (root / str(pid) / "status").write_text(f"Name:\t{name}\nUid:\t{UID}\t{effective}\t{effective}\t{effective}\nCapPrm:\t000001ffffffffff\n",
+                                             encoding="ascii")
+
+
+@pytest.mark.parametrize("parent", [1, 1600])
+def test_a_setuid_root_program_does_not_hide_the_asker(lookup, parent):
+    """A2 (the round's fusermount3): a program whose EFFECTIVE uid is root runs a root-owned file under
+    secure-exec (no LD_PRELOAD, no ptrace by the person): not an agent's code, whether it sits beside the
+    browser in its scope or is the browser's own child."""
+    root, owner = lookup
+    _xfce_login(root)
+    _setuid(root, 1700, parent, "fusermount3")
+    assert owner() == 1600
+
+
+def test_a_program_that_only_changed_to_another_ordinary_user_still_makes_it_could_not_tell(lookup):
+    """Only root's privilege says the code is root's: a setuid program of another ordinary user is not."""
+    root, owner = lookup
+    _xfce_login(root)
+    _setuid(root, 1700, 1600, "games-helper", effective=UID + 5)
+    (root / "1700" / "status").write_text(f"Name:\tgames-helper\nUid:\t{UID}\t{UID + 5}\t{UID + 5}\t{UID + 5}\nCapPrm:\t0000000000000000\n",
+                                           encoding="ascii")
+    assert owner() is None
+
+
+def test_a_parent_chain_that_loops_is_could_not_tell_and_never_hangs(lookup):
+    """(b): a parent chain read in a loop (a pid reused by a descendant while the walk runs) ended the walk
+    never: the dashboard's request hung. It answers could-not-tell at once."""
+    import threading
+    root, owner = lookup
+    _xfce_login(root)
+    stat = root / "1500" / "stat"
+    stat.write_text(stat.read_text(encoding="ascii").replace(" S 1 ", " S 1600 "), encoding="ascii")   # terminal's parent: Firefox
+    answer: list = []
+    walker = threading.Thread(target=lambda: answer.append(owner()), daemon=True)
+    walker.start()
+    walker.join(timeout=20)
+    assert answer == [None], "the walk did not end" if not answer else answer

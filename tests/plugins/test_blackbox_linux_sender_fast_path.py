@@ -177,10 +177,16 @@ def _register(root, pid: int, parent: int, cgroup: str, readable: bool = True) -
         listed.write(f"{pid}\n")
 
 
+def _uids(uid: int) -> str:
+    """A status ``Uid:`` line's four ids for an ordinary process of *uid* (real, effective, saved, filesystem). WHY
+    all four: ``<uid> 0 0 0`` is a setuid-root program, which the lookup treats as root's code (A2)."""
+    return "\t".join([str(uid)] * 4)
+
+
 def _proc(root, pid: int, links: list[str], uid: int | None = None, parent: int = 1, cgroup: str = TEST_SCOPE) -> None:
     fd = root / str(pid) / "fd"
     fd.mkdir(parents=True)
-    (root / str(pid) / "status").write_text(f"Name:\tx\nUid:\t{os.getuid() if uid is None else uid}\t0\t0\t0\n", encoding="ascii")
+    (root / str(pid) / "status").write_text(f"Name:\tx\nUid:\t{_uids(os.getuid() if uid is None else uid)}\n", encoding="ascii")
     for number, target in enumerate(links):
         os.symlink(target, fd / str(number))
     _register(root, pid, parent, cgroup)
@@ -222,9 +228,10 @@ def own_view(root, *pids: int, parent: dict[int, int] | None = None) -> tuple[st
 
 
 @linux_only
-def test_a_real_connection_s_client_end_belongs_to_this_process(tmp_path):
-    """The real kernel names the connection (sock_diag) and this process's real descriptors hold it; a
-    second real process holding it too (inherited) makes it could-not-tell."""
+def test_a_real_connection_s_client_end_belongs_to_the_process_holding_it(tmp_path):
+    """The real kernel names the connection (sock_diag) and a real process's real descriptors hold it; a second
+    real process holding it too (inherited) makes it could-not-tell. WHY child processes hold the client end,
+    not this one (A1): the lookup never names the process it runs in, which is the dashboard's."""
     import subprocess
     server = socket.socket()
     server.bind(("127.0.0.1", 0))
@@ -232,18 +239,18 @@ def test_a_real_connection_s_client_end_belongs_to_this_process(tmp_path):
     client = socket.create_connection(server.getsockname())
     accepted, _ = server.accept()
     ports = (client.getsockname()[1], server.getsockname()[1])
+    holders = [subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE,
+                                pass_fds=[client.fileno()]) for _ in range(2)]
+    client.close()   # only the two children hold the client end now
     try:
-        one, one_cgroups = own_view(tmp_path / "one", os.getpid())
-        assert linux.connection_owner(*ports, proc_root=one, cgroup_root=one_cgroups) == os.getpid()
-        sharer = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE,
-                                  pass_fds=[client.fileno()])
-        try:
-            two, two_cgroups = own_view(tmp_path / "two", os.getpid(), sharer.pid, parent={sharer.pid: os.getpid()})
-            assert linux.connection_owner(*ports, proc_root=two, cgroup_root=two_cgroups) is None
-        finally:
-            sharer.communicate(b"", timeout=30)
+        one, one_cgroups = own_view(tmp_path / "one", holders[0].pid)
+        assert linux.connection_owner(*ports, proc_root=one, cgroup_root=one_cgroups) == holders[0].pid
+        two, two_cgroups = own_view(tmp_path / "two", holders[0].pid, holders[1].pid)
+        assert linux.connection_owner(*ports, proc_root=two, cgroup_root=two_cgroups) is None
     finally:
-        for sock in (client, accepted, server):
+        for holder in holders:
+            holder.communicate(b"", timeout=30)
+        for sock in (accepted, server):
             sock.close()
 
 
@@ -255,10 +262,10 @@ def test_a_holder_of_this_user_that_can_not_be_looked_through_is_could_not_tell(
     _proc(tmp_path, 300, ["socket:[555]"])
     hidden = tmp_path / "301"
     (hidden).mkdir()
-    (hidden / "status").write_text(f"Uid:\t{os.getuid()}\t0\t0\t0\n", encoding="ascii")   # no fd folder: unreadable
+    (hidden / "status").write_text(f"Uid:\t{_uids(os.getuid())}\n", encoding="ascii")   # no fd folder: unreadable
     assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) is None
     _proc(tmp_path, 302, ["socket:[555]"], uid=os.getuid() + 7)
-    (hidden / "status").write_text(f"Uid:\t{os.getuid() + 7}\t0\t0\t0\n", encoding="ascii")
+    (hidden / "status").write_text(f"Uid:\t{_uids(os.getuid() + 7)}\n", encoding="ascii")
     assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path)) == 300, "another user's processes are not looked at"
 
 
@@ -280,7 +287,7 @@ def _family(root, pid: int, parent: int, cgroup: str, links: list[str] | None = 
     folder = root / str(pid)
     if links is None:
         folder.mkdir(parents=True)
-        (folder / "status").write_text(f"Uid:\t{os.getuid()}\t0\t0\t0\n", encoding="ascii")
+        (folder / "status").write_text(f"Uid:\t{_uids(os.getuid())}\n", encoding="ascii")
         _register(root, pid, parent, cgroup, readable=False)
     else:
         _proc(root, pid, links, parent=parent, cgroup=cgroup)
