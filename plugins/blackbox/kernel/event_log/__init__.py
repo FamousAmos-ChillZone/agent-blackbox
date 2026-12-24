@@ -273,12 +273,11 @@ def after(cursor: str, *, kinds: Iterable[str] = (), limit: int = 500, agent: Op
 
 def stamp() -> Any:
     """What changes when an event is added or kept (for a reader waiting for the next one). Take it BEFORE
-    :func:`after`: an event that comes between the two then shows as a change."""
+    :func:`after`: an event that comes between the two then shows as a change. WHY the head's (epoch, seq), never
+    its mtime: Linux stamps a file's times from a coarse clock, so two heads written within one tick kept the same
+    mtime and a reader waited on past the event (BB-PENDING-55f51a); every event raises the seq."""
     kept = waiting.kept_names(folder())   # their names: one that can not be written for long must not wake it each time
-    try:
-        return (folder() / "head.json").stat().st_mtime_ns, kept
-    except OSError:
-        return None, kept
+    return _saved_head(), kept
 
 
 __all__ = ["KINDS", "MAX_EVENTS", "OUTCOMES", "TRIM_EVERY", "Page", "after", "emit", "folder", "stamp"]
