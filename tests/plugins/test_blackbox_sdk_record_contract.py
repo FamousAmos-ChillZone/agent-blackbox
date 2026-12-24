@@ -5,7 +5,9 @@ Contracts (the whole-branch code-quality review of the engine SDK, its finding o
 - a record or a page item that is not a JSON object raises :class:`errors.EngineError` ("not the contract"),
   never an all-defaults record (a 428 without its ``approval`` built ``Approval(id="")``);
 - a REQUIRED field the engine left out raises :class:`errors.EngineError` naming the field, never ``""``;
-- an optional field the engine left out still takes its default (additive versioning).
+- an optional field the engine left out still takes its default (additive versioning);
+- through a namespace: a change held (428) with no ``approval`` and a change answered with a list of non-objects
+  raise :class:`errors.EngineError`, never a held change with an empty approval or a list of empty records.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ SDK = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "sdk" / "py
 if str(SDK) not in sys.path:
     sys.path.insert(0, str(SDK))
 
-from blackbox import errors, models
+from blackbox import errors, models, namespaces, transport
 from blackbox.testing import FakeEngine
 
 
@@ -56,3 +58,23 @@ def test_a_page_item_that_is_not_an_object_is_an_engine_error(fake):
     fake.answer("shields.files.protected", ["not an object"])
     with pytest.raises(errors.EngineError, match="not the contract"):
         fake.connect().shields.files.protected()
+
+
+class _Answers:
+    """A connection that answers every request with one status and body (the namespace's only collaborator)."""
+
+    def __init__(self, status: int, body: object) -> None:
+        self.answer = transport.Answer(status=status, body=body)
+
+    def request(self, *_args: object, **_kwargs: object) -> transport.Answer:
+        return self.answer
+
+
+def test_a_held_change_with_no_approval_is_an_engine_error():
+    with pytest.raises(errors.EngineError, match="not the contract"):
+        namespaces.FileShield(_Answers(428, {})).protect("/Users/me/secrets")
+
+
+def test_a_change_answered_with_a_list_of_non_objects_is_an_engine_error():
+    with pytest.raises(errors.EngineError, match="not the contract"):
+        namespaces.FileShield(_Answers(200, {"items": [1, "two"], "next_cursor": None})).protect("/Users/me/secrets")

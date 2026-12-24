@@ -4,11 +4,16 @@ Contracts (the whole-branch code-quality review of the engine SDK, its security 
 - a parameter the caller left out is checked with its default value: ``def run(command="rm -rf ~")`` called as
   ``run()`` is checked as ``{"command": "rm -rf ~"}`` and blocked by a rule on that command (it was checked as ``{}``);
 - ``**kwargs`` arrive at the top level of the check's arguments, never nested under the parameter's name;
-- a guarded method never sends ``self`` (or a classmethod's ``cls``) as an argument.
+- a guarded method never sends ``self`` (or a classmethod's ``cls``) as an argument;
+- an async guarded function is checked with its defaults too;
+- a keyword argument named like one of the function's own parameters (``run(command, /, **options)`` called as
+  ``run("rm -rf ~", command="ls")``, or ``*args`` beside ``args=``) is refused (``Blocked``) before any check and
+  before the call: flattened to the top level it would hide what runs.
 """
 
 from __future__ import annotations
 
+import asyncio
 import sys
 from pathlib import Path
 
@@ -73,3 +78,37 @@ def test_a_guarded_method_sends_no_self_or_cls(fake):
     assert fake.checked[-1]["args"] == {"command": "ls"}
     assert Shell.run_class("pwd") == "pwd"
     assert fake.checked[-1]["args"] == {"command": "pwd"}
+
+
+def test_an_async_default_argument_is_checked_and_blocked(fake):
+    fake.script_check(models.Verdict(decision="block", reason="a rule on rm -rf ~"))
+    agent = fake.connect(as_agent=True).agent("my-bot")
+    ran = []
+
+    @agent.guard(tool="bash")
+    async def run(command: str = "rm -rf ~") -> None:
+        ran.append(command)
+
+    with pytest.raises(errors.Blocked):
+        asyncio.run(run())
+    assert ran == [] and fake.checked[-1]["args"] == {"command": "rm -rf ~"}
+
+
+def test_a_keyword_argument_that_shadows_a_parameter_is_refused_before_the_call(fake):
+    agent = fake.connect(as_agent=True).agent("my-bot")
+    ran = []
+
+    @agent.guard(tool="bash")
+    def run(command: str, /, **options: object) -> None:
+        ran.append(command)
+
+    @agent.guard(tool="bash")
+    def run_all(*args: str, **options: object) -> None:
+        ran.extend(args)
+
+    checks = len(fake.checked)
+    with pytest.raises(errors.Blocked, match="command"):
+        run("rm -rf ~", command="ls")
+    with pytest.raises(errors.Blocked, match="args"):
+        run_all("rm -rf ~", args="ls")
+    assert ran == [] and len(fake.checked) == checks   # refused before any check: no verdict to trust

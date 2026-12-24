@@ -3,7 +3,8 @@
 Contract (the whole-branch code-quality review of the engine SDK, its public-API finding on positional parameters):
 no public method of a namespace (``bb.findings``, ``bb.agents``, ``bb.network`` … every ``_Namespace``) takes an
 optional or a boolean parameter by position, so adding or reordering one after release never changes what an
-existing call means (``bb.agents.protect("x", False)``).
+existing call means (``bb.agents.protect("x", False)``). The same holds for a held change's ``wait`` (its
+``timeout`` and ``poll_every``), sync and async.
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ SDK = Path(__file__).resolve().parents[2] / "plugins" / "blackbox" / "sdk" / "py
 if str(SDK) not in sys.path:
     sys.path.insert(0, str(SDK))
 
-from blackbox import _namespaces, events, namespaces
+from blackbox import _namespaces, aio, events, namespaces, pages
 
 _POSITIONAL = (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
 
@@ -46,3 +47,10 @@ def test_no_namespace_method_takes_an_optional_or_boolean_parameter_by_position(
                 if parameter.kind in _POSITIONAL and (optional or boolean):
                     wrong.append(f"{cls.__name__}.{name}({parameter.name})")
     assert wrong == []
+
+
+def test_a_held_changes_wait_takes_its_options_by_keyword_only():
+    for wait in (pages.Change.wait, aio.AsyncChange.wait):
+        positional = [parameter.name for parameter in list(inspect.signature(wait).parameters.values())[1:]
+                      if parameter.kind in _POSITIONAL]
+        assert positional == [], (wait.__qualname__, positional)
