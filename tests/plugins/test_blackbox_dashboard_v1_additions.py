@@ -16,13 +16,16 @@ rows serve them. Contracts, with a stand-in add-on (never a real one):
   judge that raises holds the change (BE1);
 * a GET addition only reads: one named like an existing write is refused at registration (BE3);
 * bounds (BE4): an unknown query name or an over-long value is 400; an answer over the cap, a handler that raises,
-  returns another type or takes longer than the limit is 503 ``addon_unavailable``, and every other route still answers.
+  returns another type or takes longer than the limit is 503 ``addon_unavailable``, and every other route still answers;
+* registration takes exactly the record field types the engine's schema reads: a tuple of optionals or of tuples is
+  refused there, never let through to break the shield's whole listing (the re-check sweep; red on d1d71b174b).
 """
 
 from __future__ import annotations
 
 import threading
 from dataclasses import dataclass
+from typing import Optional
 
 import pytest
 from _blackbox_loader import load_blackbox
@@ -245,6 +248,37 @@ def test_a_record_the_clients_can_not_read_is_refused_at_registration():
 
     with pytest.raises((TypeError, ValueError)):
         extensions.Registrar(provider_package="example_addon").add_v1(_addition(record=Odd))
+
+
+#: Field types an add-on's record may hold, with whether the engine's schema reads them (``engine.models.fields``): a
+#: tuple of optionals or of tuples has no client shape, so the engine refuses it, and registration must too (the sweep).
+FIELD_TYPES = (
+    ("str", str, True), ("tuple of str", tuple[str, ...], True), ("optional int", Optional[int], True),
+    ("optional tuple", Optional[tuple[int, ...]], True), ("str map", dict[str, str], True),
+    ("tuple of optionals", tuple[Optional[str], ...], False), ("tuple of tuples", tuple[tuple[str, ...], ...], False),
+    ("optional tuple of optionals", Optional[tuple[Optional[int], ...]], False),
+)
+
+
+@pytest.mark.parametrize(("label", "hint", "readable"), FIELD_TYPES, ids=[row[0] for row in FIELD_TYPES])
+def test_registration_refuses_exactly_the_field_types_the_engines_schema_refuses(label, hint, readable):
+    """A record registration let through and the schema then refused broke that shield's whole listing (each listing
+    builds every addition's schema): what registration takes and what the schema reads are the same set."""
+    import dataclasses
+    extensions, models = load_blackbox("shields.extensions"), load_blackbox("engine.models")
+    record = dataclasses.make_dataclass("Probe", [("value", hint)], frozen=True)
+    try:
+        models.json_schema(record, inline=True)
+        schema_reads = True
+    except TypeError:
+        schema_reads = False
+    assert schema_reads is readable, f"{label}: the engine's schema reader changed; update FIELD_TYPES"
+    registrar = extensions.Registrar(provider_package="example_addon")
+    if readable:
+        registrar.add_v1(_addition(record=record))
+    else:
+        with pytest.raises(TypeError):
+            registrar.add_v1(_addition(record=record))
 
 
 def test_a_write_that_runs_past_the_limit_says_it_may_still_be_applied(v1, monkeypatch):
