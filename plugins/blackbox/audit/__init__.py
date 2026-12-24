@@ -26,6 +26,7 @@ from .conversation_keys import CONVERSATION_KEYS, QUOTING_KEYS, holding, without
 from .finding_rows import FindingRow   # one finding row as a typed record (engine SDK I1)
 from .findings import (
     count_findings,
+    readable_findings_count,
     blocked_counts_by_identifier,
     local_active_frameworks,
     local_frameworks,
@@ -87,6 +88,7 @@ __all__ = [
     "read_findings",
     "read_local_activity",
     "read_share_ledger",
+    "readable_findings_count",
     "recently_reported",
     "record",
     "record_dependency",

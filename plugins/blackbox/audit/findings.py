@@ -225,6 +225,11 @@ def count_findings() -> int:
     return len(_all_findings())
 
 
+def readable_findings_count() -> Optional[int]:
+    """:func:`count_findings`, or None when a findings log is there but can not be read (``log_store.findings_readable``)."""
+    return count_findings() if log_store.findings_readable() else None
+
+
 #: Who records File Shield's OS-sandbox refusals: not an agent (any sandboxed agent's program), so
 #: never listed as one (KI-538: the Agents page offered "agent-sandbox" with "Stop protecting").
 SANDBOX_RECORDER = "agent-sandbox"
