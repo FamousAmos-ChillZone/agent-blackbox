@@ -17,6 +17,14 @@ const SANDBOX: &str = env!("CARGO_BIN_EXE_blackbox-sandbox");
 const HEADER: &str = "# blackbox-sandbox policy 1\n# test. sha256:0123456789abcdef\n";
 /// How long a repair may take here before the test says the cover is lost (a loaded test machine).
 const PATIENCE: Duration = Duration::from_secs(5);
+/// How long an agent may take to start: the launcher's longest designed wait for its network rules, then a margin
+/// for a loaded machine. WHY the launcher's wait (BB-LINUX-128): on a machine where the system protection helper
+/// is installed and alive, a scoped launcher waits up to `scope::READY_WAIT` + `scope::ALIVE_WAIT` for the
+/// helper's rules for its policy before it starts the agent, and the helper never binds a test policy's digest, so
+/// every scoped test agent there starts that late. A 10 s deadline failed every such test with "did not start".
+fn start_patience() -> Duration {
+    scope::READY_WAIT + scope::ALIVE_WAIT + Duration::from_secs(10)
+}
 
 fn namespaces_work() -> bool {
     let out = Command::new(SANDBOX).arg("probe").output().expect("probe runs");
@@ -482,7 +490,7 @@ fn ctrl_z_in_the_terminal_does_not_stop_the_keeping() {
     let line = format!("{SANDBOX} run --policy {} -- /bin/sh agent.sh\n", policy.display());
     // SAFETY: bytes into the terminal this test made.
     unsafe { libc::write(master, line.as_ptr().cast(), line.len()) };
-    let end = Instant::now() + Duration::from_secs(10);
+    let end = Instant::now() + start_patience();
     while !root.join("tried").exists() {
         assert!(Instant::now() < end, "the agent did not start");
         std::thread::sleep(Duration::from_millis(10));
@@ -643,7 +651,7 @@ fn after_the_end(name: &str, scoped: bool, end: impl FnOnce(&mut Child, &Path)) 
         command.env("XDG_RUNTIME_DIR", root.join("no-runtime")).env_remove("DBUS_SESSION_BUS_ADDRESS");
     }
     let mut front = command.spawn().unwrap();
-    let started = Instant::now() + Duration::from_secs(10);
+    let started = Instant::now() + start_patience();
     while !root.join("alive").exists() {
         assert!(Instant::now() < started, "the agent did not start");
         std::thread::sleep(Duration::from_millis(10));
