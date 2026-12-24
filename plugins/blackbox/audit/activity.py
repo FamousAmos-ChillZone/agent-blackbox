@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional
-from ..kernel import constants
+from ..kernel import constants, protected_defaults
 from ..kernel.bounded_files import read_jsonl
 from . import log_store
 from .findings import _bounded_context, finding_of, is_confirmed
@@ -86,21 +86,20 @@ def read_audit(limit: int = 100, offset: int = 0) -> list[dict[str, Any]]:
 
 def _activity_log_paths() -> list[Any]:
     """Every log the activity readers merge — the cache key's files."""
-    home = log_store._home()
     paths = [path for path, _ in log_store._audit_files()]
-    paths += [home / "file_access.jsonl", home / "dependencies.jsonl"]
+    paths += [log_store.log_file(place) for place in (protected_defaults.AGENT_FILE_ACCESS, protected_defaults.AGENT_DEPENDENCIES)]
     return paths + [path for path, _ in log_store._findings_files()]
 
 
 def _raw_activity() -> list[dict[str, Any]]:
     """Every audit, file-access and dependency row on disk, each tagged with its event and
     framework (fresh rows, unsorted) — what both activity builders start from."""
-    home = log_store._home()
     raw: list[dict[str, Any]] = []
     for path, framework in log_store._audit_files():
         raw.extend(_tag_events(log_store._load_jsonl(path, "event"), "event", framework))
-    raw.extend(_tag_events(log_store._load_jsonl(home / "file_access.jsonl", "file_access"), "file_access"))
-    raw.extend(_tag_events(log_store._load_jsonl(home / "dependencies.jsonl", "dependency_install"), "dependency_install"))
+    for place, event in ((protected_defaults.AGENT_FILE_ACCESS, "file_access"),
+                         (protected_defaults.AGENT_DEPENDENCIES, "dependency_install")):
+        raw.extend(_tag_events(log_store._load_jsonl(log_store.log_file(place), event), event))
     return raw
 
 
