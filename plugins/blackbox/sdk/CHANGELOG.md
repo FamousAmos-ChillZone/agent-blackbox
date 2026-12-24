@@ -20,7 +20,10 @@ each release.
 
 - On Linux the listener proof (`prove_listener` / `proveListener`) proves the dashboard by its listening sockets'
   kernel marks when its record carries them (`agent-hooks/dashboard.json`, `listeners`: inode and cookie). It is
-  proven only when the LISTEN sockets on the port are exactly the recorded ones, all made by this user. The dashboard
+  proven when every recorded socket is there with its cookie and this user's uid, and the host this program connects to
+  (`host`, a new argument; by default the client's own 127.0.0.1) is a recorded address, or the loopback of a recorded
+  every-address socket. A record whose sockets allow SO_REUSEPORT, or one without addresses, needs exactly the recorded
+  sockets on the port, all this user's. The dashboard
   makes itself undumpable, so the proof by its process's descriptors could never name it, and the answer was
   "could-not-tell" for every real dashboard. Python reads the kernel's socket table itself. TypeScript asks the hook
   runner's own Linux lookup (`dashboard_lookup.py --marks <port>`), run as on macOS. A record without marks keeps the

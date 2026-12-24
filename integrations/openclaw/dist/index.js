@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ae8be0949037a5b83949aa7d716b8ed8fdbf0ad0272e0320c8ac37d925070a82 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:bc509175bac0cdef561bfe2cae4a38326668272a28f73f18aade04d969eb466b */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -4378,6 +4378,8 @@ async function loadPlatformCode(platform = process.platform) {
 }
 void loadPlatformCode();
 var RECORDED_SLACK_SECONDS = 2;
+var LOOPBACK = "127.0.0.1";
+var ANY = { "0.0.0.0": "127.0.0.1", "::": "::1" };
 var PROOF_TTL_MS = 3e4;
 var kept = /* @__PURE__ */ new Map();
 var DASHBOARD_RECORD = "dashboard.json";
@@ -4391,6 +4393,13 @@ function alive(pid) {
 }
 function homesFor(home, env) {
   return home ? [home] : [homeFrom(void 0, env), ...expectedHomes(env)].filter((each) => !!each);
+}
+function whereOf(marks) {
+  if (!Array.isArray(marks) || marks.length === 0)
+    return null;
+  if (!marks.every((mark) => typeof mark?.address === "string" && mark !== null && "reuse_port" in mark))
+    return null;
+  return { addresses: new Set(marks.map((mark) => mark.address)), reusePort: marks.some((mark) => !!mark.reuse_port) };
 }
 function listenersOf(marks) {
   if (!Array.isArray(marks) || marks.length === 0)
@@ -4413,7 +4422,8 @@ function dashboardRecord(home, port) {
       pid: row.pid,
       engineStart: null,
       dashboardStart: Number.isInteger(row.start) ? row.start : null,
-      listeners: listenersOf(row.listeners)
+      listeners: listenersOf(row.listeners),
+      where: whereOf(row.listeners)
     };
   } catch {
     return null;
@@ -4427,8 +4437,15 @@ function recordFor(port, home, env) {
       if (record.port !== port)
         continue;
       const dashboard = dashboardRecord(candidate, port);
-      const listeners = dashboard !== null && dashboard.pid === record.pid ? dashboard.listeners : null;
-      return { home: candidate, pid: record.pid, engineStart: record.startedAt, dashboardStart: null, listeners };
+      const own = dashboard !== null && dashboard.pid === record.pid;
+      return {
+        home: candidate,
+        pid: record.pid,
+        engineStart: record.startedAt,
+        dashboardStart: null,
+        listeners: own ? dashboard.listeners : null,
+        where: own ? dashboard.where : null
+      };
     } catch {
     }
   }
@@ -4472,19 +4489,29 @@ function proveOnMac(port, record, now) {
     kept.set(key, { pid: record.pid, start, at: now() });
   return proof;
 }
-function byMarks(recorded, seen) {
+function reachesRecorded(host, where) {
+  return where.addresses.has(host) || [...where.addresses].some((address) => ANY[address] === host);
+}
+function byMarks(record, seen, host) {
   if (seen === null || seen.length === 0)
     return "could-not-tell";
-  const keys = new Set(seen.map(([inode, cookie]) => `${inode}:${cookie}`));
-  const same = keys.size === recorded.size && [...keys].every((key) => recorded.has(key));
-  return same && seen.every(([, , uid]) => uid === process.getuid?.()) ? "proven" : "not-ours";
+  const recorded = record.listeners ?? /* @__PURE__ */ new Set();
+  const uid = process.getuid?.();
+  const key = ([inode, cookie]) => `${inode}:${cookie}`;
+  if (record.where !== null && !record.where.reusePort) {
+    const mine = new Set(seen.filter(([, , owner]) => owner === uid).map(key));
+    return [...recorded].every((each) => mine.has(each)) && reachesRecorded(host, record.where) ? "proven" : "not-ours";
+  }
+  const keys = new Set(seen.map(key));
+  const same = keys.size === recorded.size && [...keys].every((each) => recorded.has(each));
+  return same && seen.every(([, , owner]) => owner === uid) ? "proven" : "not-ours";
 }
-function proveOnLinux(port, record, root) {
+function proveOnLinux(port, record, host, root) {
   const linux = osCode.linux;
   if (linux === void 0)
     return "could-not-tell";
   if (record.listeners !== null)
-    return byMarks(record.listeners, linux.listeningMarks(port, record.home));
+    return byMarks(record, linux.listeningMarks(port, record.home), host);
   const owner = linux.listeningOwner(port, root);
   if (owner === null)
     return "could-not-tell";
@@ -4492,13 +4519,13 @@ function proveOnLinux(port, record, root) {
     return "not-ours";
   return startHolds(record, linux.startedAt(owner, root), linux.startTicks(owner, root));
 }
-function proveListener(port, home = null, platform = process.platform, env = process.env, root, now = Date.now) {
+function proveListener(port, home = null, platform = process.platform, env = process.env, root, now = Date.now, host = LOOPBACK) {
   if (platform !== "linux" && platform !== "darwin")
     return "unchecked";
   const record = recordFor(port, home, env);
   if (record === null)
     return "could-not-tell";
-  return platform === "darwin" ? proveOnMac(port, record, now) : proveOnLinux(port, record, root);
+  return platform === "darwin" ? proveOnMac(port, record, now) : proveOnLinux(port, record, host, root);
 }
 
 // ../../plugins/blackbox/sdk/typescript/dist/generated/decode.js

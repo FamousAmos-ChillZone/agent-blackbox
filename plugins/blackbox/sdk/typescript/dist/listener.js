@@ -51,6 +51,10 @@ export async function loadPlatformCode(platform = process.platform) {
 void loadPlatformCode(); // started now, never awaited here (see above)
 /** How much later than its record the listener may have started (the record is written right after the bind). */
 const RECORDED_SLACK_SECONDS = 2;
+/** Where the client connects to the engine (its transport's host): the default *host* of a proof. */
+const LOOPBACK = "127.0.0.1";
+/** The loopback a client reaches a listener bound to every address through (the hook runner's `identity._ANY`). */
+const ANY = { "0.0.0.0": "127.0.0.1", "::": "::1" };
 /** How long a macOS proof is kept (each one starts a Python process, ~50 ms): re-proved after it, or sooner when the
  * record names another listener or that process is gone. A failed proof is never kept. */
 export const PROOF_TTL_MS = 30_000;
@@ -69,6 +73,15 @@ function alive(pid) {
 }
 function homesFor(home, env) {
     return home ? [home] : [discovery.homeFrom(undefined, env), ...discovery.expectedHomes(env)].filter((each) => !!each);
+}
+/** The recorded sockets' `Where`; null when any mark lacks its address or reuse_port (an older record: the exact-set
+ * rule decides). */
+function whereOf(marks) {
+    if (!Array.isArray(marks) || marks.length === 0)
+        return null;
+    if (!marks.every((mark) => typeof mark?.address === "string" && mark !== null && "reuse_port" in mark))
+        return null;
+    return { addresses: new Set(marks.map((mark) => mark.address)), reusePort: marks.some((mark) => !!mark.reuse_port) };
 }
 /** The recorded `[{inode, cookie}, ...]` as `inode:cookie` keys; null when there are none or one is not that shape
  * (no marks to prove by: the pid path decides, as the hook runner does). WHY safe integers only: a cookie is 64 bits
@@ -90,7 +103,7 @@ function dashboardRecord(home, port) {
         if (row?.port !== port || !Number.isInteger(row?.pid))
             return null;
         return { home, pid: row.pid, engineStart: null, dashboardStart: Number.isInteger(row.start) ? row.start : null,
-            listeners: listenersOf(row.listeners) };
+            listeners: listenersOf(row.listeners), where: whereOf(row.listeners) };
     }
     catch {
         return null;
@@ -108,8 +121,9 @@ function recordFor(port, home, env) {
             // The marks of the engine's own dashboard record only: the same home, port and pid (the one process writes both,
             // its dashboard record first, once it holds the port).
             const dashboard = dashboardRecord(candidate, port);
-            const listeners = dashboard !== null && dashboard.pid === record.pid ? dashboard.listeners : null;
-            return { home: candidate, pid: record.pid, engineStart: record.startedAt, dashboardStart: null, listeners };
+            const own = dashboard !== null && dashboard.pid === record.pid;
+            return { home: candidate, pid: record.pid, engineStart: record.startedAt, dashboardStart: null,
+                listeners: own ? dashboard.listeners : null, where: own ? dashboard.where : null };
         }
         catch {
             // no engine recorded there
@@ -158,26 +172,44 @@ function proveOnMac(port, record, now) {
         kept.set(key, { pid: record.pid, start, at: now() });
     return proof;
 }
+/** Whether a connection to *host* lands on a recorded socket: *host* is one of their addresses, or the loopback of a
+ * recorded every-address socket; never a name to look up (`localhost` may resolve to `::1` first). */
+function reachesRecorded(host, where) {
+    return where.addresses.has(host) || [...where.addresses].some((address) => ANY[address] === host);
+}
 /**
- * The proof by the dashboard's recorded socket marks, the hook runner's rule (its `identity._by_marks`): every LISTEN
- * socket on the port (*seen*: `[inode, cookie, uid]`, from the kernel through the runner's lookup) is exactly a recorded
- * one, all made by this user. WHY: the dashboard makes itself undumpable, so no reader of descriptors can name its pid
- * on Linux; a socket's cookie is the kernel's, unique for the whole boot. Another cookie, a second listener or another
- * user's socket: "not-ours". No listener, or the kernel not asked: "could-not-tell". The Python client's `_by_marks`.
+ * The proof by the dashboard's recorded socket marks, the hook runner's rule (its `identity._by_marks`), from the
+ * kernel's LISTEN sockets on the port (*seen*: `[inode, cookie, uid]`, through the runner's lookup). WHY: the dashboard
+ * makes itself undumpable, so no reader of descriptors can name its pid on Linux; a socket's cookie is the kernel's,
+ * unique for the whole boot, and its uid is who made it.
+ *
+ * With the record's addresses (`Where`) and no SO_REUSEPORT on its sockets: every recorded socket is there with its
+ * cookie and this user's uid, and *host* (where this client connects) is a recorded address. Another listener
+ * elsewhere (a stranger's `::1` beside the dashboard's `127.0.0.1`) does not unprove it: this client never talks to
+ * it, and the kernel refuses a second listener on a recorded address and port without SO_REUSEPORT. With SO_REUSEPORT,
+ * or a record without addresses: every listener on the port is exactly a recorded one, all this user's. No listener,
+ * or the kernel not asked: "could-not-tell". The Python client's `_by_marks`.
  */
-function byMarks(recorded, seen) {
+function byMarks(record, seen, host) {
     if (seen === null || seen.length === 0)
         return "could-not-tell";
-    const keys = new Set(seen.map(([inode, cookie]) => `${inode}:${cookie}`));
-    const same = keys.size === recorded.size && [...keys].every((key) => recorded.has(key));
-    return same && seen.every(([, , uid]) => uid === process.getuid?.()) ? "proven" : "not-ours";
+    const recorded = record.listeners ?? new Set();
+    const uid = process.getuid?.();
+    const key = ([inode, cookie]) => `${inode}:${cookie}`;
+    if (record.where !== null && !record.where.reusePort) {
+        const mine = new Set(seen.filter(([, , owner]) => owner === uid).map(key));
+        return [...recorded].every((each) => mine.has(each)) && reachesRecorded(host, record.where) ? "proven" : "not-ours";
+    }
+    const keys = new Set(seen.map(key));
+    const same = keys.size === recorded.size && [...keys].every((each) => recorded.has(each));
+    return same && seen.every(([, , owner]) => owner === uid) ? "proven" : "not-ours";
 }
-function proveOnLinux(port, record, root) {
+function proveOnLinux(port, record, host, root) {
     const linux = osCode.linux;
     if (linux === undefined)
         return "could-not-tell"; // its code is not loaded (loadPlatformCode): no proof
     if (record.listeners !== null)
-        return byMarks(record.listeners, linux.listeningMarks(port, record.home));
+        return byMarks(record, linux.listeningMarks(port, record.home), host);
     const owner = linux.listeningOwner(port, root);
     if (owner === null)
         return "could-not-tell";
@@ -189,12 +221,14 @@ function proveOnLinux(port, record, root) {
  * Whether the process listening on *port* is the engine recorded in *home* (module doc). Synchronous: the OS code it
  * asks must already be loaded. `connect()` loads it, or await `loadPlatformCode()` first; until then the answer is
  * "could-not-tell".
+ * *host*: the address this program connects to the engine on (the client's own, 127.0.0.1): on Linux a dashboard
+ * proved by its recorded socket marks must be reached there.
  */
-export function proveListener(port, home = null, platform = process.platform, env = process.env, root, now = Date.now) {
+export function proveListener(port, home = null, platform = process.platform, env = process.env, root, now = Date.now, host = LOOPBACK) {
     if (platform !== "linux" && platform !== "darwin")
         return "unchecked";
     const record = recordFor(port, home, env);
     if (record === null)
         return "could-not-tell";
-    return platform === "darwin" ? proveOnMac(port, record, now) : proveOnLinux(port, record, root);
+    return platform === "darwin" ? proveOnMac(port, record, now) : proveOnLinux(port, record, host, root);
 }
