@@ -19,7 +19,7 @@ import os
 import socket
 import struct
 
-from .login_processes import sessions_own_ssh_agent
+from .login_processes import logins_own_process
 
 PROC_ROOT = "/proc"
 
@@ -191,7 +191,7 @@ def _holders(wanted: str, proc_root: str, uid: int, cgroup_root: str) -> set[int
     # the socket; an unrelated one could not have it (DEC-254).
     unseen = [pid for pid in relatives if owners.get(pid, UNKNOWN_UID) == UNKNOWN_UID and not _never_the_asker(pid, proc_root)]
     candidates = [hidden for hidden in unreadable if (hidden in relatives or _could_share(hidden, holder, proc_root))
-                  and not sessions_own_ssh_agent(hidden, holder, uid, proc_root, cgroup_root)] + unseen
+                  and not logins_own_process(hidden, holder, uid, proc_root, cgroup_root)] + unseen
     budget = [REREAD_BUDGET]   # one lookup's re-reads share it (_holds_none_of)
     if any(not _holds_none_of(hidden, wanted, proc_root, budget) for hidden in candidates):
         return None
@@ -362,7 +362,7 @@ def _could_share(hidden: int, holder: int, proc_root: str) -> bool:
     SCM_RIGHTS (the holder must take it) or by pidfd_getfd (the taker must be able to ptrace the
     holder, and then owns it anyway). By inheritance the two are ancestor and descendant, or share an
     ancestor whose cgroup both keep. So *hidden* could share it when it is the holder's ancestor or
-    descendant, when both are in one cgroup (but the login's own ssh-agent: :mod:`.login_processes`), or
+    descendant, when both are in one cgroup (but the login's own: :mod:`.login_processes`), or
     when any of that can not be read.
 
     What this can NOT see, stated (review of DEC-252/253):

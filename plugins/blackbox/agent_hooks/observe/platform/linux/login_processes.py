@@ -1,5 +1,8 @@
-"""The ssh-agent a person's desktop login started for itself, told apart from an agent's look-alike by what
-only root and the kernel write (BB-LINUX-PENDING-51acca, live round 2026-12-24, Xfce on Ubuntu 24.04).
+"""The person's own login processes whose descriptors this user can not read — the ssh-agent a desktop login
+started for itself (:func:`sessions_own_ssh_agent`) and the person's service manager (:func:`users_own_manager`)
+— told apart from an agent's look-alike by what only root and the kernel write.
+
+The ssh-agent (BB-LINUX-PENDING-51acca, live round 2026-12-24, Xfce on Ubuntu 24.04):
 
 WHY: on an X11 desktop that does not give each program its own scope (Xfce, MATE, LXDE, Cinnamon), the
 login starts ``ssh-agent`` inside its own ``session-<id>.scope`` (Xfce's session manager runs
@@ -31,6 +34,20 @@ process's name. What this rests on is that, apart from its first minute, everyth
 descends from a program the person started. An agent that runs in the person's login in that first
 minute (a login item planted earlier) already controls the whole session. Blackbox watches those
 places (persistence), and such an agent could load code into the browser itself.
+
+The service manager (GNOME on Ubuntu 24.04, the same live round): systemd 255 starts each person's
+``systemd --user`` holding CAP_WAKE_ALARM, a capability the person's other programs lack, so the kernel
+refuses this user its descriptors; and on GNOME every program the person opens descends from it (the
+terminal server, the shell's launcher). Every pairing on GNOME answered "could not tell". It is taken for
+the person's own manager only when:
+
+* it is in ``user@<uid>.service``'s ``init.scope``, its parent is pid 1 and its name ``systemd``;
+* it holds capabilities this program does not: only root (pid 1 starting it) or a root-installed file's
+  capabilities give a person's process those, and a program of root's is not an agent's code (an exec'd
+  file with capabilities ignores LD_PRELOAD and refuses ptrace);
+* it started within :data:`MANAGER_SECONDS` of logind's root-owned record of the person's first login
+  (``/run/systemd/users/<uid>``, ``REALTIME``): systemd starts the manager at that moment, and no program
+  can start in the past.
 """
 
 from __future__ import annotations
@@ -47,6 +64,12 @@ RECORD_OWNER = 0
 STARTUP_SECONDS = 60
 #: The program name the Xsession script's agent runs under (not a boundary: see the module doc).
 SSH_AGENT_NAME = "ssh-agent"
+#: Where logind keeps one root-owned file per person (``REALTIME=``: when their first login began, in µs).
+USERS_ROOT = "/run/systemd/users"
+#: How far the service manager's start may be from logind's record of the person (systemd starts it then).
+MANAGER_SECONDS = 10
+MANAGER_NAME = "systemd"
+_MANAGER_SCOPE = "/user.slice/user-{uid}.slice/user@{uid}.service/init.scope"
 _SESSION_SCOPE = re.compile(r"^/user\.slice/user-(\d+)\.slice/session-([A-Za-z0-9_-]+)\.scope$")
 #: ``stat``'s fields after ``(comm)``: index 0 is field 3, so field N is index N - 3.
 _PPID_INDEX, _STARTTIME_INDEX = 4 - 3, 22 - 3
@@ -133,4 +156,59 @@ def sessions_own_ssh_agent(hidden: int, holder: int, uid: int, proc_root: str, c
     return False
 
 
-__all__ = ["RECORD_OWNER", "SESSIONS_ROOT", "SSH_AGENT_NAME", "STARTUP_SECONDS", "sessions_own_ssh_agent"]
+def _capabilities(status_path: str) -> int | None:
+    """The permitted capabilities (``CapPrm``) a ``status`` file names; None unreadable."""
+    try:
+        with open(status_path, encoding="ascii", errors="replace") as status:
+            return next((int(line.split()[1], 16) for line in status if line.startswith("CapPrm:")), None)
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def _login_began(uid: int) -> float | None:
+    """When the person's first login began (seconds since the epoch), from logind's root-owned record."""
+    path = os.path.join(USERS_ROOT, str(uid))
+    try:
+        if os.stat(path).st_uid != RECORD_OWNER:
+            return None
+        with open(path, encoding="utf-8-sig", errors="replace") as record:
+            fields = dict(line.split("=", 1) for line in record.read(65536).splitlines() if "=" in line)
+        return int(fields["REALTIME"]) / 1_000_000
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def _boot_time(proc_root: str) -> float | None:
+    try:
+        with open(os.path.join(proc_root, "stat"), encoding="ascii", errors="replace") as stat:
+            return next((float(line.split()[1]) for line in stat if line.startswith("btime ")), None)
+    except (OSError, ValueError, IndexError):
+        return None
+
+
+def users_own_manager(hidden: int, uid: int, proc_root: str) -> bool:
+    """Whether unreadable process *hidden* is the person's own service manager (``systemd --user``), by the
+    rules in the module doc. Anything that can not be read answers False (still could-not-tell)."""
+    from .connections import _cgroup   # lazy: connections imports this module
+    if _cgroup(hidden, proc_root) != _MANAGER_SCOPE.format(uid=uid):
+        return False
+    found = _stat(hidden, proc_root)
+    if found is None or found[0] != MANAGER_NAME or found[1] != 1:
+        return False
+    theirs, ours = _capabilities(os.path.join(proc_root, str(hidden), "status")), _capabilities(os.path.join(proc_root, "self", "status"))
+    if not theirs or ours is None or theirs & ~ours == 0:
+        return False
+    began, boot = _login_began(uid), _boot_time(proc_root)
+    if began is None or boot is None:
+        return False
+    return abs(boot + found[2] / os.sysconf("SC_CLK_TCK") - began) <= MANAGER_SECONDS
+
+
+def logins_own_process(hidden: int, holder: int, uid: int, proc_root: str, cgroup_root: str) -> bool:
+    """Whether unreadable process *hidden* is one of the person's own login processes that can not be the
+    asker: the login's ssh-agent or the person's service manager (module doc)."""
+    return users_own_manager(hidden, uid, proc_root) or sessions_own_ssh_agent(hidden, holder, uid, proc_root, cgroup_root)
+
+
+__all__ = ["MANAGER_SECONDS", "RECORD_OWNER", "SESSIONS_ROOT", "SSH_AGENT_NAME", "STARTUP_SECONDS", "USERS_ROOT",
+           "logins_own_process", "sessions_own_ssh_agent", "users_own_manager"]

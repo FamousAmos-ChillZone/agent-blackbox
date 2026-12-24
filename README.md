@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,108 Python files, 165,518 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
+1,108 Python files, 165,596 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -934,7 +934,7 @@ plugins/blackbox/
 | `kernel/` | 149 | 20,060 | `█████████████` |
 | `detection/` | 89 | 14,977 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 60 | 12,184 | `████████` |
+| `agent_hooks/` | 60 | 12,262 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
 | `engine/` | 66 | 9,766 | `██████` |
 | `ruleset/` | 48 | 8,939 | `██████` |
@@ -1905,7 +1905,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 60 files · 12,184 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 60 files · 12,262 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1931,7 +1931,7 @@ Click a module to open its file list.
 | `observe/platform/linux/__init__.py` | Linux: the process list and one process's environment, read straight from ``/proc`` |
 | `observe/platform/linux/connections.py` | The hook sender's connection, found by the kernel: one ``NETLINK_SOCK_DIAG`` lookup of an |
 | `observe/platform/linux/journal.py` | Blackbox's own refusal marks in the person's system journal, read with ``journalctl`` |
-| `observe/platform/linux/login_processes.py` | The ssh-agent a person's desktop login started for itself, told apart from an agent's look-alike by what |
+| `observe/platform/linux/login_processes.py` | The person's own login processes whose descriptors this user can not read — the ssh-agent a desktop login |
 | `observe/platform/linux/snap_preload.py` | A library the browser's own snap package preloads, told apart from one an agent adds |
 | `observe/platform/macos.py` | macOS: the process list and one process's environment (read-only) |
 | `observe/platform/unsupported.py` | An operating system without a port yet: no process can be read, so nothing is observed |
