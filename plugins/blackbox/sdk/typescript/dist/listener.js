@@ -70,12 +70,27 @@ function alive(pid) {
 function homesFor(home, env) {
     return home ? [home] : [discovery.homeFrom(undefined, env), ...discovery.expectedHomes(env)].filter((each) => !!each);
 }
+/** The recorded `[{inode, cookie}, ...]` as `inode:cookie` keys; null when there are none or one is not that shape
+ * (no marks to prove by: the pid path decides, as the hook runner does). WHY safe integers only: a cookie is 64 bits
+ * and JSON.parse rounds past 2^53, so two cookies could read as one; such a record is not proved by its marks. */
+function listenersOf(marks) {
+    if (!Array.isArray(marks) || marks.length === 0)
+        return null;
+    const keys = new Set();
+    for (const mark of marks) {
+        if (!Number.isSafeInteger(mark?.inode) || !Number.isSafeInteger(mark?.cookie))
+            return null;
+        keys.add(`${mark.inode}:${mark.cookie}`);
+    }
+    return keys.size === marks.length ? keys : null;
+}
 function dashboardRecord(home, port) {
     try {
         const row = JSON.parse(fs.readFileSync(path.join(home, "agent-hooks", DASHBOARD_RECORD), "utf8").slice(0, 4096));
         if (row?.port !== port || !Number.isInteger(row?.pid))
             return null;
-        return { home, pid: row.pid, engineStart: null, dashboardStart: Number.isInteger(row.start) ? row.start : null };
+        return { home, pid: row.pid, engineStart: null, dashboardStart: Number.isInteger(row.start) ? row.start : null,
+            listeners: listenersOf(row.listeners) };
     }
     catch {
         return null;
@@ -88,8 +103,13 @@ function recordFor(port, home, env) {
     for (const candidate of homes) {
         try {
             const record = discovery.readRecord(candidate);
-            if (record.port === port)
-                return { home: candidate, pid: record.pid, engineStart: record.startedAt, dashboardStart: null };
+            if (record.port !== port)
+                continue;
+            // The marks of the engine's own dashboard record only: the same home, port and pid (the one process writes both,
+            // its dashboard record first, once it holds the port).
+            const dashboard = dashboardRecord(candidate, port);
+            const listeners = dashboard !== null && dashboard.pid === record.pid ? dashboard.listeners : null;
+            return { home: candidate, pid: record.pid, engineStart: record.startedAt, dashboardStart: null, listeners };
         }
         catch {
             // no engine recorded there
@@ -138,10 +158,26 @@ function proveOnMac(port, record, now) {
         kept.set(key, { pid: record.pid, start, at: now() });
     return proof;
 }
+/**
+ * The proof by the dashboard's recorded socket marks, the hook runner's rule (its `identity._by_marks`): every LISTEN
+ * socket on the port (*seen*: `[inode, cookie, uid]`, from the kernel through the runner's lookup) is exactly a recorded
+ * one, all made by this user. WHY: the dashboard makes itself undumpable, so no reader of descriptors can name its pid
+ * on Linux; a socket's cookie is the kernel's, unique for the whole boot. Another cookie, a second listener or another
+ * user's socket: "not-ours". No listener, or the kernel not asked: "could-not-tell". The Python client's `_by_marks`.
+ */
+function byMarks(recorded, seen) {
+    if (seen === null || seen.length === 0)
+        return "could-not-tell";
+    const keys = new Set(seen.map(([inode, cookie]) => `${inode}:${cookie}`));
+    const same = keys.size === recorded.size && [...keys].every((key) => recorded.has(key));
+    return same && seen.every(([, , uid]) => uid === process.getuid?.()) ? "proven" : "not-ours";
+}
 function proveOnLinux(port, record, root) {
     const linux = osCode.linux;
     if (linux === undefined)
         return "could-not-tell"; // its code is not loaded (loadPlatformCode): no proof
+    if (record.listeners !== null)
+        return byMarks(record.listeners, linux.listeningMarks(port, record.home));
     const owner = linux.listeningOwner(port, root);
     if (owner === null)
         return "could-not-tell";

@@ -51,12 +51,14 @@ _kept_lock = threading.Lock()
 class _Recorded:
     """What names the listener on a port, and the start to hold it to: the engine's record (``engine_start``, unix
     seconds: the listener started no later), or from an engine that writes none (1.9.x) the dashboard's own record
-    (``dashboard_start`` in this OS's own units, equal; None when it keeps none)."""
+    (``dashboard_start`` in this OS's own units, equal; None when it keeps none). ``listeners``: the ``(inode,
+    cookie)`` of the dashboard's own listening sockets where its record carries them (Linux), else None."""
 
     home: Path
     pid: int
     engine_start: Optional[int]
     dashboard_start: Optional[int]
+    listeners: Optional[frozenset[tuple[int, int]]] = None
 
 
 def _alive(pid: int) -> bool:
@@ -83,7 +85,17 @@ def _dashboard_record(home: Path, port: int) -> Optional[_Recorded]:
     if not isinstance(row, dict) or row.get("port") != port or type(row.get("pid")) is not int:
         return None
     start = row.get("start")
-    return _Recorded(home, row["pid"], None, start if type(start) is int else None)
+    return _Recorded(home, row["pid"], None, start if type(start) is int else None, _listeners(row.get("listeners")))
+
+
+def _listeners(marks: object) -> Optional[frozenset[tuple[int, int]]]:
+    """The recorded ``[{"inode", "cookie"}, ...]`` as a set; None when there are none or one is not that shape (no
+    marks to prove by: the pid path decides, as the hook runner does)."""
+    if not isinstance(marks, list) or not marks:
+        return None
+    found = {(mark.get("inode"), mark.get("cookie")) for mark in marks if isinstance(mark, dict)}
+    whole = len(found) == len(marks) and all(type(inode) is int and type(cookie) is int for inode, cookie in found)
+    return frozenset(found) if whole else None
 
 
 def _record_for(port: int, home: Optional[Path], environ: Mapping[str, str]) -> Optional[_Recorded]:
@@ -96,7 +108,11 @@ def _record_for(port: int, home: Optional[Path], environ: Mapping[str, str]) -> 
         except errors.EngineNotRunning:
             continue
         if record.port == port:
-            return _Recorded(candidate, record.pid, record.started_at, None)
+            # The marks of the engine's own dashboard record only: the same home, port and pid (the one process writes
+            # both, its dashboard record first, once it holds the port).
+            dashboard = _dashboard_record(candidate, port)
+            marks = dashboard.listeners if dashboard is not None and dashboard.pid == record.pid else None
+            return _Recorded(candidate, record.pid, record.started_at, None, marks)
     return next((found for found in (_dashboard_record(each, port) for each in homes) if found is not None), None)
 
 
@@ -150,6 +166,8 @@ def _prove_on_linux(port: int, record: _Recorded, root: Optional[str]) -> Listen
     linux = _os_code("linux")
     if linux is None:
         return "could-not-tell"
+    if record.listeners is not None:
+        return _by_marks(record.listeners, linux.listening_marks(port))
     root = linux.PROC_ROOT if root is None else root
     owner = linux.listening_owner(port, root)
     if owner is None:
@@ -157,6 +175,19 @@ def _prove_on_linux(port: int, record: _Recorded, root: Optional[str]) -> Listen
     if owner != record.pid:
         return "not-ours"
     return _start_holds(record, linux.started_at(owner, root), linux.start_ticks(owner, root))
+
+
+def _by_marks(recorded: frozenset[tuple[int, int]], seen: Optional[set[tuple[int, int, int]]]) -> ListenerProof:
+    """The proof by the dashboard's recorded socket marks, the hook runner's rule (its ``identity._by_marks``): every
+    LISTEN socket on the port (*seen*: ``(inode, cookie, uid)`` from the kernel) is exactly a recorded one, all made by
+    this user. WHY: the dashboard makes itself undumpable, so no reader of descriptors can name its pid on Linux; a
+    socket's cookie is the kernel's, unique for the whole boot. A squatter's socket after the dashboard stopped has
+    another cookie, a second listener beside it makes the sets differ, and another user's socket has another uid: all
+    "not-ours". No listener, or the kernel not asked: "could-not-tell"."""
+    if not seen:
+        return "could-not-tell"
+    ours = {(inode, cookie) for inode, cookie, _uid in seen} == recorded and all(uid == os.getuid() for *_, uid in seen)  # windows-footgun: ok (Linux only)
+    return "proven" if ours else "not-ours"
 
 
 def prove_listener(port: int, home: Optional[os.PathLike] = None, *, platform: str = sys.platform,

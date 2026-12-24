@@ -18,6 +18,13 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.10.0 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- On Linux the listener proof (`prove_listener` / `proveListener`) proves the dashboard by its listening sockets'
+  kernel marks when its record carries them (`agent-hooks/dashboard.json`, `listeners`: inode and cookie). It is
+  proven only when the LISTEN sockets on the port are exactly the recorded ones, all made by this user. The dashboard
+  makes itself undumpable, so the proof by its process's descriptors could never name it, and the answer was
+  "could-not-tell" for every real dashboard. Python reads the kernel's socket table itself. TypeScript asks the hook
+  runner's own Linux lookup (`dashboard_lookup.py --marks <port>`), run as on macOS. A record without marks keeps the
+  proof by process.
 - Both clients load only this machine's OS code for the listener proof: an install copies only its own OS's
   files, and the clients imported Linux's and macOS's at load time, so `import blackbox` (and every Blackbox command
   that uses the bundled client) failed on an installed Linux, macOS or Windows copy. Python picks the module in
