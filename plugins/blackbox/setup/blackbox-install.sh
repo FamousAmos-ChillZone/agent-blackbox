@@ -4247,6 +4247,26 @@ preflight_install() {
     ok "Pre-flight passed; installing"
 }
 
+# The folders the hook runner's lookup and the Python it runs sit under, without group or other write, on every
+# install and update (BB-LINUX-PENDING-934e04, LES-206). WHY: the SDK's listener proof (OpenClaw's verdict client)
+# runs that lookup only when no one else can change it or any folder above it, and a umask of 002 (Ubuntu's) leaves
+# ~/.hermes, Blackbox's home and Hermes's Python folders 0775. The proof accepts a group write from the person's own
+# private group, but a shared group would refuse it, so the folders this install made are narrowed here, every level:
+# Hermes's home, Blackbox's home and its agent-hooks, and each Python folder (tools/python-*, and the venvs under
+# installs/) down to its bin. Only folders of this user that are not links are touched; the home folder itself is
+# the person's choice and is left alone.
+narrow_runner_folders() {
+    local folder
+    for folder in "$HERMES_HOME" "$BLACKBOX_HOME" "$BLACKBOX_HOME/agent-hooks" "$HERMES_HOME/tools" \
+        "$HERMES_HOME"/tools/python-* "$HERMES_HOME"/tools/python-*/bin \
+        "$HERMES_HOME/installs" "$HERMES_HOME"/installs/* "$HERMES_HOME"/installs/*/environments \
+        "$HERMES_HOME"/installs/*/environments/* "$HERMES_HOME"/installs/*/environments/*/venv \
+        "$HERMES_HOME"/installs/*/environments/*/venv/bin; do
+        [ -d "$folder" ] && [ ! -L "$folder" ] && [ -O "$folder" ] || continue
+        chmod go-w "$folder" 2>/dev/null || warn "Could not remove group write from $folder; the SDK's listener proof may refuse it"
+    done
+}
+
 # Whether the system's linker lists libatomic.so.1. WHY into a variable first (LES-342): under pipefail,
 # `ldconfig -p | grep -q` fails when grep stops early, refusing a machine that has it.
 node_library_present() {
@@ -7381,6 +7401,7 @@ main() {
     linux_hooks_only_notice
     note_system_protection_skipped
     install_native_notifier
+    narrow_runner_folders
     verify_install
     install_record_commit
     move_blazegraph done || true
