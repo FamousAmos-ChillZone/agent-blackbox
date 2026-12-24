@@ -24,7 +24,8 @@ HOW_TO_CONFIRM = ("Re-trusting custom:{name} lets the next program that uses the
 
 
 def forget_agent(name: str, out: TextIO, bb: Any = None) -> int:
-    """Forget *name*'s binding through the engine (*bb*: an owner client; tests pass a fake). 0 when forgotten."""
+    """Forget *name*'s binding through the engine (*bb*: an owner client; tests pass a fake). 0 only when the
+    change applied; 1 when it was refused, ran out or is still held."""
     from ..kernel import bundled_sdk
     errors = bundled_sdk.client().errors
     bb = bb if bb is not None else _owner_client(out)
@@ -41,6 +42,12 @@ def forget_agent(name: str, out: TextIO, bb: Any = None) -> int:
         return 1
     except (errors.ApprovalDenied, errors.ApprovalExpired, errors.BlackboxError) as refused:
         print(f"Not forgotten: {show_hidden(refused.message)}. custom:{shown} stays bound to its program.", file=out)
+        return 1
+    # WHY check applied: ``Change.wait`` returns the change still held when its timeout passes first (and at once
+    # when this client can not wait), so reaching here proves nothing was forgotten.
+    if not change.applied:
+        print(f"Not forgotten: it was still waiting for your confirmation when this command stopped waiting. "
+              f"custom:{shown} stays bound to its program.", file=out)
         return 1
     print(f"Forgotten: the next time your own program uses custom:{shown}, it is bound to that program.", file=out)
     return 0

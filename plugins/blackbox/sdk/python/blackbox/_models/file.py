@@ -16,6 +16,8 @@ from .._record import _Record
 class ProtectedItem(_Record):
     """One protected item as the person wrote it: a file, a folder or (built in only) a pattern; whether it exists and how many times an agent was refused it lately. ``built_in``: protected from install by the engine's own list (not removable here); ``enforced``: such an item is refused, not only flagged, in Audit mode."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"item", "kind"})
+
     item: str = ""
     kind: Literal["file", "folder", "pattern"] | str = ""
     exists: bool = False
@@ -27,6 +29,8 @@ class ProtectedItem(_Record):
 @dataclass(frozen=True)
 class FileRefusal(_Record):
     """One refusal: when, what kind, the protected ``item`` and the ``path`` asked for, the ``route`` it was reached by, the agent, its tool and the decision, and the agent ``instance`` (and ``sub_agent``) it belongs to ("" unknown)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"at", "kind", "item", "path"})
 
     at: float = 0.0
     kind: str = ""
@@ -44,6 +48,8 @@ class FileRefusal(_Record):
 class FileChange(_Record):
     """One change the system protection helper saw: a file ``created``, ``modified``, ``removed``, ``renamed`` or ``changed``, or an access the OS sandbox ``denied``; under which protected ``item`` or watched folder (``scope``). ``cursor`` orders changes: read on from the last one. ``program`` is "" when the OS can not say."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"cursor", "at", "path", "kind", "item", "scope"})
+
     cursor: str = ""
     at: float = 0.0
     path: str = ""
@@ -57,6 +63,8 @@ class FileChange(_Record):
 class SandboxLayer(_Record):
     """One layer of the OS sandbox (Linux has several; macOS's one is not listed apart): enforced "yes" or "no", why."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"layer", "enforced"})
+
     layer: str = ""
     enforced: Literal["yes", "no"] | str = ""
     note: str = ''
@@ -66,6 +74,8 @@ class SandboxLayer(_Record):
 class SandboxLaunch(_Record):
     """One way of starting an agent, and whether the sandbox's launchers reach it (``how``: the startup file, or why not)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"launch"})
+
     launch: str = ""
     covered: bool = False
     how: str = ''
@@ -74,6 +84,8 @@ class SandboxLaunch(_Record):
 @dataclass(frozen=True)
 class SandboxAgent(_Record):
     """One coding agent: its commands, whether it is picked for the sandbox and its launchers are in place, and how it is protected (in the sandbox, only its shells, or hooks only), with the note that says why."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id", "name"})
 
     id: str = ""
     name: str = ""
@@ -87,6 +99,8 @@ class SandboxAgent(_Record):
 @dataclass(frozen=True)
 class SandboxApp(_Record):
     """One GUI editor Blackbox can open inside the sandbox, and whether it is installed."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id", "name"})
 
     id: str = ""
     name: str = ""
@@ -114,12 +128,16 @@ class SandboxStatus(_Record):
 class ProtectRequest(_Record):
     """One file or folder, written from ``~/`` or ``/`` (never the whole disk, the home folder or a system folder)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"path"})
+
     path: str = ""
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class OpenInSandbox(_Record):
     """A GUI editor to relaunch inside the sandbox: ``cursor`` or ``windsurf``."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"app"})
 
     app: str = ""
     extra: Mapping[str, object] = field(default_factory=dict)

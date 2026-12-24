@@ -243,7 +243,10 @@ class AgentClient:
             return _unchecked(fallback, "engine_not_running")
         except errors.BlackboxError as failure:
             return _unchecked(BLOCK, failure.code)
-        verdict = Verdict.from_json(answer.body)
+        try:   # WHY: a verdict that is not the contract (a finding without its id) is a block, never a raise
+            verdict = Verdict.from_json(answer.body)
+        except (errors.EngineError, TypeError, ValueError):
+            return _unchecked(BLOCK, "not_a_verdict")
         if (answer.status != 200 or not isinstance(verdict.decision, str) or verdict.decision not in DECISIONS
                 or not isinstance(verdict.findings, tuple)):
             return _unchecked(BLOCK, "not_a_verdict")

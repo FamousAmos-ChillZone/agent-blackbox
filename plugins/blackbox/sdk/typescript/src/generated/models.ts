@@ -140,23 +140,6 @@ export interface PairingRequest {
   proof?: string;
 }
 
-/** One capability's setting for an agent (or every agent) and a project (or every project). */
-export interface Permission {
-  capability: string;
-  mode: "allow" | "ask" | "block" | (string & {});
-  agent?: string | null;
-  project?: string | null;
-}
-
-/** Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports`` (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added is a loosening. */
-export interface PermissionChange {
-  capability: string;
-  mode: "allow" | "ask" | "block" | (string & {});
-  agents?: readonly string[];
-  project?: string | null;
-  ports?: readonly number[];
-}
-
 /** One row of a shield's card: an icon and a state (``ok``, ``warn``, ``off`` …), its words, a second line, a logo (a path on this engine, "" when none). */
 export interface ShieldRow {
   icon?: string;
@@ -1219,6 +1202,23 @@ export interface OpenInSandbox {
 /** What File Shield says about the editor it opened. */
 export interface SandboxOpened {
   message?: string;
+}
+
+/** One capability's setting for an agent (or every agent) and a project (or every project). */
+export interface Permission {
+  capability: string;
+  mode: "allow" | "ask" | "block" | (string & {});
+  agent?: string | null;
+  project?: string | null;
+}
+
+/** Set one capability for some agents: tightening applies at once, loosening waits for the person. ``ports`` (``local-ports`` only, 1-65535, at most 32): the localhost ports still reachable while it is blocked; a port added is a loosening. */
+export interface PermissionChange {
+  capability: string;
+  mode: "allow" | "ask" | "block" | (string & {});
+  agents?: readonly string[];
+  project?: string | null;
+  ports?: readonly number[];
 }
 
 /** A permission Blackbox stopped asking an agent instance about after several denials (it refuses them until ``until``): one line for the person, never another question. */

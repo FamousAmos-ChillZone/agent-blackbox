@@ -46,6 +46,8 @@ class ThreatStatus(_Record):
 
     _NESTED: ClassVar[dict[str, type]] = {"lookups": LookupSource, "sync_progress": GraphSyncProgress}
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"state"})
+
     state: Literal["synced", "syncing", "behind", "unavailable", "unknown"] | str = ""
     verified_rules: int = 0
     community_rules: int = 0
@@ -64,6 +66,8 @@ class ThreatStatus(_Record):
 @dataclass(frozen=True)
 class ThreatMatch(_Record):
     """What the threat graph says about one value (a domain, an address, a package)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"value"})
 
     value: str = ""
     found: bool = False
@@ -90,6 +94,8 @@ class CommunityStats(_Record):
 class GraphCount(_Record):
     """How many rows of a graph page's whole filtered result have one ``name`` (a category or an ecosystem)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"name"})
+
     name: str = ""
     count: int = 0
     extra: Mapping[str, object] = field(default_factory=dict)
@@ -97,6 +103,8 @@ class GraphCount(_Record):
 @dataclass(frozen=True)
 class GraphRow(_Record):
     """One threat of a graph page: its ``identifier``, ``category`` (always from the identifier), ``severity`` and ``name``; a community row also its ``stage`` and ``stage_reason``, its ``enforcement`` and how many reporters (``reporter_count``). Community text is other people's: sanitised and capped. Never a rule's pattern."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"identifier"})
 
     identifier: str = ""
     category: str = ''
@@ -143,6 +151,8 @@ class ThreatRule(_Record):
     """One rule of the threat graph, by its ``identifier``: a ``verified`` rule, or a ``community`` one when only the community tier lists it. ``name`` and ``severity`` are the graph's; ``advisory_id`` an advisory it names. ``community`` is what the community tier says of the same identifier (None when it does not list it). ``category`` is the identifier's kind of rule (dependency, injection, escalation, fileaccess, skill, secret, ioc, other); ``kind`` what the graph calls the threat (malware, phishing, vulnerability, …). A package rule names its ``ecosystem``, ``package``, ``version`` and ``fixed_version``; an injection its ``owasp`` category; an escalation its ``tool`` and ``arg_shape``; a file access its ``tool`` and ``file_category``; an indicator its ``ioc_type`` and the feed it came from (``source_id``); a skill its ``skill``, ``skill_version`` and ``danger_shape``. ``references`` are advisories and links (text: a client checks a link before it opens one), ``sources`` the graph's sources, ``modified`` when the graph last changed the rule. A field the graph does not fill is ""."""
 
     _NESTED: ClassVar[dict[str, type]] = {"community": CommunityStanding}
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"identifier"})
 
     identifier: str = ""
     tier: Literal["verified", "community"] | str = 'verified'

@@ -28,7 +28,7 @@ export declare const NOT_SERVED: Readonly<Record<string, string>>;
 /** Every public operation it serves: all but those NOT_SERVED. */
 export declare const SERVED: readonly string[];
 /** What `troubleOnCheck` can make a check answer (the client must block on each, security review S3). */
-export declare const TROUBLES: readonly ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage"];
+export declare const TROUBLES: readonly ["late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage", "half-formed"];
 export declare class FakeEngine {
     #private;
     readonly home: string;

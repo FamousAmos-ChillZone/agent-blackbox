@@ -16,6 +16,8 @@ from ..._record import _Record
 class PublicList(_Record):
     """One public blocklist: its id and name, how many names it holds, its ``problem`` ("" none), ``refused``: why its newest download was not taken, beside the copy in use ("" none; a new size the person may accept), and the date of the copy in use."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id"})
+
     id: str = ""
     name: str = ''
     names: int = 0
@@ -46,6 +48,8 @@ class AutoBlock(_Record):
 class BlockedAddress(_Record):
     """One address blocked from logging in: which, why, and until when (seconds since the epoch: every block has an end)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"ip"})
+
     ip: str = ""
     reason: str = ''
     until: float = 0.0
@@ -54,6 +58,8 @@ class BlockedAddress(_Record):
 @dataclass(frozen=True)
 class FailedLogin(_Record):
     """One address that failed to log in lately: how many times, as which users, and when last."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"ip"})
 
     ip: str = ""
     count: int = 0
@@ -100,6 +106,8 @@ class GraphState(_Record):
 class BlockedName(_Record):
     """A name the helper refused: the name, which list refused it (``verified``, the public ``lists``, the person's ``block``), how many times, and when (the latest)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"domain"})
+
     domain: str = ""
     list: str = ''
     count: int = 0
@@ -109,6 +117,8 @@ class BlockedName(_Record):
 @dataclass(frozen=True)
 class NetworkAlert(_Record):
     """One of the shield's alerts (SSH and login files, remote access, the system watch): its kind, when, how serious, one sentence, and a title ("" none)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"kind"})
 
     kind: str = ""
     at: float = 0.0
@@ -137,6 +147,8 @@ class NetworkOverview(_Record):
 class RemoteWho(_Record):
     """Who a remote session comes from: its address, and the names this machine knows for it (its Tailscale name, its host name; "" when none)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"ip"})
+
     ip: str = ""
     tailscale_name: str = ''
     host: str = ''
@@ -145,6 +157,8 @@ class RemoteWho(_Record):
 @dataclass(frozen=True)
 class RemoteProcess(_Record):
     """A process running in a remote session: its process id, its name and its executable's path (never its arguments)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"pid"})
 
     pid: int = 0
     name: str = ''
@@ -156,6 +170,8 @@ class RemoteSession(_Record):
     """One remote session into this machine now: its id (what ``end_session`` names), how it came in (``how``: ssh, tailscale-ssh, screen-sharing, remote-desktop, smb, remote-apple-events) and that in words, how it logged in, the key it used, the user, the remote address and port, this machine's port, the session's process, when it started (unix seconds), how long it has run (seconds), who it is, and the processes in it."""
 
     _NESTED: ClassVar[dict[str, type]] = {"who": RemoteWho, "processes": RemoteProcess}
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id"})
 
     id: str = ""
     how: str = ''
@@ -177,6 +193,8 @@ class RemoteSession(_Record):
 class RemoteAlert(_Record):
     """One recent remote-access event: its kind, when, how serious, one sentence, and the address it names ("" none)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"kind"})
+
     kind: str = ""
     at: float = 0.0
     severity: Literal["info", "low", "medium", "high", "critical"] | str = 'info'
@@ -188,6 +206,8 @@ class RemoteAlert(_Record):
 class RemoteService(_Record):
     """One way into this machine the system can switch on (Remote Login, Screen Sharing …): its id, its name, on or off."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id"})
+
     id: str = ""
     label: str = ''
     on: bool = False
@@ -196,6 +216,8 @@ class RemoteService(_Record):
 @dataclass(frozen=True)
 class RemoteTool(_Record):
     """A remote-control app (TeamViewer, AnyDesk …) or a tunnel (ngrok, an SSH port forward …) found running: its id and name, which it is, its processes, whether it holds a connection or listens now, and the local ports it listens on (a forward's)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id"})
 
     id: str = ""
     name: str = ''
@@ -241,6 +263,8 @@ class RemoteLock(_Record):
 class SessionEnd(_Record):
     """End a live remote session (its ``RemoteSession.id``); the system protection helper ends it."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"session_id"})
+
     session_id: str = ""
     extra: Mapping[str, object] = field(default_factory=dict)
 
@@ -255,6 +279,8 @@ class SessionEndRequested(_Record):
 @dataclass(frozen=True)
 class AddressBlock(_Record):
     """Refuse an address inbound for *minutes* (5 to 10080; 60 when not given): applies at once (it only protects more). Never this machine's own address."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"ip"})
 
     ip: str = ""
     minutes: int = 60
@@ -272,6 +298,8 @@ class SshSettingsChange(_Record):
 class SshKeyApproval(_Record):
     """Approve the key with this fingerprint for these users, with a label the person gives it (that waits for the person; "" lets the shield label it with the key's comment)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"fingerprint"})
+
     fingerprint: str = ""
     users: tuple[str, ...] = ()
     label: str = ''
@@ -281,12 +309,16 @@ class SshKeyApproval(_Record):
 class SshKeyChoice(_Record):
     """One key, by its SHA256 fingerprint (an unapproval applies at once)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"fingerprint"})
+
     fingerprint: str = ""
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)
 class SshKeyRemoval(_Record):
     """Remove this key from this user's authorized-keys file (the helper does it)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"user", "fingerprint"})
 
     user: str = ""
     fingerprint: str = ""
@@ -302,6 +334,8 @@ class SshKeyRemovalRequested(_Record):
 @dataclass(frozen=True)
 class ListSizeAcceptance(_Record):
     """Accept a public list's new size (that waits for the person); answers every list."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"list"})
 
     list: str = ""
     extra: Mapping[str, object] = field(default_factory=dict)
@@ -320,6 +354,8 @@ class RemoteSettingsChange(_Record):
 @dataclass(frozen=True)
 class AddressUnblock(_Record):
     """Unblock one address (that waits for the person)."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"ip"})
 
     ip: str = ""
     extra: Mapping[str, object] = field(default_factory=dict)

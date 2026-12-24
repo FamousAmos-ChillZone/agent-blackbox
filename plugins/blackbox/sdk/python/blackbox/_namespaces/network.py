@@ -46,7 +46,7 @@ class NetworkShield(_Namespace):
         and the shield's alerts."""
         return self._get(_op("shields.network.overview"), models.NetworkOverview)
 
-    def blocks(self, limit: int = 100) -> Page[models.BlockedName]:
+    def blocks(self, *, limit: int = 100) -> Page[models.BlockedName]:
         """The latest names the helper refused, newest first (at most *limit*, 300 at most)."""
         return self._list(_op("shields.network.blocks"), models.BlockedName, limit=limit)
 
@@ -58,7 +58,7 @@ class NetworkShield(_Namespace):
         """How well this machine is set up: the score, each check and the fixes wanted and applied."""
         return self._get(_op("shields.network.posture"), models.PostureView)
 
-    def posture_fix(self, fix: str, apply: bool = True) -> Change[models.PostureFixes]:
+    def posture_fix(self, fix: str, *, apply: bool = True) -> Change[models.PostureFixes]:
         """Ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person)."""
         return self._change(_op("shields.network.posture_fix"), {"fix": fix, "apply": apply}, models.PostureFixes)
 
@@ -66,7 +66,7 @@ class NetworkShield(_Namespace):
         """Ask the system protection helper for a fresh posture look (at once)."""
         return self._change(_op("shields.network.posture_refresh"), {}, models.PostureRefreshRequested)
 
-    def tamper_guard(self, on: bool) -> Change[models.TamperGuardState]:
+    def tamper_guard(self, *, on: bool) -> Change[models.TamperGuardState]:
         """Switch the tamper guard on (at once) or off (while it is on, that waits for the person)."""
         return self._change(_op("shields.network.tamper_guard"), {"on": on}, models.TamperGuardState)
 
@@ -81,7 +81,7 @@ class NetworkShield(_Namespace):
             body["level"] = level
         return self._change(_op("shields.network.ssh_settings"), body, models.SshAccessStatus)
 
-    def approve_key(self, fingerprint: str, users: Sequence[str] = (), *, label: str = "") -> Change[models.SshAccessStatus]:
+    def approve_key(self, fingerprint: str, *, users: Sequence[str] = (), label: str = "") -> Change[models.SshAccessStatus]:
         """Let the key with this SHA256 fingerprint log in as *users*, under *label* ("" names it by the key's comment);
         that waits for the person."""
         body = {"fingerprint": fingerprint, "users": list(users), **({"label": label} if label else {})}
@@ -95,13 +95,13 @@ class NetworkShield(_Namespace):
         return self._change(_op("shields.network.remove_key"), {"user": user, "fingerprint": fingerprint},
                             models.SshKeyRemovalRequested)
 
-    def freeze_machine(self, reason: str = "", auto_release_seconds: int = 0) -> Change[models.FreezeStatus]:
+    def freeze_machine(self, *, reason: str = "", auto_release_seconds: int = 0) -> Change[models.FreezeStatus]:
         """Freeze this machine now (at once): only approved SSH keys and the organisation's addresses stay reachable.
         *reason* is shown with the freeze; *auto_release_seconds* lifts it by itself after that long (0 never)."""
         return self._change(_op("shields.network.freeze_machine"), {"reason": reason, "auto_release_seconds": auto_release_seconds},
                             models.FreezeStatus)
 
-    def unfreeze(self, release_code: Optional[str] = None) -> Change[models.FreezeStatus]:
+    def unfreeze(self, *, release_code: Optional[str] = None) -> Change[models.FreezeStatus]:
         """Lift the freeze: with the organisation's *release_code*, or the person's own yes (that waits for them)."""
         body = {"by": "code", "release_code": release_code} if release_code else {"by": "local"}
         return self._change(_op("shields.network.unfreeze"), body, models.FreezeStatus)
@@ -134,7 +134,7 @@ class NetworkShield(_Namespace):
         """End a live remote session (its ``RemoteSession.id``): at once, the system protection helper ends it."""
         return self._change(_op("shields.network.end_session"), {"session_id": session_id}, models.SessionEndRequested)
 
-    def block_address(self, ip: str, minutes: int = 60) -> Change[models.RemoteLock]:
+    def block_address(self, ip: str, *, minutes: int = 60) -> Change[models.RemoteLock]:
         """Refuse *ip* inbound for *minutes* (5 to 10080): at once, it only protects more."""
         return self._change(_op("shields.network.block_address"), {"ip": ip, "minutes": minutes}, models.RemoteLock)
 

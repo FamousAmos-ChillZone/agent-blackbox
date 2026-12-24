@@ -74,7 +74,7 @@ less waits for the person, and comes back as a held change (see
 | `bb.shields.network.posture()` | `bb.shields.network.posture()` | how well this machine is set up: the score, each check (status, why, the fix, the System Settings link), the fixes wanted and applied |
 | `bb.shields.network.posture_fix(fix, apply=True)` | `bb.shields.network.postureFix(fix, apply)` | ask for a one-click fix (at once) or its undo (undoing a wanted fix waits for the person) |
 | `bb.shields.network.posture_refresh()` | `bb.shields.network.postureRefresh()` | ask for a fresh posture look (at once) |
-| `bb.shields.network.tamper_guard(on)` | `bb.shields.network.tamperGuard(on)` | switch the tamper guard on (at once) or off (that waits for the person) |
+| `bb.shields.network.tamper_guard(on=…)` | `bb.shields.network.tamperGuard(on)` | switch the tamper guard on (at once) or off (that waits for the person) |
 | `bb.shields.network.system()` | `bb.shields.network.system()` | the machine now: CPU (per core, load, cores), memory (in detail, swap), disks (sizes, read and write rates), network interfaces, processes, battery, uptime |
 | `bb.shields.network.traffic()` | `bb.shields.network.traffic()` | which programs talk to the internet now, and how fast: each program's process, bytes and rates, each connection's protocol, bytes and rates and whether it is dropped or was cut, and how many reach a listed address |
 | `bb.shields.network.ssh()` | `bb.shields.network.ssh()` | SSH access, as Network Shield sees it: the level, the keys (each with its file) and when they were read, the approvals in force (`approved`), the sessions (ports, process, start, key) |
@@ -82,10 +82,10 @@ less waits for the person, and comes back as a held change (see
 | `bb.shields.network.lists()` | `bb.shields.network.lists()` | the public blocklists Network Shield reads |
 | `bb.shields.network.remote()` | `bb.shields.network.remote()` | remote access: its lock (and `lock_active`: in force now), the automatic block, blocked addresses, failed logins and their timeline, the live sessions (who, how, the processes in them), recent alerts, the remote services, remote-control apps and tunnels |
 | `bb.shields.network.ssh_settings(level=…, remove_unreadable=[…])` | `bb.shields.network.sshSettings({ level, removeUnreadable })` | set SSH access's level (lowering it waits for the person), and remove stored approvals Blackbox can no longer read |
-| `bb.shields.network.approve_key(fingerprint, users, label=…)` | `bb.shields.network.approveKey(fingerprint, users, label)` | let a key log in over SSH, under a label; this waits for the person |
+| `bb.shields.network.approve_key(fingerprint, users=…, label=…)` | `bb.shields.network.approveKey(fingerprint, users, label)` | let a key log in over SSH, under a label; this waits for the person |
 | `bb.shields.network.unapprove_key(fingerprint)` | `bb.shields.network.unapproveKey(fingerprint)` | take back the person's own approval of a key |
 | `bb.shields.network.remove_key(user, fingerprint)` | `bb.shields.network.removeKey(user, fingerprint)` | remove a key from one user's authorized-keys file |
-| `bb.shields.network.freeze_machine(reason, auto_release_seconds=0)` | `bb.shields.network.freezeMachine({ reason, autoReleaseSeconds })` | freeze this machine now; this applies at once. With `auto_release_seconds` the freeze lifts by itself after that long (0: it waits for the person) |
+| `bb.shields.network.freeze_machine(reason=…, auto_release_seconds=0)` | `bb.shields.network.freezeMachine({ reason, autoReleaseSeconds })` | freeze this machine now; this applies at once. With `auto_release_seconds` the freeze lifts by itself after that long (0: it waits for the person) |
 | `bb.shields.network.unfreeze(release_code=None)` | `bb.shields.network.unfreeze(releaseCode)` | lift the freeze: with the organisation's `release_code` it lifts at once, without one it waits for the person |
 | `bb.shields.network.accept_list_size(list_id)` | `bb.shields.network.acceptListSize(list)` | accept a public list's new, smaller size; this waits for the person |
 | `bb.shields.network.end_session(session_id)` | `bb.shields.network.endSession(sessionId)` | end a live remote session (at once) |

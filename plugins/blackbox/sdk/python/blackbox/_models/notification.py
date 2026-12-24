@@ -48,6 +48,8 @@ class NotificationPolicyChange(_Record):
 class Notice(_Record):
     """One notification, as Blackbox words it. ``title`` and ``body`` are lock-screen safe (which agent, what it did, Blackbox's verdict — never a path, a command, a prompt or an address); ``detail`` is the finding's own redacted title, for inside an app or when the person turned details on. ``at``: when it happened (unix seconds). ``category``: security, lifecycle, digest or watched; ``level``: info, warning or critical. ``deliver`` is false when the policy holds it back from the screen, ``held`` says why (quiet-hours, muted, rate; "" when it is shown); ``delivery`` is what the plugin's own notifier made of it (delivered, fallback, not-shown; "" when it did not take it)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id"})
+
     id: str = ""
     seq: int = 0
     at: float = 0.0
@@ -82,6 +84,8 @@ class NotificationFeed(_Record):
 class LeaseRequest(_Record):
     """*holder* (the app's name, at most 40 characters) shows the notifications for the next *seconds* (at most 120; renew before it runs out; 0 gives the lease up). The plugin's own notifier is silent meanwhile."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"holder"})
+
     holder: str = ""
     seconds: float = 0.0
     extra: Mapping[str, object] = field(default_factory=dict)
@@ -99,6 +103,8 @@ class NotificationLease(_Record):
 @dataclass(frozen=True)
 class DeliveredMark(_Record):
     """The feed is shown up to *seq*."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"seq"})
 
     seq: int = 0
     extra: Mapping[str, object] = field(default_factory=dict)

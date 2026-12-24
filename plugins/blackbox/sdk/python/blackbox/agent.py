@@ -10,7 +10,8 @@ Usage::
 
     verdict = agent.check("http", {"url": url})       # or ask yourself
 
-The guard runs the call on allow and flag, refuses it with :class:`errors.Blocked` on block, and on ask
+The guard checks every argument the function runs with: defaults included, ``**kwargs`` at the top level, no
+``self``. It runs the call on allow and flag, refuses it with :class:`errors.Blocked` on block, and on ask
 waits up to ``ask_timeout`` seconds for the person (no answer is no; ``0``: never wait). It works on plain
 and ``async`` functions. COOPERATIVE, NOT A BOUNDARY (S3): it guards what goes through it; Blackbox's hooks
 and sandbox guard the rest.
@@ -50,6 +51,38 @@ def _plain_value(value: object) -> object:
     return repr(value)
 
 
+#: The names a method's or a classmethod's first parameter has: the object itself, never one of the call's arguments.
+_OWN_OBJECT = ("self", "cls")
+
+
+def _checked_arguments(signature: inspect.Signature, args: tuple, kwargs: Mapping[str, Any]) -> dict[str, object]:
+    """What a guarded call is checked with: every argument the function runs with, by its parameter's name.
+
+    WHY each step (a check judges only what it is sent): defaults are applied, so ``def run(command="rm -rf ~")``
+    called as ``run()`` is checked with that command; ``**kwargs`` are flattened to the top level, where the engine's
+    readers look (``{"command": ...}``, never ``{"kwargs": {"command": ...}}``); a method's ``self`` or a classmethod's
+    ``cls`` is left out (it is the object, not an argument). ``*args`` stay a list under their own name. A keyword
+    argument named like one of the function's own parameters (``run(command, /, **options)`` called with
+    ``command=``) is refused with :class:`errors.Blocked`: flattened, it would stand over what really runs."""
+    bound = signature.bind(*args, **kwargs)
+    bound.apply_defaults()
+    parameters = signature.parameters
+    first = next(iter(parameters), None)
+    checked: dict[str, object] = {}
+    for name, value in bound.arguments.items():
+        if name == first and name in _OWN_OBJECT:
+            continue
+        if parameters[name].kind is inspect.Parameter.VAR_KEYWORD:
+            shadowing = sorted(str(key) for key in value if str(key) in parameters)
+            if shadowing:
+                raise errors.Blocked(f"a keyword argument named like the function's own parameter ({', '.join(shadowing)}) "
+                                     "would hide what runs: not checked, not run")
+            checked.update({str(key): _plain_value(item) for key, item in value.items()})
+        else:
+            checked[name] = _plain_value(value)
+    return checked
+
+
 class Agent:
     """One of your own agents, as Blackbox sees it. Build it with ``bb.agent(name)``."""
 
@@ -76,8 +109,7 @@ class Agent:
             name, signature = tool or target.__name__, inspect.signature(target)
 
             def judged(args: tuple, kwargs: dict) -> None:
-                bound = signature.bind(*args, **kwargs)
-                self._admit(self.check(name, {key: _plain_value(value) for key, value in bound.arguments.items()}))
+                self._admit(self.check(name, _checked_arguments(signature, args, kwargs)))
 
             if inspect.iscoroutinefunction(target):
                 @functools.wraps(target)

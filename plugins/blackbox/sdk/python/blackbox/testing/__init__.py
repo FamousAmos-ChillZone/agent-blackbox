@@ -70,7 +70,8 @@ class FakeEngine:
     SERVED = defaults.served(route.operation for route in ROUTES)
     #: What ``trouble_on_check`` can make a check answer: no verdict in time, an error, or a body that
     #: is not a verdict (the client must block on each, security review S3).
-    TROUBLES = ("late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage")
+    TROUBLES = ("late", "error", "not-a-verdict", "unknown-decision", "dropped", "cut", "malformed", "garbage",
+                "half-formed")
 
     def __init__(self, *, engine_version: str = client.MIN_ENGINE_VERSION):
         self.engine_version = engine_version
@@ -325,6 +326,8 @@ class FakeEngine:
             return {"hello": "this is not a verdict"}
         if trouble == "unknown-decision":
             return {**_plain(self._verdict), "decision": "maybe"}
+        if trouble == "half-formed":   # an allow whose finding has no id, category or severity
+            return {**_plain(self._verdict), "decision": "allow", "findings": [{"title": "a finding without an id"}]}
         if self._verdict.decision == "ask":
             ask = models.Ask(id="ask-" + secrets.token_hex(4), agent=str(body.get("agent") or "fake-agent"),
                              capability=str(body.get("tool") or ""), state=self.answer_asks or "waiting",

@@ -55,11 +55,11 @@ Claude Code hooks: hooked
 | `bb.agents.instance(id)` | `bb.agents.instance(id)` | one session |
 | `bb.agents.actions(id)` | `bb.agents.actions(id)` | a session's timeline, a page at a time |
 | `bb.agents.coverage()` | `bb.agents.coverage()` | whether Blackbox's hooks are in each agent |
-| `bb.agents.set_hooks(agent, on)` | `bb.agents.setHooks(agent, on)` | install a coding agent's hooks, or remove them (removing waits for the person) |
+| `bb.agents.set_hooks(agent, on=True)` | `bb.agents.setHooks(agent, on)` | install a coding agent's hooks, or remove them (removing waits for the person) |
 | `bb.agents.map()` | `bb.agents.map()` | what Blackbox protects in each coding agent: each OS, launch mode and layer, and whether it was tested |
 | `bb.agents.profiles()` | `bb.agents.profiles()` | each agent's settings folders, and what keeps the hooks from running there |
 | `bb.agents.process(pid)` | `bb.agents.process(pid)` | which session a running process belongs to |
-| `bb.agents.protect(id, on)` | `bb.agents.protect(id, on)` | protect an agent, or stop (stopping waits for the person) |
+| `bb.agents.protect(id, on=True)` | `bb.agents.protect(id, on)` | protect an agent, or stop (stopping waits for the person) |
 | `bb.agents.rescan()` | `bb.agents.rescan()` | look for agents again |
 | `bb.agents.forget(id)` | `bb.agents.forget(id)` | re-trust one of your own agents (`custom:<name>`), held for the person |
 | `bb.agents.kept_prompts(id, entries)` | `bb.agents.keptPrompts(id, entries)` | several kept prompts of one session in one read (up to 500), under the same setting |

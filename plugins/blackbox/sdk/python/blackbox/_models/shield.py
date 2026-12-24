@@ -38,6 +38,8 @@ class ShieldSection(_Record):
 class ShieldOption(_Record):
     """One of a shield's chosen options and its values (a personal option — the person's own wallet addresses — never)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"name"})
+
     name: str = ""
     values: tuple[str, ...] = ()
     extra: Mapping[str, object] = field(default_factory=dict)
@@ -47,6 +49,8 @@ class ShieldStatus(_Record):
     """One shield: whether it is on, and whether Blackbox stops what it finds (block) or records it — and the card the person sees: its tagline, whether it is in beta, the identifier patterns of the findings it claims (its mark on a finding), its chosen options, what is wrong with its settings, and its card's sections."""
 
     _NESTED: ClassVar[dict[str, type]] = {"options": ShieldOption, "sections": ShieldSection}
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"id"})
 
     id: str = ""
     name: str = ''
@@ -64,6 +68,8 @@ class ShieldStatus(_Record):
 @dataclass(frozen=True)
 class SshKey(_Record):
     """One key that can log in to this machine: whose authorized-keys file it is in (``file``: that file's path, for the owner's screens), its comment and type, its SHA256 fingerprint, whether it is approved, and whether it is a certificate authority (approved by its public key). Never the key's public text."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"user", "fingerprint"})
 
     user: str = ""
     fingerprint: str = ""
@@ -95,6 +101,8 @@ class SshLogin(_Record):
 class SshUnreadable(_Record):
     """One stored approval that is not in force (it can not be read): how it is shown, why, and its stored ``text`` — what a removal names."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"shown"})
+
     shown: str = ""
     why: str = ''
     text: str = ''
@@ -103,6 +111,8 @@ class SshUnreadable(_Record):
 @dataclass(frozen=True)
 class SshNote(_Record):
     """One recent SSH access event: when, what (one line), and its kind."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"at"})
 
     at: float = 0.0
     text: str = ''
@@ -123,6 +133,8 @@ class SshControl(_Record):
 class SshOrganisation(_Record):
     """The organisation that manages this machine's SSH access, the level it sets (None: it sets none), and whether it lets the person add approvals of their own (``local_entries_allowed``)."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"name"})
+
     name: str = ""
     level: Optional[str] = None
     local_entries_allowed: bool = False
@@ -131,6 +143,8 @@ class SshOrganisation(_Record):
 @dataclass(frozen=True)
 class SshApproval(_Record):
     """One approval in force: the SHA256 fingerprint it lets in, whether it is a ``key`` or a certificate ``authority``, the users it may log in as (none: any), its label, and who gave it (``origin``: ``local``, the person here, or ``organisation``, which the person can not remove). Never the key's public text."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"fingerprint"})
 
     fingerprint: str = ""
     kind: Literal["key", "authority"] | str = 'key'
@@ -183,6 +197,8 @@ class SshAccessStatus(_Record):
 class ShieldEventFact(_Record):
     """One labelled fact of a shield event; ``mono``: shown in a fixed-width font."""
 
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"label"})
+
     label: str = ""
     value: str = ''
     mono: bool = False
@@ -191,6 +207,8 @@ class ShieldEventFact(_Record):
 @dataclass(frozen=True)
 class ShieldEventStep(_Record):
     """One step of the session around a shield event (a model call, a tool call, a file read …): the agent's own action, never the person's words; ``this``: the step the event is about."""
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"type"})
 
     type: str = ""
     at: float = 0.0
@@ -220,6 +238,8 @@ class ShieldEvent(_Record):
     """One event of a shield's local report (the shields screen's events): what happened, what to do, its facts and the session's steps. ``story`` is HTML-safe text with a few bold spans. A LIST never serves the person's request: ``asked`` is always "", and ``story`` is "" for an event whose story would hold the request (Trader Shield's, until its prose is built without it). ``event_id``: the event's one id (``shields.event_id``: derived from the event, never its place); the one-event read takes it. ``sandbox``: a Playground test, read from the sandbox's own logs (the old page's ``"sandbox": true``, its SANDBOX tag) — only to the owner while sandbox mode is on (the list, and the one-event read by the id the list gave); never a real event."""
 
     _NESTED: ClassVar[dict[str, type]] = {"session": ShieldEventSession, "facts": ShieldEventFact, "timeline": ShieldEventStep}
+
+    _REQUIRED: ClassVar[frozenset[str]] = frozenset({"at", "identifier"})
 
     at: float = 0.0
     identifier: str = ""

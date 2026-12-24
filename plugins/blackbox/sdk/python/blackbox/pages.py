@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from typing import AsyncIterator, Callable, Generic, Iterator, Optional, TypeVar
 
 from . import errors, models
+from ._record import NOT_THE_CONTRACT
 from .transport import Answer
 
 Record = TypeVar("Record")
@@ -90,7 +91,7 @@ class Change(Generic[Record]):
     _ask: Optional[Callable[[str], models.Approval]] = None
     _resend: Optional[Callable[[], Change[Record]]] = None
 
-    def wait(self, timeout: float = 120.0, poll_every: float = POLL_SECONDS) -> Change[Record]:
+    def wait(self, *, timeout: float = 120.0, poll_every: float = POLL_SECONDS) -> Change[Record]:
         """Wait for the person: resend the same change once they said yes and return it applied;
         :class:`errors.ApprovalDenied` / :class:`errors.ApprovalExpired` when they said no or it ran
         out; this held change again when *timeout* passes first."""
@@ -133,9 +134,12 @@ def _page(answer: Answer, record: type, fetch: Optional[Callable[[str], Page]] =
           instead: str = "") -> Page:
     """*answer*'s list as a :class:`Page` of *record*; *fetch* asks the same list from a cursor (auto-paging),
     *instead* says what to do for a page with a cursor and no *fetch*."""
-    body = answer.body if isinstance(answer.body, dict) else {}
+    body = answer.body
+    items = body.get("items") if isinstance(body, dict) else None
+    if not isinstance(body, dict) or not isinstance(items, (list, type(None))):   # never an empty page made up
+        raise errors.EngineError(f"{NOT_THE_CONTRACT}: a list answer that is not {{\"items\": [...]}}")
     total = body.get("total")
-    return Page(tuple(record.from_json(item) for item in body.get("items") or ()), body.get("next_cursor"),
+    return Page(tuple(record.from_json(item) for item in items or ()), body.get("next_cursor"),
                 total if isinstance(total, int) and not isinstance(total, bool) else None, _fetch=fetch,
                 _instead=instead)
 

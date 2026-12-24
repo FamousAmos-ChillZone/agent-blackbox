@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9af70f9c3200b19264ed8448a6cebe1a8653cf560e3cf82ac98a541adc214c11 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:705750c39d4424e48f8bedb79c82a0642aa0d8e2e745caf471cdb2d8a31d209b */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4258,25 +4258,6 @@ var PAIRINGREQUEST_FIELDS = [
 function decodePairingRequest(body) {
   return decodeWith(body, "PairingRequest", PAIRINGREQUEST_FIELDS);
 }
-var PERMISSION_FIELDS = [
-  ["capability", null],
-  ["mode", null],
-  ["agent", () => null],
-  ["project", () => null]
-];
-function decodePermission(body) {
-  return decodeWith(body, "Permission", PERMISSION_FIELDS);
-}
-var PERMISSIONCHANGE_FIELDS = [
-  ["capability", null],
-  ["mode", null],
-  ["agents", () => []],
-  ["project", () => null],
-  ["ports", () => []]
-];
-function decodePermissionChange(body) {
-  return decodeWith(body, "PermissionChange", PERMISSIONCHANGE_FIELDS);
-}
 var SHIELDROW_FIELDS = [
   ["icon", () => ""],
   ["state", () => ""],
@@ -5442,6 +5423,25 @@ var SANDBOXOPENED_FIELDS = [
 function decodeSandboxOpened(body) {
   return decodeWith(body, "SandboxOpened", SANDBOXOPENED_FIELDS);
 }
+var PERMISSION_FIELDS = [
+  ["capability", null],
+  ["mode", null],
+  ["agent", () => null],
+  ["project", () => null]
+];
+function decodePermission(body) {
+  return decodeWith(body, "Permission", PERMISSION_FIELDS);
+}
+var PERMISSIONCHANGE_FIELDS = [
+  ["capability", null],
+  ["mode", null],
+  ["agents", () => []],
+  ["project", () => null],
+  ["ports", () => []]
+];
+function decodePermissionChange(body) {
+  return decodeWith(body, "PermissionChange", PERMISSIONCHANGE_FIELDS);
+}
 var ASKHELDBACK_FIELDS = [
   ["agent", () => ""],
   ["instance", () => ""],
@@ -6308,8 +6308,6 @@ var DECODERS2 = {
   ApprovalChallenge: decodeApprovalChallenge,
   Pairing: decodePairing,
   PairingRequest: decodePairingRequest,
-  Permission: decodePermission,
-  PermissionChange: decodePermissionChange,
   ShieldRow: decodeShieldRow,
   ShieldSection: decodeShieldSection,
   ShieldOption: decodeShieldOption,
@@ -6411,6 +6409,8 @@ var DECODERS2 = {
   ProtectRequest: decodeProtectRequest,
   OpenInSandbox: decodeOpenInSandbox,
   SandboxOpened: decodeSandboxOpened,
+  Permission: decodePermission,
+  PermissionChange: decodePermissionChange,
   AskHeldBack: decodeAskHeldBack,
   CataloguePermission: decodeCataloguePermission,
   PermissionRule: decodePermissionRule,
@@ -7836,7 +7836,11 @@ var AgentClient = class {
     if (answer.status !== 200 || !verdict || typeof verdict !== "object" || typeof verdict.decision !== "string" || !DECISIONS.has(verdict.decision) || !Array.isArray(verdict.findings ?? [])) {
       return unchecked("block", "not_a_verdict");
     }
-    return decodeVerdict(verdict);
+    try {
+      return decodeVerdict(verdict);
+    } catch {
+      return unchecked("block", "not_a_verdict");
+    }
   }
   /** One v1 request with this client's credential, connecting first when needed. A 428 is returned, every
    * other failure thrown. Reads are retried (`options.readRetries`); changes never. */

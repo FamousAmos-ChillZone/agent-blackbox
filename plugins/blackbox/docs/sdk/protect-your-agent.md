@@ -63,8 +63,10 @@ What the guard does with each decision:
 | `block` | does not run; you get a `Blocked` error, with the verdict on it |
 | `ask` | waits up to `ask_timeout` seconds for the person, and runs only if they say yes. Pass it to `bb.agent("my-bot", ask_timeout=30)` (`bb.agent("my-bot", { askTimeoutMs: 30000 })` in TypeScript). The default is 0: do not wait, so no answer means no |
 
-In TypeScript, `describe` turns the function's arguments into what Blackbox reads. In Python,
-the guard uses the argument names (`command` above) for you.
+In TypeScript, `describe` turns the function's arguments into what Blackbox reads (JavaScript can not
+read a function's parameter names or defaults). In Python, the guard uses the argument names
+(`command` above) for you: every argument the function runs with, a default the call left out
+included, `**kwargs` as plain names, and never a method's `self`.
 
 ## Check one action yourself
 
