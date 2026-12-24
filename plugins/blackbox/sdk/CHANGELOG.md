@@ -18,6 +18,13 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- `@agent.guard` (Python) checks a call with every argument the function runs with: a parameter left out is checked
+  with its default (`def run(command="rm -rf ~")` called as `run()`), `**kwargs` arrive at the top level of the
+  check's arguments, and a method's `self` (a classmethod's `cls`) is never sent. A keyword argument named like one
+  of the function's own parameters (`run(command, /, **options)` called with `command=`, or `*args` beside `args=`)
+  is refused with `Blocked` before any check and before the call, since it would stand over what really runs.
+- `Change.wait` and the async `AsyncChange.wait` take `timeout` and `poll_every` by keyword only, as every optional
+  namespace parameter now is.
 - The Python client refuses an answer that is not the contract, as the TypeScript client does: a record, a
   nested record or a list item that is not an object, or one without a required field, raises `EngineError` (never a
   record of defaults such as `Approval(id="")`); a field the engine may leave out still takes its default. `check()`

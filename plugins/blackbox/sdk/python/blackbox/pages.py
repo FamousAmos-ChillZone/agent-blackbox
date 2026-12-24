@@ -91,7 +91,7 @@ class Change(Generic[Record]):
     _ask: Optional[Callable[[str], models.Approval]] = None
     _resend: Optional[Callable[[], Change[Record]]] = None
 
-    def wait(self, timeout: float = 120.0, poll_every: float = POLL_SECONDS) -> Change[Record]:
+    def wait(self, *, timeout: float = 120.0, poll_every: float = POLL_SECONDS) -> Change[Record]:
         """Wait for the person: resend the same change once they said yes and return it applied;
         :class:`errors.ApprovalDenied` / :class:`errors.ApprovalExpired` when they said no or it ran
         out; this held change again when *timeout* passes first."""

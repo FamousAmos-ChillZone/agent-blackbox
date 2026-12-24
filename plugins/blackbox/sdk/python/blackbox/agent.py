@@ -61,7 +61,9 @@ def _checked_arguments(signature: inspect.Signature, args: tuple, kwargs: Mappin
     WHY each step (a check judges only what it is sent): defaults are applied, so ``def run(command="rm -rf ~")``
     called as ``run()`` is checked with that command; ``**kwargs`` are flattened to the top level, where the engine's
     readers look (``{"command": ...}``, never ``{"kwargs": {"command": ...}}``); a method's ``self`` or a classmethod's
-    ``cls`` is left out (it is the object, not an argument). ``*args`` stay a list under their own name."""
+    ``cls`` is left out (it is the object, not an argument). ``*args`` stay a list under their own name. A keyword
+    argument named like one of the function's own parameters (``run(command, /, **options)`` called with
+    ``command=``) is refused with :class:`errors.Blocked`: flattened, it would stand over what really runs."""
     bound = signature.bind(*args, **kwargs)
     bound.apply_defaults()
     parameters = signature.parameters
@@ -71,6 +73,10 @@ def _checked_arguments(signature: inspect.Signature, args: tuple, kwargs: Mappin
         if name == first and name in _OWN_OBJECT:
             continue
         if parameters[name].kind is inspect.Parameter.VAR_KEYWORD:
+            shadowing = sorted(str(key) for key in value if str(key) in parameters)
+            if shadowing:
+                raise errors.Blocked(f"a keyword argument named like the function's own parameter ({', '.join(shadowing)}) "
+                                     "would hide what runs: not checked, not run")
             checked.update({str(key): _plain_value(item) for key, item in value.items()})
         else:
             checked[name] = _plain_value(value)

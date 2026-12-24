@@ -151,7 +151,7 @@ from the oldest event Blackbox still has. A subscription that does not listen to
 ## Read one page
 
 `bb.events.read(cursor=cursor)` (`bb.events.read({ cursor })` in TypeScript) returns one page of events
-and does not wait. `read("now")` returns no events and a cursor for this moment: save it to
+and does not wait. `read(cursor="now")` (`read({ cursor: "now" })`) returns no events and a cursor for this moment: save it to
 follow only what happens from now on. Unlike a stream, `read()` raises an error when Blackbox is
 not running.
 
