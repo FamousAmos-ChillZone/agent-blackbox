@@ -32,7 +32,7 @@ MAX_BRIEF_CHARS = 2400
 
 _HEADER = ("[Blackbox state, read by the dashboard just now. Answer from this first; it is the only source of "
            "findings and activity you have (their logs are closed to agents: the dashboard's Findings and Activity "
-           "pages show more). Threat lookups: ruleset.json under $BLACKBOX_HOME.]")
+           "pages show more). Threat lookups: hermes blackbox lookup <value>, one value at a time.]")
 
 
 def _agent(workspace: str) -> str:
