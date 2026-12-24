@@ -361,17 +361,19 @@ What keeps Blackbox's hooks from running in one agent home: its ``kind`` (hooks-
 
 ## AgentProcess
 
-One process (the owner's): whose it is — the ``agent``, its ``instance`` and ``sub_agent``, the agent process ``agent_pid`` and its project ``folder`` — and what it is: its program ``path``, its code signer (``signer_kind``, ``signer``, ``team``; ``verified`` None when it could not be checked; ``notarised``), whether the kernel runs it in a sandbox and whether its program asks for App Sandbox (None: could not tell).
+One process (the owner's): whether it is running now (``exists``) and whether an agent's session owns its pid (``owned``; ``found`` is either, kept for callers written against it); whose it is — the ``agent``, its ``instance`` and ``sub_agent``, the agent process ``agent_pid`` and its project ``folder`` — and what it is: its program ``path``, its code signer (``signer_kind``, ``signer``, ``team``; ``verified`` None when it could not be checked; ``notarised``), whether the kernel runs it in a sandbox and whether its program asks for App Sandbox (None: could not tell). A pid a session still names after its process ended is ``owned`` and not ``exists``.
 
 | Field | Type | Always there |
 |---|---|---|
 | `agent` | text | no |
 | `agent_pid` | whole number | no |
 | `app_sandbox` | true or false or null | no |
+| `exists` | true or false | no |
 | `folder` | text | no |
 | `found` | true or false | no |
 | `instance` | text | no |
 | `notarised` | true or false | no |
+| `owned` | true or false | no |
 | `path` | text | no |
 | `pid` | whole number | yes |
 | `sandboxed` | true or false or null | no |

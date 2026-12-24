@@ -623,6 +623,8 @@ export function decodeAgentProfile(body) {
 const AGENTPROCESS_FIELDS = [
     ["pid", null],
     ["found", () => false],
+    ["exists", () => false],
+    ["owned", () => false],
     ["agent", () => ""],
     ["instance", () => ""],
     ["sub_agent", () => ""],

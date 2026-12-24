@@ -731,6 +731,8 @@ export function decodeAgentProfile(body: unknown): m.AgentProfile {
 const AGENTPROCESS_FIELDS: readonly Field[] = [
   ["pid", null],
   ["found", () => false],
+  ["exists", () => false],
+  ["owned", () => false],
   ["agent", () => ""],
   ["instance", () => ""],
   ["sub_agent", () => ""],

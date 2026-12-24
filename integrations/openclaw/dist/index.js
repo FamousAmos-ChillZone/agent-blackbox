@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9af70f9c3200b19264ed8448a6cebe1a8653cf560e3cf82ac98a541adc214c11 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:34f518b005134a786821ec2926cc7336f291e793a765498958c5e85eead78e2f */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4703,6 +4703,8 @@ function decodeAgentProfile(body) {
 var AGENTPROCESS_FIELDS = [
   ["pid", null],
   ["found", () => false],
+  ["exists", () => false],
+  ["owned", () => false],
   ["agent", () => ""],
   ["instance", () => ""],
   ["sub_agent", () => ""],

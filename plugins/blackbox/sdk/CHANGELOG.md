@@ -18,6 +18,9 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.9.1 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- `AgentProcess` (`bb.agents.process(pid)`) says apart whether the process is running now (`exists`) and whether an
+  agent's session owns its pid (`owned`). `found` keeps its meaning, either of the two, so a pid a session still
+  names after its process ended no longer reads like a live one only through `found`.
 - **Breaking:** `PublicList.refused` is now a string, the reason the list's newest download was not taken ("" when
   none), where it was a bool that the engine filled with the shield's text turned to `true`. Code that tested it as a
   bool still works for "refused or not", but a check of `refused is True` (Python) or `=== true` (TypeScript) is
