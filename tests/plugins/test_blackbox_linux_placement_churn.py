@@ -215,3 +215,29 @@ def test_live_a_child_that_execd_the_same_binary_with_the_socket_is_could_not_te
         holder.communicate(b"", timeout=30)
         accepted.close()
         server.close()
+
+
+def test_an_exec_landing_between_the_reads_never_pairs_the_old_layout_with_a_copied_environment(tmp_path, monkeypatch):
+    """The child's layout and program are read again AFTER its environment, and must be unchanged: an exec that lands
+    between the reads would pair the fork's layout with the environment of whatever it exec'd (security review)."""
+    from plugins.blackbox.agent_hooks.observe.platform.linux import holder_states
+    _fake(tmp_path, child_listed_again=True, monkeypatch=monkeypatch)
+    (tmp_path / str(CHILD) / "fd").mkdir()
+    os.symlink(f"socket:[{INODE}]", tmp_path / str(CHILD) / "fd" / "3")
+    (tmp_path / "browser").write_text("", encoding="ascii")
+    for pid, parent in ((HOLDER, 1), (CHILD, HOLDER)):
+        os.symlink(tmp_path / "browser", tmp_path / str(pid) / "exe")
+        (tmp_path / str(pid) / "stat").write_text(_stat_line(pid, parent, LAYOUT), encoding="ascii")
+        (tmp_path / str(pid) / "environ").write_bytes(ENVIRON)
+    (tmp_path / "sys" / "kernel").mkdir(parents=True)
+    (tmp_path / "sys" / "kernel" / "randomize_va_space").write_text("2\n", encoding="ascii")
+    real = holder_states._read
+
+    def read(path):
+        text = real(path)
+        if path == str(tmp_path / str(CHILD) / "environ"):   # the child execs right after its environment is read
+            (tmp_path / str(CHILD) / "stat").write_text(_stat_line(CHILD, HOLDER, EXECED_LAYOUT), encoding="ascii")
+        return text
+
+    monkeypatch.setattr(holder_states, "_read", read)
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path), uid=UID) is None

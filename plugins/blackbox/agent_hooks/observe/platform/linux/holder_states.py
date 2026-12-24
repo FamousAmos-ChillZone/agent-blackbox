@@ -53,16 +53,27 @@ def unexeced_fork(child: int, parent: int, proc_root: str) -> bool:
 
 
 def _facts(folder: str) -> tuple[int, int, tuple[str, ...], str] | None:
-    """(program device, program inode, layout, environment block) of the process at *folder*; None when unreadable."""
+    """(program device, program inode, layout, environment block) of the process at *folder*; None when unreadable.
+
+    The program and layout are read again AFTER the environment and must be unchanged: an exec landing between the
+    reads would otherwise pair a fork's layout with the environment of whatever it exec'd (security review)."""
+    before = _program_and_layout(folder)
+    environ = _read(os.path.join(folder, "environ"))
+    if before is None or not environ or _program_and_layout(folder) != before:
+        return None
+    return (*before[0], before[1], environ)
+
+
+def _program_and_layout(folder: str) -> tuple[tuple[int, int], tuple[str, ...]] | None:
+    """((program device, inode), layout) of the process at *folder*; None when unreadable or a layout field is 0."""
     try:
         program = os.stat(os.path.join(folder, "exe"))
     except OSError:
         return None
     layout = tuple(_read(os.path.join(folder, "stat")).rpartition(")")[2].split()[LAYOUT_FIELDS])
-    environ = _read(os.path.join(folder, "environ"))
-    if len(layout) != 3 or "0" in layout or not environ:
+    if len(layout) != 3 or "0" in layout:
         return None
-    return program.st_dev, program.st_ino, layout, environ
+    return (program.st_dev, program.st_ino), layout
 
 
 def _read(path: str) -> str:
