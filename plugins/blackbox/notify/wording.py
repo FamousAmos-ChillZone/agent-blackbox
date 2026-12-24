@@ -19,7 +19,7 @@ from __future__ import annotations
 import os
 from typing import Any, Mapping, Optional
 
-from ..audit import SANDBOX_RECORDER
+from ..audit import SANDBOX_RECORDER, UNIDENTIFIED_RECORDER
 from ..kernel import persistence_places, threat_ids
 from ..kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
 from .model import Notice
@@ -48,6 +48,8 @@ _LEVEL = {"critical": "critical", "high": "warning", "medium": "warning"}
 
 #: Who a sandbox refusal no agent instance could be found for is said to be (never "agent-sandbox").
 SANDBOX_PROGRAM = "a program in Blackbox's agent sandbox"
+#: How a finding of no agent's (``audit.UNIDENTIFIED_RECORDER``) names what it is about.
+UNIDENTIFIED_PROGRAM = "a program Blackbox could not identify"
 
 
 def agent_name(agent: str) -> str:
@@ -56,6 +58,8 @@ def agent_name(agent: str) -> str:
         return BY_ID[agent].name
     if agent == SANDBOX_RECORDER:
         return SANDBOX_PROGRAM
+    if agent == UNIDENTIFIED_RECORDER:
+        return UNIDENTIFIED_PROGRAM
     return "Your Hermes agent" if agent in ("", "hermes") else agent
 
 

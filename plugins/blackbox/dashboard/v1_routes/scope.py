@@ -109,8 +109,14 @@ def _record_escalation(event: str, identifier: str, title: str, *, pid: int, cli
                "tool_name": "blackbox-api", "confirmed": True, "source": "custom"}
     detail = {**({"agent": agent} if agent else {}), "pid": pid, **({"client": client} if client else {}),
               **({"repeats": repeats} if repeats else {})}
-    audit.record(event=event, findings=[finding], detail=detail)
+    # WHY named: a row with no framework is the Hermes agent's to every reader (BB-LINUX-PENDING-ab777a)
+    framework = agent if _PLAIN_AGENT.fullmatch(agent) else audit.UNIDENTIFIED_RECORDER
+    audit.record_for(framework, event=event, findings=[finding], detail=detail)
     return True
+
+
+#: An agent id a finding can be filed under (``audit.record_for``: no dot, no slash); another name stays in the detail.
+_PLAIN_AGENT = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 
 
 def _presents(request: Any, expected: str) -> bool:
