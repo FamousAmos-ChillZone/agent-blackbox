@@ -10,6 +10,10 @@ same MEDIUM ``package-unchecked`` finding and Block-mode hold as a store that di
 
 A store restart reads low once; only two readings in a row under half demote "loaded" (review
 finding 11).
+
+An indicator (a domain, an address) follows the same rule: no row in a copy still arriving, or before any refresh
+built a scope, is could-not-tell, never clean; what `blackbox lookup` and v1's threats.lookup read
+(``ruleset.lookup_value``) says so (BB-PENDING-702925, red on 9adbfda39f).
 """
 
 from __future__ import annotations
@@ -301,3 +305,49 @@ def test_another_node_still_demotes_loaded_on_its_first_reading(home):
     first_load.note(GRAPH, pending=0, held=2815, node="node-a", now=1_000.0)
     first_load.note(GRAPH, pending=None, held=10, node="node-a", now=2_000.0)    # one low reading on record
     assert first_load.note(GRAPH, pending=None, held=2815, node="node-b", now=2_060.0) == first_load.LOADING
+
+
+# -- indicators follow the same rule as packages (BB-PENDING-702925) -------------------------------------------
+def _answering_iocs(monkeypatch, answer: LookupAnswer) -> Ruleset:
+    """A ruleset whose store answers *answer* for indicators (a scope is built and the store is up)."""
+    rules = Ruleset(context_graph_id=GRAPH)
+    monkeypatch.setattr(Ruleset, "live_lookup", lambda self: SimpleNamespace(iocs=lambda identifiers: answer))
+    return rules
+
+
+def test_no_row_for_an_indicator_in_a_graph_still_downloading_could_not_tell_and_a_loaded_graph_is_clean(home, monkeypatch):
+    """Linux round on 1.10.0: at 76 of 2,815 assets `blackbox lookup noblox.js-proxy` (read as a domain) answered
+    "not listed", exit 0, while the hook blocked the package as verified. A copy still arriving has not checked a
+    value (LES-159): an indicator lookup with no row is could-not-tell, as a package's is (BB-012)."""
+    rules = _answering_iocs(monkeypatch, LookupAnswer({}, CLEAN))
+    identifier = "ioc:domain:noblox.js-proxy"
+    first_load.note(GRAPH, pending=2_739, held=76)
+    answer = rules.ioc_rules([identifier])
+    assert not answer.known and answer.reason == first_load.STILL_LOADING
+    first_load.note(GRAPH, pending=0, held=2_815)
+    assert rules.ioc_rules([identifier]).known, "the whole graph answered: clean"
+
+
+def test_an_indicator_hit_found_while_downloading_still_stands(home, monkeypatch):
+    identifier = "ioc:domain:evil.example"
+    rule = {"identifier": identifier, "severity": "high", "source": "public", "name": "C2"}
+    rules = _answering_iocs(monkeypatch, LookupAnswer({identifier: rule}, HIT))
+    first_load.note(GRAPH, pending=2_739, held=76)
+    answer = rules.ioc_rules([identifier])
+    assert not answer.known and answer.rules == {identifier: rule}
+
+
+def test_an_indicator_before_any_refresh_built_a_scope_could_not_tell(home):
+    """A verified graph is configured and nothing was read yet: no answer is clean (as for packages, NOT_LOADED)."""
+    answer = Ruleset(context_graph_id=GRAPH).ioc_rules(["ioc:domain:evil.example"])
+    assert not answer.known
+
+
+def test_the_engines_value_lookup_says_could_not_tell_while_the_graph_is_still_downloading(home, monkeypatch):
+    """What `blackbox lookup` and v1's threats.lookup read (ruleset.lookup_value): could-not-tell, never "not listed"."""
+    rules = _answering_iocs(monkeypatch, LookupAnswer({}, CLEAN))
+    monkeypatch.setattr(ruleset, "get", lambda config=None: rules)
+    first_load.note(GRAPH, pending=2_739, held=76)
+    assert ruleset.lookup_value("noblox.js-proxy").outcome == ruleset.live.COULD_NOT_TELL
+    first_load.note(GRAPH, pending=0, held=2_815)
+    assert ruleset.lookup_value("noblox.js-proxy").outcome == ruleset.live.CLEAN
