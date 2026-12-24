@@ -22,6 +22,7 @@ from typing import Any, Callable, Optional
 
 from ..front import FILES, call_api, quiet_context
 from ..shield_api import InstanceRef, RunningAgent
+from . import status
 from .changes import FileChange
 
 #: ``owner_of(row) -> InstanceRef | None`` — the agent instance a refusal's row belongs to (KI-588).
@@ -123,10 +124,13 @@ def _get(name: str, params: dict[str, str], context: Any = None) -> dict[str, An
 
 
 def protected_items() -> tuple[ProtectedItem, ...]:
-    """The person's protected items, then the built-in ones (File Shield's ``protected`` read)."""
+    """The person's protected items, then the built-in ones (File Shield's ``protected`` read). WHY ``enforced`` and
+    the words are worked out here from ``built_in``: the old read keeps its shape (a built-in row's ``enforced`` is
+    its words) for an installed companion app the engine does not update; v1 gives the bool and the words apart."""
     return tuple(ProtectedItem(item=str(row["item"]), kind=str(row["kind"]), exists=bool(row.get("exists")),
                                hits=int(row.get("hits") or 0), built_in=bool(row.get("built_in")),
-                               enforced=row.get("enforced") is True, enforcement=str(row.get("enforcement") or ""))
+                               enforced=not row.get("built_in"),
+                               enforcement=status.DEFAULTS_ENFORCED if row.get("built_in") else status.OWN_ENFORCED)
                  for row in _get("protected", {}).get("items") or ())
 
 

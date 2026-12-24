@@ -21,10 +21,11 @@ each release.
 - **Breaking:** `SandboxAgent.protection` (`bb.shields.files.sandbox()`) is the level its contract names, `sandboxed`,
   `shells` or `hooks`, where it carried the words ("sandboxed (kernel-enforced)", …). The words are now
   `protection_label`: show those, and branch on `protection`.
-- **Breaking:** `ProtectedItem.enforced` now says what its contract says, refused and not only flagged in Audit
+- **Breaking (v1 only):** `ProtectedItem.enforced` now says what its contract says, refused and not only flagged in Audit
   mode: True for the person's own items, False for the built-in ones. It was the other way round, a bool made from
   the built-in rows' words. Each row carries those words as `enforcement` ("Refused in Block mode, flagged in Audit
-  mode", or "Refused in Audit and Block mode, …"): show them, rather than words of your own beside the bool.
+  mode", or "Refused in Audit and Block mode, …"): show them, rather than words of your own beside the bool. The old
+  read (`/api/shields/file-shield/api/protected`) keeps its shape, for companion apps already installed.
 - `AgentProcess` (`bb.agents.process(pid)`) says apart whether the process is running now (`exists`) and whether an
   agent's session owns its pid (`owned`). `found` keeps its meaning, either of the two, so a pid a session still
   names after its process ended no longer reads like a live one only through `found`.
