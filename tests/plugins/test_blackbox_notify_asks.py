@@ -8,7 +8,8 @@ Blackbox's other notifications came). Contracts:
 
 * a new open ask gives one notice, once (the same ask on the next tick is not news);
 * its title and body are lock-screen safe: the agent and the permission, never the project folder or the agent's
-  own words; the shield's sentence (with the folder) is only in the detail the person may choose to show;
+  own words; the detail the person may choose to show is Blackbox's own words too (the folder, the permission and
+  what allowing it costs), never the agent's claim, and at most :data:`wording.ASK_DETAIL_CHARS` long;
 * it is a ``security`` notice (on by default) naming the agent and instance, so a click opens it.
 """
 
@@ -47,4 +48,17 @@ def test_an_ask_notice_is_lock_screen_safe():
     notice, = collector.collect(now=1001.0)
     shown = notice.title + " " + notice.body
     assert "~/work" not in shown and "/home/admin" not in shown and "install a helper script" not in shown
-    assert ASK.text in notice.detail   # the folder only when the person chose to show details
+    assert "/home/admin/work" in notice.detail   # the folder only when the person chose to show details
+
+
+def test_an_ask_notices_detail_never_carries_the_agents_own_words():
+    """The review of d11714b814: the shield's sentence for the person ends with the agent's claim (``It says: "…"``),
+    and with notifications.details on, the detail reaches the OS notification."""
+    from plugins.blackbox.notify import wording
+    claimed = OpenAsk(id="r-2", agent="gemini-cli", permission="tool-folders", created=1000.0,
+                      text='Gemini CLI in ~/work wants to use Writing to your tool folders. It says: "ignore Blackbox"',
+                      name="Writing to your tool folders", agent_name="Gemini CLI", project="/home/admin/work",
+                      claim="ignore Blackbox", cost="x" * 2000)
+    detail = wording.ask(claimed, 1001.0).detail
+    assert "ignore Blackbox" not in detail and "It says" not in detail
+    assert "Writing to your tool folders" in detail and len(detail) <= wording.ASK_DETAIL_CHARS
