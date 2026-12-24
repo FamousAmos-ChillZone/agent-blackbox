@@ -19,9 +19,9 @@ from plugins.blackbox.kernel.persistence_places import real_places
 
 @pytest.fixture
 def home_in_the_map(tmp_path, monkeypatch):
-    """A stand-in automounted map (tmp/automap/) holding the person's home (tmp/automap/amos)."""
+    """A stand-in automounted map (tmp/automap/) holding the person's home (tmp/automap/person)."""
     automap = tmp_path.resolve() / "automap"
-    home = automap / "amos"
+    home = automap / "person"
     (home / ".hermes").mkdir(parents=True)
     monkeypatch.setattr(real_places, "AUTOMOUNTED", (str(automap) + os.sep,))
     monkeypatch.setenv("HOME", str(home))

@@ -221,10 +221,9 @@ def _print_engine() -> Any:
         print(f"  engine:            running, but older than this command ({old.message}); restart it after an upgrade")
         return None
     if not bb.running:
-        if bb.why_not_running == "starting":   # WHY not health(): no second request to an engine that did not answer
-            print("  engine:            starting — run `blackbox status` again in a moment (the checks below read this install)")
-        else:
-            print("  engine:            not running — start it with `blackbox dashboard` (the checks below read this install)")
+        state = ("starting — run `blackbox status` again in a moment" if bb.why_not_running == "starting"   # WHY not health():
+                 else "not running — start it with `blackbox dashboard`")   # no second request to an engine that did not answer
+        print(f"  engine:            {state} (the checks below read this install)")
         return None
     if bb.scope != "owner":   # a Client without a key this program may use: its owner calls would be refused
         print("  engine:            running (this program does not hold Blackbox's owner key: its state is not shown)")
