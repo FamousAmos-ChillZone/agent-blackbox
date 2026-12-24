@@ -169,10 +169,7 @@ def _cmd_status(args: argparse.Namespace) -> int:
     settings = _engine_settings(engine := _print_engine()) or cfg   # the engine's own (and its section) when it answers
     print(f"  mode:              {settings.mode}")
     print(f"  block severity:    {settings.block_severity}")
-    print(f"  context graph:     {cfg.context_graph_id}")
-    print(f"  DKG node:          {cfg.dkg_url}  [{'reachable' if reachable else 'unreachable'}]")
-    print(f"  DKG home:          {cfg.dkg_home}")
-    print(f"  DKG CLI:           {cfg.dkg_bin}")
+    _print_node(cfg, reachable)
     print_community_status(cfg)
     print(f"  sync interval:     {cfg.sync_interval}s")
     synced_at = getattr(rs, "synced_at", 0)
@@ -199,6 +196,14 @@ def _cmd_status(args: argparse.Namespace) -> int:
     _print_attached_targets()
     _print_coding_agents()
     return 0
+
+
+def _print_node(cfg: Any, reachable: bool) -> None:
+    """The threat graph's node: the context graph, the node's address (and whether it answers), its home and CLI."""
+    print(f"  context graph:     {cfg.context_graph_id}")
+    print(f"  DKG node:          {cfg.dkg_url}  [{'reachable' if reachable else 'unreachable'}]")
+    print(f"  DKG home:          {cfg.dkg_home}")
+    print(f"  DKG CLI:           {cfg.dkg_bin}")
 
 
 def _print_engine() -> Any:
