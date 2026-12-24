@@ -4,8 +4,9 @@ domain or address up now that the rule map is closed to agents (decided after th
 Contracts:
 - it asks the engine (``threats.lookup``, through the bundled SDK: an agent's client when the program holds no owner
   key, which the engine rate-limits) and says whether the value is listed, in which graph, how severe;
-- a value not listed is said as not listed; an engine that does not run, or a graph it could not ask, is could-not-tell
-  (exit 3), never "not listed"; too many lookups says when to try again (exit 4).
+- a value not listed is said as not listed (exit 0); a LISTED value exits 1, so a script can branch on it; an engine that
+  does not run, or a graph it could not ask, is could-not-tell (exit 3), never "not listed"; too many lookups says when
+  to try again (exit 4).
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ def _run(monkeypatch, capsys, lookup=None, running=True) -> tuple[int, str]:
 def test_a_listed_value_is_named_with_its_graph_and_severity(monkeypatch, capsys):
     match = SimpleNamespace(value="evil.example", found=True, tier="verified", category="ioc", severity="high", title="C2 server")
     code, out = _run(monkeypatch, capsys, lookup=lambda value: match)
-    assert code == 0 and "evil.example" in out and "LISTED" in out and "verified" in out and "high" in out
+    assert code == 1 and "evil.example" in out and "LISTED" in out and "verified" in out and "high" in out
 
 
 def test_a_value_not_listed_is_said_so(monkeypatch, capsys):
