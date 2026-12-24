@@ -113,7 +113,23 @@ def write(status: str, **details: Unpack[SyncDetails]) -> dict[str, Any]:
     if finished is not None:
         state["finished_at"] = finished
     atomic_write(path, json.dumps(state, sort_keys=True))
+    note_completion(state)
     return state
+
+
+def note_completion(record: dict[str, Any]) -> None:
+    """Record a finished, complete download of *record*'s graph for the lookups' first-load rule
+    (``ruleset.live.first_load.mark_completed``): a ``done`` record whose counts, where it has them, are complete.
+    :func:`write` calls it on every write; the sync meter on its beat, for a sync that finished before completions
+    were recorded (review of BB-PENDING-702925: "done" is positive, LES-159)."""
+    assets, committed, finished = record.get("assets"), record.get("committed"), finished_at(record)
+    if record.get("status") != "done" or not isinstance(finished, (int, float)) or not record.get("context_graph_id"):
+        return
+    if isinstance(assets, int) and isinstance(committed, int) and committed < assets:
+        return   # a done record that still lacks assets is no completed download
+    from .. import ruleset   # lazy: the ruleset package imports nothing of sync's, and this module loads early
+    ruleset.live.first_load.mark_completed(str(record["context_graph_id"]), finished_at=float(finished),
+                                           held=committed if isinstance(committed, int) else 0)
 
 
 def read() -> dict[str, Any]:

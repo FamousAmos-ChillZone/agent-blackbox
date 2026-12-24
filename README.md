@@ -926,7 +926,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,108 Python files, 166,190 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
+1,108 Python files, 166,220 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -937,10 +937,10 @@ plugins/blackbox/
 | `agent_hooks/` | 60 | 12,281 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
 | `engine/` | 66 | 9,774 | `██████` |
-| `ruleset/` | 48 | 9,061 | `██████` |
+| `ruleset/` | 48 | 9,074 | `██████` |
 | `dashboard/` | 69 | 8,521 | `██████` |
 | `sdk/` | 61 | 8,084 | `█████` |
-| `sync/` | 42 | 7,262 | `█████` |
+| `sync/` | 42 | 7,279 | `█████` |
 | `setup/` | 22 | 3,055 | `██` |
 | `guard/` | 20 | 2,802 | `██` |
 | `attach/` | 15 | 2,595 | `██` |
@@ -1088,7 +1088,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 48 files · 9,061 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 48 files · 9,074 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1444,7 +1444,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 42 files · 7,262 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 42 files · 7,279 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
