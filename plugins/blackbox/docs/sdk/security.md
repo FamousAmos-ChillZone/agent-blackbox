@@ -40,6 +40,24 @@ a wall. What stops an agent is Blackbox's own hooks and sandbox, which work whet
 calls the SDK. Do not build a security boundary on `check()`
 ([Verdicts and failures](concepts.md#a-check-is-a-promise-not-a-wall)).
 
+## Where an agent's own time limit is shorter than Blackbox's
+
+An agent that stops waiting for a hook goes on without the answer. Blackbox tells every agent to
+wait 10 seconds, and does not accept a wait shorter than 9 seconds: on a busy machine the hook
+can need its whole 6.5 second budget plus the time Python takes to start and exit. A shorter wait
+in an agent's settings is reported and put back.
+
+Where an agent documents a cap of its own below that, Blackbox writes the cap and can not do more:
+
+- **Codex** holds its `SessionEnd` hook to 3 seconds. Nothing is stopped at a session's end; on a
+  busy machine the end of the session may be recorded late or not at all.
+
+- **Windsurf**'s hooks have no time-limit setting, so Blackbox can not write one; how long Windsurf
+  waits is Windsurf's own.
+
+On every other agent, every hook that can stop an action (before a tool runs, a prompt, a tool's
+output) has the full wait.
+
 ## How the key file is kept from agents
 
 The owner credential is a file in Blackbox's home, readable only by the person's own user

@@ -169,3 +169,14 @@ def test_an_installed_plugin_waiting_below_the_floor_is_put_back_after_an_upgrad
 def test_an_installed_plugin_at_the_floor_is_left_alone(plugin_protected):
     _as_an_older_blackbox_left_it(hosts.BY_ID["opencode"], plugin_protected, own_files.PLUGIN_WAIT_MS)
     assert agent_hooks.keep_hooks() == []
+
+
+def test_no_agent_caps_a_hook_that_can_stop_an_action_below_the_floor():
+    """What the SDK's security notes state: an agent's own documented cap (Codex's SessionEnd) only ever
+    shortens a hook that stops nothing; the hooks that can stop an action keep the whole floor."""
+    for host in hosts.HOSTS:
+        if host.hook_timeout is None:
+            continue
+        for event, kind in host.events.items():
+            if kind in judge_here.BLOCKING_EVENTS:
+                assert host.hook_timeout.floor(config_edit.HOOK_WAIT_FLOOR_SECONDS, event) == config_edit.HOOK_WAIT_FLOOR_SECONDS, (host.id, event)
