@@ -154,8 +154,10 @@ vm.createContext(context);
 // fetch as it is at each call, so a script that wraps it (approvals.js) sees the v1 client's requests too.
 globalThis.fetch = (...request) => context.fetch(...request);
 globalThis.location = { origin: "http://127.0.0.1:9700", hash: location.hash, pathname: "/", search: "" };
-for (const script of fixture.scripts) {
-  try { vm.runInContext(readFileSync(script, "utf8"), context, { filename: script, ...DYNAMIC }); } catch (error) { errors.push(String(error && error.stack)); }
+// index.html loads the one v1 loader (/v1-loader.js) before every script that reads the v1 client: here too.
+const LOADER = new URL("../../plugins/blackbox/dashboard/static/v1_loader.js", import.meta.url);
+for (const script of [LOADER, ...fixture.scripts]) {
+  try { vm.runInContext(readFileSync(script, "utf8"), context, { filename: String(script), ...DYNAMIC }); } catch (error) { errors.push(String(error && error.stack)); }
 }
 if (fixture.index) {
   const page = readFileSync(fixture.index.file, "utf8");

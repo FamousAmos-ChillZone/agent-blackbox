@@ -3384,6 +3384,7 @@
 
 <!-- Vendored (same-origin) force-graph UMD bundle — defines window.ForceGraph. -->
 <script src="./vendor/force-graph.min.js"></script>
+<script src="./v1-loader.js"></script>
 <script src="./approvals.js"></script>
 <script src="./shields.js"></script>
 <script src="./model-connect.js"></script>
@@ -4375,14 +4376,7 @@
   //   engine().agents.rescan()         POST /api/v1/agents/rescan             a Job, asked again (engine().jobs.get) until done
   // The findings table (loadFindings) reads through the same client:
   //   engine().findings.recent({limit, cursor})  GET /api/v1/findings     a page of Findings, newest first, with total
-  var v1Promise = null;
-  function v1() {
-    if (!v1Promise) {
-      v1Promise = import("/v1-client.js").then(function (client) { return client.engine(); })
-        .catch(function (error) { v1Promise = null; throw error; });   // tried again on the next use
-    }
-    return v1Promise;
-  }
+  function v1() { return window.blackboxV1(); }   // the one loader (/v1-loader.js): kept, loaded again after a failure
 
   // A v1 Agent as the row the modal draws and saves: its folder is the target, installed is available.
   function attachRow(agent) {

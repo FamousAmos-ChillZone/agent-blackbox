@@ -89,7 +89,7 @@ globalThis.location = { origin: "http://127.0.0.1:9700", search: "", hash: "" };
 const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
 // The dashboard's shared scripts the page loads by address (the permission card), from the tree.
 const STATIC = new URL("../../plugins/blackbox/dashboard/static/", import.meta.url);
-const SHARED = { "/permission-card.js": "permission_card.js", "/approvals.js": "approvals.js" };
+const SHARED = { "/permission-card.js": "permission_card.js", "/approvals.js": "approvals.js", "/v1-loader.js": "v1_loader.js" };
 for (const match of html.matchAll(/<script src="([^"]+)"><\/script>/g)) {
   if (SHARED[match[1]]) vm.runInContext(readFileSync(new URL(SHARED[match[1]], STATIC), "utf8"), context, DYNAMIC);
 }
