@@ -34,15 +34,16 @@ from tests.plugins import _blackbox_pattern_growth as growth
 from tests.plugins import _blackbox_patterns as patterns
 from tests.plugins._blackbox_linear_references import GROUPS, Same
 
-#: The most CPU seconds one child may use for all it measures; a pattern that explodes ends it, and is named.
-#: WHY CPU seconds: the patterns child needs about 60 alone, and on a loaded bench 200 wall seconds passed before it
-#: was done (BB-141); a pattern that explodes uses CPU however loaded the machine is.
+#: The most CPU seconds a child may use for each item it measures (a pattern, a caller, a judged command); a pattern
+#: that explodes ends it, and is named. WHY CPU seconds, and for each item: the patterns child needs about 60 in all
+#: alone, and on a loaded bench first 200 wall seconds, then 200 CPU seconds, passed before it was done with no
+#: pattern near either (BB-141); a pattern that explodes uses CPU however loaded the machine is.
 CHILD_SECONDS = 200
-#: The child's first statement: the kernel ends it (SIGXCPU, then SIGKILL 5 s on) past *seconds* of CPU. WHY in the
-#: child, not a preexec_fn: code run between fork and exec in a threaded test process can deadlock (PLW1509).
+#: The child's first statement: the kernel ends it (SIGXCPU) past *seconds* of CPU, until its first item
+#: (:func:`_next_item`) gives that item its own. WHY in the child, not a preexec_fn: code run between fork and exec in a
+#: threaded test process can deadlock (PLW1509). The hard limit is left as it is, so each item can raise the soft one.
 _CPU_LIMIT = ("import resource as _r; _hard = _r.getrlimit(_r.RLIMIT_CPU)[1]; "
-              "_top = {seconds} + 5 if _hard == _r.RLIM_INFINITY else min({seconds} + 5, _hard); "
-              "_r.setrlimit(_r.RLIMIT_CPU, (min({seconds}, _top), _top))\n")
+              "_r.setrlimit(_r.RLIMIT_CPU, ({seconds} if _hard == _r.RLIM_INFINITY else min({seconds}, _hard), _hard))\n")
 #: A child also ends after this many times :data:`CHILD_SECONDS` of wall time: only one that stopped using CPU (stuck)
 #: gets there.
 CHILD_WALL_TIMES = 5
@@ -120,6 +121,7 @@ def test_a_child_on_a_slow_machine_is_not_ended_while_it_uses_little_cpu(monkeyp
     the usual 650-1180 s) ended a child that needs about 60 CPU seconds when 200 wall seconds had passed. The wait
     below stands for that load: wall time passing while the child uses no CPU."""
     monkeypatch.setattr(sys.modules[__name__], "CHILD_SECONDS", 1)
+    monkeypatch.setattr(sys.modules[__name__], "CHILD_WALL_TIMES", 60)
     lines = _run_child("import json, threading; threading.Event().wait(2); print(json.dumps({'where': 'done'}))")
     assert lines == [{"where": "done"}]
 
@@ -127,22 +129,25 @@ def test_a_child_on_a_slow_machine_is_not_ended_while_it_uses_little_cpu(monkeyp
 def test_each_item_a_child_measures_has_the_whole_limit_for_itself(monkeypatch):
     """The limit is for each pattern measured, not for their sum: on a loaded bench the patterns child used more than
     200 CPU s in all (452 s on the wall clock, 92 s alone) with no pattern near it, while what the limit is there to
-    end is one pattern that explodes. Here three items each use 0.6 CPU s under a 1 s limit."""
-    monkeypatch.setattr(sys.modules[__name__], "CHILD_SECONDS", 1)
+    end is one pattern that explodes. Here three items each use 2 CPU s under a 3 s limit (the child's imports
+    use some of the first)."""
+    monkeypatch.setattr(sys.modules[__name__], "CHILD_SECONDS", 3)
+    monkeypatch.setattr(sys.modules[__name__], "CHILD_WALL_TIMES", 60)   # a loaded machine's imports are slow
     root = Path(__file__).resolve().parents[2]
     lines = _run_child(f"import sys, json, time; sys.path.insert(0, {str(root)!r})\n"
                        "from tests.plugins import test_blackbox_linear_patterns as t\n"
                        "for item in range(3):\n"
-                       "    t._next_item(1)\n"
+                       "    t._next_item(3)\n"
                        "    started = time.process_time()\n"
-                       "    while time.process_time() - started < 0.6: pass\n"
+                       "    while time.process_time() - started < 2: pass\n"
                        "print(json.dumps({'where': 'all three'}))")
     assert lines == [{"where": "all three"}]
 
 
 def test_a_child_that_spins_past_its_cpu_limit_is_ended_and_named(monkeypatch):
     monkeypatch.setattr(sys.modules[__name__], "CHILD_SECONDS", 1)
-    with pytest.raises(pytest.fail.Exception, match="spinning"):
+    monkeypatch.setattr(sys.modules[__name__], "CHILD_WALL_TIMES", 60)   # the CPU limit, not the wall, must end it
+    with pytest.raises(pytest.fail.Exception, match="used more than 1 CPU s.*spinning"):
         _run_child("import json; print(json.dumps({'where': 'spinning'}), flush=True)\nwhile True: pass")
 
 
@@ -155,6 +160,16 @@ JUDGED = {"substitutions": "$(", "lines": "\n", "heredocs written": "cat > f <<A
 JUDGED_CHARS, JUDGED_FLOOR = 4000, 0.05
 
 
+def _next_item(seconds: int) -> None:
+    """In the child, before each item it measures: the kernel ends it once this item has used *seconds* of CPU."""
+    import resource
+
+    used = resource.getrusage(resource.RUSAGE_SELF)
+    soft = int(used.ru_utime + used.ru_stime) + 1 + seconds
+    hard = resource.getrlimit(resource.RLIMIT_CPU)[1]
+    resource.setrlimit(resource.RLIMIT_CPU, (soft if hard == resource.RLIM_INFINITY else min(soft, hard), hard))
+
+
 def _judged() -> None:
     """In the child: for each of :data:`JUDGED`, one line before it and one with its growth."""
     from plugins.blackbox import guard
@@ -162,6 +177,7 @@ def _judged() -> None:
     guard.tool_call_verdict("terminal", {"command": "ls"})
     for name, piece in JUDGED.items():
         print(json.dumps({"where": name, "reading": piece}), flush=True)
+        _next_item(CHILD_SECONDS)
         costs = []
         for size in (JUDGED_CHARS, JUDGED_CHARS * 4):
             started = time.process_time()
@@ -181,6 +197,7 @@ def _measure(task: str) -> None:
         named = [(name, _Caller(run, units), "search") for name, (run, units) in CALLERS.items()]
     for where, engine, apply in named:
         print(json.dumps({"where": where, "reading": engine.pattern[:120]}), flush=True)
+        _next_item(CHILD_SECONDS)
         worst = _gentlest(engine, apply)
         print(json.dumps({"where": where, "factor": worst.factor, "seconds": worst.seconds, "text": worst.text[:200]}), flush=True)
 
