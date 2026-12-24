@@ -231,3 +231,53 @@ def test_the_typescript_clients_health_says_off_when_the_engine_does_not_answer_
       await engine.close();
     """)
     assert seen == ["off", "off"], seen
+
+
+class _Quiet:
+    """A listener that takes each connection and either holds it unanswered (``cut=False``: a hung engine) or closes it
+    at once (``cut=True``: one that died mid-request)."""
+
+    def __init__(self, cut: bool) -> None:
+        import socket
+        import threading
+        self.cut, self.held = cut, []
+        self.socket = socket.socket()
+        self.socket.bind(("127.0.0.1", 0))
+        self.socket.listen(8)
+        self.port = self.socket.getsockname()[1]
+        threading.Thread(target=self._accept, daemon=True).start()
+
+    def _accept(self) -> None:
+        while True:
+            try:
+                taken = self.socket.accept()[0]
+            except OSError:
+                return
+            taken.close() if self.cut else self.held.append(taken)
+
+    def close(self) -> None:
+        self.socket.close()
+        for taken in self.held:
+            taken.close()
+
+
+@pytest.mark.parametrize("cut, reason", [(False, "engine_timeout"), (True, "engine_connection_lost")],
+                         ids=["went-quiet", "cut"])
+def test_the_typescript_clients_check_blocks_when_the_engine_was_reached_and_gave_nothing(tmp_path, cut, reason):
+    """As the Python client (test_blackbox_sdk_client): a listener reached at the connect that goes quiet or cuts the
+    line is a block, never on_unavailable's allow; only nothing listening or a starting engine is."""
+    quiet = _Quiet(cut)
+    try:
+        (tmp_path / "engine.json").write_text(json.dumps({"api": "v1", "engine_version": "1.10.0", "port": quiet.port,
+                                                          "pid": 1, "started_at": 1, "instance_id": "i-1"}),
+                                              encoding="utf-8")
+        index = json.dumps((SDK / "typescript" / "dist" / "index.js").as_uri())
+        seen = _node(f"""
+          const {{ connect }} = await import({index});
+          const bb = await connect({{ home: {json.dumps(str(tmp_path))}, asAgent: true, timeoutMs: 300, readRetries: 0 }});
+          const verdict = await bb.check("bash");
+          console.log(JSON.stringify([verdict.decision, verdict.checked, verdict.reason]));
+        """)
+    finally:
+        quiet.close()
+    assert seen == ["block", False, reason], seen
