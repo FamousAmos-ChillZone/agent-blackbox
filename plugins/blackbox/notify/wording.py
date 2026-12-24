@@ -20,7 +20,7 @@ import os
 from typing import Any, Mapping, Optional
 
 from ..audit import SANDBOX_RECORDER, UNIDENTIFIED_RECORDER
-from ..kernel import persistence_places, threat_ids
+from ..kernel import constants, persistence_places, threat_ids
 from ..kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
 from .model import Notice
 
@@ -44,6 +44,27 @@ WHY = {"public": "it matches the verified threat graph", "community": "the commu
        "heuristic": "it looks like a known attack pattern", "custom": "one of your own rules covers it",
        "secret": "Blackbox's built-in protection covers it"}
 _LEVEL = {"critical": "critical", "high": "warning", "medium": "warning"}
+
+
+#: The finding of an agent not proven to run inside Blackbox's sandbox (``shields.files.sandbox.session_check.FINDING``,
+#: its ``matched``; notify reads the finding, not the shield's module).
+OUTSIDE_SANDBOX = "agent-outside-sandbox"
+#: Whose rule protected a path (``detection``'s protected-path finding, ``fields["protected_by"]``): Blackbox's default.
+PROTECTED_BY_DEFAULT = "default"
+
+
+def _reason(row: Mapping[str, Any], what: str, why: str) -> tuple[str, str]:
+    """(what it did, why) from the finding's OWN kind, where its category and source alone would name a neighbouring
+    reason (BB-160): an install Blackbox could not check, an agent not proven inside the sandbox, a default path."""
+    matched, fields = str(row.get("matched") or ""), row.get("fields") or {}
+    if matched == constants.UNCHECKED_PACKAGE:
+        return "tried to install a package Blackbox could not check against the threat graph", "Blackbox could not check it"
+    if matched == OUTSIDE_SANDBOX:
+        return ("acted without being proven to run inside Blackbox's sandbox",
+                "an agent here runs inside the sandbox, and this one could not be shown to")
+    if isinstance(fields, Mapping) and fields.get("protected_by") == PROTECTED_BY_DEFAULT:
+        return what, "it is a file Blackbox protects by default"
+    return what, why
 
 
 #: Who a sandbox refusal no agent instance could be found for is said to be (never "agent-sandbox").
@@ -129,6 +150,7 @@ def finding(row: Mapping[str, Any]) -> Optional[Notice]:
         return _about_the_agent(identifier, key, name, subject, project, row, common)
     what = WHAT.get(str(row.get("category") or ""), "did something Blackbox watches for")
     why = WHY.get(str(row.get("source") or ""), "a Blackbox rule covers it")
+    what, why = _reason(row, what, why)
     if persistence_places.is_startup_item(identifier):
         what, why = "tried to leave something that starts by itself later", "nothing an agent leaves may run outside its checks"
     if threat_ids.is_self_protection(identifier):
