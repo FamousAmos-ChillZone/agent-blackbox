@@ -85,11 +85,10 @@ def test_an_empty_or_relative_library_path_entry_is_refused(tmp_path, monkeypatc
         assert snap_preload.package_preload(pid, "LD_LIBRARY_PATH", value, proc_root=str(tmp_path)) is False, value
 
 
-# ===================================================================== CONFIRMATION (b): manager cap check still bypassable
+# ===================================================================== CONFIRMATION (b): manager cap check, closed
 #
-# Expected (per the hand-off) to STILL be open until the init-namespace change lands: the capability condition
-# alone is satisfied by a self-chosen mask. The manager rule is not thereby broken — cgroup init.scope and the
-# login-window timing still refuse — but the capability is not the boundary the module doc claims.
+# Was open until the init-namespace change (1980b642bf): the capability condition alone was satisfied by a
+# self-chosen mask. The capability is now read against the init user namespace (the process's uid_map).
 
 UID = 1000
 
@@ -113,14 +112,19 @@ def _manager(tmp_path, monkeypatch, *, start: int, capprm: str, began_us: int, b
     return L
 
 
-def test_manager_capability_condition_still_met_by_a_self_chosen_mask(tmp_path, monkeypatch):
-    """HARDENING (still open): a full CapPrm — what a user-namespace process shows — satisfies the capability
-    condition. Here, with the init.scope cgroup and the login window also satisfied, the rule accepts; the live
-    test below shows a real userns process really does show that mask. The boundary is cgroup+timing, not caps."""
+def test_manager_capability_condition_is_no_longer_met_by_a_self_chosen_mask(tmp_path, monkeypatch):
+    """HARDENING (closed in 1980b642bf): a full CapPrm — what a user-namespace process shows — satisfied the capability
+    condition. The capability is now read against the init user namespace: with init.scope and the login window
+    satisfied, a process whose uid_map is a namespace of its own (``unshare -r`` maps one id) is refused, and the same
+    mask from the init namespace (as the real manager's) is accepted. The live test below shows the kernel fact."""
     clk = os.sysconf("SC_CLK_TCK")
     boot, start = 100000, 500 * os.sysconf("SC_CLK_TCK")
     began = int((boot + start / clk) * 1_000_000)
     L = _manager(tmp_path, monkeypatch, start=start, capprm="000001ffffffffff", began_us=began, boot=boot)
+    (tmp_path / "self" / "uid_map").write_text("         0          0 4294967295\n", encoding="ascii")
+    (tmp_path / "4321" / "uid_map").write_text("         0       1000          1\n", encoding="ascii")
+    assert L.users_own_manager(4321, UID, proc_root=str(tmp_path)) is False, "a user namespace's mask passed"
+    (tmp_path / "4321" / "uid_map").write_text("         0          0 4294967295\n", encoding="ascii")
     assert L.users_own_manager(4321, UID, proc_root=str(tmp_path)) is True
 
 
