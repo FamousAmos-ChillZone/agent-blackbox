@@ -30,7 +30,7 @@ def _blackbox_home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(real))
     monkeypatch.setenv("BLACKBOX_HOME", str(real / "bb"))
     (real / "bb").mkdir()
-    (real / "bb" / "audit.jsonl").write_text("AUDIT\n", encoding="utf-8")
+    (real / "bb" / "own-note.txt").write_text("AUDIT\n", encoding="utf-8")
     return real
 
 
@@ -76,7 +76,7 @@ def test_the_hooks_refuse_a_read_of_the_event_log_in_every_mode(tmp_path, monkey
     for tool, call in (("terminal", {"command": f"cat {log}"}), ("terminal", {"command": f"grep -h reason {log.parent}/*"}),
                        ("read_file", {"path": str(log)})):
         assert guard_secrets.reads_a_secret(tool, call) == guard_secrets.EVIDENCE, call
-    assert guard_secrets.reads_a_secret("terminal", {"command": f"cat {home / 'bb' / 'audit.jsonl'}"}) == ""
+    assert guard_secrets.reads_a_secret("terminal", {"command": f"cat {home / 'bb' / 'own-note.txt'}"}) == ""
 
 
 @REAL
@@ -87,7 +87,7 @@ def test_a_session_started_before_the_first_event_can_not_read_the_event_log_but
         sandbox.sync(files_mode.build(enabled=True, protected=(), sandboxed=("codex",)))   # no events folder yet
         event_log.emit("approval", "change-1", "the owner's reason", agent="codex", instance="another agent")
         done = _run_sandboxed(home, home / "bb" / "events" / "log.jsonl", home / "bb" / "events" / "head.json",
-                              home / "bb" / "audit.jsonl")
+                              home / "bb" / "own-note.txt")
     finally:
         changes.reset()
     assert done.stdout.split() == ["REFUSED", "REFUSED", "AUDIT"], done.stderr

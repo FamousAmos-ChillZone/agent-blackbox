@@ -35,7 +35,7 @@ def home(tmp_path, monkeypatch):
     timelines.mkdir(parents=True)
     (timelines / "0123456789abcdef01234567.jsonl").write_text('{"text": "KEPT PROMPT"}\n', encoding="utf-8")
     (timelines.parent / "instances.json").write_text('{"cwd": "/Users/someone/secret-project"}\n', encoding="utf-8")
-    (real / "bb" / "audit.jsonl").write_text("AUDIT\n", encoding="utf-8")
+    (real / "bb" / "own-note.txt").write_text("AUDIT\n", encoding="utf-8")
     changes.reset()
     yield real
     changes.reset()
@@ -76,7 +76,7 @@ def test_the_hooks_refuse_a_read_of_a_timeline_in_every_mode(home, args):
 
 
 def test_the_rest_of_blackboxs_home_stays_readable_to_the_hooks(home):
-    assert guard_secrets.reads_a_secret("terminal", {"command": f"cat {home / 'bb' / 'audit.jsonl'}"}) == ""
+    assert guard_secrets.reads_a_secret("terminal", {"command": f"cat {home / 'bb' / 'own-note.txt'}"}) == ""
 
 
 def test_every_sandbox_profile_denies_the_agent_records_folder(home):
@@ -92,7 +92,7 @@ def test_a_sandboxed_program_can_not_read_a_timeline_but_reads_the_rest_of_black
     (fake / "codex").write_text("#!/bin/sh\nfor f in \"$@\"; do cat \"$f\" 2>/dev/null || echo REFUSED; done\n", encoding="utf-8")
     (fake / "codex").chmod(0o755)
     listing = str(home / "bb" / "agent-hooks" / "instances" / "instances.json")
-    done = subprocess.run([str(sandbox.launcher_dir() / "codex"), _timeline(home), listing, str(home / "bb" / "audit.jsonl")],
+    done = subprocess.run([str(sandbox.launcher_dir() / "codex"), _timeline(home), listing, str(home / "bb" / "own-note.txt")],
                           capture_output=True, text=True, timeout=30, check=False,
                           env={"PATH": f"{sandbox.launcher_dir()}:{fake}:/usr/bin:/bin", "HOME": str(home),
                                "BLACKBOX_HOME": str(home / "bb")})

@@ -13,7 +13,7 @@ import logging
 import time
 from typing import Any, Optional
 
-from ..kernel import agent_hosts, constants
+from ..kernel import agent_hosts, constants, protected_defaults
 from ..kernel.bounded_files import read_jsonl
 from . import finding_display, log_store, redaction, tamper
 from .finding_summaries import _finding_summary
@@ -177,7 +177,7 @@ def record_strict(event: str, detail: dict[str, Any]) -> bool:
     logs' lock, in the ``.pending-records`` side file the next append merges in. False: it could not be written (the
     disk, or a detail the log can not encode) — never an exception."""
     try:
-        log_store._append_jsonl(log_store._home() / "audit.jsonl",
+        log_store._append_jsonl(log_store.log_file(protected_defaults.AGENT_AUDIT),
                                 _row(event, detail, framework="", workspace=str(constants.hermes_home())))
         return True
     except (OSError, TypeError, ValueError):
@@ -320,10 +320,10 @@ def _record(event: str, findings: Optional[list[dict[str, Any]]], detail: Option
         summaries = [_finding_summary(f) for f in findings or []]   # one each: both logs carry its occurrence id
         if summaries:
             base["findingCount"], base["findings"] = len(summaries), summaries
-        suffix = f".{framework}" if framework else ""
-        log_store._append_jsonl(log_store._home() / f"audit{suffix}.jsonl", base)
+        log_store._append_jsonl(log_store.log_file(protected_defaults.AGENT_AUDIT, framework), base)
         for summary in summaries:
-            log_store.append_finding(log_store._home() / f"findings{suffix}.jsonl", {**base, "finding": summary}, framework)
+            log_store.append_finding(log_store.log_file(protected_defaults.AGENT_FINDINGS, framework),
+                                     {**base, "finding": summary}, framework)
     except Exception as exc:  # pragma: no cover - fail open  # health: allow BLE001 -- recording never stops the hook (moved from record)
         logger.debug("blackbox: audit record failed: %s", exc)
         return False

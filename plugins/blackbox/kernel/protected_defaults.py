@@ -290,18 +290,33 @@ AGENT_TIMELINES = ("agent-hooks", "instances")
 #: instance's events; read from disk it would see every agent's (the 1.10 security sweep, finding E1).
 AGENT_EVENTS = ("events",)
 
+#: Below Blackbox's home, as path parts: the findings log (every finding with its evidence) and the activity log (every
+#: recorded tool call and session), Hermes' own (``audit.log_store``). Every writer and reader takes its path from here.
+AGENT_FINDINGS = ("findings.jsonl",)
+AGENT_AUDIT = ("audit.jsonl",)
+#: Below Blackbox's home: the rows of those logs kept while another process held the logs' lock (``audit.log_store``).
+PENDING_RECORDS = (".pending-records",)
+
 #: The agent-record places closed to agents, reads included: ONE definition the hooks and every OS's sandbox profile
-#: read, each as ``constants.blackbox_home().joinpath(*parts)``, listed whether or not the folder exists yet (LES-137).
-CLOSED_RECORDS = (AGENT_TIMELINES, AGENT_EVENTS)
+#: read, each as ``constants.blackbox_home().joinpath(*parts)``, listed whether or not it exists yet (LES-137). Each is
+#: one fixed path, a folder or a file (the 1.10 security sweep: findings 10 and E1, then the findings and activity logs).
+CLOSED_RECORDS = (AGENT_TIMELINES, AGENT_EVENTS, AGENT_FINDINGS, AGENT_AUDIT, PENDING_RECORDS)
+
+#: With them, as patterns (a ``*`` within one name): each other agent's own pair of logs beside Hermes' own,
+#: ``findings.<agent>.jsonl`` and ``audit.<agent>.jsonl`` (written by the agents' hooks and by an agent's own bridge).
+CLOSED_RECORD_PATTERNS = (("findings.*.jsonl",), ("audit.*.jsonl",))
 
 
 __all__ = [
+    "AGENT_AUDIT",
     "AGENT_EVENTS",
+    "AGENT_FINDINGS",
     "AGENT_TIMELINES",
     "BROWSER_CREDENTIAL_STORES",
     "BROWSER_PROFILE_PLACES",
     "BROWSER_PROFILE_ROOTS",
     "CLOSED_RECORDS",
+    "CLOSED_RECORD_PATTERNS",
     "DEFAULT_PROTECTED_PATHS",
     "DEV_CREDENTIALS",
     "DEV_TOKENS",
@@ -313,6 +328,7 @@ __all__ = [
     "KEYCHAIN_SETTINGS_FILE",
     "MACOS_PRIVATE_STORES",
     "MACOS_PRIVATE_STORE_NAMES",
+    "PENDING_RECORDS",
     "SANDBOX_CLOSED_SECRETS",
     "SHELL_HISTORY",
     "SSH_OPEN_NAMES",
