@@ -12,7 +12,7 @@ import os
 
 import pytest
 
-from plugins.blackbox.kernel import protected_defaults
+from plugins.blackbox.kernel import config, protected_defaults
 from plugins.blackbox.shields.contract import ShieldMode
 from plugins.blackbox.shields.files import sandbox
 from plugins.blackbox.shields.files.sandbox.platform.linux import probe, profile
@@ -57,3 +57,14 @@ def test_the_linux_profile_hides_each_closed_record_place(tmp_path, monkeypatch,
 def test_the_linux_profile_hides_each_closed_record_pattern(tmp_path, monkeypatch, pattern):
     lines, records = _lines(tmp_path, monkeypatch)
     assert f"hide-glob {os.path.realpath(records)}/{'/'.join(pattern)}" in lines
+
+
+def test_the_linux_profile_hides_every_node_home_whole_even_before_it_exists(tmp_path, monkeypatch):
+    """Re-check R2: every node home (``config.node_homes()``: the recorded one and the fallback) is closed whole, here
+    one outside Blackbox's home that does not exist yet when the policy is built."""
+    monkeypatch.setenv("BLACKBOX_DKG_HOME", str(tmp_path / "home" / "node-store"))
+    lines, _ = _lines(tmp_path, monkeypatch)
+    homes = config.node_homes()
+    assert str(tmp_path / "home" / "node-store") in homes
+    for home in homes:
+        assert _hides(lines, os.path.realpath(home)), home

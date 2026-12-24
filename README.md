@@ -926,13 +926,13 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,105 Python files, 165,056 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
+1,105 Python files, 165,066 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 211 | 30,346 | `████████████████████` |
-| `kernel/` | 149 | 20,012 | `█████████████` |
-| `detection/` | 89 | 14,973 | `██████████` |
+| `kernel/` | 149 | 20,017 | `█████████████` |
+| `detection/` | 89 | 14,977 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 58 | 11,892 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
@@ -946,7 +946,7 @@ plugins/blackbox/
 | `attach/` | 15 | 2,549 | `██` |
 | `audit/` | 15 | 2,398 | `██` |
 | `approvals/` | 15 | 1,992 | `█` |
-| `notify/` | 12 | 1,657 | `█` |
+| `notify/` | 12 | 1,658 | `█` |
 | `desktop/` | 4 | 913 | `█` |
 | `devtools/` | 2 | 726 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -991,7 +991,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 89 files · 14,973 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 89 files · 14,977 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1747,7 +1747,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 149 files · 20,012 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 149 files · 20,017 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -2127,7 +2127,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>notify/</code></b> · 12 files · 1,657 lines</summary>
+<summary><b><code>notify/</code></b> · 12 files · 1,658 lines</summary>
 
 | File | What it does |
 |---|---|
