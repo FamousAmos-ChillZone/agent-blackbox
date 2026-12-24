@@ -119,16 +119,26 @@ def _answer_approval(call: Call) -> Any:
     """A companion app's signed answer. The caller's process is checked as the pairing route checks it, through the
     one :func:`companion_caller` (an agent's, automated or agent-scoped process is no app; DEC-314, AO1)."""
     answer = record(call, engine.models.ApprovalAnswer)
-    held = call.front.asks.approval(call.ident)
+    not_waiting = _not_waiting(call, call.front.asks.approval(call.ident))
+    if not_waiting is not None:
+        return not_waiting
+    caller = companion_caller(call.caller.asker, approvals.STORE)
+    result = call.front.asks.answer_approval(call.ident, answer, caller)
+    if result:
+        return answers.ok(result)
+    # WHY read again: the gate refuses an answer to a change answered meanwhile as it refuses a wrong proof (False).
+    return _not_waiting(call, call.front.asks.approval(call.ident)) or answers.error(
+        call.request, 403, "not_authorized", approvals.UPDATE_THE_APP if caller.outdated else
+        "the answer's proof does not fit the paired companion app, or it was not sent by that app", param="proof")
+
+
+def _not_waiting(call: Call, held: Any) -> Any:
+    """The error for a held change that is not waiting for an answer (gone: 404; answered: 409), else None."""
     if held is None or held.state in ("denied", "expired"):
         return answers.error(call.request, 404, "not_found", "no such held change")
     if held.state != "waiting":
         return answers.error(call.request, 409, "invalid_request", "this change was already answered")
-    caller = companion_caller(call.caller.asker, approvals.STORE)
-    result = call.front.asks.answer_approval(call.ident, answer, caller)
-    return answers.ok(result) if result else answers.error(
-        call.request, 403, "not_authorized", approvals.UPDATE_THE_APP if caller.outdated else
-        "the answer's proof does not fit the paired companion app, or it was not sent by that app", param="proof")
+    return None
 
 
 def _pair(call: Call) -> Any:

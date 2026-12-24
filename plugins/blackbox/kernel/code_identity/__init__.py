@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .. import constants
-from ..bounded_files import read_json_object, write_json_object
+from ..bounded_files import file_lock, read_json_object, write_json_object
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +54,8 @@ CHECK_SECONDS = 5.0
 #: holds an upgrade to the code it installed.
 MAX_RESTARTS_PER_HOUR = 3
 RESTARTS_FILE = "code-restarts.json"
+#: How long a restart waits for another service's count to be written before it does not restart this time.
+RESTARTS_LOCK_SECONDS = 5.0
 #: launchd sets XPC_SERVICE_NAME to the job's label; Blackbox's jobs are labelled with this prefix.
 LAUNCHD_LABEL_PREFIX = "ai.umanitek.blackbox"
 #: systemd puts a unit's processes in a cgroup named after it: Blackbox's units are ``blackbox-*.service``.
@@ -156,14 +158,22 @@ def watch(on_stale: Callable[[], None], stopping: threading.Event, *, name: str 
 
 def may_restart(name: str) -> bool:
     """Whether service *name* may restart for new code now (at most :data:`MAX_RESTARTS_PER_HOUR` an hour), counting
-    this restart when it may. The count lives in Blackbox's home, which agents may not write."""
-    now, path = time.time(), constants.blackbox_home() / RESTARTS_FILE
-    seen = read_json_object(path) or {}
-    recent = [stamp for stamp in seen.get(name, ()) if isinstance(stamp, (int, float)) and now - stamp < 3600]
-    if len(recent) >= MAX_RESTARTS_PER_HOUR:
+    this restart when it may. The count lives in Blackbox's home, which agents may not write. WHY the lock: the
+    services read, change and write one file, and two restarting together dropped each other's stamps (review)."""
+    path = constants.blackbox_home() / RESTARTS_FILE
+    try:
+        with file_lock(path.with_name(RESTARTS_FILE + ".lock"), timeout_s=RESTARTS_LOCK_SECONDS) as held:
+            if not held:
+                return False   # not counted, so not restarted: the cap never gives way to a busy lock
+            now, seen = time.time(), read_json_object(path) or {}
+            recent = [stamp for stamp in seen.get(name, ()) if isinstance(stamp, (int, float)) and now - stamp < 3600]
+            if len(recent) >= MAX_RESTARTS_PER_HOUR:
+                return False
+            write_json_object(path, {**seen, name: [*recent, now]}, what="the services' restarts for new code", mode=0o600)
+            return True
+    except OSError:
+        logger.warning("blackbox: the restarts for new code could not be counted; this one is skipped", exc_info=True)
         return False
-    write_json_object(path, {**seen, name: [*recent, now]}, what="the services' restarts for new code", mode=0o600)
-    return True
 
 
 def restart_when_stale(stop: Callable[[], None], stopping: threading.Event, *, name: str, root: Path = PLUGIN_ROOT,

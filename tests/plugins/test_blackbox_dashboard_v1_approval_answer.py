@@ -147,3 +147,19 @@ def test_an_unknown_change_is_404_and_an_answered_one_409(v1):
     assert v1.client.post(f"/api/v1/approvals/{record['id']}/answer", headers=headers, json=body).status_code == 200
     assert v1.client.post(f"/api/v1/approvals/{record['id']}/answer", headers=headers, json=body).status_code == 409
 
+
+
+def test_a_change_answered_meanwhile_is_409_already_answered_not_403(v1, monkeypatch):
+    """Review FOLLOW: the handler read the change's state, then the gate answered. When another answer won in between,
+    the gate's plain refusal came back as 403 "the proof does not fit". It now tells the state the change is in."""
+    record = _held(v1)
+    store = load_blackbox("approvals").STORE
+    real = store.answer
+
+    def another_answer_first(request_id, approve, proof, *, caller):
+        assert real(request_id, approve, proof, caller=caller)   # the other answer wins the race
+        return real(request_id, approve, proof, caller=caller)  # this one finds it answered
+    monkeypatch.setattr(store, "answer", another_answer_first)
+    answered = v1.client.post(f"/api/v1/approvals/{record['id']}/answer", headers=_from(v1, APP + "/Contents/MacOS/Companion"),
+                              json={"approve": True, "proof": _proof(record)})
+    assert answered.status_code == 409 and answered.json()["error"]["code"] == "invalid_request", answered.json()
