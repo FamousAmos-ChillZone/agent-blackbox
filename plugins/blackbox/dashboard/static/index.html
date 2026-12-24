@@ -5569,7 +5569,8 @@
   var shieldsUI = BlackboxShields.mount({
     esc: esc, v1: v1, toast: showToast, shortWhen: shortWhen, openSettings: openSettings,
     lockScroll: lockSettingsPageScroll, unlockScroll: unlockSettingsPageScroll,
-    onSettingsChange: function () { renderPathsUI(); markDirty(); }
+    onSettingsChange: function () { renderPathsUI(); markDirty(); },
+    readOnlyText: function () { return READ_ONLY_VIEW_MESSAGE; }   // a function: the message is set further down
   });
 
   // The threat profile a report carries (closed words only), as detail rows. Accepts the

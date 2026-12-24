@@ -30,7 +30,8 @@
  * element is created hidden and shown only by a render.
  *
  *   var shieldsUI = BlackboxShields.mount({ esc, v1, toast, shortWhen, openSettings,
- *                                           lockScroll, unlockScroll, onSettingsChange });
+ *                                           lockScroll, unlockScroll, onSettingsChange, readOnlyText });
+ *   // readOnlyText(): the dashboard's words for a change the read-only view refused (optional)
  *   // v1(): a promise of the page's v1 namespaces (index.html imports /v1-client.js once, again after a failure)
  *   shieldsUI.refresh();                    // re-read the cards (and each engaged shield's events)
  *   shieldsUI.onFindings(fresh);            // new findings arrived: refresh when a shield claims one
@@ -179,10 +180,11 @@
         refresh();
         var section = document.querySelector('[data-shield-card="' + id + '"]');
         if (ok && section && section.scrollIntoView) setTimeout(function () { section.scrollIntoView({ behavior: "smooth", block: "start" }); }, 400);
-      }).catch(function () {   // a refused or failed request must never leave the button stuck on "Engaging…"
+      }).catch(function (error) {   // a refused or failed request must never leave the button stuck on "Engaging…"
         button.disabled = false;
         button.textContent = "Engage " + name;
-        deps.toast("Couldn't engage " + name + ".", "err");
+        // The read-only view refuses every change (v1_client.js marks it): say so, in the dashboard's own words.
+        deps.toast(error && error.readOnly && deps.readOnlyText ? deps.readOnlyText() : "Couldn't engage " + name + ".", "err");
       });
     }
 
