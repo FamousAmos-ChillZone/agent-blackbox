@@ -255,14 +255,14 @@ def keep_hooks() -> list[dict[str, Any]]:
                 if now:
                     hook_watch.remember(key, now)   # adopted: installed by a Blackbox before this watch
                 continue
-            lost = hook_watch.changed(key, now) or ([hook_watch.COMMANDS_KEY] if _invalid(variant) else [])   # a cut-off wait: not in the fingerprint
+            lost = hook_watch.changed(key, now) or hook_watch.cut_off(variant, _home())   # a cut-off wait: not in the fingerprint
             if not lost:
                 continue
             restored, moved = False, []
             if hook_watch.safe(_home(), lost):
                 moved = hook_watch.quarantine(lost)
                 restored = install(variant).ok and not hook_watch.changed(key, hook_watch.fingerprint(
-                    variant, _home(), _editor(variant).installed_commands(variant, _home()))) and not _invalid(variant)
+                    variant, _home(), _editor(variant).installed_commands(variant, _home()))) and not hook_watch.cut_off(variant, _home())
             if not restored:
                 hook_watch.remember(key, now)   # said once; the next change is new again
             still = tuple(foreign_hooks.still_loaded(host, _home()))
