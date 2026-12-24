@@ -262,9 +262,11 @@ def automounted(path: str, homes: Iterable[str] = ()) -> bool:
 
 
 def _own_homes() -> tuple[str, ...]:
-    """This process's home, as given and as resolved (a link into the map, or the map's own spelling)."""
-    given = os.path.expanduser("~")
-    return tuple({os.path.normpath(given), os.path.realpath(given)})
+    """The homes this process's places live in, each as given and as resolved (a link into the map, or the map's own
+    spelling): the person's (``$HOME``), the Hermes root and the Hermes home in use, and Blackbox's. WHY all four
+    (review Low on AM1): a shared ``/home/<team>/hermes`` inside the map but outside ``$HOME`` was skipped too."""
+    homes = (os.path.expanduser("~"), str(constants.hermes_root()), str(constants.hermes_home()), str(constants.blackbox_home()))
+    return tuple({spelling for home in homes if home for spelling in (os.path.normpath(home), os.path.realpath(home))})
 
 
 def hook_key(home: str, prefixes: tuple[str, ...]) -> tuple[Hashable, ...]:
