@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import logging
 import subprocess
+import threading
+from collections import OrderedDict
 from typing import Any, Callable, Optional
 
 from ... import attach
@@ -26,6 +28,36 @@ logger = logging.getLogger(__name__)
 MAX_MESSAGE = 4000
 #: A small free model answering with tool lookups is slow.
 TIMEOUT_SECONDS = 240
+#: The most session ids of this process's own turns remembered (the oldest forgotten first).
+MAX_OWN_SESSIONS = 256
+
+
+class _OwnSessions:
+    """The session ids this process's own turns were answered with: the only ones a turn may resume. WHY (review): an
+    id from the caller alone let it go on from any session of the managed profile, its conversation in the model's
+    context. In memory only: after a restart a page's id starts a new session."""
+
+    def __init__(self) -> None:
+        self._ids: OrderedDict[str, None] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def add(self, session_id: str) -> None:
+        with self._lock:
+            self._ids[session_id] = None
+            self._ids.move_to_end(session_id)
+            while len(self._ids) > MAX_OWN_SESSIONS:
+                self._ids.popitem(last=False)
+
+    def __contains__(self, session_id: object) -> bool:
+        with self._lock:
+            return session_id in self._ids
+
+    def clear(self) -> None:
+        with self._lock:
+            self._ids.clear()
+
+
+_started = _OwnSessions()
 
 
 def ask(message: str, session_id: str = "", settings: Optional[Callable[[], Any]] = None) -> tuple[dict[str, Any], int]:
@@ -37,6 +69,7 @@ def ask(message: str, session_id: str = "", settings: Optional[Callable[[], Any]
     if len(message) > MAX_MESSAGE:
         return {"ok": False, "error": "Message is too long."}, 400
     session_id = str(session_id or "").strip()
+    session_id = session_id if session_id in _started else ""   # only a session this dashboard's turns started
     # WHY on stdin (--query-file=-, read by Hermes' own chat): a command line is readable by every
     # local process (`ps`), and the question and the state brief are the person's (review 2026-11-26).
     # WHY "--opt=value": an id starting with "-" would otherwise be read as an option.
@@ -57,6 +90,8 @@ def ask(message: str, session_id: str = "", settings: Optional[Callable[[], Any]
         logger.warning("blackbox dashboard: could not start the assistant: %s", exc)
         return {"ok": False, "error": "Blackbox could not start the assistant."}, 500
     next_session_id = parse_chat_session_id(proc.stderr) or parse_chat_session_id(proc.stdout) or session_id
+    if next_session_id:
+        _started.add(next_session_id)
     answer = clean_chat_output(proc.stdout)
     err = clean_chat_output(proc.stderr)
     if proc.returncode != 0:   # NO_MODEL_EXIT: no AI model yet — 409 + needs_model, the page shows the fix
