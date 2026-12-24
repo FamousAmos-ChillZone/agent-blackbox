@@ -14,6 +14,10 @@ What it reads: ``/etc/group`` and ``/etc/passwd``, fixed paths, never chosen by 
 in an agent's own process). A group or account that lives only in a directory service (LDAP, sssd) is not listed there:
 it is not proven private, and refuses. The TypeScript client's ``platform/owner_group.ts`` reads the same files by the
 same rule.
+
+The system's own group lookup is asked too (``grp.getgrgid``, through NSS: a directory service included), and the
+group is refused when that answer lists members or another name than ``/etc/group`` does (security review of
+09410ff75b): a directory-service group with the same number and other members is never taken for the private one.
 """
 
 from __future__ import annotations
@@ -61,7 +65,20 @@ def personal_group(gid: int, files: Optional[AccountFiles] = None) -> bool:
     if len(listed) != 1 or listed[0][0] != pwd.getpwuid(uid).pw_name or listed[0][3].strip():
         return False
     primary = [fields for fields in users if len(fields) >= 4 and _NUMBER.match(fields[3]) and int(fields[3]) == gid]
-    return len(primary) == 1 and bool(_NUMBER.match(primary[0][2])) and int(primary[0][2]) == uid
+    if not (len(primary) == 1 and bool(_NUMBER.match(primary[0][2])) and int(primary[0][2]) == uid):
+        return False
+    return _system_agrees(gid, listed[0][0])
+
+
+def _system_agrees(gid: int, name: str) -> bool:
+    """Whether the system's own group lookup (NSS) names group *gid* *name* with no members; False when it can not
+    answer."""
+    import grp   # lazy: POSIX only
+    try:
+        found = grp.getgrgid(gid)
+    except (KeyError, OSError):
+        return False
+    return found.gr_name == name and not found.gr_mem
 
 
 __all__ = ["ACCOUNT_FILES", "AccountFiles", "personal_group"]

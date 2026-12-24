@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9757b966733b10785ce1e2462150a751aa15acd8562cc2e70d5d56dc8531385f */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:d29413da0a257d0e8225e63d51ac2ef18a050efea2ca7815bbaf63b4643a86e4 */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -15,8 +15,29 @@ var __export = (target, all) => {
 };
 
 // ../../plugins/blackbox/sdk/typescript/dist/platform/owner_group.js
+import { execFileSync } from "node:child_process";
 import * as fs3 from "node:fs";
 import * as os3 from "node:os";
+function systemGroup(gid) {
+  const getent = GETENT_PLACES.find((place) => {
+    try {
+      return fs3.statSync(place).isFile();
+    } catch {
+      return false;
+    }
+  });
+  if (getent === void 0)
+    return null;
+  try {
+    const line = execFileSync(getent, ["group", String(gid)], { encoding: "utf8", timeout: GETENT_TIMEOUT_MS, env: {}, stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const fields2 = line.split(":");
+    if (line.includes("\n") || fields2.length < 4 || fields2[2] !== String(gid))
+      return null;
+    return { name: fields2[0], members: fields2[3].split(",").filter((member) => member !== "") };
+  } catch {
+    return null;
+  }
+}
 function entries(file) {
   try {
     if (fs3.statSync(file).size > MAX_ACCOUNT_BYTES)
@@ -38,20 +59,25 @@ function personalGroup(gid, files = ACCOUNT_FILES) {
   if (listed.length !== 1 || listed[0][0] !== os3.userInfo().username || listed[0][3].trim() !== "")
     return false;
   const primary = users.filter((fields2) => fields2.length >= 4 && NUMBER.test(fields2[3]) && Number(fields2[3]) === gid);
-  return primary.length === 1 && NUMBER.test(primary[0][2]) && Number(primary[0][2]) === uid;
+  if (!(primary.length === 1 && NUMBER.test(primary[0][2]) && Number(primary[0][2]) === uid))
+    return false;
+  const system = (files.lookup ?? systemGroup)(gid);
+  return system !== null && system.name === listed[0][0] && system.members.length === 0;
 }
-var ACCOUNT_FILES, MAX_ACCOUNT_BYTES, NUMBER;
+var GETENT_PLACES, GETENT_TIMEOUT_MS, ACCOUNT_FILES, MAX_ACCOUNT_BYTES, NUMBER;
 var init_owner_group = __esm({
   "../../plugins/blackbox/sdk/typescript/dist/platform/owner_group.js"() {
     "use strict";
-    ACCOUNT_FILES = { group: "/etc/group", passwd: "/etc/passwd" };
+    GETENT_PLACES = ["/usr/bin/getent", "/bin/getent"];
+    GETENT_TIMEOUT_MS = 2e3;
+    ACCOUNT_FILES = { group: "/etc/group", passwd: "/etc/passwd", lookup: systemGroup };
     MAX_ACCOUNT_BYTES = 4 * 1024 * 1024;
     NUMBER = /^\d+$/;
   }
 });
 
 // ../../plugins/blackbox/sdk/typescript/dist/platform/runner_lookup.js
-import { execFileSync } from "node:child_process";
+import { execFileSync as execFileSync2 } from "node:child_process";
 import { createHash as createHash5 } from "node:crypto";
 import * as fs4 from "node:fs";
 import * as path3 from "node:path";
@@ -147,7 +173,7 @@ function runLookup(home, args) {
   if (!lookupInstalled(home))
     return null;
   try {
-    const out = execFileSync(recordedInterpreter(folder), ["-I", "-S", path3.join(folder, LOOKUP_FILE), ...args], {
+    const out = execFileSync2(recordedInterpreter(folder), ["-I", "-S", path3.join(folder, LOOKUP_FILE), ...args], {
       encoding: "utf8",
       timeout: LOOKUP_TIMEOUT_MS,
       stdio: ["ignore", "pipe", "ignore"],

@@ -12,11 +12,15 @@ Contracts, the same in the TypeScript client (``platform/owner_group.ts``, ``run
 * the private group is accepted; a group with a member, a group named for someone else, a group another account has as
   its primary, a group that is not this user's primary, and unreadable account files are refused;
 * real 0775 folders above an installed lookup: proven installed when their group is private, refused when shared;
-  other-write is refused whatever the group.
+  other-write is refused whatever the group;
+* the system's own group lookup (Python ``grp.getgrgid``, TypeScript ``getent group``: NSS, a directory service
+  included) must agree: members there, another name there, or no answer, and the group is refused (security review of
+  09410ff75b: a directory-service group with the same number and other members). The tests stand that answer in.
 """
 
 from __future__ import annotations
 
+import grp
 import json
 import os
 import pwd
@@ -53,6 +57,31 @@ LAYOUTS = {
 }
 
 
+#: What the system's group lookup answers for this user's primary group: (name, members), or None (no answer).
+AGREES = (ME, [])
+#: Each way the system's lookup can disagree with the files' private group.
+DISAGREES = {"members there": (ME, ["other"]), "another name there": ("staff", []), "no answer": None}
+
+
+@pytest.fixture
+def system_says(monkeypatch):
+    """Stand the system's answer in for ``grp.getgrgid`` (Python); returns a setter."""
+    said = {"answer": AGREES}
+
+    def getgrgid(gid):
+        if said["answer"] is None:
+            raise KeyError(gid)
+        name, members = said["answer"]
+        return grp.struct_group((name, "x", gid, members))
+    monkeypatch.setattr(grp, "getgrgid", getgrgid)
+    return lambda answer: said.update(answer=answer)
+
+
+def _lookup_js(answer) -> str:
+    """The TypeScript ``lookup`` standing in for getent: *answer* (name, members) or None."""
+    return "() => null" if answer is None else f"() => ({{ name: {json.dumps(answer[0])}, members: {json.dumps(answer[1])} }})"
+
+
 def _files(tmp: Path, layout: str) -> tuple[str, str]:
     groups, users, _ = LAYOUTS[layout]
     (tmp / "group").write_text("root:x:0:\n" + "\n".join(groups) + "\n", encoding="utf-8")
@@ -61,7 +90,7 @@ def _files(tmp: Path, layout: str) -> tuple[str, str]:
 
 
 @pytest.mark.parametrize("layout", sorted(LAYOUTS))
-def test_the_python_rule(tmp_path, layout):
+def test_the_python_rule(tmp_path, system_says, layout):
     group, passwd = _files(tmp_path, layout)
     assert owner_group.personal_group(GID, owner_group.AccountFiles(group, passwd)) is LAYOUTS[layout][2]
     assert owner_group.personal_group(GID + 1, owner_group.AccountFiles(group, passwd)) is False, "not my primary group"
@@ -81,9 +110,44 @@ def _typescript(tmp: Path, body: str) -> object:
 def test_the_typescript_rule(tmp_path, layout):
     group, passwd = _files(tmp_path, layout)
     body = (f'import {{ personalGroup }} from "{(SRC / "platform/owner_group.ts").as_uri()}";\n'
-            f"const files = {{ group: {json.dumps(group)}, passwd: {json.dumps(passwd)} }};\n"
+            f"const files = {{ group: {json.dumps(group)}, passwd: {json.dumps(passwd)}, lookup: {_lookup_js(AGREES)} }};\n"
             f"process.stdout.write(JSON.stringify([personalGroup({GID}, files), personalGroup({GID + 1}, files)]));\n")
     assert _typescript(tmp_path, body) == [LAYOUTS[layout][2], False]
+
+
+@pytest.mark.parametrize("change", sorted(DISAGREES))
+def test_the_python_rule_refuses_when_the_system_lookup_disagrees(tmp_path, system_says, change):
+    """Red on 09410ff75b: only /etc/group was read, so a directory-service group of the same number with other members
+    was taken for the person's private one."""
+    group, passwd = _files(tmp_path, "private")
+    system_says(DISAGREES[change])
+    assert owner_group.personal_group(GID, owner_group.AccountFiles(group, passwd)) is False, change
+
+
+@NEEDS_TSX
+@pytest.mark.parametrize("change", sorted(DISAGREES))
+def test_the_typescript_rule_refuses_when_the_system_lookup_disagrees(tmp_path, change):
+    group, passwd = _files(tmp_path, "private")
+    body = (f'import {{ personalGroup }} from "{(SRC / "platform/owner_group.ts").as_uri()}";\n'
+            f"const files = {{ group: {json.dumps(group)}, passwd: {json.dumps(passwd)}, lookup: {_lookup_js(DISAGREES[change])} }};\n"
+            f"process.stdout.write(JSON.stringify(personalGroup({GID}, files)));\n")
+    assert _typescript(tmp_path, body) is False, change
+
+
+@NEEDS_TSX
+def test_the_typescript_system_lookup_reads_this_machines_group():
+    """getent, the system's program, answers for this user's primary group as the system's own lookup does."""
+    script = (f'import {{ systemGroup }} from "{(SRC / "platform/owner_group.ts").as_uri()}";\n'
+              f"process.stdout.write(JSON.stringify(systemGroup({GID})));\n")
+    path = Path(os.environ.get("TMPDIR", "/tmp")) / f"getent-{os.getpid()}.mts"
+    path.write_text(script, encoding="utf-8")
+    try:
+        done = subprocess.run([TSX, str(path)], capture_output=True, text=True, timeout=120, check=False)
+    finally:
+        path.unlink()
+    assert done.returncode == 0, done.stderr[-2000:]
+    real = grp.getgrgid(GID)
+    assert json.loads(done.stdout) == {"name": real.gr_name, "members": list(real.gr_mem)}
 
 
 def _installed(tmp: Path, mode: int) -> Path:
@@ -109,7 +173,7 @@ FOLDERS = [(0o755, "a member", True), (0o775, "private", True), (0o775, "a membe
 
 @pytest.mark.parametrize("mode, layout, installed", FOLDERS, ids=["0755", "0775 private", "0775 shared", "0775 two accounts",
                                                                    "0777 private"])
-def test_python_lookup_installed_under_a_group_writable_folder(tmp_path, monkeypatch, mode, layout, installed):
+def test_python_lookup_installed_under_a_group_writable_folder(tmp_path, monkeypatch, system_says, mode, layout, installed):
     """Red on 9adbfda39f for 0775 private: every group-writable folder refused."""
     home = _installed(tmp_path, mode)
     group, passwd = _files(tmp_path, layout)
@@ -124,7 +188,7 @@ def test_typescript_lookup_installed_under_a_group_writable_folder(tmp_path, mod
     """Red on 9adbfda39f for 0775 private (live: Ubuntu's ~/.hermes/blackbox at 0775, OpenClaw judged by the plugin)."""
     home = _installed(tmp_path, mode)
     group, passwd = _files(tmp_path, layout)
-    body = (f"const files = {{ group: {json.dumps(group)}, passwd: {json.dumps(passwd)} }};\n"
+    body = (f"const files = {{ group: {json.dumps(group)}, passwd: {json.dumps(passwd)}, lookup: {_lookup_js(AGREES)} }};\n"
             f"process.stdout.write(JSON.stringify(lookup.lookupInstalled({json.dumps(str(home))}, files)));\n")
     assert _typescript(tmp_path, body) is installed
 
