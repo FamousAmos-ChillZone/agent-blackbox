@@ -317,3 +317,16 @@ def test_only_the_newest_few_damaged_files_are_kept(log, monkeypatch):
         for age, name in enumerate(sorted(path.parent.glob("*.damaged"), key=lambda each: each.name)):
             os.utime(name, (1000 - age, 1000 - age))               # the file set aside last is the newest
     assert sorted(each.name for each in path.parent.iterdir()) == ["6-odd.damaged", "7-odd.damaged"]
+
+
+def test_a_read_while_the_lock_is_held_never_waits_for_it(log, monkeypatch):
+    from plugins.blackbox.kernel.bounded_files import locking
+    log.emit("finding", "f-1")
+    with _held(log):
+        log.emit("finding", "f-2")
+        with monkeypatch.context() as patch:
+            patch.setattr(log, "LOCK_SECONDS", 60.0)
+            patch.setattr(locking.time, "sleep", lambda _s: pytest.fail("the reader waits for the lock"))
+            page = log.after("")
+        assert _refs(page) == ["f-1"]
+    assert _refs(log.after(page.next_cursor)) == ["f-2"]

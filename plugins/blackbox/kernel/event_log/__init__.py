@@ -219,12 +219,13 @@ def _keep(event: dict, reason: str) -> None:
 
 
 def _write_kept() -> None:
-    """Put the kept events in the log for a reader. When the lock stays held they wait on: the head the reader is
-    given is before them, so its cursor still leads to them."""
+    """Put the kept events in the log for a reader, when the lock is free now. When it is held they wait on: the head
+    the reader is given is before them, so its cursor still leads to them. WHY it never waits: while a stuck program
+    holds the lock, every read would pay for it."""
     if not waiting.kept_names(folder()):
         return
     try:
-        with file_lock(folder() / "lock", timeout_s=LOCK_SECONDS) as held:
+        with file_lock(folder() / "lock", blocking=False) as held:
             if held:
                 _write()
     except OSError as failure:
