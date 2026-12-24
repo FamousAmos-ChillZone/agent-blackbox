@@ -305,6 +305,7 @@ class Event(_Record):
     summary: str = ''
     gap_from: Optional[str] = None
     gap_to: Optional[str] = None
+    outcome: Literal["", "answered", "approved", "denied", "dropped", "expired"] | str = ''
     extra: Mapping[str, object] = field(default_factory=dict)
 
 @dataclass(frozen=True)

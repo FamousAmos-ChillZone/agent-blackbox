@@ -295,6 +295,7 @@ export interface Event {
     summary?: string;
     gap_from?: string | null;
     gap_to?: string | null;
+    outcome?: "" | "answered" | "approved" | "denied" | "dropped" | "expired" | (string & {});
 }
 /** A long call (a sync, a rescan) running in the engine; ask it again by ``id`` until it is done. *progress*: how far it is, 0 to 1 (None while it can not tell); *message*: what it is doing now, in words ("" none). */
 export interface Job {

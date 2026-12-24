@@ -460,6 +460,7 @@ const EVENT_FIELDS: readonly Field[] = [
   ["summary", () => ""],
   ["gap_from", () => null],
   ["gap_to", () => null],
+  ["outcome", () => ""],
 ];
 
 export function decodeEvent(body: unknown): m.Event {

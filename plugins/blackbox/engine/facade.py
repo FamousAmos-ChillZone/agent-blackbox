@@ -66,7 +66,7 @@ class Page(Generic[Item]):
 def _event(row: dict) -> models.Event:
     return models.Event(cursor=str(row["cursor"]), kind=str(row["kind"]), at=float(row.get("at") or 0.0),
                         ref=str(row.get("ref") or ""), summary=str(row.get("summary") or ""),
-                        gap_from=row.get("gap_from"), gap_to=row.get("gap_to"))
+                        gap_from=row.get("gap_from"), gap_to=row.get("gap_to"), outcome=str(row.get("outcome") or ""))
 
 
 def _own(row: audit.FindingRow, agent: str, instance: str) -> bool:

@@ -32,6 +32,11 @@ from ..bounded_files import append_line, atomic_write, file_lock, read_json_obje
 #: agent's ask opened or answered (File Shield's request store), a change held for the person or answered
 #: (``approvals``). ``gap`` is no written kind: a reader gets it. The contract's ``Event.kind`` is exactly these.
 KINDS = ("finding", "ask.waiting", "ask.answered", "approval.waiting", "approval.done")
+#: How each closing kind closed (``Event.outcome``; every other kind has none, ""): an ask ``answered`` by the person
+#: or ``expired`` (nobody answered in time, a deny); a held change ``approved``, ``denied``, ``expired`` unanswered,
+#: or ``dropped`` (more were waiting than the store keeps). WHY one closing event per way: a program waiting on
+#: events must hear every ask and change close, however it closed.
+OUTCOMES = {"ask.answered": ("answered", "expired"), "approval.done": ("approved", "denied", "expired", "dropped")}
 #: The events kept; older ones are gone (a reader behind them gets a gap).
 MAX_EVENTS = 5000
 #: Trim when this many events were added since (trimming rewrites the file).
@@ -100,13 +105,17 @@ def _append(event: dict, epoch: str, seq: int) -> None:
         atomic_write(folder() / "log.jsonl", "".join(json.dumps(row) + "\n" for row in kept), mode=0o600)
 
 
-def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "", instance: str = "") -> Optional[dict]:
+def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "", instance: str = "",
+         outcome: str = "") -> Optional[dict]:
     """Append one event; return it, or None when it could not be written (a warning says so). *agent* is the agent
     type, *instance* the agent instance's session key it is about ("" when none): an agent reads only its own
     instance's events (U1). A kind not in :data:`KINDS` is refused (None, a warning): the contract names only what is
     sent."""
     if kind not in KINDS:
         logger.warning("blackbox: an event of unknown kind %r was not written", kind)
+        return None
+    if outcome not in OUTCOMES.get(kind, ("",)):
+        logger.warning("blackbox: an event (%s) with outcome %r, which that kind has not, was not written", kind, outcome)
         return None
     try:
         folder().mkdir(parents=True, exist_ok=True)
@@ -117,7 +126,8 @@ def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "", instan
             epoch, seq = _head()
             seq += 1
             event = {"epoch": epoch, "seq": seq, "cursor": f"{epoch}.{seq}", "kind": str(kind), "at": time.time(),
-                     "ref": str(ref), "summary": str(summary)[:300], "agent": str(agent), "instance": str(instance)[:200]}
+                     "ref": str(ref), "summary": str(summary)[:300], "agent": str(agent), "instance": str(instance)[:200],
+                     "outcome": outcome}
             _append(event, epoch, seq)
             return event
     except OSError as failure:
@@ -126,7 +136,7 @@ def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "", instan
 
 
 def _public(row: dict) -> dict:
-    return {name: row.get(name) for name in ("cursor", "kind", "at", "ref", "summary", "agent")}
+    return {name: row.get(name) for name in ("cursor", "kind", "at", "ref", "summary", "agent", "outcome")}
 
 
 def after(cursor: str, *, kinds: Iterable[str] = (), limit: int = 500, agent: Optional[str] = None,
@@ -165,4 +175,4 @@ def stamp() -> Any:
         return None
 
 
-__all__ = ["KINDS", "MAX_EVENTS", "TRIM_EVERY", "Page", "after", "emit", "folder", "stamp"]
+__all__ = ["KINDS", "MAX_EVENTS", "OUTCOMES", "TRIM_EVERY", "Page", "after", "emit", "folder", "stamp"]

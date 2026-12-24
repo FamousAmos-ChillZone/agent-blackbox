@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:47dc861e92977f7633d63f5564ec2e0ce4e815c2a9972c902e3e4ebb42abd91b */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:d85857f903140235d6831ba4f630bf4e36147fb1348be0ac562c026aa671510b */
 
 // src/consent.ts
 import { readFileSync } from "node:fs";
@@ -4469,7 +4469,8 @@ var EVENT_FIELDS = [
   ["ref", () => ""],
   ["summary", () => ""],
   ["gap_from", () => null],
-  ["gap_to", () => null]
+  ["gap_to", () => null],
+  ["outcome", () => ""]
 ];
 function decodeEvent(body) {
   return decodeWith(body, "Event", EVENT_FIELDS);

@@ -136,9 +136,9 @@ class FakeEngine:
     def max_events(self, value: int) -> None:
         self._log.max_events = int(value)
 
-    def emit(self, kind: str, ref: str = "", summary: str = "") -> models.Event:
-        """Append one event to the log and wake long-polls (``EventLog.emit``)."""
-        return self._log.emit(kind, ref, summary)
+    def emit(self, kind: str, ref: str = "", summary: str = "", outcome: str = "") -> models.Event:
+        """Append one event to the log and wake long-polls (``EventLog.emit``); *outcome*: how a closing one closed."""
+        return self._log.emit(kind, ref, summary, outcome)
 
     def reset_events(self) -> None:
         """The log is lost (as after an engine reinstall): a new epoch. Cursors from before get a gap."""
@@ -215,7 +215,7 @@ class FakeEngine:
             self._held[approval_id] = (dataclasses.replace(approval, state=state), body_key)
             if state == "approved":
                 self._resendable.add(body_key)
-        self.emit("approval.done", approval_id, state)
+        self.emit("approval.done", approval_id, state, state)
 
     def _scope(self, token: str) -> str:
         if token:
