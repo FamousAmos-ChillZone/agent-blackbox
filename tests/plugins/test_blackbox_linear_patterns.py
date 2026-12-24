@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import random
+import signal
 import subprocess
 import sys
 import time
@@ -33,8 +34,18 @@ from tests.plugins import _blackbox_pattern_growth as growth
 from tests.plugins import _blackbox_patterns as patterns
 from tests.plugins._blackbox_linear_references import GROUPS, Same
 
-#: The longest one child may take for all it measures; a pattern that explodes ends it, and is named.
+#: The most CPU seconds one child may use for all it measures; a pattern that explodes ends it, and is named.
+#: WHY CPU seconds: the patterns child needs about 60 alone, and on a loaded bench 200 wall seconds passed before it
+#: was done (BB-141); a pattern that explodes uses CPU however loaded the machine is.
 CHILD_SECONDS = 200
+#: The child's first statement: the kernel ends it (SIGXCPU, then SIGKILL 5 s on) past *seconds* of CPU. WHY in the
+#: child, not a preexec_fn: code run between fork and exec in a threaded test process can deadlock (PLW1509).
+_CPU_LIMIT = ("import resource as _r; _hard = _r.getrlimit(_r.RLIMIT_CPU)[1]; "
+              "_top = {seconds} + 5 if _hard == _r.RLIM_INFINITY else min({seconds} + 5, _hard); "
+              "_r.setrlimit(_r.RLIMIT_CPU, (min({seconds}, _top), _top))\n")
+#: A child also ends after this many times :data:`CHILD_SECONDS` of wall time: only one that stopped using CPU (stuck)
+#: gets there.
+CHILD_WALL_TIMES = 5
 #: Cost at four times the text over the cost at once the text: 4 follows it, 16 is its square.
 STEEPEST = 8.0
 #: How many more times a pattern that reads steeper than :data:`STEEPEST` is measured; its gentlest reading counts.
@@ -88,13 +99,18 @@ def _run_child(code: str) -> list[dict[str, Any]]:
     """The JSON lines *code* prints, run by this interpreter in a process of its own that is ended when it takes too
     long (:data:`CHILD_SECONDS`), naming the last thing it was reading."""
     root = Path(__file__).resolve().parents[2]
-    child = subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True, cwd=root)
+    seconds = CHILD_SECONDS
+    limited = (_CPU_LIMIT.format(seconds=seconds) if sys.platform != "win32" else "") + code
+    child = subprocess.Popen([sys.executable, "-c", limited], stdout=subprocess.PIPE, text=True, cwd=root)
     try:
-        printed, _ = child.communicate(timeout=CHILD_SECONDS)
+        printed, _ = child.communicate(timeout=seconds * CHILD_WALL_TIMES)
     except subprocess.TimeoutExpired:
         child.kill()
         printed, _ = child.communicate()
-        pytest.fail(f"not finished in {CHILD_SECONDS} s; it was reading {printed.splitlines()[-1:]}")
+        pytest.fail(f"not finished in {seconds * CHILD_WALL_TIMES} wall s (it stopped using CPU); it was reading "
+                    f"{printed.splitlines()[-1:]}")
+    if child.returncode in (-signal.SIGXCPU, -signal.SIGKILL):
+        pytest.fail(f"used more than {seconds} CPU s; it was reading {printed.splitlines()[-1:]}")
     assert child.returncode == 0
     return [json.loads(line) for line in printed.splitlines()]
 
