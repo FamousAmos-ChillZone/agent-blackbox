@@ -134,3 +134,38 @@ def test_every_agent_blackbox_hooks_waits_at_least_the_one_floor(tmp_path):
     assert waits_none == ["windsurf"], checked   # Windsurf's hooks have no time limit to write
     short = {agent: waits for agent, waits in checked.items() if any(wait < config_edit.HOOK_WAIT_FLOOR_SECONDS for wait in waits)}
     assert not short, f"waits below the {config_edit.HOOK_WAIT_FLOOR_SECONDS} s floor: {short}"
+
+
+@pytest.fixture
+def plugin_protected(protected):
+    assert agent_hooks.set_protection("opencode", True)["ok"]
+    agent_hooks.keep_hooks()
+    return protected
+
+
+def _as_an_older_blackbox_left_it(host, home, wait_ms: int) -> list:
+    """Blackbox's own plugin files for *host* waiting *wait_ms*, remembered by the hook watch as
+    installed (what an upgrade from a build that wrote that wait leaves behind)."""
+    files = [path for path in hook_watch.own_paths(host, home) if path.is_file() and "timeout: " in path.read_text(encoding="utf-8")]
+    for path in files:
+        path.write_text(re.sub(r"timeout: \d+", f"timeout: {wait_ms}", path.read_text(encoding="utf-8")), encoding="utf-8")
+    hook_watch.remember(agent_hooks._watch_key(host), hook_watch.fingerprint(host, home, []))
+    return files
+
+
+def test_an_installed_plugin_waiting_below_the_floor_is_put_back_after_an_upgrade_with_auto_protect_off(plugin_protected):
+    opencode = hosts.BY_ID["opencode"]
+    files = _as_an_older_blackbox_left_it(opencode, plugin_protected, 8000)
+    assert files
+    done = agent_hooks.keep_hooks()
+    assert [row["kind"] for row in done] == ["opencode"] and done[0]["restored"], done
+    waits = {int(ms) for path in files for ms in re.findall(r"timeout: (\d+)", path.read_text(encoding="utf-8"))}
+    assert waits == {own_files.PLUGIN_WAIT_MS}
+    said = [row for row in audit.read_findings(limit=50) if row.get("identifier") == hook_watch.HOOK_CHANGED_ID]
+    assert len(said) == 1 and said[0]["severity"] == "high" and "OpenCode" in said[0]["evidence"]
+    assert agent_hooks.keep_hooks() == [], "a repaired plugin is not said again"
+
+
+def test_an_installed_plugin_at_the_floor_is_left_alone(plugin_protected):
+    _as_an_older_blackbox_left_it(hosts.BY_ID["opencode"], plugin_protected, own_files.PLUGIN_WAIT_MS)
+    assert agent_hooks.keep_hooks() == []
