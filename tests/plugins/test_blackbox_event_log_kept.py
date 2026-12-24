@@ -96,7 +96,7 @@ def test_a_storm_of_writers_loses_nothing_and_keeps_each_writers_order(tmp_path,
 def test_an_event_kept_while_the_lock_was_held_reaches_the_next_reader_once(log):
     start = log.after("now").next_cursor
     with _held(log):
-        assert log.emit("approval.done", "a-1") is None
+        assert log.emit("approval.done", "a-1", outcome="approved") is None
     page = log.after(start)
     assert _refs(page) == ["a-1"]
     assert _refs(log.after(start)) == ["a-1"] and _refs(log.after(page.next_cursor)) == []
@@ -125,7 +125,7 @@ def test_a_kept_event_wakes_a_waiting_reader(log):
     seen = log.stamp()
     assert log.stamp() == seen
     with _held(log):
-        log.emit("approval.done", "a-1")
+        log.emit("approval.done", "a-1", outcome="approved")
     assert log.stamp() != seen
     log.after("")
     assert log.stamp() == log.stamp()
@@ -162,8 +162,8 @@ def test_an_event_that_can_not_be_kept_either_is_counted_and_logged(log, caplog)
     log.folder().parent.mkdir(parents=True)
     log.folder().write_text("a file where the folder should be", encoding="utf-8")
     with caplog.at_level(logging.WARNING):
-        assert log.emit("approval.done", "a-1") is None
-        assert log.emit("approval.done", "a-2") is None
+        assert log.emit("approval.done", "a-1", outcome="approved") is None
+        assert log.emit("approval.done", "a-2", outcome="approved") is None
     lost = [record.getMessage() for record in caplog.records if "LOST" in record.getMessage()]
     assert len(lost) == 2 and "a-1" in lost[0] and "a-2" in lost[1] and lost[0] != lost[1].replace("a-2", "a-1")
 
@@ -195,7 +195,7 @@ def test_an_event_that_comes_right_after_the_read_ends_the_wait(log, tmp_path, m
         page = read(*args, **kwargs)
         reads.append(page)
         if len(reads) == 1:
-            log.emit("approval.done", "a-1")
+            log.emit("approval.done", "a-1", outcome="approved")
         return page
 
     class NoPause:
@@ -238,6 +238,7 @@ def test_a_kept_file_past_the_size_limit_is_not_read_and_one_so_large_is_never_k
 
 def test_a_kept_event_of_an_unknown_kind_never_reaches_the_log(log, caplog):
     planted = _plant(log, "0-forged", kind="gap")
+    _plant(log, "1-forged", kind="approval.done", outcome="no such way")
     with caplog.at_level(logging.WARNING):
         log.emit("finding", "f-1")
     assert [event["kind"] for event in log.after("").items] == ["finding"]

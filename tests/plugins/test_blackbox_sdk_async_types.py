@@ -120,8 +120,11 @@ def test_every_annotation_in_the_stub_resolves_inside_the_package():
 def test_the_agent_client_is_typed_apart_from_the_owners():
     classes = _stub_classes()
     agent_members, owner_members = _inherited(classes, "AsyncAgentClient"), _inherited(classes, "AsyncClient")
-    owner_only = {"settings", "approvals", "agents", "shields", "jobs", "protection"}
+    owner_only = {"settings", "approvals", "shields", "jobs", "protection"}
     assert owner_only <= set(owner_members) and not owner_only & set(agent_members)
+    # both have agents, typed apart: the agent's own session only, the owner's every one
+    assert "agents" in agent_members and "agents" in owner_members
+    assert "list" not in _members(classes["AsyncOwnAgents"]) and "list" in _members(classes["AsyncAgents"])
     assert agent_members["agent"] == "def"   # bb.agent() makes no request: not awaited
     overloads = [node for node in ast.parse(STUB.read_text(encoding="utf-8-sig")).body
                  if isinstance(node, ast.AsyncFunctionDef) and node.name == "connect_async"]

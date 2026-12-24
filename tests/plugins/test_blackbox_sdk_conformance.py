@@ -831,16 +831,22 @@ def _real_after_owner(engine) -> None:
 def _real_person(answer: str):
     """The held scenarios on the real engine: the saved mode is Block (so Audit is held by the real judge), and a
     daemon thread stands in for the person, answering the first change held in the real store — approved as the
-    password prompt approves it, or refused as a paired app's signed "deny" refuses it."""
+    password prompt approves it, or refused as a paired app's signed "deny" refuses it. WHY it waits for the client's
+    first ``approvals.get``: a person answers only once the app showed them the change, i.e. after the client got its
+    428; answering the moment the change is kept raced the 428 (a held change is now also announced as an event)."""
     def setup(engine) -> None:
         from _blackbox_loader import load_blackbox
         assert load_blackbox("kernel.settings").write_settings({"mode": "block"})["ok"]
         approvals = load_blackbox("approvals")
+        asked, read = threading.Event(), approvals.GATE.get
+
+        def get(request_id):
+            asked.set()
+            return read(request_id)
+        engine.patch(approvals.GATE, "get", get)   # put back after the test
 
         def person() -> None:
-            pause, deadline = threading.Event(), time.monotonic() + 20
-            while time.monotonic() < deadline and not approvals.STORE.waiting():
-                pause.wait(0.01)
+            asked.wait(20)
             held = approvals.STORE.waiting()[0]
             if answer == "approved":
                 approvals.STORE.approve_confirmed(held.id)

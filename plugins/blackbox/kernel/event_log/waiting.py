@@ -8,7 +8,7 @@ Usage::
 
     event["entry"] = new_entry()                 # when it happens: its place in line
     keep(folder, event)                          # OSError when it can not be written
-    found, more = entries(folder, KINDS)         # [(path, event)], the oldest first; call it under the log's lock
+    found, more = entries(folder, is_sent)       # [(path, event)], the oldest first; call it under the log's lock
 
 An entry's name sorts by when it happened, and one process never hands out the same or an earlier moment twice, so a
 writer's events stay in its order. The log keeps the name with the event: a file whose writer died before removing it
@@ -24,7 +24,7 @@ import secrets
 import threading
 import time
 from pathlib import Path
-from typing import Collection
+from typing import Callable
 
 from ..bounded_files import atomic_write, read_small_text
 
@@ -76,10 +76,10 @@ def kept_names(folder: Path) -> tuple[str, ...]:
     return tuple(_names(folder))
 
 
-def entries(folder: Path, kinds: Collection[str]) -> tuple[list[tuple[Path, dict]], bool]:
+def entries(folder: Path, is_sent: Callable[[dict], bool]) -> tuple[list[tuple[Path, dict]], bool]:
     """The oldest kept events with their files, at most :data:`MAX_PER_PASS`, and whether more may be waiting. A file is
     read as a small regular file, never through a link: one that can not be read so stays, with a warning. One that is
-    no event of a kind in *kinds* (only something other than this Blackbox writes that) is set aside under another name."""
+    no event the log writes (*is_sent*; only something other than this Blackbox makes one) is set aside under another name."""
     found: list[tuple[Path, dict]] = []
     for name in _names(folder):
         if len(found) >= MAX_PER_PASS:
@@ -90,7 +90,7 @@ def entries(folder: Path, kinds: Collection[str]) -> tuple[list[tuple[Path, dict
             logger.warning("blackbox: a kept event (%s) can not be read: refused, too large, or no regular file", name)
             continue
         event = _event(text)
-        if event.get("entry") == name.removesuffix(_SUFFIX) and event.get("kind") in kinds:
+        if event.get("entry") == name.removesuffix(_SUFFIX) and is_sent(event):
             found.append((path, event))
         else:
             logger.warning("blackbox: a kept file (%s) holds no event this log writes and was set aside", name)

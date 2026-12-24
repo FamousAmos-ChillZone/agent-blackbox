@@ -13,18 +13,34 @@
 | `ref` | the id of what it is about (for a finding, the finding's id) |
 | `at` | when, in seconds since 1970 |
 | `cursor` | the event's place in the log: keep it to carry on from there later |
+| `outcome` | how an `ask.answered` or `approval.done` closed (see below); "" on every other kind |
 
 ## Which events Blackbox sends
 
-Today Blackbox sends two kinds:
+| Kind | When | `ref` | Who sees it |
+|---|---|---|---|
+| `finding` | a new finding is written | the finding's id | the person's programs; an agent its own |
+| `ask.waiting` | an agent asks for a permission | the ask's id | the person's programs; that agent's own session |
+| `ask.answered` | that ask closed: the person answered it, or nobody did in time | the ask's id | the same |
+| `approval.waiting` | a change is held for the person | the approval's id | the person's programs only |
+| `approval.done` | that change closed: approved, denied, or ended unanswered | the approval's id | the person's programs only |
+| `gap` | events were missed (see [below](#gaps-when-events-were-missed)) | | every reader |
 
-- `finding`: each new finding, as it is written;
-- `gap`: events were missed (see [below](#gaps-when-events-were-missed)).
+Every ask and every held change ends with its closing event, however it closed, so code waiting on one always hears
+it close. The event's `outcome` says how:
 
-The API also names `verdict.blocked`, `ask.waiting`, `ask.answered`, `approval.waiting`, `approval.done`,
-`shield.changed`, `protection.changed` and `health.changed`. Blackbox does not send these yet, so do not wait for
-them. To see asks and held changes, read `bb.permissions.requests()` and `bb.approvals.waiting()`. Write your code
-so it ignores a kind it does not know: a newer Blackbox may send more.
+| Kind | `outcome` | Meaning |
+|---|---|---|
+| `ask.answered` | `answered` | the person answered the ask |
+| `ask.answered` | `expired` | nobody answered in time: the ask is closed as a deny |
+| `approval.done` | `approved` | the person approved the change: it is applied when its request is sent again |
+| `approval.done` | `denied` | the person denied it |
+| `approval.done` | `expired` | nobody answered in time: the change is not applied |
+| `approval.done` | `dropped` | more changes were waiting than Blackbox keeps, and this was the oldest: it is not applied |
+
+An ask's summary names only the agent and the permission. Read the ask itself (`bb.permissions.requests()`) or the
+held change (`bb.approvals.get(id)`) for the rest. Write your code so it ignores a kind or an outcome it does not
+know: a newer Blackbox may send more.
 
 ## Stream events, and carry on where you stopped
 

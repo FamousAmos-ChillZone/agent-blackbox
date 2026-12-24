@@ -36,8 +36,13 @@ from . import waiting
 
 #: The kinds the engine writes, each from the one place that makes it happen (BB-142): a finding (``audit``), an
 #: agent's ask opened or answered (File Shield's request store), a change held for the person or answered
-#: (``approvals``). ``gap`` is no written kind: a reader gets it.
+#: (``approvals``). ``gap`` is no written kind: a reader gets it. The contract's ``Event.kind`` is exactly these.
 KINDS = ("finding", "ask.waiting", "ask.answered", "approval.waiting", "approval.done")
+#: How each closing kind closed (``Event.outcome``; every other kind has none, ""): an ask ``answered`` by the person
+#: or ``expired`` (nobody answered in time, a deny); a held change ``approved``, ``denied``, ``expired`` unanswered,
+#: or ``dropped`` (more were waiting than the store keeps). WHY one closing event per way: a program waiting on
+#: events must hear every ask and change close, however it closed.
+OUTCOMES = {"ask.answered": ("answered", "expired"), "approval.done": ("approved", "denied", "expired", "dropped")}
 #: The events kept; older ones are gone (a reader behind them gets a gap).
 MAX_EVENTS = 5000
 #: Trim when this many events were added since (trimming rewrites the file).
@@ -146,12 +151,18 @@ def _append(events: list[dict], epoch: str, *, torn: bool = False) -> None:
         atomic_write(folder() / "log.jsonl", "".join(json.dumps(row) + "\n" for row in kept), mode=0o600)
 
 
+def _is_sent(event: dict) -> bool:
+    """Whether *event*, read back from a file, is of a kind and an outcome :func:`emit` would have written."""
+    kind = event.get("kind")
+    return kind in KINDS and event.get("outcome", "") in OUTCOMES.get(kind, ("",))
+
+
 def _write(*events: dict) -> list[dict]:
     """Put the kept events (one pass of them), then *events*, in the log; return *events* as written, or [] when older
     kept events still wait: a newer one never goes before them. Call it under the lock."""
     epoch, seq = _head()
     last, torn = _log_end(epoch)
-    kept, more = waiting.entries(folder(), KINDS)
+    kept, more = waiting.entries(folder(), _is_sent)
     events = () if more else events
     fresh = [event for _path, event in kept]
     if kept:   # a writer may have died, or the disk refused, between the log line and the file's removal
@@ -166,7 +177,8 @@ def _write(*events: dict) -> list[dict]:
     return numbered[len(fresh):]
 
 
-def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "", instance: str = "") -> Optional[dict]:
+def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "", instance: str = "",
+         outcome: str = "") -> Optional[dict]:
     """Append one event; return it, or None when it is not in the log yet (it is kept, and gets its cursor when the
     next writer or reader puts it there) or is lost (a warning says so). *agent* is the agent type, *instance* the
     agent instance's session key it is about ("" when none): an agent reads only its own instance's events (U1). A
@@ -174,8 +186,12 @@ def emit(kind: str, ref: str = "", summary: str = "", *, agent: str = "", instan
     if kind not in KINDS:
         logger.warning("blackbox: an event of unknown kind %r was not written", kind)
         return None
+    if outcome not in OUTCOMES.get(kind, ("",)):
+        logger.warning("blackbox: an event (%s) with outcome %r, which that kind has not, was not written", kind, outcome)
+        return None
     event = {"entry": waiting.new_entry(), "kind": str(kind), "at": time.time(), "ref": str(ref),
-             "summary": str(summary)[:300], "agent": str(agent), "instance": str(instance)[:200]}
+             "summary": str(summary)[:300], "agent": str(agent), "instance": str(instance)[:200],
+             "outcome": outcome}
     try:
         folder().mkdir(parents=True, exist_ok=True)
         with file_lock(folder() / "lock", timeout_s=LOCK_SECONDS) as held:
@@ -216,7 +232,7 @@ def _write_kept() -> None:
 
 
 def _public(row: dict) -> dict:
-    return {name: row.get(name) for name in ("cursor", "kind", "at", "ref", "summary", "agent")}
+    return {name: row.get(name) for name in ("cursor", "kind", "at", "ref", "summary", "agent", "outcome")}
 
 
 def after(cursor: str, *, kinds: Iterable[str] = (), limit: int = 500, agent: Optional[str] = None,
@@ -259,4 +275,4 @@ def stamp() -> Any:
         return None, kept
 
 
-__all__ = ["KINDS", "MAX_EVENTS", "TRIM_EVERY", "Page", "after", "emit", "folder", "stamp"]
+__all__ = ["KINDS", "MAX_EVENTS", "OUTCOMES", "TRIM_EVERY", "Page", "after", "emit", "folder", "stamp"]

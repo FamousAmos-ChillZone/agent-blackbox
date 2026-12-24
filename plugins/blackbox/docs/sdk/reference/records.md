@@ -646,7 +646,7 @@ The battery: how full (percent), whether it is plugged in, and the seconds left 
 
 ## BlockedAddress
 
-One address blocked from logging in: which, why, and until when (seconds since the epoch; 0: until unblocked).
+One address blocked from logging in: which, why, and until when (seconds since the epoch: every block has an end).
 
 | Field | Type | Always there |
 |---|---|---|
@@ -853,7 +853,8 @@ One thing that happened, in order. ``cursor`` resumes after it; ``ref`` names wh
 | `cursor` | text | yes |
 | `gap_from` | text or null | no |
 | `gap_to` | text or null | no |
-| `kind` | `finding` \| `verdict.blocked` \| `ask.waiting` \| `ask.answered` \| `approval.waiting` \| `approval.done` \| `shield.changed` \| `protection.changed` \| `health.changed` \| `gap` | yes |
+| `kind` | `finding` \| `ask.waiting` \| `ask.answered` \| `approval.waiting` \| `approval.done` \| `gap` | yes |
+| `outcome` | `` \| `answered` \| `approved` \| `denied` \| `dropped` \| `expired` | no |
 | `ref` | text | no |
 | `summary` | text | no |
 

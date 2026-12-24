@@ -14,11 +14,19 @@ and the head as ``next_cursor``.
 
 from __future__ import annotations
 
+import re
 import secrets
 import threading
 import time
 
 from .. import models
+
+
+#: The kinds a real engine sends: the contract's ``Event.kind`` (read from the generated record, so the two can not
+#: drift; Python keeps a postponed annotation with either quote), without ``gap``, which a reader gets and nobody sends.
+KINDS = frozenset(re.findall(r"""['"]([^'"]+)['"]""", str(models.Event.__annotations__["kind"]))) - {"gap"}
+#: How a closing event closed, as the contract's ``Event.outcome`` names them ("" on every other kind).
+OUTCOMES = frozenset(re.findall(r"""['"]([^'"]*)['"]""", str(models.Event.__annotations__["outcome"])))
 
 
 class EventLog:
@@ -31,12 +39,17 @@ class EventLog:
         self._epoch, self._seq = "e" + secrets.token_hex(3), 0
         self._new_event = threading.Condition()
 
-    def emit(self, kind: str, ref: str = "", summary: str = "") -> models.Event:
-        """Append one event (the oldest beyond ``max_events`` are dropped) and wake long-polls."""
+    def emit(self, kind: str, ref: str = "", summary: str = "", outcome: str = "") -> models.Event:
+        """Append one event (the oldest beyond ``max_events`` are dropped) and wake long-polls. A kind a real engine
+        never sends (:data:`KINDS`) raises ValueError: a test must not pass on events no Blackbox gives."""
+        if kind not in KINDS:
+            raise ValueError(f"a real Blackbox never sends an event of kind {kind!r}; it sends {sorted(KINDS)}")
+        if outcome not in OUTCOMES:
+            raise ValueError(f"a real Blackbox never sends the outcome {outcome!r}; it sends {sorted(OUTCOMES)}")
         with self._new_event:
             self._seq += 1
             event = models.Event(cursor=f"{self._epoch}.{self._seq}", kind=kind, at=time.time(), ref=ref,
-                                 summary=summary)
+                                 summary=summary, outcome=outcome)
             self._events = [*self._events, (self._seq, event)][-self.max_events:]
             self._new_event.notify_all()
         return event

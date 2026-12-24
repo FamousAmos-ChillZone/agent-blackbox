@@ -22,6 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Mapping, Optional
 
+from ...kernel.event_log import KINDS as EVENT_KINDS, OUTCOMES as EVENT_OUTCOMES
 from .choices import one_of
 from .notification_records import NotificationPolicy
 from .shield_records import (
@@ -302,13 +303,15 @@ class Event:
     ``gap_to`` can no longer be read — never a silent skip."""
 
     cursor: str
-    kind: str = one_of("finding", "verdict.blocked", "ask.waiting", "ask.answered", "approval.waiting",
-                       "approval.done", "shield.changed", "protection.changed", "health.changed", "gap")
+    kind: str = one_of(*EVENT_KINDS, "gap")   # exactly what the engine sends, and the reader's gap (BB-142)
     at: float = 0.0
     ref: str = ""
     summary: str = ""
     gap_from: Optional[str] = None
     gap_to: Optional[str] = None
+    #: How an ``ask.answered`` or ``approval.done`` closed ("" on every other kind): answered or expired; approved,
+    #: denied, expired or dropped.
+    outcome: str = one_of("", *sorted({name for names in EVENT_OUTCOMES.values() for name in names}), default="")
 
 
 @dataclass(frozen=True)
