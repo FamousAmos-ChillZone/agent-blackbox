@@ -19,7 +19,7 @@ from __future__ import annotations
 import os
 from typing import Any, Mapping, Optional
 
-from ..audit import SANDBOX_RECORDER
+from ..audit import SANDBOX_RECORDER, UNIDENTIFIED_RECORDER
 from ..kernel import persistence_places, threat_ids
 from ..kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
 from .model import Notice
@@ -48,6 +48,8 @@ _LEVEL = {"critical": "critical", "high": "warning", "medium": "warning"}
 
 #: Who a sandbox refusal no agent instance could be found for is said to be (never "agent-sandbox").
 SANDBOX_PROGRAM = "a program in Blackbox's agent sandbox"
+#: How a finding of no agent's (``audit.UNIDENTIFIED_RECORDER``) names what it is about.
+UNIDENTIFIED_PROGRAM = "a program Blackbox could not identify"
 
 
 def agent_name(agent: str) -> str:
@@ -56,6 +58,8 @@ def agent_name(agent: str) -> str:
         return BY_ID[agent].name
     if agent == SANDBOX_RECORDER:
         return SANDBOX_PROGRAM
+    if agent == UNIDENTIFIED_RECORDER:
+        return UNIDENTIFIED_PROGRAM
     return "Your Hermes agent" if agent in ("", "hermes") else agent
 
 
@@ -67,17 +71,25 @@ def _where(project: str) -> str:
     return f" in {project}" if project else ""
 
 
+#: The longest detail an ask's notice carries (what the person may choose to show beside it).
+ASK_DETAIL_CHARS = 400
+
+
 def ask(waiting: Any, now: float = 0.0) -> Notice:
     """An agent's waiting ask (``shields.front.OpenAsk``) as a notice: which agent wants which permission, and where to
-    answer. Lock-screen safe: the project by its folder's name only, never the agent's own words; the shield's
-    sentence for the person (which names the folder) is the detail."""
+    answer. Lock-screen safe: the project by its folder's name only. The detail (shown only when the person chose
+    details) is Blackbox's own words too: the folder, the permission and what allowing it costs, at most
+    :data:`ASK_DETAIL_CHARS`. WHY never the shield's sentence (review of d11714b814): it ends with the agent's own
+    claim, and no notification carries an agent's words."""
     name = waiting.agent_name or agent_name(waiting.agent)
     permission = waiting.name or waiting.permission
     project = project_of(waiting.project)
+    detail = f"{name}{_where(waiting.project)} wants to use {permission}." + (f" {waiting.cost}" if waiting.cost else "")
     return Notice(id=f"ask:{waiting.id}", ts=waiting.created or now, category="security", kind="ask", level="warning",
                   title=f"{name} asks for your answer",
                   body=f"{name}{_where(project)} wants to use {permission}. Answer it on Blackbox's dashboard.",
-                  detail=waiting.text, agent=waiting.agent, agent_name=name, instance=waiting.instance, project=project)
+                  detail=detail[:ASK_DETAIL_CHARS], agent=waiting.agent, agent_name=name, instance=waiting.instance,
+                  project=project)
 
 
 def _about_the_agent(identifier: str, key: str, name: str, subject: str, project: str, row: Mapping[str, Any],
