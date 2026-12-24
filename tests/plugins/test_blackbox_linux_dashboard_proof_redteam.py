@@ -132,26 +132,29 @@ def test_a_user_namespace_process_really_shows_an_inflated_capprm():
     def capprm(pid: str) -> int:
         with open(f"/proc/{pid}/status", encoding="ascii") as status:
             return next(int(line.split()[1], 16) for line in status if line.startswith("CapPrm:"))
-    import time
+    from tests.waiting import wait_until
     ours = capprm("self")
     try:
         child = subprocess.Popen(["unshare", "-r", "sleep", "30"], stderr=subprocess.DEVNULL)
     except (OSError, subprocess.SubprocessError) as exc:
         _require("BLACKBOX_REQUIRE_USERNS", f"unshare could not start: {exc}")
+
+    def _settled():
+        """The child has either exited (unshare refused) or its CapPrm is readable."""
+        if child.poll() is not None:
+            return ("exited", None)
+        try:
+            return ("alive", capprm(str(child.pid)))
+        except (OSError, StopIteration, ValueError):
+            return None
+
     try:
-        time.sleep(0.1)
-        if child.poll() is not None:   # unshare -r refused (common in containers: Docker/seccomp blocks CLONE_NEWUSER)
+        state, theirs = wait_until(_settled, timeout=5, what="the unshare child to settle")
+        # unshare -r refused (common in containers: Docker/seccomp blocks CLONE_NEWUSER), or no inflation:
+        # either way userns is not effective here, so this live confirmation can not run.
+        if state == "exited":
             _require("BLACKBOX_REQUIRE_USERNS", "unprivileged user namespaces are disabled here (unshare -r refused)")
-        theirs = None
-        for _ in range(50):
-            try:
-                theirs = capprm(str(child.pid))
-                break
-            except (OSError, StopIteration, ValueError):
-                time.sleep(0.02)
-        if theirs is None:
-            _require("BLACKBOX_REQUIRE_USERNS", "could not read the unshare child's status")
-        if theirs & ~ours == 0:   # no inflation: the child is not really in its own userns (disabled/mapped empty)
+        if theirs & ~ours == 0:
             _require("BLACKBOX_REQUIRE_USERNS", f"no CapPrm inflation ({theirs:#x} vs {ours:#x}): userns not effective here")
         assert theirs & ~ours != 0, f"userns child CapPrm {theirs:#x} holds no capability we ({ours:#x}) lack"
     finally:
