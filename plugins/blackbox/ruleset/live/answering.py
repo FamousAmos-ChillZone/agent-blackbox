@@ -84,6 +84,16 @@ class LiveAnswering:
         answer = self._live_answer(lambda lookup: lookup.iocs(identifiers))
         return _fill_from_dict(answer, identifiers, self.ioc)
 
+    def package_rules(self, packages: Sequence[tuple[str, str]]) -> LookupAnswer:
+        """Rules of these ``(ecosystem, name)`` packages, any version (``VerifiedLookup.packages``), under the one
+        outcome rule (:meth:`_live_answer`), the compiled ``dependency`` dict filling the keys the live lookup did not.
+        WHY a scan of the dict: it is keyed by exact version and this asks for every version of a few names, for a
+        person's one lookup (``ruleset.lookup_value``), never on the hook's path."""
+        answer = self._live_answer(lambda lookup: lookup.packages(packages))
+        prefixes = {threat_ids.dependency_key(ecosystem, name, "") for ecosystem, name in packages}
+        keys = [key for key in self.dependency if key.rpartition("@")[0] + "@" in prefixes]
+        return _fill_from_dict(answer, keys, self.dependency)
+
     def _live_answer(self, ask: Callable[[VerifiedLookup], LookupAnswer]) -> LookupAnswer:
         """THE outcome rule for a package or an indicator: the live lookup's answer (*ask*), where no row in a copy
         still on its first download is could-not-tell with the hits it found (BB-012, LES-159; an indicator followed
