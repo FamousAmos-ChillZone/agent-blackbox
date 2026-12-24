@@ -99,6 +99,25 @@ def test_attach_then_detach_gives_back_the_persons_plugins_as_they_were(workspac
     assert not attach.is_attached("openclaw", workspace)
 
 
+def test_detach_leaves_no_empty_load_where_onboarding_had_none(workspace):
+    """Live round 2026-12-24: after ``blackbox detach --openclaw-only`` the config held ``"load": {"paths": []}``, which
+    onboarding never wrote. A load list detach leaves empty goes, as an emptied allow-list does."""
+    _write(workspace, ONBOARDED)
+    attach.attach_openclaw(workspace)
+    assert _read(workspace)["plugins"]["load"]["paths"]   # attach added Blackbox's own
+    attach.detach_openclaw(workspace)
+    assert _read(workspace)["plugins"] == ONBOARDED["plugins"]   # exactly as onboarding wrote it
+
+
+def test_detach_keeps_the_persons_own_load_paths(workspace):
+    own = copy.deepcopy(ONBOARDED)
+    own["plugins"]["load"] = {"paths": ["/opt/my-plugin"]}
+    _write(workspace, own)
+    attach.attach_openclaw(workspace)
+    attach.detach_openclaw(workspace)
+    assert _read(workspace)["plugins"]["load"] == {"paths": ["/opt/my-plugin"]}
+
+
 def test_a_list_that_leaves_blackbox_out_is_not_attached(workspace):
     other = copy.deepcopy(ONBOARDED)
     other["plugins"]["allow"] = ["openrouter"]
