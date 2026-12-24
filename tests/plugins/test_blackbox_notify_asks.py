@@ -52,7 +52,7 @@ def test_an_ask_notice_is_lock_screen_safe():
 
 
 def test_an_ask_notices_detail_never_carries_the_agents_own_words():
-    """Theo's review of d11714b814: the shield's sentence for the person ends with the agent's claim (``It says: "…"``),
+    """The review of d11714b814: the shield's sentence for the person ends with the agent's claim (``It says: "…"``),
     and with notifications.details on, the detail reaches the OS notification."""
     from plugins.blackbox.notify import wording
     claimed = OpenAsk(id="r-2", agent="gemini-cli", permission="tool-folders", created=1000.0,
