@@ -9,6 +9,8 @@ verified graph lists was let through. Contract, on the shipped bundle:
 - a lookup that never answers in time: Block refuses the call; Audit lets the plugin's own checks decide and records that
   Blackbox did not check it;
 - with nothing listening on the port Blackbox is stopped, which never stops the agent, however slow the lookup is;
+- a person's switch from Audit to Block reaches OpenClaw's copy of the mode in the next sweep round (5 s), so the refusal
+  above is theirs too;
 - the wait does not freeze OpenClaw (the SDK's ``proveListenerInTime`` leaves the event loop running).
 """
 
@@ -22,6 +24,7 @@ from pathlib import Path
 
 import pytest
 import test_blackbox_openclaw_bundle as bundle
+from _blackbox_loader import load_blackbox
 from _lookup_record import runner_record
 
 MALWARE_INSTALL, REPO = bundle.MALWARE_INSTALL, bundle.REPO
@@ -93,6 +96,32 @@ def test_a_stopped_blackbox_never_stops_the_agent_however_slow_the_check_is(node
     server.server_close()                    # then it stops, and its record stays
     monkeypatch.setattr(bundle, "_record_stand_in", lambda *_: None)
     assert bundle._blocked(node, tmp_path, {"mode": "block"}, commands=["echo hello"], service=url) == {"echo hello": False}
+
+
+def test_a_switch_to_block_reaches_openclaw_in_the_next_sweep_round(node, tmp_path, service, lookup, monkeypatch):
+    attach, settings = load_blackbox("attach"), load_blackbox("kernel.settings")
+    person = tmp_path / "person"
+    workspace = person / ".openclaw"
+    (person / ".hermes").mkdir(parents=True)
+    workspace.mkdir()
+    (person / ".hermes" / "config.yaml").write_text("plugins: {enabled: []}\n", encoding="utf-8")
+    (workspace / "openclaw.json").write_text('{"plugins": {}}', encoding="utf-8")
+    monkeypatch.setattr("pathlib.Path.home", lambda: person)
+    monkeypatch.setenv("HERMES_HOME", str(person / ".hermes"))
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+
+    def copied() -> dict:
+        return json.loads((workspace / "openclaw.json").read_text(encoding="utf-8"))["plugins"]["entries"]["blackbox"]["config"]
+
+    assert settings.write_settings({"mode": "audit"})["ok"]
+    attach.attach_openclaw(workspace)
+    sweep = attach.AgentRescan(stopped=lambda: False)
+    sweep.once()
+    assert copied()["mode"] == "audit" and sweep.once() == []   # nothing changed: the round touches no agent
+    assert settings.write_settings({"mode": "block"})["ok"]
+    sweep.once()                                                # seconds after the last full pass
+    lookup(STUCK)
+    assert bundle._blocked(node, tmp_path, {"mode": copied()["mode"]}, commands=["echo hello"], service=service["url"]) == {"echo hello": True}
 
 
 HARNESS = """

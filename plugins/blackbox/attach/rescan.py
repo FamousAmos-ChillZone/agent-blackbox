@@ -9,8 +9,12 @@ folder or config while a sweep does.
 
 Which targets a round may attach is ``attach.automatic_targets`` (one policy): with ``auto_attach``
 off (the default) nothing new is ever attached and a reconcile (``force`` = the manual refresh, or
-every :data:`RECONCILE_INTERVAL_S`) only re-hooks targets already attached; with it on, new targets
-too. Never one the operator switched off. Fail-open per target.
+every :data:`RECONCILE_INTERVAL_S`, or at once when the settings changed: below) only re-hooks targets already
+attached; with it on, new targets too. Never one the operator switched off. Fail-open per target.
+
+WHY a settings change is a reconcile: OpenClaw decides with a COPY of the mode, block level and protected paths, written
+into its config at attach (``openclaw_bridge``). A person who switched Audit to Block kept Audit there for up to a
+minute. Compared here, not at each save, so every way of saving them (dashboard, API, command, a hand edit) counts.
 
 Usage::
 
@@ -26,6 +30,7 @@ import time
 from typing import Any, Callable
 
 from ..kernel.config import load_blackbox_config
+from .openclaw_bridge import load_blackbox_config_snapshot
 from .serial import ATTACH_LOCK
 
 logger = logging.getLogger(__name__)
@@ -47,6 +52,7 @@ class AgentRescan:
         self._stopped = stopped
         self._known: set[tuple[str, str]] = set()
         self._last_reconcile = 0.0
+        self._settings: dict[str, Any] = {}   # what OpenClaw was handed last round
 
     def once(self, *, force: bool = False) -> list[dict[str, Any]]:
         """One round: discover, choose (``attach.automatic_targets``), attach. Returns the attach
@@ -57,7 +63,8 @@ class AgentRescan:
             current: set[tuple[str, str]] = {("hermes", str(home)) for home in attach.discover_hermes_homes()}
             current |= {("openclaw", str(workspace)) for workspace in attach.discover_openclaw_workspaces()}
             now = time.monotonic()
-            reconcile = force or now - self._last_reconcile >= RECONCILE_INTERVAL_S
+            settings = load_blackbox_config_snapshot()
+            reconcile = force or settings != self._settings or now - self._last_reconcile >= RECONCILE_INTERVAL_S
             targets = attach.automatic_targets(current, self._known, reconcile=reconcile,
                                                auto_attach=load_blackbox_config().auto_attach)
             if reconcile:
@@ -65,7 +72,7 @@ class AgentRescan:
             touched = attach.protect_automatically(targets)   # notes each newly protected agent
             for kind, target in self._known - current:
                 logger.info("blackbox rescan: %s workspace vanished at %s", kind, target)
-            self._known = current
+            self._known, self._settings = current, settings   # kept only after the round: one that failed is tried again
             return touched
 
     def loop(self) -> None:

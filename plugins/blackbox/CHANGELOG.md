@@ -222,6 +222,8 @@ confirmed with your system password instead.
   threat graph lists could be installed in Block mode. It now waits, and asks again if the check is stuck. If the check
   still has no answer, the action is refused in Block mode; in Audit it goes on and a finding says Blackbox did not
   check it.
+- **OpenClaw follows a settings change within seconds.** OpenClaw keeps its own copy of the mode, the block level and the
+  protected paths. After a switch from Audit to Block that copy could say Audit for up to a minute.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but
