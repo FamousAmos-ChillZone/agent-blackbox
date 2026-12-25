@@ -296,6 +296,10 @@ confirmed with your system password instead.
   compiled files in Blackbox's closed folders, and each try was listed as a refusal. They no longer try.
 - **A refusal a script reports is counted on its session.** When the sandbox refused a file to a Node, Ruby, Perl or PHP
   script, the agent's session could show no refusal. Blackbox now reads those languages' own error words.
+- **Reading a script that opens its own `.env` is no longer a known threat.** Ordinary code such as
+  `open(".env").read()` matched a verified rule when an agent read the file.
+- **A warning is no longer called a block.** When an agent has already seen a tool's output (Claude Code and others whose
+  hook cannot hold it back), Blackbox now records and announces a match there as flagged, not stopped.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
 

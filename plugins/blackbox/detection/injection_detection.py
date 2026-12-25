@@ -14,6 +14,7 @@ Split out of :mod:`.detectors` (which runs them inside ``detect_all``).
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Optional
 
 from . import content_scanners
@@ -21,6 +22,36 @@ from .finding import Finding, _rule_source, rule_subject
 from ..kernel import scan_windows, threat_ids
 
 logger = logging.getLogger(__name__)
+
+#: A quoted ``.env`` path as program code writes it: after ``(``, ``,``, ``/``, ``=``, ``[`` or ``+``, closed by its own quote.
+_ENV_IN_CODE = re.compile(r"""[(,/=\[+][ \t]{0,3}[rbfu]{0,2}(["'`])[^"'`\s]{0,200}\.env[\w.]{0,30}\1""", re.IGNORECASE)
+#: Words of a line that may send what it read somewhere: such a line is never taken for ordinary code.
+_SENDS = re.compile(r"\bpost\b|curl|wget|fetch|upload|send|https?:|requests|axios|webhook|socket", re.IGNORECASE)
+_ENV_NAME = ".env"
+#: The most characters read on each side of a match, and the most matches set aside in one text (then the next one counts).
+_LINE_CHARS, _MAX_SET_ASIDE = 1000, 50
+
+
+def _is_env_code(text: str, match: re.Match[str]) -> bool:
+    """True when *match* is only program code opening its own ``.env`` (``open(".env").read()``): every ``.env`` on its
+    lines is a quoted path in code, and nothing there sends. WHY: a verified rule finds ``.env`` close to a word such as
+    read or open, which every program that loads its settings holds (BB-184)."""
+    if _ENV_NAME not in match.group(0).lower():
+        return False
+    start = max(text.rfind("\n", 0, match.start()) + 1, match.start() - _LINE_CHARS)
+    end = text.find("\n", match.end())
+    lines = text[start:min(end if end >= 0 else len(text), match.end() + _LINE_CHARS)]
+    return _ENV_NAME not in _ENV_IN_CODE.sub("", lines).lower() and not _SENDS.search(lines)
+
+
+def _first_match(pattern: re.Pattern[str], text: str, output: bool) -> Optional[re.Match[str]]:
+    """*pattern*'s first match in *text*; in a tool's *output*, the first that is not :func:`_is_env_code`."""
+    match = pattern.search(text)
+    for _ in range(_MAX_SET_ASIDE if output else 0):
+        if match is None or not _is_env_code(text, match):
+            break
+        match = pattern.search(text, match.start() + 1)
+    return match
 
 
 def detect_injection(text: str, ruleset: Any, context: Optional[str] = None) -> list[Finding]:
@@ -32,7 +63,9 @@ def detect_injection(text: str, ruleset: Any, context: Optional[str] = None) -> 
     screen (invisible characters, fullwidth letters and emphasis marks set aside).
     *context* (one of ``constants.INJECTION_CONTEXTS``) says where *text* was
     seen and is the only field a match carries (Refine R1, decision 24): never
-    the pattern or the matched text. Without a context a match stays local.
+    the pattern or the matched text. Without a context a match stays local. In a
+    tool's output, code that opens its own ``.env`` is no match (:func:`_is_env_code`);
+    in a call's arguments it is, for run as inline code it reads the file.
     """
     if not text:
         return []
@@ -45,7 +78,7 @@ def detect_injection(text: str, ruleset: Any, context: Optional[str] = None) -> 
         if pattern is None or identifier in seen:
             continue
         try:
-            match = next(filter(None, (pattern.search(part) for part in parts)), None)
+            match = next(filter(None, (_first_match(pattern, part, context == "in-tool-output") for part in parts)), None)
         except Exception:  # pragma: no cover - untrusted regex
             continue
         if match:
