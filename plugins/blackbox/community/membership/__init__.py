@@ -166,6 +166,22 @@ class CommunityMembership:
                 return True, "subscribed"
         return self._subscribe(client, graph)
 
+    def restore(self, client: DkgClient, graph: str) -> bool:
+        """Subscribe this node to *graph* again after it LOST the subscription (BB-200: a node killed mid-download
+        came back without it, and then fetched nothing more). For a caller that knows the node held the graph: a
+        fresh node's first subscription is the snapshot job's own. With shared memory only if this node had added it
+        (KI-449). A listing that names the graph subscribed, or can not be read, requests nothing (LES-011).
+        Returns whether the node took a new subscription. Never call it while a snapshot job runs: DKG ends a job
+        whose subscription is replaced."""
+        if read_join_state(client, graph) is not JoinState.JOINING:
+            return False
+        try:
+            reply = client.subscribe_context_graph(graph, include_shared_memory=self._readiness.shared_memory_added(graph))
+        except DkgError as exc:   # the next sync asks again
+            logger.warning("blackbox: could not restore the lost subscription of %s: %s", graph, exc)
+            return False
+        return isinstance(reply, dict) and bool(reply.get("subscribed"))
+
     def _join_check(self, client: DkgClient, cfg: object, graph: str) -> None:
         """Decide at once whether this node must ask to join, and ask. Reads the node's
         listing at most once per ``FAILED_SUBSCRIBE_RETRY_SECONDS`` and ONLY until the
@@ -327,6 +343,11 @@ def ensure_community_subscription(client: DkgClient, cfg: object) -> tuple[bool,
     return MEMBERSHIP.ensure(client, cfg)
 
 
+def restore_subscription(client: DkgClient, graph: str) -> bool:
+    """Subscribe this node again to a graph it held and no longer follows (:meth:`CommunityMembership.restore`)."""
+    return MEMBERSHIP.restore(client, graph)
+
+
 __all__ = [
     "ADMISSION_TEXT",
     "COMMUNITY_LANES",
@@ -345,4 +366,5 @@ __all__ = [
     "pending_join_agents",
     "read_join_state",
     "read_membership_status",
+    "restore_subscription",
 ]

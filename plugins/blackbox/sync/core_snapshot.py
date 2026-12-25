@@ -24,7 +24,7 @@ from ..kernel.config import load_blackbox_config, reads_graph_directly
 from ..kernel.store import StoreClient, current_store_url
 from ..kernel.dkg_client import DkgClient, DkgError
 from ..kernel.local_http import request
-from .. import ruleset
+from .. import community, ruleset
 from . import state
 
 PATH = "/api/context-graph/snapshot-sync"
@@ -119,15 +119,17 @@ class _RulesNotReady(Exception):
 
 
 def _why_not_start(cfg) -> str:
-    """Why no NEW job is started now ("" = start one): no reason for one, a busy store, or a back-off."""
+    """Why no NEW job is started now ("" = start one): no reason for one, a busy store, or a back-off. Before either,
+    a subscription the node lost is restored: a job on an inactive one is refused, and no job means nothing is fetched."""
     scope = getattr(ruleset.peek(cfg), "verified_scope", None)
+    if getattr(scope, "ready", False) and community.restore_subscription(DkgClient.for_config(cfg), cfg.context_graph_id):
+        print("The DKG node no longer followed the verified graph; it is subscribed again.")   # held it, lost it: BB-200
     if not _reason_for_job(cfg, scope):
         return "the node holds every verified asset Blackbox knows of, and none changed"
     busy = _store_busy(cfg, scope)
     if busy:
         return f"the node's store is busy or recovering ({busy}); the next sync tries again"
-    # WHY a terminal goes ahead: the person asked for this sync now; the dashboard's automatic
-    # sync runs with no terminal (stdin closed), and it is the loop the back-off is for.
+    # WHY a terminal goes ahead: the person asked now; the automatic sync has none, and the back-off is for its loop.
     return "" if sys.stdin.isatty() else state.snapshot_backoff()
 
 
@@ -226,8 +228,7 @@ def _observe(job, payload, progress, args):
                 or not _registered_sources_valid(result, payload)):
             raise DkgError("SNAPSHOT_RESPONSE_INVALID")
         if not progress.coverage:
-            # Completion needs a fresh sample, not whichever trailing page the
-            # in-flight observer happened to reach, nor an earlier positive.
+            # Completion needs a fresh sample: not the in-flight observer's trailing page, nor an earlier positive.
             progress.cursor.clear()
         progress.coverage = result
     try:
@@ -248,8 +249,7 @@ def _observe(job, payload, progress, args):
     complete = result.get("current") is True
     if (complete and getattr(args, "require_rules", False) and getattr(args, "wait", False)
             and progress.readiness_state in {"unavailable", "pending"}):
-        # Retry only local reads within the original observation deadline. The
-        # owned network job remains complete; never start another transfer.
+        # Retry only local reads within the deadline: the owned job stays complete, never start another transfer.
         return None
     progress.record("done" if complete else "partial", "snapshot-coverage-checked", result=result)   # the word every reader takes for finished
     if complete:

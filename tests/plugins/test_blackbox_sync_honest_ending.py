@@ -9,6 +9,9 @@ Contracts, through the real managed sync, snapshot route, sync record, first-loa
 - a sync that starts no job leaves the last job's record as it was, and ends no first download;
 - waited for while the first download is unfinished, it does not exit 0, nor does the engine's job read ``done``;
 - the lookup says could-not-tell until the download is proven complete, and the next sync asks the node again;
+- a node that held assets and came back without its subscription (BB-200: killed mid-download) is subscribed again by
+  the next sync, before any job and whether or not one starts, with shared memory only if it had it; never while a
+  job runs, never on a fresh node (its first job subscribes), never on a listing that could not be read;
 - a snapshot job that covered every asset IS the proof: ``done``, synced, and the first download over.
 Red on 098f2ddaea.
 """
@@ -41,14 +44,27 @@ BUSY = "a read took 4.0 s"
 
 
 class _Node:
-    """The node's snapshot-job route: idle until a job is asked for, which then covers every asset at once."""
+    """The node's snapshot-job route: idle until a job is asked for, which then covers every asset at once; and its
+    listing of the graphs it follows. *log* holds what was asked of it, in order."""
 
     def __init__(self):
-        self.asked, self.job = 0, {"state": "idle"}
+        self.asked, self.job, self.log = 0, {"state": "idle"}, []
+        self.listed = [{"id": GRAPH, "subscribed": True}]
+
+    def context_graphs(self):
+        if self.listed is None:
+            raise load_blackbox("kernel.dkg_client").DkgError("the node is busy")
+        return self.listed
+
+    def subscribe_context_graph(self, graph, *, include_shared_memory=True):
+        self.log.append(("subscribe", graph, include_shared_memory))
+        self.listed = [{"id": graph, "subscribed": True}]
+        return {"subscribed": graph}
 
     def request(self, method, _path, body=None, timeout=15):
         if method == "POST":
             self.asked += 1
+            self.log.append("job")
             self.job = {"id": "job-1", "state": "complete", "request": body,
                         "result": {"mode": body["mode"], "current": True, "completeAsOfSnapshot": True,
                                    "assets": ASSETS, "committed": ASSETS}}
@@ -75,6 +91,7 @@ def machine(tmp_path, monkeypatch):
     monkeypatch.setattr(managed_node, "_set_persisted_dkg_sync_state", lambda _cfg: False)
     monkeypatch.setattr(managed_node, "_managed_dkg_sync_mode_matches", lambda *_a: True)
     monkeypatch.setattr(core, "SnapshotSyncClient", lambda _cfg: node)
+    monkeypatch.setattr(core.DkgClient, "for_config", lambda *_a, **_k: node)
     monkeypatch.setattr(core, "_store_busy", lambda _cfg, _scope: BUSY)
     monkeypatch.setattr(core.ruleset, "peek", lambda _cfg=None: SimpleNamespace(verified_scope=scope, counts=dict,
                                                                                 source_count=lambda _s: 0, community={}))
@@ -84,7 +101,7 @@ def machine(tmp_path, monkeypatch):
     first_load.mark_fresh(GRAPH)
     state.write("failed", context_graph_id=GRAPH, phase="snapshot-recovery-unavailable", assets=ASSETS, committed=164,
                 error="SNAPSHOT_RECOVERY_FAILED: Snapshot recovery incomplete: 164/2815 committed")
-    return SimpleNamespace(cfg=cfg, node=node, monkeypatch=monkeypatch, tmp=tmp_path)
+    return SimpleNamespace(cfg=cfg, node=node, monkeypatch=monkeypatch, tmp=tmp_path, scope=scope)
 
 
 def _sync(**given) -> int:
@@ -119,6 +136,43 @@ def test_the_next_sync_asks_the_node_again_and_its_covered_job_is_the_completion
     assert not first_load.still_loading(GRAPH)
     assert sync.threat_status(machine.cfg, core.ruleset).state == "synced", "a proven complete sync does not read synced"
     assert _lookup_outcome(machine.monkeypatch) == ruleset.live.CLEAN
+
+
+LOST = [[], [{"id": GRAPH, "subscribed": False}]]
+
+
+@pytest.mark.parametrize("listed", LOST)
+@pytest.mark.parametrize("busy", [BUSY, ""])
+def test_a_node_that_lost_its_subscription_is_subscribed_again_before_any_job(machine, listed, busy):
+    machine.node.listed = listed
+    machine.monkeypatch.setattr(core, "_store_busy", lambda _cfg, _scope: busy)
+    machine.monkeypatch.setattr(core.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    _sync()
+    assert machine.node.log == [("subscribe", GRAPH, False)] + ([] if busy else ["job"])
+    _sync()
+    assert [entry for entry in machine.node.log if entry != "job"] == [("subscribe", GRAPH, False)], "asked every sync"
+
+
+def test_a_whole_graph_whose_subscription_was_lost_is_subscribed_again_with_the_shared_memory_it_had(machine):
+    """No job has a reason to start there, so nothing else would ever bring the subscription back."""
+    first_load.note(GRAPH, pending=0, held=ASSETS)
+    state.write("done", context_graph_id=GRAPH, phase="snapshot-coverage-checked", assets=ASSETS, committed=ASSETS)
+    membership = load_blackbox("community.membership")
+    machine.monkeypatch.setattr(membership, "READINESS", SimpleNamespace(shared_memory_added=lambda graph: graph == GRAPH))
+    machine.node.listed = []
+    assert _sync() == 0
+    assert machine.node.log == [("subscribe", GRAPH, True)]
+
+
+@pytest.mark.parametrize("case", ["still subscribed", "listing unreadable", "fresh node", "job running"])
+def test_nothing_is_subscribed_without_proof_of_a_loss_or_under_a_running_job(machine, case):
+    machine.node.listed = {"still subscribed": machine.node.listed, "listing unreadable": None}.get(case, [])
+    if case == "fresh node":
+        machine.scope.ready = False
+    if case == "job running":
+        machine.node.job = {"id": "job-0", "state": "running", "request": core._payload(machine.cfg)}
+    _sync(wait=case != "job running")
+    assert [entry for entry in machine.node.log if entry != "job"] == []
 
 
 def test_a_first_sync_that_started_no_job_is_unfinished_not_done(machine):
