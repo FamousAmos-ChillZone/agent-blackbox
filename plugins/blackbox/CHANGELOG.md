@@ -223,6 +223,11 @@ confirmed with your system password instead.
 - **A freeze lifted while the system protection helper is silent or removed is really lifted.** Blackbox kept saying
   frozen, and the next freeze then paused no agent. Known limit: a full freeze (one only its organisation or a release
   code can lift) stays until the helper runs again; install the helper again to lift it.
+- **Refusals by the agent sandbox on a Mac are no longer lost while the dashboard is stopped.** The sandbox still
+  stopped the agent, but nothing was recorded. The system protection helper now keeps each refusal and delivers it when
+  the dashboard is back, listed at the time it happened. If the helper itself was stopped, or had to drop some because too
+  many were waiting, the history says so; it is a HIGH finding when an agent may have been running in the sandbox while
+  nothing was read. This needs the new helper.
 - **A freeze says what it really does.** Every answer about a freeze now says, apart, whether the AI agents are paused
   and whether the network is closed, not supported here, or not confirmed. The Network Shield page shows it, and
   `blackbox status` says when the computer is frozen and where to lift it.

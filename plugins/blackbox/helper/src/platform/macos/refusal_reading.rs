@@ -57,8 +57,8 @@ struct Saved {
 }
 
 /// Whether a sandboxed agent runs now, or was started at or after *since*, by the records the launcher keeps in
-/// *started* (`<nonce>`: "<pid> <profile digest>", written at the start). A record older than *boot* is of a
-/// process that ended with the last boot.
+/// *started* (`<nonce>`: "<pid> <profile digest>", written at the start). The pid in a record older than *boot* is
+/// not looked up: that process ended with the last boot, and its number may be another's.
 pub fn agents(started: &Path, since: u64, boot: u64, alive: impl Fn(i32) -> bool) -> Agents {
     let entries = match std::fs::read_dir(started) {
         Ok(entries) => entries,
@@ -74,11 +74,11 @@ pub fn agents(started: &Path, since: u64, boot: u64, alive: impl Fn(i32) -> bool
             if seen >= MAX_LAUNCHES { break; }
             continue;
         };
+        if made >= since {
+            return Agents::Running;   // before the last boot too: it ran until then
+        }
         if made < boot {
             continue;
-        }
-        if made >= since {
-            return Agents::Running;
         }
         let pid = safe_read::read_regular(&entry.path(), MAX_RECORD).and_then(|bytes| String::from_utf8(bytes).ok())
             .and_then(|text| text.split_whitespace().next().and_then(|word| word.parse::<i32>().ok())).filter(|pid| *pid > 0);
@@ -137,12 +137,12 @@ impl Reading {
             return None;
         }
         if let Some(last) = self.gap {
-            let after_boot = last.at < self.boot;
-            let since = last.at.max(self.boot).min(upto);
+            // From the last save even when the computer was restarted since: until it went down an agent may
+            // have run, and been refused, with nobody reading.
+            let since = last.at.min(upto);
             let now = agents(started, since, self.boot, &alive);
             let ran = match (last.agents, now) {
                 (_, Agents::Running) => Agents::Running,
-                (_, now) if after_boot => now,   // what ran at the last save ended with that boot
                 (Agents::Running, _) => Agents::Running,
                 (Agents::None, Agents::None) => Agents::None,
                 _ => Agents::Unknown,
@@ -287,14 +287,23 @@ mod tests {
         assert!(since > 1_600_000_000 && agents == "unknown", "{since} {agents}");
     }
 
+    /// Reading ends up to one save before the computer does: what ran then may have been refused unread.
     #[test]
-    fn after_a_restart_of_the_computer_the_gap_starts_at_the_boot_and_old_launches_are_gone() {
+    fn a_restart_of_the_computer_never_hides_what_ran_before_it() {
         let bench = Bench::new("boot");
-        bench.saved(5000, "running");
+        bench.saved(5000, "none");
         bench.launch("aaaa", "41", 4000);
-        assert_eq!(bench.gap(7000, |_| true), told(7000, "none"), "its number is another process's now");
-        bench.launch("bbbb", "42", 7500);
-        assert_eq!(bench.gap(7000, |_| false), told(7000, "running"));
+        assert_eq!(bench.gap(7000, |_| true), told(5000, "none"), "its number is another process's now");
+        bench.launch("bbbb", "42", 6000);
+        assert_eq!(bench.gap(7000, |_| false), told(5000, "running"), "started after the last save, ended by the restart");
+        std::fs::remove_file(bench.started().join("bbbb")).unwrap();
+        for before in ["running", "unknown"] {
+            bench.saved(5000, before);
+            assert_eq!(bench.gap(7000, |_| false), told(5000, before));
+        }
+        bench.saved(5000, "none");
+        bench.launch("cccc", "43", 7500);
+        assert_eq!(bench.gap(7000, |_| false), told(5000, "running"), "started after the restart, before reading began");
     }
 
     #[test]
