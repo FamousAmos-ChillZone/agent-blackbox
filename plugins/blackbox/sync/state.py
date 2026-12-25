@@ -273,5 +273,26 @@ def note_snapshot_job(failed_reason: str = "") -> None:
     atomic_write(path, json.dumps(new))
 
 
+#: Said when a sync subscribed the node to the graph again (BB-200); when it last did is kept in FOLLOWED_AGAIN_NAME.
+FOLLOWED_AGAIN = "The DKG node did not follow the verified graph; it is subscribed again."
+FOLLOWED_AGAIN_NAME = "graph-followed-again.json"
+
+
+def say_followed_again(context_graph_id: str) -> None:
+    """Print :data:`FOLLOWED_AGAIN` and note when. WHY a note: a person's sync runs in the engine's child process,
+    whose output they never see; their command reads it (:func:`followed_again_since`). A file of its own because
+    :func:`settle` can put the sync's record back as it was."""
+    print(FOLLOWED_AGAIN)
+    atomic_write(constants.blackbox_home() / FOLLOWED_AGAIN_NAME,
+                 json.dumps({"context_graph_id": context_graph_id, "at": time.time()}))
+
+
+def followed_again_since(context_graph_id: str, since: float) -> bool:
+    """Whether a sync subscribed the node to *context_graph_id* again at or after *since* (a ``time.time()``)."""
+    note = read_json_object(constants.blackbox_home() / FOLLOWED_AGAIN_NAME) or {}
+    at = note.get("at")
+    return note.get("context_graph_id") == context_graph_id and isinstance(at, (int, float)) and at >= since
+
+
 def _utc_minute(at: float) -> str:
     return time.strftime("%H:%M UTC", time.gmtime(at))

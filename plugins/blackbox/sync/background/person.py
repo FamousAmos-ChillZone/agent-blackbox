@@ -65,6 +65,7 @@ def _through_engine(args: argparse.Namespace) -> Optional[int]:
         return None
     if not bb.running or bb.scope != "owner":
         return None
+    started = time.time()
     try:
         job = bb.threats.sync()
         print(f"Syncing through the running Blackbox engine (job {job.id})…", flush=True)
@@ -72,6 +73,7 @@ def _through_engine(args: argparse.Namespace) -> Optional[int]:
     except sdk.errors.BlackboxError as refused:
         print(f"Blackbox sync: the engine refused it ({refused.message}).")
         return 2 if getattr(args, "require_rules", False) else 1
+    _say_if_followed_again(since=started)
     if job.state == "done":
         print("Blackbox sync: done.")
         return 0
@@ -82,6 +84,14 @@ def _through_engine(args: argparse.Namespace) -> Optional[int]:
     print(f"Blackbox sync: {'still running in the engine' if job.state == 'running' else 'failed'}"
           f"{f' ({job.error_code})' if job.error_code else ''}; `blackbox status` shows how it goes.")
     return 2 if getattr(args, "require_rules", False) else 1
+
+
+def _say_if_followed_again(*, since: float) -> None:
+    """Tell the person the engine's sync subscribed the node again: its own words went to the engine's log."""
+    from ...kernel.config import load_blackbox_config
+    from .. import state
+    if state.followed_again_since(load_blackbox_config().context_graph_id, since):
+        print(state.FOLLOWED_AGAIN)
 
 
 def _first_download_arriving() -> bool:

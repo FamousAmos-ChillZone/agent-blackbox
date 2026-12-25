@@ -14,6 +14,7 @@ Contracts, through the real managed sync, snapshot route, sync record, first-loa
   job runs, never on a fresh node (its first job subscribes), never on a listing that could not be read;
 - a node that holds nothing yet but lists the graph as not followed is subscribed before its job, which DKG would
   refuse; and a lookup on a node that holds nothing could not tell, also when the installer left no mark;
+- a person whose sync the engine ran is told the node was subscribed again, once, by the sync that did it;
 - a person's ``--timeout`` ends the wait on the engine's job, which goes on in the engine;
 - status and the dashboard's health say a first download that is not complete, never "ok - nothing to do";
 - a snapshot job that covered every asset IS the proof: ``done``, synced, and the first download over.
@@ -294,6 +295,24 @@ def test_the_person_is_told_the_first_download_is_still_arriving(machine, monkey
     assert "not finished" in said and "first" in said and "failed" not in said and "done" not in said
 
 
+def test_the_person_is_told_the_engines_sync_subscribed_the_node_again(machine, monkeypatch, capsys):
+    """Live on 1.10.0: the engine's child said it to a pipe nobody read, so the person never saw it."""
+    machine.node.listed = []
+
+    def engine_runs_the_sync():   # its child's output never reaches this terminal
+        _sync()
+        capsys.readouterr()
+        return SimpleNamespace(id="job_1", state="failed", error_code="graph_unavailable")
+    monkeypatch.setattr(person, "_engine_is_an_ancestor", lambda: False)
+    monkeypatch.setattr(load_blackbox("kernel.bundled_sdk"), "connect", lambda **_: SimpleNamespace(
+        running=True, scope="owner", threats=SimpleNamespace(sync=engine_runs_the_sync)))
+    monkeypatch.setattr(load_blackbox("kernel.config"), "load_blackbox_config", lambda *a, **k: machine.cfg)
+    person.person_sync(argparse.Namespace(wait=True, timeout=5, require_rules=False))
+    assert capsys.readouterr().out.count("subscribed again") == 1
+    person.person_sync(argparse.Namespace(wait=True, timeout=5, require_rules=False))   # still followed: nothing to say
+    assert "subscribed again" not in capsys.readouterr().out
+
+
 def test_the_persons_timeout_ends_the_wait_on_the_engines_job(machine, monkeypatch, capsys):
     """Live on 1.10.0: ``--timeout 30`` had not returned after 55 s; it was followed two minutes past its end."""
     clock = SimpleNamespace(now=0.0)
@@ -304,7 +323,7 @@ def test_the_persons_timeout_ends_the_wait_on_the_engines_job(machine, monkeypat
     job = SimpleNamespace(id="job_1", state="running", error_code=None)
     monkeypatch.setattr(person, "_engine_is_an_ancestor", lambda: False)
     monkeypatch.setattr(person, "POLL_SECONDS", 0.0)
-    monkeypatch.setattr(person, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(person, "time", SimpleNamespace(monotonic=lambda: clock.now, time=lambda: clock.now))
     monkeypatch.setattr(load_blackbox("kernel.bundled_sdk"), "connect", lambda **_: SimpleNamespace(
         running=True, scope="owner", threats=SimpleNamespace(sync=lambda: job), jobs=SimpleNamespace(get=still_running)))
     assert person.person_sync(argparse.Namespace(wait=True, timeout=30, require_rules=False)) == 1

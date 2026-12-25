@@ -124,7 +124,7 @@ def _why_not_start(cfg) -> str:
     if scope is not None and not scope.assertion_graphs:
         ruleset.live.first_load.mark_begun(cfg.context_graph_id)
     if community.restore_subscription(DkgClient.for_config(cfg), cfg.context_graph_id, held=getattr(scope, "ready", False)):
-        print("The DKG node did not follow the verified graph; it is subscribed again.")   # BB-200
+        state.say_followed_again(cfg.context_graph_id)   # BB-200
     if not _reason_for_job(cfg, scope):
         return "the node holds every verified asset Blackbox knows of, and none changed"
     busy = _store_busy(cfg, scope)
