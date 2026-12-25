@@ -217,6 +217,8 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **A check that ran out of time says what to do.** The refusal named a busy computer first and said to try again, which can not
+  help when the action itself takes too long to read. It now says so, and to run it in smaller steps if it is refused again.
 - **A `*` in ordinary work is no longer called a startup item.** `git add *`, `rm *` or `chmod +x *` in a project, and a script
   that prints a text such as "3 * 4", were refused in every mode. A wildcard that names a startup place is still refused.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
