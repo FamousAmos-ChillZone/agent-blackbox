@@ -1,0 +1,112 @@
+"""Each coding agent found here but not protected is NAMED, with the one command that protects it, by ``blackbox status``
+and in the install's last lines (decided with LES-067 / KI-429, 1.10.0 release round).
+
+An install with no terminal (the one-liner with stdin closed) protects no other agent without a yes: the catalogue rule
+(LES-067) keeps that default off. But it was silent: Claude Code ended up on the machine, available and unprotected, and
+nothing said so. Now ``blackbox status`` and the end of every install say plainly "These agents are NOT protected by
+Blackbox yet: Claude Code", with ``blackbox attach --all --auto``. The words live once
+(``kernel.agent_hosts.not_protected``); an agent the person switched off is their choice and is not named.
+"""
+
+from __future__ import annotations
+
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+from plugins.blackbox import agent_hooks, cli
+from plugins.blackbox.kernel import agent_hosts
+
+REPO = Path(__file__).resolve().parents[2]
+TEXT = (REPO / "scripts" / "blackbox-install.sh").read_text(encoding="utf-8")
+HEADLINE = "These agents are NOT protected by Blackbox yet: Claude Code."
+COMMAND = "blackbox attach --all --auto"
+ENTRY = "import sys; sys.argv[0] = 'hermes'; from hermes_cli.main import main; sys.exit(main())"
+
+
+def _function(name: str) -> str:
+    lines = TEXT[TEXT.index(f"\n{name}() {{\n") + 1:].splitlines(keepends=True)
+    heredoc_end = None
+    for index, line in enumerate(lines):
+        if heredoc_end is not None:
+            heredoc_end = None if line.strip() == heredoc_end else heredoc_end
+        elif "<<" in line and not line.lstrip().startswith("#"):
+            heredoc_end = line.split("<<", 1)[1].strip().strip("'").split()[0]
+        elif line == "}\n":
+            return "".join(lines[:index + 1])
+    raise AssertionError(f"{name}() has no end")
+
+
+def _machine(tmp_path: Path, claude: bool = True) -> dict[str, Path]:
+    """A person's home with Claude Code on it (its ~/.claude) and none of Blackbox's hooks, and a hermes that runs
+    Hermes' own entry over this checkout."""
+    home = tmp_path / "home"
+    (home / ".hermes").mkdir(parents=True)
+    if claude:
+        (home / ".claude").mkdir()
+    hermes = tmp_path / "hermes"
+    hermes.write_text(f"#!/bin/sh\nPYTHONPATH={shlex.quote(str(REPO))} exec {shlex.quote(sys.executable)} -P -c "
+                      f"{shlex.quote(ENTRY)} \"$@\"\n", encoding="utf-8")
+    hermes.chmod(0o755)
+    return {"home": home, "hermes": hermes}
+
+
+def _env(machine) -> dict[str, str]:
+    home = machine["home"]
+    return {"PATH": "/usr/bin:/bin", "HOME": str(home), "HERMES_HOME": str(home / ".hermes"),
+            "BLACKBOX_HOME": str(home / ".hermes" / "blackbox"), "TZ": "UTC", "LANG": "C.UTF-8"}
+
+
+def test_status_unprotected_names_claude_code_found_without_blackboxs_hooks(tmp_path):
+    machine = _machine(tmp_path)
+    done = subprocess.run([str(machine["hermes"]), "blackbox", "status", "--unprotected"], capture_output=True, text=True,
+                          timeout=180, env=_env(machine), cwd="/", check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert HEADLINE in done.stdout and COMMAND in done.stdout, done.stdout + done.stderr
+
+
+def test_with_no_unprotected_agent_status_unprotected_says_nothing(tmp_path):
+    machine = _machine(tmp_path, claude=False)
+    done = subprocess.run([str(machine["hermes"]), "blackbox", "status", "--unprotected"], capture_output=True, text=True,
+                          timeout=180, env=_env(machine), cwd="/", check=False)
+    assert done.returncode == 0 and "NOT protected" not in done.stdout, done.stdout + done.stderr
+
+
+def test_the_full_status_list_ends_with_the_same_words(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(agent_hooks, "_home", lambda: tmp_path)
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    (tmp_path / ".claude").mkdir()
+    cli._print_coding_agents()
+    out = capsys.readouterr().out
+    assert "Claude Code: available" in out and out.rstrip().splitlines()[-3:] == agent_hosts.not_protected.notice(["Claude Code"])
+
+
+def test_an_agent_the_person_switched_off_is_their_choice_and_not_named():
+    assert agent_hosts.not_protected.notice([]) == []
+    assert HEADLINE in "\n".join(agent_hosts.not_protected.notice(["Claude Code"]))
+
+
+def test_a_non_interactive_install_with_claude_code_names_it_in_its_last_lines(tmp_path):
+    """The install's guided last lines (next_steps), run with no terminal and Claude Code on the machine, end with the
+    agent named and the command; the Linux install is the same script."""
+    machine = _machine(tmp_path)
+    script = f"""
+heading() {{ echo "== $*"; }}
+protection_summary() {{ echo "(protection summary)"; }}
+print_sharing_notice() {{ echo "(sharing notice)"; }}
+blackbox_store_description() {{ echo oxigraph; }}
+read_blackbox_mode() {{ echo audit; }}
+REPO_URL=https://example.invalid/agent-blackbox.git
+BLACKBOX_DKG_DAEMON_URL=http://127.0.0.1:9
+HERMES_BIN={shlex.quote(str(machine['hermes']))}
+{_function("unprotected_agents_notice")}
+{_function("next_steps")}
+next_steps </dev/null
+"""
+    path = tmp_path / "under-test.sh"
+    path.write_text(script, encoding="utf-8")
+    done = subprocess.run(["bash", str(path)], capture_output=True, text=True, timeout=180, env=_env(machine), cwd="/",
+                          check=False, stdin=subprocess.DEVNULL)
+    tail = [line for line in done.stdout.splitlines() if line.strip()][-3:]
+    assert HEADLINE in tail[0] and COMMAND in tail[1], done.stdout + done.stderr
