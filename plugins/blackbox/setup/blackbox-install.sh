@@ -3719,7 +3719,7 @@ attach_all_agents() {
         if ask_protect_every_agent; then every=true; else every=false; fi
     fi
     if [ "$every" = true ]; then
-        step "Protecting every Hermes profile and OpenClaw workspace, now and later ..."
+        step "Protecting every agent here, now and later (Hermes profiles, OpenClaw workspaces and coding agents like Claude Code) ..."
         # --leave-switched-off: this run is automatic (a saved answer, a variable, or a silence read as yes), so a
         # coding agent the person switched off stays off; their own `blackbox attach --all` protects it again (BB-171).
         if "$HERMES_BIN" blackbox attach --all --auto --leave-switched-off; then

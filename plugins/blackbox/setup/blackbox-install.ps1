@@ -2273,7 +2273,7 @@ function Protect-AllAgents {
         }
     }
     if ($every -eq "true") {
-        Write-Step "Protecting every Hermes profile and OpenClaw workspace, now and later ..."
+        Write-Step "Protecting every agent here, now and later (Hermes profiles, OpenClaw workspaces and coding agents like Claude Code) ..."
         & $HermesBin blackbox attach --all --auto --leave-switched-off
         if ($LASTEXITCODE -eq 0) {
             Write-Ok "Every agent you add later is protected automatically (switch: dashboard Settings -> Agents)"

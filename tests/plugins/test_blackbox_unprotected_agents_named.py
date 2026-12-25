@@ -4,8 +4,10 @@ and in the install's last lines (decided with LES-067 / KI-429, 1.10.0 release r
 An install with no terminal (the one-liner with stdin closed) protects no other agent without a yes: the catalogue rule
 (LES-067) keeps that default off. But it was silent: Claude Code ended up on the machine, available and unprotected, and
 nothing said so. Now ``blackbox status`` and the end of every install say plainly "These agents are NOT protected by
-Blackbox yet: Claude Code", with ``blackbox attach --all --auto``. The words live once
-(``kernel.agent_hosts.not_protected``); an agent the person switched off is their choice and is not named.
+Blackbox yet: Claude Code", with ``blackbox attach --all --auto``, which protects every agent found, coding agents
+included, before it returns (BB-171): the command printed is run here as printed and hooks the agent it named. The
+words live once (``kernel.agent_hosts.not_protected``); an agent the person switched off is their choice and is not
+named.
 """
 
 from __future__ import annotations
@@ -21,7 +23,7 @@ from plugins.blackbox.kernel import agent_hosts
 REPO = Path(__file__).resolve().parents[2]
 TEXT = (REPO / "scripts" / "blackbox-install.sh").read_text(encoding="utf-8")
 HEADLINE = "These agents are NOT protected by Blackbox yet: Claude Code."
-COMMAND = "blackbox attach --all --auto"
+COMMAND = "Protect every agent, now and later:  blackbox attach --all --auto"
 ENTRY = "import sys; sys.argv[0] = 'hermes'; from hermes_cli.main import main; sys.exit(main())"
 
 
@@ -79,7 +81,7 @@ def test_the_full_status_list_ends_with_the_same_words(tmp_path, monkeypatch, ca
     (tmp_path / ".claude").mkdir()
     cli._print_coding_agents()
     out = capsys.readouterr().out
-    assert "Claude Code: available" in out and out.rstrip().splitlines()[-3:] == agent_hosts.not_protected.notice(["Claude Code"])
+    assert "Claude Code: available" in out and out.rstrip().splitlines()[-2:] == agent_hosts.not_protected.notice(["Claude Code"])
 
 
 def test_an_agent_the_person_switched_off_is_their_choice_and_not_named():
@@ -108,5 +110,23 @@ next_steps </dev/null
     path.write_text(script, encoding="utf-8")
     done = subprocess.run(["bash", str(path)], capture_output=True, text=True, timeout=180, env=_env(machine), cwd="/",
                           check=False, stdin=subprocess.DEVNULL)
-    tail = [line for line in done.stdout.splitlines() if line.strip()][-3:]
+    tail = [line for line in done.stdout.splitlines() if line.strip()][-2:]
     assert HEADLINE in tail[0] and COMMAND in tail[1], done.stdout + done.stderr
+
+
+def test_the_printed_command_run_as_printed_protects_the_agent_it_named(tmp_path):
+    """The words name a command; that command, run as printed through the person's hermes, puts Blackbox's hooks in
+    Claude Code before it returns (BB-171), and afterwards nothing is named any more."""
+    machine = _machine(tmp_path)
+    printed = subprocess.run([str(machine["hermes"]), "blackbox", "status", "--unprotected"], capture_output=True,
+                             text=True, timeout=180, env=_env(machine), cwd="/", check=False).stdout
+    command = next(line for line in printed.splitlines() if COMMAND in line).split(":  ", 1)[1].split()
+    assert command[0] == "blackbox", command
+    done = subprocess.run([str(machine["hermes"]), *command], capture_output=True, text=True, timeout=240,
+                          env=_env(machine), cwd="/", check=False, stdin=subprocess.DEVNULL)
+    assert done.returncode == 0, done.stdout + done.stderr
+    settings = (machine["home"] / ".claude" / "settings.json").read_text(encoding="utf-8")
+    assert "blackbox" in settings.lower(), settings
+    after = subprocess.run([str(machine["hermes"]), "blackbox", "status", "--unprotected"], capture_output=True,
+                           text=True, timeout=180, env=_env(machine), cwd="/", check=False)
+    assert "NOT protected" not in after.stdout, after.stdout + after.stderr
