@@ -13,21 +13,31 @@ Three scans:
 1. Retired names, wherever they are written. An old name that no call, namespace, record field or built-in method
    has (``unprotect``, ``freeze_machine``, ``openInSandbox``) fails on any use: an attribute on any receiver, called
    or not, or a string. An old name that is now only a field or a namespace (``waiting``, ``protected``, ``sandbox``)
-   fails on any call. Operation ids (``"approvals.waiting"``: the wire's names, unchanged) and plugin module paths
-   (``engine.instances``) are not calls and are left out.
+   fails on any call. Operation ids written as strings (``"approvals.waiting"``: the wire's names, unchanged) and
+   plugin module paths (``engine.instances``) are left out. A dotted word that is called is always read, since an old
+   call's path is an operation id (``approvals.waiting()`` on a held ``approvals``).
 2. Python, by syntax tree. It follows the SDK objects a file holds: ``bb`` (and, in the plugin's own code, the
-   namespace ``approve(engine)`` is handed), a client from any ``connect()``, and every variable given one or a
-   namespace of one (``approvals = owner.approvals``). Each attribute of one, called or not, and each ``getattr`` of
-   one must be what that object has: a client's names for a client, the namespace's own for a namespace.
+   namespace ``approve(engine)`` is handed), a client from any ``connect()``, every variable given one or a namespace
+   of one (``approvals = owner.approvals``), and every parameter of the file's own functions that a call in the file
+   hands one (``run(owner)``). Each attribute of one, called or not, and each ``getattr`` of one must be what that
+   object has: a client's names for a client, the namespace's own for a namespace. A namespace is never a call
+   (``bb.shields.network.ssh()``).
 3. Scripts and pages, by pattern. A chain off ``bb``, ``api`` or a call's answer (``engine().agents.list()``) must be
-   all namespaces, ending in one of the last namespace's calls (camel-cased).
+   all namespaces, ending in one of the last namespace's calls (camel-cased), never in a namespace
+   (``engine().shields.network.freeze()``).
 
-What these can not tell (LES-207): an old name that is still a call somewhere else (``protect``: File Shield's is now
-``add``, but ``agents.protect`` is real), or a built-in's (``update``), called on a variable whose object the scans do
-not follow (a page's ``shield``). The end-to-end tests run those callers on the FakeEngine:
-``test_blackbox_file_shield_page_v1`` (the File Shield page), ``test_blackbox_dashboard_v1_network_page`` (Network
-Shield's), ``test_blackbox_cli_sdk_commands`` (every CLI command) and ``test_blackbox_sdk_every_call`` / ``_ts`` (every
-call of both clients).
+What these can not tell (LES-207). These old names still exist elsewhere, as a call or a built-in, so they pass the
+retired scan; written on an object the scans do not follow, nothing flags them:
+
+- on a page's own variable (not ``bb`` or ``api``, not a chain off a call's answer): ``shield.protect(path)`` (File
+  Shield's is now ``add``; ``agents.protect`` is real), ``settings.update(...)`` (now ``set``; ``update`` is a
+  built-in's), ``network.freeze()`` (now the namespace ``freeze``; ``Object.freeze`` is a built-in);
+- in Python, a namespace reached through an object's attribute (``self.bb.approvals``), or handed in by a caller in
+  another file.
+
+The end-to-end tests run those callers on the FakeEngine: ``test_blackbox_file_shield_page_v1`` (the File Shield page),
+``test_blackbox_dashboard_v1_network_page`` (Network Shield's), ``test_blackbox_cli_sdk_commands`` (every CLI command)
+and ``test_blackbox_sdk_every_call`` / ``_ts`` (every call of both clients).
 """
 
 from __future__ import annotations
@@ -99,6 +109,12 @@ def script_calls(line: str) -> list[tuple[str, str]]:
 
 
 def _known(holder: str, name: str) -> bool:
+    """Whether *name* is a call of namespace *holder* (or of a client or namespace, for ""): never a namespace it holds
+    (``shields.events(id)`` is a call; ``network.freeze()`` calls a namespace)."""
+    snake = re.sub(r"[A-Z]", lambda upper: "_" + upper.group(0).lower(), name)
+    space = next((each for each in NAMES.by_namespace if camel(each) == holder), "any") if holder else "any"
+    if NAMES.namespace_only(space, snake):
+        return False
     return name in (BY_NAMESPACE_TS[holder] | NAMES.by_namespace.get(holder, frozenset()) if holder else
                     EVERY_TS | NAMES.at("any"))
 
@@ -136,6 +152,10 @@ PLANTED_PYTHON = {
     "a moved call on a held namespace": "owner = bundled_sdk.connect()\nfiles = owner.shields.files\nfiles.protect('~/x')\n",
     "the namespace approve() is handed": "def approve(engine):\n    return engine.waiting()\n",
     "an old name on bb": "def status(bb):\n    bb.settings.update(mode='audit')\n",
+    "a parameter handed a client": "def run(owner):\n    approvals = owner.approvals\n    approvals.waiting()\n\n"
+                                   "run(bundled_sdk.connect())\n",
+    "a namespace called as a call": "def status(bb):\n    bb.shields.network.ssh()\n",
+    "a sub-namespace called": "def status(bb):\n    bb.shields.files.sandbox()\n",
 }
 
 
@@ -162,7 +182,10 @@ def test_the_retired_scan_catches_the_old_file_shield_pages_stale_calls(line):
 
 
 @pytest.mark.parametrize("text", ["getattr(bb, 'freeze_machine')", "x.unfreeze_signed", "await api.waiting();",
-                                  "engine().approvals.waiting()", "registry['waiting']()"])
+                                  "engine().approvals.waiting()", "registry['waiting']()",
+                                  "const approvals = (await engine()).approvals; return approvals.waiting();",
+                                  "const findings = engine().findings; findings.recent({limit: 5});",
+                                  "def run(owner):\n    approvals = owner.approvals\n    approvals.waiting()\n"])
 def test_the_retired_scan_catches_a_retired_name_written_any_way(text):
     assert NAMES.retired_uses(text), text
 
@@ -176,5 +199,8 @@ def test_the_retired_scan_leaves_operation_ids_module_paths_and_fields_alone(tex
 def test_the_script_scan_catches_an_old_name_off_a_client():
     for planted, call in (("V.approvals().then(function (api) { return api.waiting(); });", ("", "waiting")),
                           ("return engine().approvals.waiting();", ("approvals", "waiting")),
-                          ("await bb.shields.network.freezeMachine({});", ("network", "freezeMachine"))):
+                          ("await bb.shields.network.freezeMachine({});", ("network", "freezeMachine")),
+                          ("return engine().shields.network.freeze();", ("network", "freeze")),
+                          ("await bb.shields.network.ssh();", ("network", "ssh")),
+                          ("await bb.shields.files.sandbox();", ("files", "sandbox"))):
         assert call in script_calls(planted) and not _known(*call), planted
