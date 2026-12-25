@@ -103,6 +103,17 @@ const proof = blackbox.proveListener(9700); // TypeScript
 On Linux the proof reads `/proc`. On macOS it asks the lookup Blackbox installs beside its hook runner, run with the
 interpreter Blackbox recorded; with no lookup there it can not tell, and never answers `unchecked`.
 
+The macOS and Linux lookup is a short program. On a busy computer it can take longer than the 2 seconds
+`proveListener` gives it, and the answer is then `could-not-tell`. TypeScript code that runs inside an agent should use
+`proveListenerInTime` instead. It waits up to the time you give it without blocking the event loop, and answers
+`timed-out` when no answer came:
+
+```ts
+const proof = await blackbox.proveListenerInTime(9700, 5000); // TypeScript
+```
+
+`timed-out` says nothing about the listener. Do not go on as if Blackbox were absent: ask again, or refuse the action.
+
 An agent client sends no secret at all. Blackbox works out which agent is
 asking from the connection itself. Agent scope may check actions, read its own findings and ask
 for a permission. It can never change anything, so an agent cannot loosen its own rules.

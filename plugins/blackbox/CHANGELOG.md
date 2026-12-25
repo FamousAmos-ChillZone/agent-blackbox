@@ -217,6 +217,11 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **OpenClaw on a busy computer no longer skips Blackbox.** OpenClaw makes sure it is talking to Blackbox before it
+  takes an answer. When that check took over 2 seconds, OpenClaw went on with only its own checks, so a package the
+  threat graph lists could be installed in Block mode. It now waits, and asks again if the check is stuck. If the check
+  still has no answer, the action is refused in Block mode; in Audit it goes on and a finding says Blackbox did not
+  check it.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but

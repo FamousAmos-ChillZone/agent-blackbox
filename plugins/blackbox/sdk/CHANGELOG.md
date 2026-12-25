@@ -41,6 +41,9 @@ each release.
   - TypeScript: every optional argument is in the one options object (`agents.protect(id, { on })`,
     `protection.set({ stopped })`, `shields.network.freeze.lift({ releaseCode })`, …); `settings.set` takes camelCase
     options (`{ conversationText }`), not the wire record; `acceptOpenPlace` takes `{ path, row }` only.
+- TypeScript: `proveListenerInTime(port, timeoutMs)` proves the listener without blocking the event loop, and answers
+  `timed-out` when the lookup did not answer in time. `proveListener` is unchanged: a lookup over 2 seconds is
+  `could-not-tell` there.
 - On Linux the listener proof (`prove_listener` / `proveListener`) proves the dashboard by its listening sockets'
   kernel marks when its record carries them (`agent-hooks/dashboard.json`, `listeners`: inode and cookie). It is
   proven when every recorded socket is there with its cookie and this user's uid, and the host this program connects to
