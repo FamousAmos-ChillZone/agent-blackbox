@@ -111,12 +111,97 @@ class Quotes:
 
 def literals(text: str, limit: int) -> Iterator[str]:
     """What stands between the quotes of each literal of *text* of 1 to *limit* characters (it may span lines)."""
+    return (body for _quote, body in quoted_literals(text, limit))
+
+
+#: What a JavaScript template's ``${…}`` stands for in its text: a value only known when the code runs.
+TEMPLATE_VALUE = "_"
+
+
+#: The interpreters whose backtick string is a template literal (``${…}`` is code). In Ruby, Perl and PHP a backtick
+#: string runs a shell command, and in any shell string ``${HOME}`` is the shell's own expansion: left as written.
+JS_INTERPRETERS = frozenset({"node", "nodejs", "bun", "deno"})
+
+
+def code_literals(text: str, limit: int, language: str = "") -> Iterator[str]:
+    """Each literal of code *text* (:func:`literals`). In a :data:`JS_INTERPRETERS` *language*, a backtick literal is a
+    template (:func:`template_text`): its text, then the literals of each ``${…}`` part's code."""
+    for quote, body in quoted_literals(text, limit):
+        if language in JS_INTERPRETERS and quote == "`":
+            shown, parts = template_text(body)
+            yield shown
+            for part in parts:
+                yield from literals(part, limit)
+        else:
+            yield body
+
+
+def template_text(body: str) -> tuple[str, list[str]]:
+    """``(text, parts)`` of a JavaScript template literal's *body*: its text with each ``${…}`` it still holds (what a
+    static reading did not write out) as :data:`TEMPLATE_VALUE`, and each part's code. WHY (BB-168): read as text,
+    ``console.log(`it's ${size / 1024} KB`)`` was a shell line whose apostrophe split ``${…}`` and whose ``/`` named the
+    root folder. A ``${`` that does not close leaves *body* as is, with no parts."""
+    text, parts, index = [], [], 0
+    while (start := body.find("${", index)) >= 0:
+        depth, end = 0, start + 1
+        while end < len(body):
+            depth += {"{": 1, "}": -1}.get(body[end], 0)
+            if depth == 0:
+                break
+            end += 1
+        if end >= len(body):
+            return body, []
+        text.append(body[index:start] + TEMPLATE_VALUE)
+        parts.append(body[start + 2:end])
+        index = end + 1
+    return "".join(text) + body[index:], parts
+
+
+def outside_single_quotes(text: str) -> str:
+    """*text* with each single-quoted part (its quotes too) as spaces, the same length: what the shell reads as code. A
+    single quote inside double quotes or after a backslash is a character; one nothing closes quotes the rest (a whole
+    command so written is one the shell refuses; a line cut from a longer one closes it on a later line)."""
+    out, index, double = list(text), 0, False
+    while index < len(text):
+        char = text[index]
+        if char == "\\" and not double:
+            index += 2
+            continue
+        if char == '"':
+            double = not double
+        elif char == "'" and not double:
+            close = text.find("'", index + 1)
+            end = len(text) if close < 0 else close + 1
+            out[index:end] = " " * (end - index)
+            index = end
+            continue
+        index += 1
+    return "".join(out)
+
+
+#: The escapes ``$'…'`` takes for characters that would end or split a line (any other control one as ``\xHH``).
+_ANSI_C_SPELLED = {"\\": "\\\\", "'": "\\'", "\n": "\\n", "\t": "\\t", "\r": "\\r"}
+
+
+def one_line_word(text: str) -> str:
+    """*text* as ONE shell word on ONE line: single-quoted when it holds no control character, else ``$'…'`` with each
+    such character escaped (the command lexer decodes it as bash does). WHY (BB-168): every check reads a command line
+    by line, and a quoted word with a newline in it was cut into fragments whose quote never closed."""
+    if not any(ord(char) < 32 or ord(char) == 127 for char in text):
+        return "'" + text.replace("'", "'\\''") + "'"
+    return "$'" + "".join(_ANSI_C_SPELLED.get(char) or (f"\\x{ord(char):02x}" if ord(char) < 32 or ord(char) == 127 else char)
+                          for char in text) + "'"
+
+
+def quoted_literals(text: str, limit: int) -> Iterator[tuple[str, str]]:
+    """``(quote, body)`` of each literal of *text* (:func:`literals`, with the quote that opened it: a JavaScript
+    template's ``${…}`` is code, a shell string's is the shell's)."""
     quotes, opens = Quotes(text), _QUOTE.search(text)
     while opens:
         start, end = opens.start(), quotes.end_of(opens.start())
         whole = 1 <= quotes.read(start, end) <= limit
         if whole:
-            yield text[start + 1:end]
+            yield text[start], text[start + 1:end]
         opens = _QUOTE.search(text, end + 1 if whole else start + 1)
 
 
@@ -141,4 +226,18 @@ def first_join(text: str, limit: int) -> Optional[Join]:
     return best
 
 
-__all__ = ["Join", "Quotes", "ansi_c_decoded", "ansi_c_end", "first_join", "literals"]
+__all__ = [
+    "JS_INTERPRETERS",
+    "TEMPLATE_VALUE",
+    "Join",
+    "Quotes",
+    "ansi_c_decoded",
+    "ansi_c_end",
+    "code_literals",
+    "first_join",
+    "literals",
+    "one_line_word",
+    "outside_single_quotes",
+    "quoted_literals",
+    "template_text",
+]

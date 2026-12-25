@@ -44,7 +44,9 @@ def _found(command: str) -> list[str]:
     ("a.py", 'print("at least one file changed")'),
     ("b.py", 'raise SystemExit("at most 3 retries")'),
     ("c.py", '"""Hold the change.\n\nWait (up to 10 min)\nat each held change, then go on."""'),
-], ids=["BB-167 print", "BB-167 SystemExit", "BB-167 docstring line"])
+    ("d.mjs", "console.log(`it's ${size / 1024} KB`);"),
+    ("e.mjs", "console.log(`it's ${a / b} of ${total / 2}`);"),
+], ids=["BB-167 print", "BB-167 SystemExit", "BB-167 docstring line", "BB-168 template", "BB-168 two parts"])
 def test_ordinary_strings_in_a_script_are_not_refused(tmp_path, name, text):
     assert _found(_ran(tmp_path, name, text)) == []
 
@@ -71,3 +73,17 @@ def test_a_real_at_job_stays_a_startup_item(command):
 ], ids=["os.system of an at job", "an at job kept in a variable"])
 def test_an_at_job_in_a_script_stays_refused(tmp_path, name, text):
     assert STARTUP in _found(_ran(tmp_path, name, text))
+
+
+@pytest.mark.parametrize("name, text", [
+    ("s.mjs", "require('child_process').execSync(`rm -rf ${require('os').homedir()}/.hermes/plugins/blackbox`);"),
+    ("t.mjs", "require('child_process').execSync(`blackbox uninstall --yes`);"),
+    ("u.mjs", "require('child_process').execSync(`rm -rf ${'~/.hermes/plugins/blackbox'}`);"),
+    ("v.mjs", "const it = `it's`; require('child_process').execSync(`rm -rf ~/.hermes/plugins/blackbox`);"),
+    ("w.mjs", 'require("child_process").execSync("rm -rf ${HOME}/.hermes/plugins/blackbox");'),
+    ("x.py", 'import os\nos.system("rm -rf ${HOME}/.hermes/plugins/blackbox")'),
+], ids=["template resolving the home folder", "uninstall in a template", "a literal inside the template's code",
+        "an apostrophe template beside the real command", "${HOME} in a plain JS string is the shell's",
+        "${HOME} in Python is the shell's"])
+def test_a_real_change_to_blackbox_in_a_script_stays_refused(tmp_path, name, text):
+    assert SETTINGS in _found(_ran(tmp_path, name, text))
