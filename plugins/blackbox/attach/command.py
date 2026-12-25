@@ -228,7 +228,8 @@ def _print_attach_report(report: dict[str, Any], *, dry_run: bool) -> int:
         print(f"\nDry run: Blackbox would watch {count} agent(s). Nothing was written.")
     else:
         print(f"\nBlackbox is watching {count} agent(s). Restart any running agent to activate.")
-    failed = any(row.get("error") for group in ("hermes", "openclaw") for row in report.get(group, []))
+    failed = any(row.get("error") or (row.get("ok") is False and not dry_run)
+                 for group in ("hermes", "openclaw") for row in report.get(group, []))
     return 1 if failed or report.get("unknown") else 0
 
 
@@ -281,6 +282,9 @@ def print_hermes_attach_row(row: dict[str, Any], prefix: str) -> None:
 def print_openclaw_attach_row(row: dict[str, Any], prefix: str) -> None:
     if row.get("error"):
         print(f"  ! {row['target']} (openclaw): {row['error']}")
+        return
+    if row.get("ok") is False:   # switched on in its config, with no plugin to load (BB-215)
+        print(f"  ! {row['target']} (openclaw): NOT protected — {row.get('note') or 'OpenClaw does not load Blackbox'}")
         return
     if row.get("already"):
         print(f"  - {row['target']} (openclaw): already protected")

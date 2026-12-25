@@ -14,7 +14,8 @@ target. Callers use this surface:
 * :func:`discovered_target` — the discovered agent folder a caller-named target is, or None (a
   route acts only on agents this machine has).
 * :func:`automatic_targets` — which targets an automatic sweep may attach (``auto_attach`` off by
-  default: none new); :func:`is_attached` — whether a target has Blackbox switched on now.
+  default: none new); :func:`is_attached` — whether a target has Blackbox switched on now;
+  :func:`is_loaded` — whether it also has a plugin to load (what a person is told).
 * :func:`attach_named` — attach exactly the targets the operator named (``blackbox attach <home>``).
 * :func:`protect_automatically` — the sweep's attach step (remembers what it protected by itself);
   :func:`coverage` — the switch, the unprotected agents and those recent protections;
@@ -42,7 +43,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from .coverage import agent_label, coverage, protect_all, protect_automatically
+from .coverage import agent_label, coverage, is_loaded, protect_all, protect_automatically
 from .command import CodingAgents, add_attach_parsers, cmd_attach, cmd_detach, print_hermes_attach_row, print_openclaw_attach_row
 from .hermes_homes import (
     attach_hermes,
@@ -99,6 +100,7 @@ __all__ = [
     "found_agent",
     "is_attached",
     "is_declined",
+    "is_loaded",
     "is_managed_blackbox_chat_profile",
     "is_protected",
     "one_discovery",
