@@ -284,6 +284,12 @@ confirmed with your system password instead.
 - **Words in a script are not read as commands.** A script that prints "at least one file changed", or
   a JavaScript template such as `${size / 1024} KB`, was refused as a scheduled job or as a change to
   Blackbox's settings. Real commands inside a script are still caught.
+- **A notification says what really happened.** When the sandbox refused one access by a program an
+  agent started, the notification said "Blackbox stopped Claude Code" although the agent went on. It now
+  says that one access was refused, to what, and that the agent itself was not stopped. A prompt that
+  names something you protect is now said as that, not as an action that was "flagged, not stopped".
+- **Blackbox's own hook no longer adds refusals to the record.** Run inside the sandbox, it tried to save
+  Python's cache in a folder the sandbox keeps closed, and each try was recorded as a refusal.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
 

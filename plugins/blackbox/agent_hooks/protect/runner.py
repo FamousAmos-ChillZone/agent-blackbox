@@ -54,6 +54,12 @@ if __package__:
     from .tool_shapes import READ_MANY_NAMES, cline_tool, edit_shape, first as _first, many_read, parsed_json, patch_text, plain_body
 else:   # run with -I (isolated): its own folder is put first by hand, never PYTHONPATH or the user site
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    try:   # WHY (BB-226): inside the sandbox this folder is closed, so each hook's try to write Python's cache was one more refusal
+        (Path(__file__).resolve().parent.parent / "sandbox" / "canary").open("rb").close()
+    except PermissionError:   # only whether to keep a cache: the proof of being inside is :func:`_inside_sandbox`'s
+        sys.dont_write_bytecode = True
+    except OSError:
+        pass   # no canary: the sandbox was never set up
     from answers import allow_output, deny_output, note_output, post_output, prompt_output
     from judge_here import BLOCKING_EVENTS, NOT_READ, TIMEOUT_SECONDS, Verdict, answer_in_time, ask, keep, payload_limit_bytes
     from identity import AGENT_TURN_MARKS, MODEL_EVENTS, identity, inside_sandbox, protection_stopped, transcript_model, workspace

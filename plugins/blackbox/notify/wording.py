@@ -55,6 +55,17 @@ GRAPH_UNAVAILABLE = "threat-graph-unavailable"
 PROTECTED_BY_DEFAULT = "default"
 
 
+#: A sandbox refusal of one access outside the person's own items (``shields.files.protect.sandbox_refusal_hit``):
+#: ``files:sandbox-<what was refused>``.
+SANDBOX_ACCESS = "files:sandbox-"
+#: What such a refusal was of, by the sandbox's own label; any other label is said as the plain access it is.
+SANDBOX_ACCESS_WORDS = {"protected": "something Blackbox keeps closed to agents", "keychain": "the keychain", "internet": "the internet",
+                        "docker": "Docker", "clipboard": "the clipboard", "screen": "the screen", "camera-mic": "the camera or microphone",
+                        "local-ports": "a service on this computer"}
+#: A prompt that names an item the person protects (``shields.files.protect.MENTION_ID``).
+MENTION_ID = "files:protected-mention"
+
+
 def _kind(row: Mapping[str, Any]) -> str:
     """The finding's own kind: its ``matched``, else the last part of its identifier (``blackbox:package-unchecked``).
     WHY both: the audit keeps no ``matched`` (BB-160 seen again on the final round: every stored row fell through to
@@ -143,6 +154,22 @@ def _about_the_agent(identifier: str, key: str, name: str, subject: str, project
                   **common)
 
 
+def _refused_access(identifier: str, key: str, row: Mapping[str, Any], common: dict[str, Any]) -> Notice:
+    """What the sandbox refused a program the agent started: one access, or the count it held back. WHY its own words
+    (BB-226): the kernel refused that access only, and "Blackbox stopped Claude Code" was said of work that finished."""
+    label, fields = identifier[len(SANDBOX_ACCESS):], row.get("fields") or {}
+    what = SANDBOX_ACCESS_WORDS.get(label, "something outside what the sandbox allows")
+    held = str(fields.get("held_back") or "")
+    unnamed = " The system did not say which file." if label == "protected" and not held and not fields.get("path") else ""
+    name, known = common["agent_name"], common["agent"] != SANDBOX_RECORDER
+    who = f"a program {name} started" if known else name
+    went_on = f"{name} itself was not stopped." if known else "The program itself was not stopped."
+    return Notice(id=key, kind="refused-access", level="warning",
+                  title=("Accesses" if held else "One access") + f" by {name} " + ("were" if held else "was") + " refused",
+                  body=f"Blackbox's sandbox refused {who}{_where(common['project'])} {held or 'one'} access{'es' if held else ''} to "
+                       f"{what}.{unnamed} {went_on}", **common)
+
+
 def finding(row: Mapping[str, Any]) -> Optional[Notice]:
     """The notice for one audit finding row (``audit.read_findings``); None for a row with no identifier."""
     identifier = str(row.get("identifier") or "")
@@ -161,6 +188,13 @@ def finding(row: Mapping[str, Any]) -> Optional[Notice]:
     key = f"finding:{identifier}:{ts:.6f}:{row.get('tool_call_id') or ''}"
     if identifier in (ROOT_ID, UNGUARDED_ID, ELEVATION_ID):
         return _about_the_agent(identifier, key, name, subject, project, row, common)
+    if identifier.startswith(SANDBOX_ACCESS):
+        return _refused_access(identifier, key, row, common)
+    if identifier == MENTION_ID and not stopped:
+        # The PROMPT, not an action (BB-227: it read "Flagged, not stopped" beside the refusal of the read itself).
+        return Notice(id=key, kind="protected-mention", level="warning", title=f"A prompt to {name} names something you protect",
+                      body=f"A prompt{_where(project)} names an item you protect. The prompt itself opened nothing. "
+                           "File Shield refuses an agent that reaches for the item, and tells you when it does.", **common)
     what = WHAT.get(str(row.get("category") or ""), "did something Blackbox watches for")
     why = WHY.get(str(row.get("source") or ""), "a Blackbox rule covers it")
     what, why = _reason(row, what, why)
