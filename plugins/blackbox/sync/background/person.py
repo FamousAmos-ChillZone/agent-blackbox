@@ -7,7 +7,8 @@ Usage (the CLI's ``sync`` handler)::
 
 When an engine answers (the bundled SDK client's owner connection), the command asks ``threats.sync`` and follows the
 job: one sync at a time (R2), shown by the dashboard as the job it is. It returns 0 when the job is done; when it
-failed, 2 with ``--require-rules`` (as installers read it) else 1.
+failed, or the first download is still arriving (said as "not finished"), 2 with ``--require-rules`` (as installers
+read it) else 1.
 
 The WORKER always syncs in this process: the engine's child is told by the ``--worker`` flag the engine passes
 (``argv.network_sync_argv``), and — so an engine still running older code during an upgrade, whose child has no flag,
@@ -73,9 +74,20 @@ def _through_engine(args: argparse.Namespace) -> Optional[int]:
     if job.state == "done":
         print("Blackbox sync: done.")
         return 0
+    if job.state == "failed" and _first_download_arriving():
+        print("Blackbox sync: not finished. The verified graph's first download is still arriving; "
+              "`blackbox status` shows how it goes.")
+        return 2 if getattr(args, "require_rules", False) else 1
     print(f"Blackbox sync: {'still running in the engine' if job.state == 'running' else 'failed'}"
           f"{f' ({job.error_code})' if job.error_code else ''}; `blackbox status` shows how it goes.")
     return 2 if getattr(args, "require_rules", False) else 1
+
+
+def _first_download_arriving() -> bool:
+    """Whether this machine's verified graph is still on its first download (the engine shares this home)."""
+    from ... import ruleset
+    from ...kernel.config import load_blackbox_config
+    return ruleset.live.first_load.still_loading(load_blackbox_config().context_graph_id)
 
 
 def _followed(bb: Any, job: Any, *, deadline: float) -> Any:

@@ -230,7 +230,9 @@ confirmed with your system password instead.
   the threat-graph node's one-hour job limit is picked up again at once instead of backing off every
   hour, and its failures are counted in the sync record. `threats.status` says syncing, not synced,
   while that first download is still arriving, and it counts as done only once its completion is
-  recorded.
+  recorded. A sync that had nothing it could do (the graph's store was busy) no longer counts as a
+  finished one, which had stopped the download part-way: the next sync goes on with it,
+  `blackbox sync --wait` says "not finished", and a lookup says it could not tell, not "not listed".
 - **OpenClaw keeps its own plugin settings.** Attaching never creates a plugin allow-list in
   OpenClaw's config: Blackbox is added only to a list you already have. Detaching removes a list that
   is left empty.

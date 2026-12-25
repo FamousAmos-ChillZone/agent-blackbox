@@ -117,16 +117,63 @@ def write(status: str, **details: Unpack[SyncDetails]) -> dict[str, Any]:
     return state
 
 
+def coverage_of(record: dict[str, Any]) -> SyncDetails:
+    """How many assets *record*'s job committed of how many, where it says both; else nothing. A managed sync carries
+    it into its own ``running`` record: the rule that starts a job reads "the last job committed N of M" from there."""
+    assets, committed = record.get("assets"), record.get("committed")
+    return {"assets": assets, "committed": committed} if isinstance(assets, int) and isinstance(committed, int) else {}
+
+
+#: The phase of the record a managed sync writes before its route runs: still there after, the route recorded nothing.
+PREPARING_PHASE = "preparing-managed-sync"
+
+
+def settle(context_graph_id: str, *, before: dict[str, Any], exit_code: int) -> None:
+    """Close a managed sync's record once its route returned *exit_code*; *before* is the graph's record from before
+    that sync wrote ``running`` over it.
+
+    A route that recorded how it ended keeps its word. One that recorded nothing started no transfer (none was
+    needed, the store was busy, a back-off): *before* is put back as it was, ``partial`` when there was none. One
+    that stopped mid-way without saying how is ``failed``, or ``partial`` when it exited 0. WHY never ``done``: an
+    exit code proves no download, and read as one it ended a first download at 164 of 2,815 assets, after which
+    nothing fetched the rest (BB-190, LES-159)."""
+    record = read_for_graph(context_graph_id)
+    status = str(record.get("status") or "")
+    if status in ("", "running") and record.get("phase") in (None, PREPARING_PHASE):
+        if before.get("status") not in (None, "running"):
+            atomic_write(_path(), json.dumps(before, sort_keys=True))
+        else:
+            write("partial", context_graph_id=context_graph_id, phase="no-transfer-started")
+        return
+    if status in ("", "running"):
+        status = "failed" if exit_code else "partial"
+    details = {key: value for key, value in record.items() if key not in ("status", "started_at", "updated_at", "pid")}
+    if status == "failed" and not details.get("error"):
+        details["error"] = "required threat graph sync did not complete"
+    write(status, **details)
+
+
+#: The phase of the catch-up route's own finished record. That route has no asset counts: it writes ``done`` only
+#: once the node's catch-up job said done and verified rules are here (``command._CatchupSync``).
+CATCHUP_COMPLETE_PHASE = "complete"
+
+
 def note_completion(record: dict[str, Any]) -> None:
     """Record a finished, complete download of *record*'s graph for the lookups' first-load rule
-    (``ruleset.live.first_load.mark_completed``): a ``done`` record whose counts, where it has them, are complete.
-    :func:`write` calls it on every write; the sync meter on its beat, for a sync that finished before completions
-    were recorded (review of BB-PENDING-702925: "done" is positive, LES-159)."""
+    (``ruleset.live.first_load.mark_completed``): a ``done`` record that PROVES it, by its counts (every asset
+    committed, and at least one) or, with no counts, by being the catch-up route's own finished record. An absent
+    count is could-not-tell, never complete (BB-190: builds up to 1.10.0's candidates wrote ``done`` for a sync that
+    did nothing). :func:`write` calls it on every write; the sync meter on its beat, for a sync that finished before
+    completions were recorded (review of BB-PENDING-702925: "done" is positive, LES-159)."""
     assets, committed, finished = record.get("assets"), record.get("committed"), finished_at(record)
     if record.get("status") != "done" or not isinstance(finished, (int, float)) or not record.get("context_graph_id"):
         return
-    if isinstance(assets, int) and isinstance(committed, int) and committed < assets:
-        return   # a done record that still lacks assets is no completed download
+    if assets is None and committed is None:
+        proven = record.get("phase") == CATCHUP_COMPLETE_PHASE
+    else:
+        proven = isinstance(assets, int) and isinstance(committed, int) and 0 < assets <= committed
+    if not proven:
+        return
     from .. import ruleset   # lazy: the ruleset package imports nothing of sync's, and this module loads early
     ruleset.live.first_load.mark_completed(str(record["context_graph_id"]), finished_at=float(finished),
                                            held=committed if isinstance(committed, int) else 0)

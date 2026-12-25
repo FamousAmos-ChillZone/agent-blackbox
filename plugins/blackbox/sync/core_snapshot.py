@@ -251,7 +251,7 @@ def _observe(job, payload, progress, args):
         # Retry only local reads within the original observation deadline. The
         # owned network job remains complete; never start another transfer.
         return None
-    progress.record("complete" if complete else "partial", "snapshot-coverage-checked", result=result)
+    progress.record("done" if complete else "partial", "snapshot-coverage-checked", result=result)   # the word every reader takes for finished
     if complete:
         state.note_snapshot_job()
     print(f"Snapshot coverage: {result['committed']}/{result['assets']} assets; "
@@ -380,9 +380,11 @@ def run(client, cfg, args):
                                                           else "The owned DKG job may still be running"))
         return 2
     except _NotStarted as why:
-        # The record of the last job stays as it was: health keeps saying how that one ended.
-        print(f"No DKG snapshot job started: {why}.")
+        print(f"No DKG snapshot job started: {why}.")   # nothing recorded: the last job's record stays (state.settle)
         ruleset.refresh_if_due(cfg)   # BB-PENDING-6688ab: the dashboard waits for the rules' next refresh
+        if getattr(args, "wait", False) and ruleset.live.first_load.still_loading(cfg.context_graph_id):
+            print("The verified graph's first download is not complete yet.")
+            return 2   # never success to who waited (BB-190)
         return 0
     except _RulesNotReady as why:
         return _rules_not_ready(progress, args, why)

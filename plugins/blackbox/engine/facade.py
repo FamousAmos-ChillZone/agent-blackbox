@@ -209,20 +209,25 @@ class Engine(FilePage):
 
     def start_sync(self) -> models.Job:
         """Bring the local graph up to date (``sync.run_once``) as a job. When another caller's sync runs, the job
-        watches that one until it ends."""
+        watches that one until it ends. A job that ends while the first download is still arriving is not ``done``
+        but ``graph_unavailable``, as a lookup answers then (BB-190, LES-159)."""
         from .. import ruleset, sync
         from ..kernel.config import load_blackbox_config
 
         def work() -> Optional[str]:
             self.jobs.report(None, "bringing the local threat graph up to date")
-            result = sync.run_once(load_blackbox_config, ruleset)
+            cfg = load_blackbox_config()
+            result = sync.run_once(lambda: cfg, ruleset)
             if result.get("busy"):
                 self.jobs.report(None, "another sync is running; waiting for it to end")
                 deadline, pause = time.monotonic() + SYNC_WATCH_SECONDS, threading.Event()
                 while sync.background.LOCK.locked() and time.monotonic() < deadline:
                     pause.wait(SYNC_WATCH_STEP_SECONDS)
-                return None if not sync.background.LOCK.locked() else "engine_unavailable"
-            return None if result.get("ok") else "graph_unavailable"
+                if sync.background.LOCK.locked():
+                    return "engine_unavailable"
+            elif not result.get("ok"):
+                return "graph_unavailable"
+            return "graph_unavailable" if ruleset.live.first_load.still_loading(cfg.context_graph_id) else None
         return self.jobs.start("threats.sync", work, one_at_a_time=True)
 
     def agents(self) -> tuple[models.Agent, ...]:

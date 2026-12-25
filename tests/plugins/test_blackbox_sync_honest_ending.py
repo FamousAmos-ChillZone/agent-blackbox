@@ -1,0 +1,204 @@
+"""A sync that did nothing is never recorded, or told, as a finished one (BB-190, LES-159).
+
+A fresh 4 GB Linux machine held 164 of about 2,800 verified assets when the node restarted. The next sync started no
+snapshot job (the store was busy) and returned 0; the managed sync had already written "running" over the last job's
+record, read that 0 as "done", and "done" ended the first download. From then on no sync asked the node for the rest,
+``sync --wait`` said "done" in seconds, and a lookup of a value whose record had not arrived said "not listed".
+
+Contracts, through the real managed sync, snapshot route, sync record, first-load note and v1 route:
+- a sync that starts no job leaves the last job's record as it was, and ends no first download;
+- waited for while the first download is unfinished, it does not exit 0, nor does the engine's job read ``done``;
+- the lookup says could-not-tell until the download is proven complete, and the next sync asks the node again;
+- a snapshot job that covered every asset IS the proof: ``done``, synced, and the first download over.
+Red on 098f2ddaea.
+"""
+
+from __future__ import annotations
+
+import argparse
+from types import SimpleNamespace
+
+import pytest
+from _blackbox_loader import load_blackbox
+from _v1_app import as_agent, build_v1
+
+config = load_blackbox("kernel.config")
+constants = load_blackbox("kernel.constants")
+snapshot_config = load_blackbox("kernel.snapshot_config")
+command = load_blackbox("sync.command")
+core = load_blackbox("sync.core_snapshot")
+managed_node = load_blackbox("sync.managed_node")
+person = load_blackbox("sync.background.person")
+ruleset = load_blackbox("ruleset")
+state = load_blackbox("sync.state")
+sync = load_blackbox("sync")
+first_load = ruleset.live.first_load
+lookup = load_blackbox("ruleset.live.lookup")
+
+GRAPH = constants.DEFAULT_CONTEXT_GRAPH_ID
+ASSETS = 2_815
+BUSY = "a read took 4.0 s"
+
+
+class _Node:
+    """The node's snapshot-job route: idle until a job is asked for, which then covers every asset at once."""
+
+    def __init__(self):
+        self.asked, self.job = 0, {"state": "idle"}
+
+    def request(self, method, _path, body=None, timeout=15):
+        if method == "POST":
+            self.asked += 1
+            self.job = {"id": "job-1", "state": "complete", "request": body,
+                        "result": {"mode": body["mode"], "current": True, "completeAsOfSnapshot": True,
+                                   "assets": ASSETS, "committed": ASSETS}}
+        return self.job
+
+
+@pytest.fixture
+def machine(tmp_path, monkeypatch):
+    """A managed install mid first download: 164 assets held, the last job cut off, the store busy."""
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    (tmp_path / "bb").mkdir()
+    (tmp_path / "node").mkdir()
+    (tmp_path / "dkg").write_text("", encoding="utf-8")
+    cfg = config.BlackboxConfig(
+        context_graph_id=GRAPH, graph_peer_id=constants.DEFAULT_GRAPH_PEER_ID, detection_backend="dkg",
+        dkg_home=str(tmp_path / "node"), dkg_bin=str(tmp_path / "dkg"),
+        snapshot_sync=snapshot_config.SnapshotSyncConfig("1", ("configured-core",), "core-cache"))
+    node = _Node()
+    scope = SimpleNamespace(ready=True, listing_problem="", store_url="", changed_assets=frozenset(),
+                            assertion_graphs=frozenset({"urn:a"}), asset_facts={})
+    monkeypatch.setattr(command, "load_blackbox_config", lambda: cfg)
+    monkeypatch.setattr(core, "load_blackbox_config", lambda: cfg)
+    monkeypatch.setattr(command.direct_preflight, "valid", lambda _cfg: True)
+    monkeypatch.setattr(managed_node, "_set_persisted_dkg_sync_state", lambda _cfg: False)
+    monkeypatch.setattr(managed_node, "_managed_dkg_sync_mode_matches", lambda *_a: True)
+    monkeypatch.setattr(core, "SnapshotSyncClient", lambda _cfg: node)
+    monkeypatch.setattr(core, "_store_busy", lambda _cfg, _scope: BUSY)
+    monkeypatch.setattr(core.ruleset, "peek", lambda _cfg=None: SimpleNamespace(verified_scope=scope, counts=dict,
+                                                                                source_count=lambda _s: 0, community={}))
+    monkeypatch.setattr(core.ruleset, "refresh_if_due", lambda _cfg: None)
+    monkeypatch.setattr(core.ruleset, "ready_sample", lambda *_a, **_k: 3)
+    monkeypatch.setattr(core.ruleset, "refresh_direct_community", lambda _cfg: None)
+    first_load.mark_fresh(GRAPH)
+    state.write("failed", context_graph_id=GRAPH, phase="snapshot-recovery-unavailable", assets=ASSETS, committed=164,
+                error="SNAPSHOT_RECOVERY_FAILED: Snapshot recovery incomplete: 164/2815 committed")
+    return SimpleNamespace(cfg=cfg, node=node, monkeypatch=monkeypatch, tmp=tmp_path)
+
+
+def _sync(**given) -> int:
+    return command.cmd_sync(argparse.Namespace(**{"wait": True, "timeout": 5, "require_rules": True, **given}))
+
+
+def _lookup_outcome(monkeypatch) -> str:
+    """What ``blackbox lookup`` and v1's threats.lookup read, for a value the store holds no row for."""
+    rules = ruleset.Ruleset(context_graph_id=GRAPH)
+    clean = lookup.LookupAnswer({}, lookup.CLEAN)
+    monkeypatch.setattr(ruleset.Ruleset, "live_lookup", lambda self: SimpleNamespace(
+        iocs=lambda _i: clean, packages=lambda _p: clean, dependencies=lambda _c: clean))
+    monkeypatch.setattr(ruleset, "get", lambda config=None: rules)
+    return ruleset.lookup_value("npm:not-arrived-yet@1.0.0").outcome
+
+
+def test_a_sync_that_started_no_job_keeps_the_last_record_and_ends_no_first_download(machine):
+    before = state.read_for_graph(GRAPH)
+    assert _sync() != 0, "a waited sync said success with 164 of 2,815 assets here"
+    assert machine.node.asked == 0
+    assert state.read_for_graph(GRAPH) == before, "the last job's record was replaced by one that says nothing"
+    assert first_load.still_loading(GRAPH), "a sync that fetched nothing ended the first download"
+    assert _lookup_outcome(machine.monkeypatch) == ruleset.live.COULD_NOT_TELL
+
+
+def test_the_next_sync_asks_the_node_again_and_its_covered_job_is_the_completion(machine):
+    """The stall itself: after one busy sync no later one asked the node for the 2,651 missing assets."""
+    _sync()
+    machine.monkeypatch.setattr(core, "_store_busy", lambda _cfg, _scope: "")
+    machine.monkeypatch.setattr(core.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    assert _sync() == 0 and machine.node.asked == 1, "the node was never asked for the rest"
+    assert not first_load.still_loading(GRAPH)
+    assert sync.threat_status(machine.cfg, core.ruleset).state == "synced", "a proven complete sync does not read synced"
+    assert _lookup_outcome(machine.monkeypatch) == ruleset.live.CLEAN
+
+
+def test_a_first_sync_that_started_no_job_is_unfinished_not_done(machine):
+    (machine.tmp / "bb" / "authoritative-sync.json").unlink()
+    _sync()
+    assert state.read_for_graph(GRAPH)["status"] == "partial"
+    assert first_load.still_loading(GRAPH)
+
+
+def test_on_a_whole_graph_a_sync_with_nothing_to_do_still_succeeds_and_keeps_when_it_last_finished(machine):
+    state.write("done", context_graph_id=GRAPH, phase="snapshot-coverage-checked", assets=ASSETS, committed=ASSETS)
+    before = state.read_for_graph(GRAPH)
+    assert not first_load.still_loading(GRAPH)
+    assert _sync() == 0
+    assert state.read_for_graph(GRAPH) == before
+
+
+def test_assets_the_last_job_left_are_still_a_reason_for_the_next_job(machine):
+    """The managed sync's own "running" record must not hide "the last job committed N of M" from the job rule."""
+    first_load.note(GRAPH, pending=0, held=ASSETS)
+    machine.monkeypatch.setattr(core, "_store_busy", lambda _cfg, _scope: "")
+    machine.monkeypatch.setattr(core.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    _sync()
+    assert machine.node.asked == 1
+
+
+@pytest.mark.parametrize("record", [{}, {"phase": "preparing-managed-sync"}, {"assets": ASSETS}, {"committed": 164},
+                                    {"assets": 0, "committed": 0}, {"assets": ASSETS, "committed": 164}])
+def test_a_done_record_that_proves_no_coverage_ends_no_first_download(machine, record):
+    """An absent count is could-not-tell, never complete; older builds wrote such "done" records."""
+    state.write("done", context_graph_id=GRAPH, **record)
+    assert first_load.still_loading(GRAPH)
+
+
+@pytest.fixture
+def v1(tmp_path, monkeypatch):
+    return build_v1(tmp_path, monkeypatch)
+
+
+@pytest.mark.parametrize("ran", [{"ok": True, "busy": False}, {"ok": True, "busy": True}])
+def test_the_engines_sync_job_is_not_done_while_the_first_download_is_arriving(v1, monkeypatch, ran):
+    """``sync --wait`` follows this job, and its "done" is what the person was told after 10 seconds."""
+    cfg = v1.app.state.wiring.config()
+    graph = cfg.context_graph_id
+    front = load_blackbox("engine.facade")
+    monkeypatch.setattr(sync, "run_once", lambda *_a, **_k: dict(ran))
+    monkeypatch.setattr(front, "SYNC_WATCH_STEP_SECONDS", 0.0)
+
+    def work(kind, job, **_kw):
+        return job()
+    book = SimpleNamespace(start=work, report=lambda *_a: None)
+    engine = SimpleNamespace(jobs=book)
+    monkeypatch.setattr(load_blackbox("kernel.config"), "load_blackbox_config", lambda *a, **k: cfg)
+    first_load.note(graph, pending=2_651, held=164)
+    assert front.Engine.start_sync(engine) == "graph_unavailable"
+    first_load.note(graph, pending=0, held=ASSETS)
+    assert front.Engine.start_sync(engine) is None
+
+
+def test_v1s_lookup_says_could_not_tell_after_a_sync_that_did_nothing(v1, monkeypatch):
+    """Both SDKs' ``threats.lookup`` read this route: 503 graph_unavailable, never found=false."""
+    graph = v1.app.state.wiring.config().context_graph_id
+    first_load.note(graph, pending=2_651, held=164)
+    state.write("done", context_graph_id=graph, phase="preparing-managed-sync")   # what the managed sync wrote
+    rules = ruleset.Ruleset(context_graph_id=graph)
+    clean = lookup.LookupAnswer({}, lookup.CLEAN)
+    monkeypatch.setattr(ruleset.Ruleset, "live_lookup", lambda self: SimpleNamespace(dependencies=lambda _c: clean))
+    monkeypatch.setattr(ruleset, "get", lambda config=None: rules)
+    as_agent(v1)
+    answer = v1.client.get("/api/v1/threats/lookup", params={"value": "npm:not-arrived-yet@1.0.0"})
+    assert answer.status_code == 503 and "could not tell" in answer.text, answer.text
+
+
+def test_the_person_is_told_the_first_download_is_still_arriving(machine, monkeypatch, capsys):
+    monkeypatch.setattr(person, "_engine_is_an_ancestor", lambda: False)
+    sdk = load_blackbox("kernel.bundled_sdk")
+    job = SimpleNamespace(id="job_1", state="failed", error_code="graph_unavailable")
+    monkeypatch.setattr(sdk, "connect", lambda **_: SimpleNamespace(running=True, scope="owner",
+                                                                    threats=SimpleNamespace(sync=lambda: job)))
+    monkeypatch.setattr(load_blackbox("kernel.config"), "load_blackbox_config", lambda *a, **k: machine.cfg)
+    assert person.person_sync(argparse.Namespace(wait=True, timeout=5, require_rules=False)) == 1
+    said = capsys.readouterr().out
+    assert "not finished" in said and "first" in said and "failed" not in said and "done" not in said
