@@ -28,6 +28,8 @@ ELEVATION_ID = "agent:elevation-request"
 ROOT_ID = "agent:running-as-root"
 #: An agent run with no Blackbox session (``agent_hooks.unguarded.UNGUARDED_ID``; notify does not import agent_hooks).
 UNGUARDED_ID = "agent:unguarded-run"
+#: The owner key used by a program Blackbox could not place (``dashboard.v1_routes.scope.record_unplaced``): refused.
+OWNER_KEY_UNPLACED_ID = "blackbox-owner-key-from-unplaced-process"
 #: What a finding of each category is, in the person's words.
 WHAT = {
     "injection": "met a prompt-injection attempt", "escalation": "tried a dangerous command",
@@ -129,7 +131,7 @@ def ask(waiting: Any, now: float = 0.0) -> Notice:
 def _about_the_agent(identifier: str, key: str, name: str, subject: str, project: str, row: Mapping[str, Any],
                      common: dict[str, Any]) -> Notice:
     """The notice of a finding about the agent itself: a program it runs as root, a run Blackbox
-    does not see, a request for root."""
+    does not see, a request for root, the owner key from a program no one could place."""
     if identifier == ROOT_ID:
         return Notice(id=key, kind="running-as-root", level="critical", title=f"{name} is running a program as root",
                       body=f"A program {name} started{_where(project)} is running with administrator (root) rights. "
@@ -138,6 +140,10 @@ def _about_the_agent(identifier: str, key: str, name: str, subject: str, project
         return Notice(id=key, kind="unguarded-run", level="critical", title=f"{name} is running without Blackbox{_where(project)}",
                       body=f"Blackbox sees none of what this {name} session does: "
                            f"{str(row.get('evidence') or 'it sent no hook event')[:300]}. Open Blackbox to see it.", **common)
+    if identifier == OWNER_KEY_UNPLACED_ID:
+        return Notice(id=key, kind="owner-key-unplaced", level="warning", title=f"Blackbox refused {name}",
+                      body="A program used Blackbox's owner key, and Blackbox could not read which program started it, so it did "
+                           "not accept the key. Open Blackbox to see what to do if the program is yours.", **common)
     return Notice(id=key, kind="elevation-request", level="warning", title=f"{name} asked for administrator rights",
                   body=f"{subject}{_where(project)} ran a command that asks for root (sudo). Blackbox let it run and recorded it.",
                   **common)
@@ -159,7 +165,7 @@ def finding(row: Mapping[str, Any]) -> Optional[Notice]:
     detail = " — ".join(part for part in (str(row.get("title") or ""), str(row.get("evidence") or "")) if part)[:400]
     common = dict(ts=ts, category="security", agent=agent, agent_name=name, instance=instance, project=project, detail=detail)
     key = f"finding:{identifier}:{ts:.6f}:{row.get('tool_call_id') or ''}"
-    if identifier in (ROOT_ID, UNGUARDED_ID, ELEVATION_ID):
+    if identifier in (ROOT_ID, UNGUARDED_ID, ELEVATION_ID, OWNER_KEY_UNPLACED_ID):
         return _about_the_agent(identifier, key, name, subject, project, row, common)
     what = WHAT.get(str(row.get("category") or ""), "did something Blackbox watches for")
     why = WHY.get(str(row.get("source") or ""), "a Blackbox rule covers it")

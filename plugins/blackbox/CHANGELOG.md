@@ -217,6 +217,9 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **A refused SDK program is told why.** When Blackbox can not read which program started yours (for
+  example one started directly over SSH), it still refuses the owner key and records a high finding.
+  The error, the finding and the notification now say that, and how to start the program instead.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but
