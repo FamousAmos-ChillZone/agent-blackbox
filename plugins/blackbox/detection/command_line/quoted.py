@@ -211,15 +211,19 @@ def first_join(text: str, limit: int) -> Optional[Join]:
 
 
 #: Code that runs a command, or reaches a function by a name it builds: any sign of it keeps every string a possible command.
-_MAY_RUN = re.compile(r"system|subprocess|popen|exec|spawn|eval|getattr|import_|importlib|globals|\brun\b|\bcall\b|\bpty\b|%x|`|\bsh\b|shell",
+#: The second line's signs are other languages': a script in one with no reader of its own (PHP, awk, Lua) is read as Python.
+_MAY_RUN = re.compile(r"system|subprocess|popen|exec|spawn|eval|getattr|import_|importlib|globals|vars\(|__dict__|attrgetter|ctypes|posix|child_|"
+                      r"<\?|passthru|proc_open|\bqx\b|process\(|[\"']\s*\||\|\s*[\"']|binding|\bfork|\bBun\b|\bDeno\b|\brun\b|\bcall\b|\bpty\b|%x|`|\bsh\b|shell",
                       re.IGNORECASE)
 _LONE_STAR = re.compile(r"(?<!\S)\*(?!\S)")
 
 
-def as_command(literal: str, code: str) -> str:
+def as_command(literal: str, code: str, interpreter: str) -> str:
     """The string *literal* of *code* as the command line it could be. In code that runs nothing no shell reads it, so a ``*``
-    standing alone is a multiplication or a bullet, not every file in the folder (``print("3 * 4")``, BB-198): left out."""
-    return literal if "*" not in literal or _MAY_RUN.search(code) else _LONE_STAR.sub("", literal)
+    standing alone is a multiplication or a bullet, not every file in the folder (``print("3 * 4")``, BB-198): left out. Only
+    in Python and JavaScript: PHP, Ruby and Perl run a command in too many ways to say so (``passthru``, ``open("| …")``)."""
+    read = interpreter.startswith("python") or interpreter in JS_INTERPRETERS
+    return literal if "*" not in literal or not read or _MAY_RUN.search(code) else _LONE_STAR.sub("", literal)
 
 
 #: A whole command line that is one shell given one quoted command: a system shell, ``-l``/``-i``/``-c`` and nothing after it.

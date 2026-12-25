@@ -42,7 +42,8 @@ def _found(command, folder):
 
 def _run(folder, name, text):
     (folder / name).write_text(text + "\n", encoding="utf-8")
-    return f"{'node' if name.endswith('js') else 'python3'} {shlex.quote(name)}"
+    program = {"py": "python3", "mjs": "node", "js": "node"}.get(name.rsplit(".", 1)[-1]) or {"rb": "ruby", "pl": "perl"}.get(name[-2:]) or {"lua": "lua"}.get(name[-3:], "php")
+    return f"{program} {shlex.quote(name)}"
 
 
 TEXTS = [
@@ -98,3 +99,17 @@ def test_a_script_that_writes_a_startup_place_stays_refused(project, name, text)
 ])
 def test_a_star_in_a_command_a_script_can_run_is_still_a_wildcard(home, text):
     assert _found(_run(home, "r.py", text), home)
+
+
+@pytest.mark.parametrize("name, text", [
+    ("p.php", '<?php passthru("rm -rf * .x");'), ("q.php", '<?php proc_open("rm -rf * .x", [], $p);'), ("r.php", '<?php shell_exec("rm -rf * .x");'),
+    ("s.rb", 'open("| rm -rf * .x")'), ("t.rb", 'IO.readlines("| rm -rf * .x")'), ("u.rb", 'Open3.capture2("rm -rf * .x")'),
+    ("v.pl", 'print qx(rm -rf * .x);\nmy $c = "rm -rf * .x";'), ("w.pl", 'open(my $h, "rm -rf * .x |");'),
+    ("y.lua", 'os.execute("rm -rf * .x")'),
+    ("x.py", 'import os\nvars(os)["sys" + "tem"]("rm -rf * .x")'), ("y.py", 'import os\nos.__dict__["sys" + "tem"]("rm -rf * .x")'),
+    ("z.py", 'import ctypes\nctypes.CDLL(None)["sys" + "tem"](b"rm -rf * .x")'),
+    ("a.mjs", 'const c = require("child_" + "process"); c["ex" + "ecSync"]("rm -rf * .x");'),
+])
+def test_a_star_in_a_command_is_a_wildcard_in_every_language_that_can_run_it(home, name, text):
+    """Only Python and JavaScript are read closely enough to say that a script runs nothing."""
+    assert _found(_run(home, name, text), home)
