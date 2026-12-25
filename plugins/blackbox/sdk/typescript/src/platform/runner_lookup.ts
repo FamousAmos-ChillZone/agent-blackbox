@@ -26,7 +26,7 @@ import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
-import { ACCOUNT_FILES, type AccountFiles, personalGroup } from "./owner_group.ts";
+import { ACCOUNT_FILES, type AccountFiles, type GroupLookup, personalGroup, systemGroup } from "./owner_group.ts";
 
 /** How long one lookup may take (it lists this user's processes' sockets: a few milliseconds, plus Python's start). */
 export const LOOKUP_TIMEOUT_MS = 2000;
@@ -135,9 +135,22 @@ function onlyOurs(file: string, files: AccountFiles): boolean {
   }
 }
 
+/** *files* whose system group lookup answers each group once for this one proof. WHY: the lookup runs `getent` (a
+ * process) and a proof checks every folder above the lookup and its interpreter, most of one group; the answer is
+ * kept only while this proof runs, so a later proof asks again. */
+function onceEachGroup(files: AccountFiles): AccountFiles {
+  const ask = files.lookup ?? systemGroup;
+  const answered = new Map<number, ReturnType<GroupLookup>>();
+  return { ...files, lookup: (gid: number) => {
+    if (!answered.has(gid)) answered.set(gid, ask(gid));
+    return answered.get(gid) ?? null;
+  } };
+}
+
 /** Whether this home has the hook runner's lookup and an interpreter recorded to run it, all of them files only this
  * user or root can change (module doc). */
-export function lookupInstalled(home: string, files: AccountFiles = ACCOUNT_FILES): boolean {
+export function lookupInstalled(home: string, given: AccountFiles = ACCOUNT_FILES): boolean {
+  const files = onceEachGroup(given);
   const folder = path.join(home, "agent-hooks");
   const interpreter = recordedInterpreter(folder);
   return !!interpreter && fs.existsSync(path.join(folder, LOOKUP_FILE))

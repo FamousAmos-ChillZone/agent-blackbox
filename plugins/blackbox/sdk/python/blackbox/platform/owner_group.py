@@ -37,7 +37,9 @@ class AccountFiles(NamedTuple):
 ACCOUNT_FILES = AccountFiles()
 #: The most of one account file read (a machine's are a few KiB).
 MAX_ACCOUNT_BYTES = 4 * 1024 * 1024
-_NUMBER = re.compile(r"^\d+$")
+#: A number as the account files write it: ASCII digits only, the whole field. WHY not ``\d``: in Python it matches the
+#: digits of every script and ``int()`` reads them, so a line numbered in another script would name the same group.
+_NUMBER = re.compile(r"[0-9]+")
 
 
 def _entries(path: str) -> Optional[list[list[str]]]:
@@ -61,11 +63,11 @@ def personal_group(gid: int, files: Optional[AccountFiles] = None) -> bool:
     groups, users = _entries(files.group), _entries(files.passwd)
     if groups is None or users is None:
         return False
-    listed = [fields for fields in groups if len(fields) >= 4 and _NUMBER.match(fields[2]) and int(fields[2]) == gid]
+    listed = [fields for fields in groups if len(fields) >= 4 and _NUMBER.fullmatch(fields[2]) and int(fields[2]) == gid]
     if len(listed) != 1 or listed[0][0] != pwd.getpwuid(uid).pw_name or listed[0][3].strip():
         return False
-    primary = [fields for fields in users if len(fields) >= 4 and _NUMBER.match(fields[3]) and int(fields[3]) == gid]
-    if not (len(primary) == 1 and bool(_NUMBER.match(primary[0][2])) and int(primary[0][2]) == uid):
+    primary = [fields for fields in users if len(fields) >= 4 and _NUMBER.fullmatch(fields[3]) and int(fields[3]) == gid]
+    if not (len(primary) == 1 and bool(_NUMBER.fullmatch(primary[0][2])) and int(primary[0][2]) == uid):
         return False
     return _system_agrees(gid, listed[0][0])
 

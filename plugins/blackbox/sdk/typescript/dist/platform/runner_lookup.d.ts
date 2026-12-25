@@ -25,7 +25,7 @@ import { type AccountFiles } from "./owner_group.ts";
 export declare const LOOKUP_TIMEOUT_MS = 2000;
 /** Whether this home has the hook runner's lookup and an interpreter recorded to run it, all of them files only this
  * user or root can change (module doc). */
-export declare function lookupInstalled(home: string, files?: AccountFiles): boolean;
+export declare function lookupInstalled(home: string, given?: AccountFiles): boolean;
 /** The lookup's answer for *args*: the last line it printed, parsed as JSON; null when it is not installed as
  * :func:`lookupInstalled` requires, did not answer in time, or printed no JSON. */
 export declare function runLookup(home: string, args: string[]): unknown;
