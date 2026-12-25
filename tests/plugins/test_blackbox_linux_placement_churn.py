@@ -241,3 +241,28 @@ def test_an_exec_landing_between_the_reads_never_pairs_the_old_layout_with_a_cop
 
     monkeypatch.setattr(holder_states, "_read", read)
     assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path), uid=UID) is None
+
+
+def test_a_thread_started_after_the_task_listing_keeps_the_process_unreadable(tmp_path, monkeypatch):
+    """The task folder is listed again after the threads' states are read, and must hold the same threads: a thread
+    started after the first listing, by a leader that then exits, would otherwise leave every LISTED thread a zombie
+    while the new one runs on with the file table, the socket included (review of the placement)."""
+    from plugins.blackbox.agent_hooks.observe.platform.linux import holder_states
+    _fake(tmp_path, child_listed_again=True, monkeypatch=monkeypatch)
+    _zombie(tmp_path, live_thread=False)   # as first listed: the leader alone, a zombie
+    real = holder_states.os.listdir
+    task = str(tmp_path / str(CHILD) / "task")
+    listings = []
+
+    def listdir(path):
+        names = real(path)
+        if path == task:
+            listings.append(names)
+            if len(listings) == 1:   # the new thread appears right after the first listing
+                (tmp_path / str(CHILD) / "task" / str(CHILD + 1)).mkdir()
+                (tmp_path / str(CHILD) / "task" / str(CHILD + 1) / "stat").write_text(
+                    f"{CHILD + 1} (x) S {HOLDER} 1 1 0\n", encoding="ascii")
+        return names
+
+    monkeypatch.setattr(holder_states.os, "listdir", listdir)
+    assert connections.connection_owner(40001, 9700, proc_root=str(tmp_path), uid=UID) is None
