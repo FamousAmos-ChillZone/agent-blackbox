@@ -233,12 +233,22 @@ what can go wrong if you relax it.
 | Clipboard | `pbpaste` and reading what you copied (blocking it also stops copy and paste in an editor opened in the sandbox) | profile | allow | what you copied may be a password |
 | Keychain | `security`, git's keychain helper | profile | allow | **not controllable yet** — not proven on a real keychain |
 | Camera and microphone | recording; while blocked no camera or audio device is visible, so no sound plays inside either | profile | block | the agent could record you |
+| Codex without its own sandbox (Codex on macOS) | Codex running commands inside Blackbox's sandbox. macOS starts no sandbox inside another, so while this is blocked Codex started by name can run no command, and says so when it starts | profile | block | you lose what Codex's own sandbox adds: Codex can write outside the project, in your other folders too, and its commands reach the internet through Blackbox's check |
 | Opening apps you installed | `open -a` for an app you put in `/Applications` or `~/Applications` yourself (owned by you, writable by nobody else, never an app driver); also needs *Opening files in apps* | Blackbox | block | any program running as you can replace such an app |
 | Adding things that start by themselves | launchd jobs, login items, cron and `at`, systemd units, SSH login files, git's settings — for an agent outside the sandbox; refused in every mode while blocked | hooks | block | it runs later by itself, outside Blackbox's checks |
 | Editing your shell startup files | `~/.zshrc`, `~/.bashrc`, `~/.profile` and the like — Blackbox's own line in them stays protected; refused in every mode while blocked | hooks | block | what it adds runs in your next terminal, outside the sandbox |
 | sudo changes to system folders | `sudo` writes into `/etc`, `/usr`, `/boot` and the machine's other own folders (refused in Block mode while blocked) | hooks | block | the agent can change how the whole machine works |
 | Installs that name no publisher | a skill install naming no publisher while a curator kill for a whole publisher is in force | hooks | block | the killed publisher's package can come in unnamed |
 | Packages with known vulnerabilities | installing a version with a published vulnerability (always flagged; blocked in Block mode while this is blocked) | hooks | allow | the vulnerable version stays until someone upgrades it |
+
+**Codex without its own sandbox** is decided again at every start. Blackbox adds
+`--sandbox danger-full-access` to that one start only when its own sandbox applies, the internet limit
+is on and Codex runs Blackbox's hooks. It never overrides read-only (a flag, your settings, a profile, or
+Codex's default in a folder you have not told it to trust) or a policy your organisation manages. It
+never changes Codex's approval setting or its files. When it can't tell, it leaves Codex as it is and
+says why. A resumed session needs `--sandbox workspace-write` with it, because Codex may have kept a
+stricter choice made in that session. To keep Codex's writes to the project as well, block *Your whole
+home folder* for Codex.
 
 **Folder rules** keep a folder out of reach (`none`: no read, no write) or read-only (`read`) for
 every agent, one agent or one project — they only ever tighten. Mounting a protected item (or a

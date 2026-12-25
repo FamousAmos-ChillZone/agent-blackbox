@@ -967,15 +967,15 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,121 Python files, 167,373 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,124 Python files, 167,815 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 211 | 30,351 | `████████████████████` |
+| `shields/` | 212 | 30,453 | `████████████████████` |
 | `kernel/` | 150 | 20,163 | `█████████████` |
 | `detection/` | 89 | 15,189 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 61 | 12,427 | `████████` |
+| `agent_hooks/` | 63 | 12,767 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
 | `engine/` | 66 | 9,794 | `██████` |
 | `ruleset/` | 48 | 9,074 | `██████` |
@@ -1185,7 +1185,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 211 files · 30,351 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 212 files · 30,453 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1282,6 +1282,7 @@ Click a module to open its file list.
 | `files/sandbox/platform/macos/launch/env_sockets.py` | The session servers the agent's OWN environment names, closed by the launcher for that one start |
 | `files/sandbox/platform/macos/launch/grants.py` | The launcher's check of the terminal's privacy grants (the package doc of ``sandbox/terminal_grants.py``) |
 | `files/sandbox/platform/macos/launch/keychains.py` | The launcher refreshes which keychains the person has, at each start |
+| `files/sandbox/platform/macos/launch/own_sandbox.py` | Codex started without its own sandbox, once the person said yes |
 | `files/sandbox/platform/macos/launch/smart_ports.py` | Smart local ports: an agent reaches the |
 | `files/sandbox/platform/macos/launch/strict_home.py` | Strict home's started-in folder: the launcher |
 | `files/sandbox/platform/macos/launchers.py` | The shell launchers that start a program inside the profile: one per command-line agent (first on |
@@ -1947,11 +1948,13 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 61 files · 12,427 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 63 files · 12,767 lines</summary>
 
 | File | What it does |
 |---|---|
 | `__init__.py` | Agent Hooks: Blackbox protects the coding agents on this machine through their own hooks |
+| `codex_launch/__init__.py` | Whether Blackbox's launcher starts Codex without Codex's own sandbox |
+| `codex_launch/command_line.py` | Codex's command line, as far as its sandbox depends on it (``utils/cli/src/shared_options.rs``, ``cli/src/main.rs`` |
 | `hermes_load.py` | The back-stop for a Hermes that started WITHOUT Blackbox: its plugin did not load, or its guard |
 | `hermes_sessions.py` | The Hermes agent — Blackbox's own host — in the instance tree, beside the coding agents |
 | `instances/__init__.py` | Every instance of every coding agent: live, and kept as history |
