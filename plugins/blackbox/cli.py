@@ -93,7 +93,7 @@ def _cmd_attach(args: argparse.Namespace) -> int:
     sandbox default and its profiles rendered again — every agent found here picked unless the person took it out (gated off until
     the system-level VM test passes — ``shields`` ``sandbox.defaults``)."""
     from . import agent_hooks   # late: only status and attach read the agents; "every agent" covers them too (BB-171)
-    args.coding_agents = attach.CodingAgents(agent_hooks.present, agent_hooks.hooked_agents, agent_hooks.set_protection)
+    args.coding_agents = attach.CodingAgents(agent_hooks.rows, lambda kind, on: agent_hooks.set_protection(kind, on, retrust=False))
     code = attach.cmd_attach(args)
     try:
         agent_hosts.agent_installs.record(agent_hosts.HOSTS)   # the person-run moment each agent's install is recorded (BB-074)

@@ -73,33 +73,44 @@ logger = logging.getLogger(__name__)
 @dataclasses.dataclass(frozen=True)
 class CodingAgents:
     """The coding agents a person's "protect every agent" covers (BB-171), as the CLI hands them in: ``attach`` may not
-    import ``agent_hooks``, so the composing CLI passes its three public calls (Strategy, injected). *present*: the ids
-    of the agents on this machine; *hooked*: the names of those holding Blackbox's hooks; *protect*: ``(id, True)`` →
-    ``{ok, note}``, the dashboard's own Protect (strengthening: no approval; taking it off stays held there)."""
+    import ``agent_hooks``, so the composing CLI passes two of its calls (Strategy, injected). *rows*: ``agent_hooks.rows``
+    (each agent found or hooked, with its state); *protect*: ``(id, True)`` → ``{ok, note}``, protecting WITHOUT re-trusting
+    (``set_protection(…, retrust=False)``: a recorded install and interpreter fingerprints are kept, BB-074; the person's
+    own Protect on the dashboard re-trusts). Protecting is strengthening: no approval; taking it off stays held there."""
 
-    present: Callable[[], frozenset[str]]
-    hooked: Callable[[], list[str]]
+    rows: Callable[[], list[Any]]
     protect: Callable[[str, bool], dict[str, Any]]
 
     def waiting(self) -> dict[str, str]:
-        """``{id: name}`` of the agents found with no hooks of Blackbox's, a switched-off one too; {} when the agents'
+        """``{id: name}`` of the agents found with no hooks of Blackbox's, a switched-off one named so; {} when the agents'
         configs could not be read (logged: attach goes on for the Hermes homes, the installer's step must not fail)."""
         try:
-            found, hooked = self.present(), set(self.hooked())
+            rows = list(self.rows())
         except Exception:   # health: allow BLE001 -- an agent's config never fails an install's attach
             logger.warning("blackbox attach: the coding agents could not be read", exc_info=True)
             return {}
-        return {host.id: host.name for host in agent_hosts.HOSTS if host.id in found and host.name not in hooked}
+        return {row.id: row.name + (SWITCHED_OFF if row.state == "off" else "") for row in rows if row.state in _UNHOOKED}
 
     def protect_all(self, waiting: dict[str, str]) -> int:
-        """Protect each of *waiting* now; prints a line each. 0 when every one was protected, else 1."""
+        """Protect each of *waiting* now, one failure never stopping the next (logged); prints a line each. 0 when every
+        one was protected, else 1."""
         failed = 0
         for agent_id, name in waiting.items():
-            row = self.protect(agent_id, True)
+            try:
+                row = self.protect(agent_id, True)
+            except Exception as exc:   # health: allow BLE001 -- one agent's config must not leave the others unprotected
+                logger.warning("blackbox attach: %s could not be protected", agent_id, exc_info=True)
+                row = {"ok": False, "note": str(exc)}
             failed += not row.get("ok")
             note = f": {row['note']}" if row.get("note") else ""
-            print(f"  {'Protected' if row.get('ok') else '! Could not protect'} {name} (coding agent){note}")
+            print(f"  {'Protected' if row.get('ok') else '! Could not protect'} {name.removesuffix(SWITCHED_OFF)} (coding agent){note}")
         return 1 if failed else 0
+
+
+#: The states of ``agent_hooks.rows`` with no hooks of Blackbox's: found and not hooked, or switched off by the person.
+_UNHOOKED = frozenset({"available", "off"})
+#: How the question names an agent the person switched off (DEC-414: their explicit yes protects it again).
+SWITCHED_OFF = " (switched off by you)"
 
 
 def cmd_attach(args: argparse.Namespace) -> int:
@@ -181,7 +192,7 @@ def _confirm_every_agent(kinds: dict[str, bool], coding: dict[str, str] | None =
     for row in rows:
         print(f"  - {show_hidden(row.get('target'))} ({row.get('kind')}, {_protection_state(row)})")
     for name in coding.values():
-        print(f"  - {name} (coding agent, not protected)")
+        print(f"  - {name.removesuffix(SWITCHED_OFF)} (coding agent, {'switched off by you' if name.endswith(SWITCHED_OFF) else 'not protected'})")
     answer = _ask_terminal(f"Protect the {len(waiting) + len(coding)} not protected yet? [y/N] ")
     if answer is None:
         print("\nNo terminal to ask on, so nothing was changed.\n" + _HOW_TO_CHOOSE)

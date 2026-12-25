@@ -82,3 +82,59 @@ def test_with_auto_an_agent_installed_later_is_hooked_by_the_sweep(fresh, capsys
 def test_a_dry_run_hooks_nothing(fresh, capsys):
     _attach(capsys, "--all", "--dry-run")
     assert "Claude Code" not in agent_hooks.hooked_agents()
+
+
+# -- Security review of 974125de52: the CLI protects WITHOUT re-trusting (BB-074, LES-PENDING-40aed5) ------------------
+# ``blackbox attach --all`` needs no terminal: an unsandboxed agent could swap an interpreter or its own program and
+# then run it. Re-trust (re-recording the install, re-hashing the interpreters) stays with the person's own Protect.
+
+def _judge_here(home):
+    import json
+    path = home / ".hermes" / "blackbox" / "agent-hooks" / "judge-here.json"
+    return path, json.loads(path.read_text(encoding="utf-8"))
+
+
+def test_a_changed_interpreter_and_a_recorded_install_survive_attach_all_and_only_the_persons_protect_re_trusts(fresh, capsys):
+    import json
+
+    from plugins.blackbox.kernel.agent_hosts import agent_installs, runner_record
+    assert agent_hooks.set_protection("claude-code", True)["ok"]            # the person's Protect: recorded and trusted
+    path, data = _judge_here(fresh)
+    assert data[runner_record.HASHES_KEY]
+    swapped = {interpreter: "0" * 64 for interpreter in data[runner_record.HASHES_KEY]}   # a binary changed since
+    data[runner_record.HASHES_KEY], data[agent_installs.INSTALLS_KEY]["claude-code"] = swapped, ["/recorded/claude"]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert agent_hooks.set_protection("claude-code", False)["ok"]           # switched off: --all protects it again
+    code, out = _attach(capsys, "--all")
+    assert code == 0 and "Claude Code" in agent_hooks.hooked_agents(), out
+    _path, after = _judge_here(fresh)
+    assert after[runner_record.HASHES_KEY] == swapped                       # kept: the changed binary is not accepted
+    assert after[agent_installs.INSTALLS_KEY]["claude-code"] == ["/recorded/claude"]
+    assert agent_hooks.set_protection("claude-code", True)["ok"]            # the person's Protect still re-trusts
+    _path, trusted = _judge_here(fresh)
+    assert trusted[runner_record.HASHES_KEY] != swapped
+
+
+def test_attach_all_records_an_install_only_where_none_is_recorded(fresh, capsys):
+    from plugins.blackbox.kernel.agent_hosts import agent_installs
+    _attach(capsys, "--all")
+    assert "claude-code" in _judge_here(fresh)[1][agent_installs.INSTALLS_KEY]
+
+
+def test_the_question_says_which_agent_the_person_switched_off(fresh, capsys, monkeypatch):
+    assert agent_hooks.set_protection("claude-code", False)["ok"]
+    monkeypatch.setattr(attach_command, "_ask_terminal", lambda prompt: "n")
+    _code, out = _attach(capsys)
+    assert "Claude Code (coding agent, switched off by you)" in out, out
+
+
+def test_one_agent_that_fails_to_protect_does_not_stop_the_others(capsys):
+    def protect(agent_id, on):
+        if agent_id == "claude-code":
+            raise OSError("its config could not be written")
+        return {"ok": True, "note": ""}
+
+    agents = attach_command.CodingAgents(rows=list, protect=protect)
+    assert agents.protect_all({"claude-code": "Claude Code", "gemini": "Gemini CLI"}) == 1
+    out = capsys.readouterr().out
+    assert "Could not protect Claude Code" in out and "Protected Gemini CLI" in out
