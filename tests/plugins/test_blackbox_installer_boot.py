@@ -8,6 +8,7 @@ permissions, and registration runs in the install sequence.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -498,11 +499,21 @@ def test_a_4_gb_machine_without_swap_gets_a_hard_cap_and_nothing_that_stalls_the
     env.pop("NODE_OPTIONS", None)
     ran = subprocess.run(["bash", "-c", program], env=env, capture_output=True, text=True, timeout=60, check=False)
     assert ran.returncode == 0, ran.stderr
-    assert ran.stdout.splitlines() == ["MemoryMax=2532M", "OOMPolicy=continue", "Environment=MALLOC_ARENA_MAX=2"], ran.stderr
+    assert ran.stdout.splitlines() == ["MemoryMax=2532M", "OOMPolicy=continue", "Environment=MALLOC_ARENA_MAX=2",
+                                       "Environment=DKG_CATCHUP_MAX_CONCURRENT_PEERS=1"], ran.stderr
+
+
+def test_a_capped_unit_reads_shared_memory_from_as_few_peers_as_the_installers_own_node(tmp_path):
+    """BB-LINUX-158 (live, 4 GB): the limit reached only the node the installer runs; the service ran on DKG's
+    default of 4, and shared-memory reads kept the verified download waiting for hours."""
+    chosen = re.search(r'^BLACKBOX_DKG_CATCHUP_MAX_CONCURRENT_PEERS="(\d+)"$', _src(), re.MULTILINE)[0]
+    _register_boot_service(tmp_path, "Linux", extra=("BLACKBOX_DKG_MEMORY_MAX_MB=2532", chosen, _top_level_function("blackbox_dkg_memory_cap_lines")))
+    lines = _unit_lines(tmp_path)
+    assert "Environment=DKG_CATCHUP_MAX_CONCURRENT_PEERS=1" in lines[lines.index("[Service]"):lines.index("[Install]")]
 
 
 def test_without_a_cap_the_node_unit_has_no_memory_lines(tmp_path):
     _register_boot_service(tmp_path, "Linux", extra=(_top_level_function("blackbox_dkg_memory_cap_lines"),))
     assert not [line for line in _unit_lines(tmp_path)
-                if line.startswith(("MemoryHigh=", "MemoryMax=", "OOMPolicy=", "Environment=MALLOC_ARENA_MAX="))]
+                if line.startswith(("MemoryHigh=", "MemoryMax=", "OOMPolicy=", "Environment=MALLOC_ARENA_MAX=", "Environment=DKG_CATCHUP_"))]
 

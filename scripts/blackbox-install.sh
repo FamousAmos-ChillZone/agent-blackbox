@@ -512,7 +512,7 @@ blackbox_helper() {
 # The node unit's memory lines below 8 GB (empty on 8 GB and up): Oxigraph runs as the node's child,
 # so the cap holds both and MemoryMax keeps a kill inside Blackbox's cgroup. No MemoryHigh: over it the
 # kernel stalls node and store together until the node's supervisor kills the node (BB-LINUX-158,
-# sync/process_limits.py). The cap is the backstop; two lines make a kill both rarer and cheaper (BB-028, round 6):
+# sync/process_limits.py). The cap is the backstop; the other lines make a kill rarer and cheaper (BB-028, round 6):
 #   MALLOC_ARENA_MAX - the pinned Oxigraph (0.5.8, linux_gnu) allocates through glibc malloc, which
 #     gives each of RocksDB's busy threads its own arena (up to 8 per core); freed memory stays in
 #     them as anonymous memory. Two arenas hold the store's anonymous growth to what it uses.
@@ -520,11 +520,17 @@ blackbox_helper() {
 #     it, so a store killed at the cap took the node down and its sync with it. With continue the
 #     node lives, respawns its store (DKG's Oxigraph supervisor) and its durable sync resumes from
 #     its checkpoints. A killed node still restarts (Restart=on-failure).
+#   DKG_CATCHUP_MAX_CONCURRENT_PEERS - how many peers the node reads the graph's shared memory from at once.
+#     The node reads it ONLY from the environment (default 4). Without this line the service ran 3 at a time:
+#     they filled its sync slots, re-read up to 1.4 million rows into memory and timed out, while the verified
+#     download waited with nothing running: about 120 of 2,815 assets an hour (4 GB, 2026-12-25). Holding shared
+#     memory back is no way out: after a restart the node itself starts a catch-up that includes it.
 blackbox_dkg_memory_cap_lines() {
     local malloc_arenas=2
     [ -n "${BLACKBOX_DKG_MEMORY_MAX_MB:-}" ] || return 0
     printf 'MemoryMax=%sM\nOOMPolicy=continue\nEnvironment=MALLOC_ARENA_MAX=%s\n' \
         "$BLACKBOX_DKG_MEMORY_MAX_MB" "$malloc_arenas"
+    printf 'Environment=DKG_CATCHUP_MAX_CONCURRENT_PEERS=%s\n' "${BLACKBOX_DKG_CATCHUP_MAX_CONCURRENT_PEERS:-1}"
 }
 
 blackbox_store_port_tool() {
