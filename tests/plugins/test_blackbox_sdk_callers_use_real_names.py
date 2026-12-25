@@ -185,6 +185,7 @@ def test_the_retired_scan_catches_the_old_file_shield_pages_stale_calls(line):
                                   "engine().approvals.waiting()", "registry['waiting']()",
                                   "const approvals = (await engine()).approvals; return approvals.waiting();",
                                   "const findings = engine().findings; findings.recent({limit: 5});",
+                                  "return engine()?.approvals?.waiting?.();", "registry?.['waiting']?.();",
                                   "def run(owner):\n    approvals = owner.approvals\n    approvals.waiting()\n"])
 def test_the_retired_scan_catches_a_retired_name_written_any_way(text):
     assert NAMES.retired_uses(text), text

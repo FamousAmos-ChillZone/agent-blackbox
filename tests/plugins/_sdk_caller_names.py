@@ -121,8 +121,10 @@ class Names(NamedTuple):
         only through ``getattr`` or a subscript that is called."""
         anywhere = "|".join(sorted(self.retired, key=len, reverse=True))
         called = "|".join(sorted(self.retired_calls, key=len, reverse=True))
-        pattern = re.compile(rf"(\w*)\.({anywhere})\b|getattr\([^()]*,\s*[\"']({anywhere})[\"']|(\w*)\.({called})\s*\("
-                             rf"|getattr\([^()]*,\s*[\"']({called})[\"']\s*\)\s*\(|\[[\"']({anywhere}|{called})[\"']\]\s*\(")
+        # WHY \??\.? around each "(": JavaScript's optional chaining calls as ?.( (engine()?.approvals?.waiting?.()).
+        pattern = re.compile(rf"(\w*)\??\.({anywhere})\b|getattr\([^()]*,\s*[\"']({anywhere})[\"']"
+                             rf"|(\w*)\??\.({called})\s*\??\.?\s*\("
+                             rf"|getattr\([^()]*,\s*[\"']({called})[\"']\s*\)\s*\(|\[[\"']({anywhere}|{called})[\"']\]\s*\??\.?\s*\(")
         found_uses = []
         for number, line in enumerate(text.splitlines(), 1):
             for found in pattern.finditer(self.without_ids(line)):
