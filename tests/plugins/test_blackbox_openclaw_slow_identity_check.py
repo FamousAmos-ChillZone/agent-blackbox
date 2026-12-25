@@ -41,6 +41,14 @@ STUCK = "import signal; signal.pause()"                                   # neve
 STUCK_ONCE = ("import os, signal\ntry: os.close(os.open(__file__ + '.ran', os.O_CREAT | os.O_EXCL))\n"
               "except FileExistsError: pass\nelse: signal.pause()")       # the first one hangs, the next answers
 
+#: Two lookups run beside each other and one of them fails first: ``{0}`` what the first one does, ``{1}`` the second.
+BESIDE = ("import os, sys, threading\ntry: os.close(os.open(__file__ + '.ran', os.O_CREAT | os.O_EXCL))\n"
+          "except FileExistsError: {1}\nelse: {0}")
+LATER, FAILS = "threading.Event().wait({})", "threading.Event().wait({}); sys.exit(1)"
+FIRST_FAILS = BESIDE.format(FAILS.format(2.8), LATER.format(1.6))    # fails at 2.8 s; the second answers at 3.6 s
+SECOND_FAILS = BESIDE.format(LATER.format(3.6), FAILS.format(0.1))   # the second fails at 2.1 s; the first answers at 3.6 s
+FAILS_BESIDE_STUCK = BESIDE.format("import signal; signal.pause()", FAILS.format(0.1))   # one fails, the other never answers
+
 
 @pytest.fixture
 def lookup(tmp_path, monkeypatch):
@@ -71,17 +79,20 @@ def _findings(tmp_path: Path) -> list[tuple[str, str]]:
     return [(row["finding"]["identifier"], row["detail"]["decision"]) for row in map(json.loads, rows)]
 
 
-@pytest.mark.parametrize("before", [SLOW, STUCK_ONCE], ids=["slow", "stuck once"])
+@pytest.mark.parametrize("before", [SLOW, STUCK_ONCE, FIRST_FAILS, SECOND_FAILS],
+                         ids=["slow", "stuck once", "the first fails beside the second", "the second fails beside the first"])
 def test_a_slow_identity_check_still_gets_blackboxs_verdict(node, tmp_path, service, lookup, before):
     lookup(before)
     assert bundle._blocked(node, tmp_path, {"mode": "block"}, commands=[MALWARE_INSTALL], service=service["url"]) == {MALWARE_INSTALL: True}
     assert [body["args"]["command"] for body in service["asked"]] == [MALWARE_INSTALL]   # Blackbox decided, not the plugin
 
 
-@pytest.mark.parametrize("mode, refused", [("block", True), ("audit", False)])
+@pytest.mark.parametrize("before, mode, refused", [(STUCK, "block", True), (STUCK, "audit", False),
+                                                   (FAILS_BESIDE_STUCK, "block", True)],
+                         ids=["block", "audit", "block, one fails beside the stuck one"])
 def test_an_identity_check_that_never_answers_is_refused_in_block_and_recorded_in_audit(node, tmp_path, service, lookup,
-                                                                                        mode, refused):
-    lookup(STUCK)
+                                                                                        before, mode, refused):
+    lookup(before)
     assert bundle._blocked(node, tmp_path, {"mode": mode}, commands=["echo hello"], service=service["url"]) == {"echo hello": refused}
     assert service["asked"] == []   # nothing unproven is asked
     assert _findings(tmp_path) == [("fileaccess:exec:unread-call", "block" if refused else "flag")]

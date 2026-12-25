@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:cc4507c66fd9a32264dfe620bb0cb48edd0c5cae79b0d64bf265b44e8996b66e */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:dec8f75cd42a5cc420ebe602ecdde292e648846348d0c4c95c2956220550061f */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -219,13 +219,20 @@ function runLookupInTime(home, args, timeoutMs) {
       for (const child of running)
         child.kill("SIGKILL");
     };
+    let waiting = 0;
+    const ended = (answer) => {
+      waiting -= 1;
+      if (answer !== null || waiting === 0)
+        finish(answer);
+    };
     const start = () => {
+      waiting += 1;
       try {
-        const child = execFile(recordedInterpreter(folder), commandLine(folder, args), { encoding: "utf8", env: ENV }, (error, out) => finish(error ? null : parsed(out)));
+        const child = execFile(recordedInterpreter(folder), commandLine(folder, args), { encoding: "utf8", env: ENV }, (error, out) => ended(error ? null : parsed(out)));
         child.stdin?.end();
         running.push(child);
       } catch {
-        finish(null);
+        ended(null);
       }
     };
     timers.push(setTimeout(() => finish(TIMED_OUT), timeoutMs));

@@ -176,7 +176,8 @@ function parsed(out) {
  * answer that did not come in time is `TIMED_OUT`, never null. WHY told apart: null is the lookup's own "could not
  * tell"; a caller that read a busy computer as that skipped Blackbox.
  * A lookup still silent after `LOOKUP_TIMEOUT_MS` may be slow or stuck, so a second one is started BESIDE it and the
- * first to answer counts: ending the slow one to start over would throw away the time it had already waited.
+ * first to answer counts: ending the slow one to start over would throw away the time it had already waited. One that
+ * fails (null) decides only when no other is still running: the other may yet answer, or run out of time.
  */
 export function runLookupInTime(home, args, timeoutMs) {
     const folder = path.join(home, "agent-hooks");
@@ -191,14 +192,21 @@ export function runLookupInTime(home, args, timeoutMs) {
             for (const child of running)
                 child.kill("SIGKILL");
         };
+        let waiting = 0; // lookups started and not ended yet
+        const ended = (answer) => {
+            waiting -= 1;
+            if (answer !== null || waiting === 0)
+                finish(answer);
+        };
         const start = () => {
+            waiting += 1;
             try {
-                const child = execFile(recordedInterpreter(folder), commandLine(folder, args), { encoding: "utf8", env: ENV }, (error, out) => finish(error ? null : parsed(out)));
+                const child = execFile(recordedInterpreter(folder), commandLine(folder, args), { encoding: "utf8", env: ENV }, (error, out) => ended(error ? null : parsed(out)));
                 child.stdin?.end();
                 running.push(child);
             }
             catch {
-                finish(null);
+                ended(null);
             }
         };
         timers.push(setTimeout(() => finish(TIMED_OUT), timeoutMs));

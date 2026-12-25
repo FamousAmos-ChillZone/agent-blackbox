@@ -39,6 +39,7 @@ export declare function runLookup(home: string, args: string[]): unknown;
  * answer that did not come in time is `TIMED_OUT`, never null. WHY told apart: null is the lookup's own "could not
  * tell"; a caller that read a busy computer as that skipped Blackbox.
  * A lookup still silent after `LOOKUP_TIMEOUT_MS` may be slow or stuck, so a second one is started BESIDE it and the
- * first to answer counts: ending the slow one to start over would throw away the time it had already waited.
+ * first to answer counts: ending the slow one to start over would throw away the time it had already waited. One that
+ * fails (null) decides only when no other is still running: the other may yet answer, or run out of time.
  */
 export declare function runLookupInTime(home: string, args: string[], timeoutMs: number): Promise<unknown>;
