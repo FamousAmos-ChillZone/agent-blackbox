@@ -138,3 +138,18 @@ def test_one_agent_that_fails_to_protect_does_not_stop_the_others(capsys):
     assert agents.protect_all({"claude-code": "Claude Code", "gemini": "Gemini CLI"}) == 1
     out = capsys.readouterr().out
     assert "Could not protect Claude Code" in out and "Protected Gemini CLI" in out
+
+
+# -- An installer's automatic run leaves a switched-off agent off (PM, 2026-12-25; DEC-414's own line) -------------------
+# On an upgrade the installer runs ``attach --all --auto`` from the saved setting, nobody asked: only the person's own
+# ``blackbox attach --all`` or a terminal yes protects again an agent they switched off.
+
+def test_the_installers_automatic_run_leaves_a_switched_off_agent_off_and_protects_a_new_one(fresh, capsys):
+    _attach(capsys, "--auto")                                    # the saved "protect every agent, now and later"
+    assert agent_hooks.set_protection("claude-code", False)["ok"]   # the person switched Claude Code off
+    (fresh / ".gemini").mkdir()                                  # an agent found since, never protected
+    code, out = _attach(capsys, "--all", "--auto", "--leave-switched-off")   # the installer's upgrade run
+    assert code == 0, out
+    assert "Claude Code" not in agent_hooks.hooked_agents() and "Gemini CLI" in agent_hooks.hooked_agents()
+    _attach(capsys, "--all")                                     # the person's own word still protects it
+    assert "Claude Code" in agent_hooks.hooked_agents()

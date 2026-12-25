@@ -50,6 +50,8 @@ def add_attach_parsers(sub: argparse._SubParsersAction) -> None:
     attach_p.add_argument("--refresh", dest="refresh_copies", action="store_true",
                           help="After an update: bring the plugin copy of each protected Hermes home (the named "
                                "ones, or all) in line with this engine; exit 1 unless every copy matches")
+    attach_p.add_argument("--leave-switched-off", dest="attach_leave_off", action="store_true",
+                          help="For an automatic run (an installer's): a coding agent you switched off stays off")
     attach_p.add_argument("--hermes-only", action="store_true", help="Only attach to Hermes homes")
     attach_p.add_argument("--openclaw-only", action="store_true", help="Only attach to OpenClaw workspaces")
     new_agents = attach_p.add_mutually_exclusive_group()
@@ -121,6 +123,8 @@ def cmd_attach(args: argparse.Namespace) -> int:
     named = list(getattr(args, "attach_homes", None) or [])
     coding: CodingAgents | None = getattr(args, "coding_agents", None)
     waiting = coding.waiting() if coding and not named and not (args.openclaw_only or args.hermes_only) else {}
+    if getattr(args, "attach_leave_off", False):   # an installer's automatic run: only the person's own word re-protects
+        waiting = {agent: name for agent, name in waiting.items() if not name.endswith(SWITCHED_OFF)}
     if getattr(args, "refresh_copies", False):
         return _refresh_copies(named)
     if named and args.attach_every_agent:
