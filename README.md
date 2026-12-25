@@ -967,7 +967,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,119 Python files, 166,941 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
+1,120 Python files, 167,019 lines, counted from the code on 2026-12-24 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -980,7 +980,7 @@ plugins/blackbox/
 | `engine/` | 66 | 9,779 | `██████` |
 | `ruleset/` | 48 | 9,074 | `██████` |
 | `dashboard/` | 69 | 8,521 | `██████` |
-| `sdk/` | 69 | 8,430 | `██████` |
+| `sdk/` | 70 | 8,508 | `██████` |
 | `sync/` | 42 | 7,279 | `█████` |
 | `setup/` | 22 | 3,055 | `██` |
 | `guard/` | 20 | 2,802 | `██` |
@@ -2207,7 +2207,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 69 files · 8,430 lines</summary>
+<summary><b><code>sdk/</code></b> · 70 files · 8,508 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2239,6 +2239,7 @@ Click a module to open its file list.
 | `python/blackbox/_namespaces/__init__.py` | The owner namespaces split out of:mod:`blackbox.namespaces` by the size and folder alarms: Network Shield's |
 | `python/blackbox/_namespaces/activity.py` | The activity trail's namespace of a client (``bb.activity``), the owner's: what the audit log saw, newest first |
 | `python/blackbox/_namespaces/approvals.py` | The held changes' namespace of a client (``bb.approvals``): what waits for the person, and ``blackbox approve``'s |
+| `python/blackbox/_namespaces/arguments.py` | The checks a namespace makes of an argument it turns into a request itself: a list it copies, a mapping it walks, a |
 | `python/blackbox/_namespaces/asks.py` | The permission asks' namespace of a client (``bb.permissions.asks``): an agent asking the person for a permission |
 | `python/blackbox/_namespaces/files.py` | File Shield's namespace of a client (``bb.shields.files``): the files and folders protected from agents, its |
 | `python/blackbox/_namespaces/jobs.py` | The long calls' namespace of a client (``bb.jobs``): read one job, or follow it to its end with its progress |

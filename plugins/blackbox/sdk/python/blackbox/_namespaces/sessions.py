@@ -18,6 +18,7 @@ from typing import Optional, Sequence
 from .. import models
 from ..namespaces import _Namespace, _op
 from ..pages import Change, Page
+from .arguments import words
 
 
 class AgentSessions(_Namespace):
@@ -74,7 +75,7 @@ class Sessions(AgentSessions):
     def kept_prompts(self, instance_id: str, entries: Sequence[str]) -> Page[models.KeptPrompt]:
         """Several kept prompts of one instance in one read (up to 500 ``AgentAction.entry_id`` values): each that
         holds kept text, in the order asked, under ``kept_prompt``'s rules (the switch, recording on)."""
-        return self._list(_op("agents.kept_prompts", instance_id), models.KeptPrompt, entries=",".join(entries))
+        return self._list(_op("agents.kept_prompts", instance_id), models.KeptPrompt, entries=",".join(words("entries", entries)))
 
     def prompt_text(self) -> models.PromptTextState:
         """Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold

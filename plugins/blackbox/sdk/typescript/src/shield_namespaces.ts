@@ -12,6 +12,7 @@
  *   if (!change.applied) change = await change.wait({ timeoutMs: 120_000 });   // unblocking waits for the person
  */
 
+import { aSwitch, listsByKey } from "./arguments.ts";
 import type * as m from "./generated/models.ts";
 import { Namespace, op, type Change, type Page, type Requester } from "./namespaces.ts";
 
@@ -102,7 +103,7 @@ export class NetworkPosture extends Namespace {
   exposure(): Promise<m.ExposureView> { return this.fetchOne(op("shields.network.exposure")); }
   /** Switch the tamper guard on (at once) or off (while it is on, that waits for the person). */
   setTamperGuard(options: { on: boolean }): Promise<Change<m.TamperGuardState>> {
-    return this.change(op("shields.network.tamper_guard"), { on: options.on === true });
+    return this.change(op("shields.network.tamper_guard"), { on: aSwitch("on", options.on) });
   }
 }
 
@@ -183,8 +184,8 @@ export class Shields extends Namespace {
   /** Switch the shield on or off and/or replace some fields' values (by key), or remove stored entries not in force
    * (by key, their text). What is not named is kept; turning protection down waits for the person. */
   setSettings(id: string, options: { enabled?: boolean; values?: Record<string, string[]>; removeUnreadable?: Record<string, string[]> }): Promise<Change<m.ShieldSettingsForm>> {
-    const pairs = (found: Record<string, string[]> = {}) => Object.entries(found).map(([key, values]) => ({ key, values }));
-    return this.change(op("shields.update_settings", id), { values: pairs(options.values), remove_unreadable: pairs(options.removeUnreadable),
+    return this.change(op("shields.update_settings", id), { values: listsByKey("values", options.values),
+                                                            remove_unreadable: listsByKey("removeUnreadable", options.removeUnreadable),
                                                             ...(options.enabled !== undefined ? { enabled: options.enabled } : {}) });
   }
   /** What installed add-ons serve on this shield: each addition's method, query names and data's JSON Schema. */

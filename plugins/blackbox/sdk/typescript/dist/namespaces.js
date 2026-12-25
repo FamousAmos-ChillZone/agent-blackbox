@@ -14,6 +14,7 @@
  * Not here on purpose: the assistant.
  */
 import { ApprovalDenied, ApprovalExpired, BY_CODE, EngineError } from "./errors.js";
+import { aSwitch } from "./arguments.js";
 import { ROUTES } from "./generated/models.js";
 import { DECODERS, decodeApproval } from "./generated/decode.js";
 import { HELD } from "./wire.js";
@@ -294,7 +295,7 @@ export class Approvals extends Namespace {
      * the person paired: any other program, or a proof that does not fit, is refused (`NotAuthorized`).
      */
     answer(id, answer) {
-        return this.post(op("approvals.answer", id), { approve: answer.approve === true, proof: String(answer.proof) });
+        return this.post(op("approvals.answer", id), { approve: aSwitch("approve", answer.approve), proof: String(answer.proof) });
     }
     /** Whether a companion app's key is paired, and where the person can confirm a held change. */
     pairing() { return this.fetchOne(op("approvals.pairing")); }
@@ -348,7 +349,7 @@ export class Overview extends Namespace {
 export class Protection extends Namespace {
     get() { return this.fetchOne(op("protection.get")); }
     set(options) {
-        return this.change(op("protection.set"), { stopped: options.stopped === true });
+        return this.change(op("protection.set"), { stopped: aSwitch("stopped", options.stopped) });
     }
 }
 /** How often `jobs.wait` asks at most, after its first quick asks (milliseconds). */

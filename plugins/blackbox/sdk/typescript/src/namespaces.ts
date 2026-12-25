@@ -15,6 +15,7 @@
  */
 
 import { ApprovalDenied, ApprovalExpired, BY_CODE, EngineError } from "./errors.ts";
+import { aSwitch } from "./arguments.ts";
 import type * as m from "./generated/models.ts";
 import { ROUTES } from "./generated/models.ts";
 import { DECODERS, decodeApproval } from "./generated/decode.ts";
@@ -346,7 +347,7 @@ export class Approvals extends Namespace {
    * the person paired: any other program, or a proof that does not fit, is refused (`NotAuthorized`).
    */
   answer(id: string, answer: { approve: boolean; proof: string }): Promise<m.Approval> {
-    return this.post(op("approvals.answer", id), { approve: answer.approve === true, proof: String(answer.proof) });
+    return this.post(op("approvals.answer", id), { approve: aSwitch("approve", answer.approve), proof: String(answer.proof) });
   }
   /** Whether a companion app's key is paired, and where the person can confirm a held change. */
   pairing(): Promise<m.Pairing> { return this.fetchOne(op("approvals.pairing")); }
@@ -404,7 +405,7 @@ export class Overview extends Namespace {
 export class Protection extends Namespace {
   get(): Promise<m.ProtectionState> { return this.fetchOne(op("protection.get")); }
   set(options: { stopped: boolean }): Promise<Change<m.ProtectionState>> {
-    return this.change(op("protection.set"), { stopped: options.stopped === true });
+    return this.change(op("protection.set"), { stopped: aSwitch("stopped", options.stopped) });
   }
 }
 

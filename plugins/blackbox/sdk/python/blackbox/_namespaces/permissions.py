@@ -20,6 +20,7 @@ from typing import Optional
 from .. import models
 from ..namespaces import AgentPermissions, _op
 from .asks import Asks
+from .arguments import numbers, words
 from ..pages import Change, Page
 
 
@@ -33,8 +34,8 @@ class Permissions(AgentPermissions):
     def set(self, capability: str, mode: str, *, agents: tuple[str, ...] = (),
             project: Optional[str] = None, ports: tuple[int, ...] = ()) -> Change[Page[models.Permission]]:
         """*ports*: the ports a ``local-ports`` permission opens (none: every one it covers)."""
-        body: dict = {"capability": capability, "mode": mode, "agents": list(agents), "project": project}
-        if ports:
+        body: dict = {"capability": capability, "mode": mode, "agents": words("agents", agents), "project": project}
+        if numbers("ports", ports):
             body["ports"] = list(ports)
         return self._change(_op("permissions.set"), body, models.Permission, many=True)
 

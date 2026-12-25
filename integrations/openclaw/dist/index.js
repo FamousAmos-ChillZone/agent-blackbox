@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:02f983c818320515fe32633af786a845a89f46747b7028f8ce73f196a8228a96 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:53401780f70107fcf0b98e6c316a7945973d0f99ff9a3f5d8e92b6245ccfdc43 */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -919,9 +919,9 @@ function undecodableQuoting(command) {
 function plainWords(command) {
   const out = [];
   for (const line of command.split("\n")) {
-    const words = line.split(/\s+/).filter(Boolean);
-    if (words.length && out.length && !CARRIES_ON.has(out[out.length - 1])) out.push(LINE_END);
-    out.push(...words);
+    const words2 = line.split(/\s+/).filter(Boolean);
+    if (words2.length && out.length && !CARRIES_ON.has(out[out.length - 1])) out.push(LINE_END);
+    out.push(...words2);
   }
   return out;
 }
@@ -934,9 +934,9 @@ function looksLikePath(word) {
 function isAlpha(word) {
   return new RegExp("^\\p{L}+$", "u").test(word);
 }
-function segmentEnd(words, start) {
+function segmentEnd(words2, start) {
   let end = start;
-  while (end < words.length && !SEPARATORS.has(words[end])) end += 1;
+  while (end < words2.length && !SEPARATORS.has(words2[end])) end += 1;
   return end;
 }
 function readsFiles(name) {
@@ -1016,7 +1016,7 @@ function destinations(name, args, paths) {
   }
   return /* @__PURE__ */ new Set();
 }
-function withVariables(words) {
+function withVariables(words2) {
   const values = /* @__PURE__ */ new Map();
   const value = (whole, braced, operator, fallback, bare) => {
     const name = braced ?? bare ?? "";
@@ -1025,7 +1025,7 @@ function withVariables(words) {
     if (name === "HOME") return "$HOME";
     return operator && ["-", "="].includes(operator.replace(/^:/, "")) ? fallback ?? "" : whole;
   };
-  return words.map((word) => {
+  return words2.map((word) => {
     const assignment = ASSIGNMENT.exec(word);
     if (assignment) {
       values.set(assignment[1], assignment[2]);
@@ -1034,13 +1034,13 @@ function withVariables(words) {
     return word.includes("$") ? word.replace(PARAMETER, value) : word;
   });
 }
-function redirectedIn(words, index) {
-  if (index + 1 >= words.length || SEPARATORS.has(words[index + 1])) return [[], index + 1];
-  return [[{ path: words[index + 1], command: "<", recursive: false, destination: false }], index + 2];
+function redirectedIn(words2, index) {
+  if (index + 1 >= words2.length || SEPARATORS.has(words2[index + 1])) return [[], index + 1];
+  return [[{ path: words2[index + 1], command: "<", recursive: false, destination: false }], index + 2];
 }
-function xargsArgs(words, index, named) {
-  const end = segmentEnd(words, index + 1);
-  const command = words.slice(index + 1, end).find((word) => !word.startsWith("-") && word !== "{}") ?? "";
+function xargsArgs(words2, index, named) {
+  const end = segmentEnd(words2, index + 1);
+  const command = words2.slice(index + 1, end).find((word) => !word.startsWith("-") && word !== "{}") ?? "";
   const reader = baseName(command);
   if (!readsFiles(reader)) return [[], end];
   const recursive = RECURSIVE_COMMANDS.has(reader);
@@ -1058,27 +1058,27 @@ function uploadArgs(name, args) {
   });
   return paths.filter(Boolean).map((path6) => ({ path: path6, command: name, recursive: false, destination: false }));
 }
-function commandArgs(name, words, index, inKnownFolder = false) {
+function commandArgs(name, words2, index, inKnownFolder = false) {
   if (TAR_NAMES.has(name)) name = "tar";
   if (name === "git") {
-    const stop = segmentEnd(words, index + 1);
-    return [gitHistoryPaths(words.slice(index + 1, stop)).map((path6) => ({ path: path6, command: "git", recursive: false, destination: false })), stop];
+    const stop = segmentEnd(words2, index + 1);
+    return [gitHistoryPaths(words2.slice(index + 1, stop)).map((path6) => ({ path: path6, command: "git", recursive: false, destination: false })), stop];
   }
   if (UPLOAD_COMMANDS.has(name)) {
-    const stop = segmentEnd(words, index + 1);
-    return [uploadArgs(name, words.slice(index + 1, stop)), stop];
+    const stop = segmentEnd(words2, index + 1);
+    return [uploadArgs(name, words2.slice(index + 1, stop)), stop];
   }
   if (name === "dd") {
-    const stop = segmentEnd(words, index + 1);
-    const inputs = words.slice(index + 1, stop).filter((word) => word.startsWith("if=") && word.length > 3);
+    const stop = segmentEnd(words2, index + 1);
+    const inputs = words2.slice(index + 1, stop).filter((word) => word.startsWith("if=") && word.length > 3);
     return [inputs.map((word) => ({ path: word.slice(3), command: "dd", recursive: false, destination: false })), stop];
   }
   const reads = READ_COMMANDS.has(name);
   let recursive = RECURSIVE_COMMANDS.has(name);
   const flags = RECURSIVE_WITH_FLAG[name];
   if (!(reads || recursive || flags)) return [[], index + 1];
-  const end = segmentEnd(words, index + 1);
-  const args = words.slice(index + 1, end);
+  const end = segmentEnd(words2, index + 1);
+  const args = words2.slice(index + 1, end);
   if (flags) {
     recursive = args.some((word) => flags.includes(word) || word.startsWith("-") && !word.startsWith("--") && /[rR]/.test(word));
   }
@@ -1105,31 +1105,31 @@ function tarOperands(args, paths, written) {
   if (!folder) return operands2;
   return operands2.map((word) => written.has(word) || isAnchored(word) ? word : folder.replace(/\/+$/, "") + "/" + word);
 }
-function xargsFeedsAReader(words, position) {
-  if (position >= words.length || words[position] !== "|") return false;
+function xargsFeedsAReader(words2, position) {
+  if (position >= words2.length || words2[position] !== "|") return false;
   const xargs = position + 1;
-  if (xargs >= words.length || words[xargs].slice(words[xargs].lastIndexOf("/") + 1) !== "xargs") return false;
-  const command = words.slice(xargs + 1, segmentEnd(words, xargs + 1)).find((word) => !word.startsWith("-") && word !== "{}") ?? "";
+  if (xargs >= words2.length || words2[xargs].slice(words2[xargs].lastIndexOf("/") + 1) !== "xargs") return false;
+  const command = words2.slice(xargs + 1, segmentEnd(words2, xargs + 1)).find((word) => !word.startsWith("-") && word !== "{}") ?? "";
   return readsFiles(baseName(command));
 }
-function findArgs(words, index) {
+function findArgs(words2, index) {
   let position = index + 1;
   const roots = [];
-  while (position < words.length && !/^[-(!]/.test(words[position]) && !SEPARATORS.has(words[position])) {
-    roots.push(words[position]);
+  while (position < words2.length && !/^[-(!]/.test(words2[position]) && !SEPARATORS.has(words2[position])) {
+    roots.push(words2[position]);
     position += 1;
   }
   let feedsAReader = false;
-  while (position < words.length && ([";", "(", ")"].includes(words[position]) || !SEPARATORS.has(words[position]))) {
-    if (FIND_EXEC.has(words[position]) && position + 1 < words.length) {
-      feedsAReader = feedsAReader || readsFiles(baseName(words[position + 1]));
-      while (position < words.length && words[position] !== ";" && words[position] !== "+") position += 1;
-    } else if (words[position] === ";") {
+  while (position < words2.length && ([";", "(", ")"].includes(words2[position]) || !SEPARATORS.has(words2[position]))) {
+    if (FIND_EXEC.has(words2[position]) && position + 1 < words2.length) {
+      feedsAReader = feedsAReader || readsFiles(baseName(words2[position + 1]));
+      while (position < words2.length && words2[position] !== ";" && words2[position] !== "+") position += 1;
+    } else if (words2[position] === ";") {
       break;
     }
     position += 1;
   }
-  feedsAReader = feedsAReader || xargsFeedsAReader(words, position);
+  feedsAReader = feedsAReader || xargsFeedsAReader(words2, position);
   if (!feedsAReader) return [[], position];
   return [roots.map((root) => ({ path: root, command: "find", recursive: true, destination: false })), position];
 }
@@ -1210,18 +1210,18 @@ function pathsInCode(interpreter, code, argv = []) {
   for (const arg of found) once.set(`${arg.path}\0${arg.recursive}`, once.get(`${arg.path}\0${arg.recursive}`) ?? arg);
   return [...once.values()];
 }
-function scriptArgs(name, words, index) {
-  const end = segmentEnd(words, index + 1);
+function scriptArgs(name, words2, index) {
+  const end = segmentEnd(words2, index + 1);
   const options2 = INTERPRETERS[name];
   const found = [];
   for (let position = index + 1; position < end - 1; position += 1) {
-    if (options2.includes(words[position])) found.push(...pathsInCode(name, words[position + 1], words.slice(position + 2, end)));
+    if (options2.includes(words2[position])) found.push(...pathsInCode(name, words2[position + 1], words2.slice(position + 2, end)));
   }
   return [found, end];
 }
-function cd(words, index, folder) {
-  const end = segmentEnd(words, index + 1);
-  const targets = words.slice(index + 1, end).filter((word) => !word.startsWith("-") || word === "-");
+function cd(words2, index, folder) {
+  const end = segmentEnd(words2, index + 1);
+  const targets = words2.slice(index + 1, end).filter((word) => !word.startsWith("-") || word === "-");
   const target = targets[0] ?? "~";
   if (target === "-" || target.startsWith("$") && !target.startsWith("$HOME")) return ["", end];
   if (isAnchored(target)) return [trimTrailingSlashes(target) || "/", end];
@@ -1242,7 +1242,7 @@ function fromFolder(arg, folder) {
 }
 function shellFileArgs(command) {
   if (!command) return [];
-  const words = withVariables(splitWords(command));
+  const words2 = withVariables(splitWords(command));
   const out = [];
   const seen = /* @__PURE__ */ new Set();
   let folder = "";
@@ -1257,23 +1257,23 @@ function shellFileArgs(command) {
     }
   };
   let index = 0;
-  while (index < words.length) {
-    const name = baseName(words[index]);
+  while (index < words2.length) {
+    const name = baseName(words2[index]);
     let found;
     if (name === "cd" || name === "pushd") {
-      [folder, index] = cd(words, index, folder);
+      [folder, index] = cd(words2, index, folder);
       continue;
     }
-    if (name === "find") [found, index] = findArgs(words, index);
-    else if (name in INTERPRETERS) [found, index] = scriptArgs(name, words, index);
-    else if (name === "<") [found, index] = redirectedIn(words, index);
+    if (name === "find") [found, index] = findArgs(words2, index);
+    else if (name in INTERPRETERS) [found, index] = scriptArgs(name, words2, index);
+    else if (name === "<") [found, index] = redirectedIn(words2, index);
     else if (NAMING_COMMANDS.has(name)) {
-      const end = segmentEnd(words, index + 1);
-      named = words.slice(index + 1, end);
+      const end = segmentEnd(words2, index + 1);
+      named = words2.slice(index + 1, end);
       found = [];
       index = end;
-    } else if (name === "xargs") [found, index] = xargsArgs(words, index, named);
-    else [found, index] = commandArgs(name, words, index, Boolean(folder));
+    } else if (name === "xargs") [found, index] = xargsArgs(words2, index, named);
+    else [found, index] = commandArgs(name, words2, index, Boolean(folder));
     keep(found);
   }
   for (const match of command.matchAll(HEREDOC)) keep(pathsInCode(match[1], match[4]));
@@ -1283,21 +1283,21 @@ var NESTED_SHELLS = /* @__PURE__ */ new Set(["sh", "bash", "zsh", "dash", "ksh",
 var NESTING_DEPTH = 12;
 var COMMAND_ENDS = /* @__PURE__ */ new Set([";", "&&", "||", "|", "&"]);
 function nestedCode(command) {
-  const words = splitWords(command);
+  const words2 = splitWords(command);
   const found = [];
-  words.forEach((word, position) => {
+  words2.forEach((word, position) => {
     const name = baseName(word);
     if (NESTED_SHELLS.has(name)) {
-      for (let offset = position + 1; offset < words.length - 1; offset += 1) {
-        const option = words[offset];
+      for (let offset = position + 1; offset < words2.length - 1; offset += 1) {
+        const option = words2[offset];
         if (!option.startsWith("-")) break;
         if (!option.startsWith("--") && option.endsWith("c")) {
-          found.push(words[offset + 1]);
+          found.push(words2[offset + 1]);
           break;
         }
       }
     } else if (name === "eval") {
-      const rest = words.slice(position + 1);
+      const rest = words2.slice(position + 1);
       const end = rest.findIndex((each) => COMMAND_ENDS.has(each));
       found.push(rest.slice(0, end === -1 ? rest.length : end).join(" "));
     }
@@ -1441,20 +1441,20 @@ var WRAPPERS = {
 };
 var TAKES_VALUE_FIRST = /* @__PURE__ */ new Set(["timeout", "gtimeout", "script", "flock"]);
 var SETS_VARIABLE = /^[A-Za-z_][A-Za-z0-9_]*=/;
-function programIndex(words) {
+function programIndex(words2) {
   let index = 0;
-  while (index < words.length) {
-    if (SETS_VARIABLE.test(words[index])) {
+  while (index < words2.length) {
+    if (SETS_VARIABLE.test(words2[index])) {
       index += 1;
       continue;
     }
-    const name = baseName2(words[index]);
+    const name = baseName2(words2[index]);
     if (!Object.hasOwn(WRAPPERS, name)) return index;
     const takesValue = WRAPPERS[name];
     let valueFirst = TAKES_VALUE_FIRST.has(name);
     index += 1;
-    while (index < words.length && (words[index].startsWith("-") || valueFirst || name === "env" && words[index].includes("="))) {
-      const word = words[index];
+    while (index < words2.length && (words2[index].startsWith("-") || valueFirst || name === "env" && words2[index].includes("="))) {
+      const word = words2[index];
       if (!word.startsWith("-") && !(name === "env" && word.includes("="))) valueFirst = false;
       index += takesValue.includes(word) ? 2 : 1;
     }
@@ -1576,10 +1576,10 @@ function pipelineShapes(pipeline, found) {
   }
 }
 function processSubstitution(line) {
-  const words = splitWords(line);
-  for (let index = 0; index < words.length - 3; index += 1) {
-    if (words[index + 1] === "<" && words[index + 2] === "(" && SCRIPT_RUNNERS.test(baseName2(words[index]))) {
-      const after = words.slice(index + 3);
+  const words2 = splitWords(line);
+  for (let index = 0; index < words2.length - 3; index += 1) {
+    if (words2[index + 1] === "<" && words2[index + 2] === "(" && SCRIPT_RUNNERS.test(baseName2(words2[index]))) {
+      const after = words2.slice(index + 3);
       const close = after.indexOf(")");
       if ((close < 0 ? after : after.slice(0, close)).some((word) => FETCHERS.has(baseName2(word)))) return true;
     }
@@ -1708,20 +1708,20 @@ function packageOf(raw, ecosystem) {
   if (at > 0) return { name: token2.slice(0, at), version: token2.slice(at + 1) };
   return (ecosystem === "npm" ? NPM_NAME : OTHER_NAME).test(token2) ? { name: token2, version: "" } : null;
 }
-function managerAt(words, index) {
-  const word = words[index];
+function managerAt(words2, index) {
+  const word = words2[index];
   let name = word.slice(word.lastIndexOf("/") + 1).toLowerCase();
-  if (PYTHON.test(name) && words[index + 1] === "-m" && index + 2 < words.length) {
+  if (PYTHON.test(name) && words2[index + 1] === "-m" && index + 2 < words2.length) {
     index += 2;
-    name = words[index].toLowerCase();
+    name = words2[index].toLowerCase();
   }
   if (PIP.test(name)) name = "pip";
   const table = Object.hasOwn(MANAGERS, name) ? MANAGERS[name] : null;
   if (!table) return ["", "", -1];
-  const sub = index + 1 < words.length ? words[index + 1].toLowerCase() : "";
+  const sub = index + 1 < words2.length ? words2[index + 1].toLowerCase() : "";
   const deeper = Object.hasOwn(DEEPER, `${name} ${sub}`) ? DEEPER[`${name} ${sub}`] : null;
   if (deeper) {
-    const third = index + 2 < words.length ? words[index + 2].toLowerCase() : "";
+    const third = index + 2 < words2.length ? words2[index + 2].toLowerCase() : "";
     if (!deeper.includes(third)) return ["", "", -1];
     return [name === "uv" ? "pypi" : "npm", third === "run" ? "run" : third, index + 3];
   }
@@ -1730,19 +1730,19 @@ function managerAt(words, index) {
 }
 function parseDependencyInstalls(command) {
   if (!command || !MANAGER_WORD.test(command.replace(/["'\\]/g, ""))) return [];
-  const words = splitWords(command);
+  const words2 = splitWords(command);
   const out = [];
   const seen = /* @__PURE__ */ new Set();
   let index = 0;
-  while (index < words.length) {
-    const [ecosystem, sub, start] = managerAt(words, index);
+  while (index < words2.length) {
+    const [ecosystem, sub, start] = managerAt(words2, index);
     if (start < 0) {
       index += 1;
       continue;
     }
     index = start;
-    while (index < words.length && !SEPARATORS.has(words[index])) {
-      const word = words[index];
+    while (index < words2.length && !SEPARATORS.has(words2[index])) {
+      const word = words2[index];
       index += 1;
       if (word.startsWith("-")) {
         if (VALUE_OPTIONS.has(word) && (ECOSYSTEM_ONLY[word] ?? ecosystem) === ecosystem) index += 1;
@@ -1757,7 +1757,7 @@ function parseDependencyInstalls(command) {
       }
       if (RUNS_FIRST.has(sub)) break;
     }
-    while (index < words.length && !SEPARATORS.has(words[index])) index += 1;
+    while (index < words2.length && !SEPARATORS.has(words2[index])) index += 1;
   }
   return out;
 }
@@ -1958,25 +1958,25 @@ function canonicalIp(raw) {
   if (halves.length === 2 ? missing < 1 : missing !== 0) return raw;
   const headGroups = halves.length === 2 ? head : groups2;
   const full = halves.length === 2 ? [...headGroups, ...Array(missing).fill("0"), ...tail.map((g) => g)] : groups2;
-  const words = full.map((g) => parseInt(g, 16));
-  if (words.slice(0, 5).every((w) => w === 0) && words[5] === 65535) {
-    return `::ffff:${words[6] >> 8}.${words[6] & 255}.${words[7] >> 8}.${words[7] & 255}`;
+  const words2 = full.map((g) => parseInt(g, 16));
+  if (words2.slice(0, 5).every((w) => w === 0) && words2[5] === 65535) {
+    return `::ffff:${words2[6] >> 8}.${words2[6] & 255}.${words2[7] >> 8}.${words2[7] & 255}`;
   }
   let bestStart = -1, bestLen = 0;
-  for (let i = 0; i < words.length; ) {
-    if (words[i] !== 0) {
+  for (let i = 0; i < words2.length; ) {
+    if (words2[i] !== 0) {
       i++;
       continue;
     }
     let j = i;
-    while (j < words.length && words[j] === 0) j++;
+    while (j < words2.length && words2[j] === 0) j++;
     if (j - i > bestLen) {
       bestStart = i;
       bestLen = j - i;
     }
     i = j;
   }
-  const hex = words.map((w) => w.toString(16));
+  const hex = words2.map((w) => w.toString(16));
   if (bestLen < 2) return hex.join(":");
   const left = hex.slice(0, bestStart).join(":");
   const right = hex.slice(bestStart + bestLen).join(":");
@@ -3553,19 +3553,19 @@ function loadWordlist() {
   return wordlist;
 }
 var prefixes;
-function loadPrefixes(words) {
-  if (!prefixes) prefixes = new Set([...words].filter((word) => word.length > 4).map((word) => word.slice(0, 4)));
+function loadPrefixes(words2) {
+  if (!prefixes) prefixes = new Set([...words2].filter((word) => word.length > 4).map((word) => word.slice(0, 4)));
   return prefixes;
 }
-function runSpans(text2, words) {
-  const shortForms = loadPrefixes(words);
+function runSpans(text2, words2) {
+  const shortForms = loadPrefixes(words2);
   const spans = [];
   let runStart = -1;
   let runEnd = -1;
   let count = 0;
   for (const match of text2.matchAll(WORD_RE)) {
     const token2 = match[0].toLowerCase();
-    const listed = words.has(token2) || token2.length === 4 && shortForms.has(token2);
+    const listed = words2.has(token2) || token2.length === 4 && shortForms.has(token2);
     if (!listed) {
       if (count >= MIN_WORDS) spans.push([runStart, runEnd]);
       count = 0;
@@ -3579,8 +3579,8 @@ function runSpans(text2, words) {
   if (count >= MIN_WORDS) spans.push([runStart, runEnd]);
   return spans;
 }
-function seedPhraseSpans(text2, words) {
-  return readings(text2).flatMap((view) => runSpans(view.text, words).map(([start, end]) => view.originalSpan(start, end)));
+function seedPhraseSpans(text2, words2) {
+  return readings(text2).flatMap((view) => runSpans(view.text, words2).map(([start, end]) => view.originalSpan(start, end)));
 }
 function decodedText(blob) {
   const core = blob.replace(/=+$/, "");
@@ -3590,12 +3590,12 @@ function decodedText(blob) {
   return raw.toString("ascii");
 }
 function allSeedPhraseSpans(text2) {
-  const words = loadWordlist();
-  if (!text2 || !words) return [];
-  const spans = seedPhraseSpans(text2, words);
+  const words2 = loadWordlist();
+  if (!text2 || !words2) return [];
+  const spans = seedPhraseSpans(text2, words2);
   for (const match of [...text2.matchAll(BASE64_RE)].slice(0, MAX_ENCODED)) {
     const decoded2 = decodedText(match[0]);
-    if (decoded2 && seedPhraseSpans(decoded2, words).length) spans.push([match.index ?? 0, (match.index ?? 0) + match[0].length]);
+    if (decoded2 && seedPhraseSpans(decoded2, words2).length) spans.push([match.index ?? 0, (match.index ?? 0) + match[0].length]);
   }
   const merged2 = [];
   for (const [start, end] of spans.sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
@@ -3834,11 +3834,11 @@ var PROGRAM_SECRET_RES = [
 var REDACTED = "[REDACTED]";
 var DIGITS = /^[0-9]+$/;
 function headerValue(whole, head, rest) {
-  const words = rest.split(" ");
-  const at = words.length > 1 && SCHEME.test(words[0]) ? 1 : 0;
-  if (words[at].startsWith("[REDACTED")) return whole;
-  words[at] = REDACTED;
-  return head + words.join(" ");
+  const words2 = rest.split(" ");
+  const at = words2.length > 1 && SCHEME.test(words2[0]) ? 1 : 0;
+  if (words2[at].startsWith("[REDACTED")) return whole;
+  words2[at] = REDACTED;
+  return head + words2.join(" ");
 }
 function basicValue(whole, value) {
   if (value.length % 4) return whole;
@@ -4325,9 +4325,9 @@ var Agent = class {
   /** `fn`, checked before every call. `describe` turns its arguments into the check's arguments. */
   guard(fn, options2 = {}) {
     const tool = options2.tool ?? (fn.name || "call");
-    const describe = options2.describe ?? describedByDefault(tool);
+    const describe2 = options2.describe ?? describedByDefault(tool);
     return async (...args) => {
-      await this.admit(await this.check(tool, describe(...args)));
+      await this.admit(await this.check(tool, describe2(...args)));
       return fn(...args);
     };
   }
@@ -7037,6 +7037,30 @@ var DECODERS2 = {
   NotificationTest: decodeNotificationTest
 };
 
+// ../../plugins/blackbox/sdk/typescript/dist/arguments.js
+function words(name, value) {
+  if (!Array.isArray(value) || !value.every((each) => typeof each === "string")) {
+    throw new TypeError(`${name} is an array of words, not ${describe(value)}`);
+  }
+  return [...value];
+}
+function listsByKey(name, value) {
+  if (value === void 0)
+    return [];
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError(`${name} is a mapping of a key to its words, not ${describe(value)}`);
+  }
+  return Object.entries(value).map(([key, each]) => ({ key, values: words(`${name}[${JSON.stringify(key)}]`, each) }));
+}
+function aSwitch(name, value) {
+  if (typeof value !== "boolean")
+    throw new TypeError(`${name} is true or false, not ${describe(value)}`);
+  return value;
+}
+function describe(value) {
+  return value === null ? "null" : Array.isArray(value) ? "an array" : typeof value;
+}
+
 // ../../plugins/blackbox/sdk/typescript/dist/generated/models.js
 var ROUTES = [
   { method: "GET", path: "/api/v1/health", operation: "health.get", scopes: ["owner", "agent", "unidentified", "viewer"], changes: false, mayHold: false, response: "Health" },
@@ -7454,7 +7478,7 @@ var Approvals = class extends Namespace {
    * the person paired: any other program, or a proof that does not fit, is refused (`NotAuthorized`).
    */
   answer(id, answer) {
-    return this.post(op("approvals.answer", id), { approve: answer.approve === true, proof: String(answer.proof) });
+    return this.post(op("approvals.answer", id), { approve: aSwitch("approve", answer.approve), proof: String(answer.proof) });
   }
   /** Whether a companion app's key is paired, and where the person can confirm a held change. */
   pairing() {
@@ -7515,7 +7539,7 @@ var Protection = class extends Namespace {
     return this.fetchOne(op("protection.get"));
   }
   set(options2) {
-    return this.change(op("protection.set"), { stopped: options2.stopped === true });
+    return this.change(op("protection.set"), { stopped: aSwitch("stopped", options2.stopped) });
   }
 };
 var MAX_JOB_POLL_MS = 5e3;
@@ -7735,7 +7759,7 @@ var Sessions = class extends AgentSessions {
   /** Several kept prompts of one instance in one read (up to 500 `AgentAction.entry_id` values): each that holds kept
    * text, in the order asked, under `keptPrompt`'s rules. */
   keptPrompts(id, entries2) {
-    return this.fetchPage(op("agents.kept_prompts", id), { entries: entries2.join(",") });
+    return this.fetchPage(op("agents.kept_prompts", id), { entries: words("entries", entries2).join(",") });
   }
   /** Whether the text of the person's prompts is kept, for how long, since when and how many entries still hold
    * some; never a prompt's text (the switch itself is `settings.set({ recordPromptText })`). */
@@ -7922,7 +7946,7 @@ var NetworkPosture = class extends Namespace {
   }
   /** Switch the tamper guard on (at once) or off (while it is on, that waits for the person). */
   setTamperGuard(options2) {
-    return this.change(op("shields.network.tamper_guard"), { on: options2.on === true });
+    return this.change(op("shields.network.tamper_guard"), { on: aSwitch("on", options2.on) });
   }
 };
 var NetworkShield = class extends Namespace {
@@ -8029,10 +8053,9 @@ var Shields = class extends Namespace {
   /** Switch the shield on or off and/or replace some fields' values (by key), or remove stored entries not in force
    * (by key, their text). What is not named is kept; turning protection down waits for the person. */
   setSettings(id, options2) {
-    const pairs = (found = {}) => Object.entries(found).map(([key, values]) => ({ key, values }));
     return this.change(op("shields.update_settings", id), {
-      values: pairs(options2.values),
-      remove_unreadable: pairs(options2.removeUnreadable),
+      values: listsByKey("values", options2.values),
+      remove_unreadable: listsByKey("removeUnreadable", options2.removeUnreadable),
       ...options2.enabled !== void 0 ? { enabled: options2.enabled } : {}
     });
   }
