@@ -61,11 +61,14 @@ def check(agent: str, session: str, pid: int, started: Optional[float] = None) -
     return answer
 
 
-def refusal(agent: str, session: str) -> Optional[dict[str, Any]]:
+def refusal(agent: str, session: str, unplaced_copy: bool = False) -> Optional[dict[str, Any]]:
     """The finding that refuses a tool call of *agent*'s session *session* — only in Block mode, and only for a session
-    :func:`check` did not find SANDBOXED; None otherwise."""
+    :func:`check` did not find SANDBOXED; None otherwise. *unplaced_copy*: the session is of a program that is not the
+    install Blackbox recorded: outside the sandbox, whether or not its start was seen (an agent the person sandboxes)."""
     with _lock:
         answer = _outside.get((agent, session))
+    if unplaced_copy and agent in chosen(mode_module.current()) and platform.unavailable() is None:
+        answer = SandboxCheck.NOT_SANDBOXED
     if answer is None or not load_blackbox_config().block_enabled:
         return None
     severity = "high" if answer is SandboxCheck.NOT_SANDBOXED else "medium"

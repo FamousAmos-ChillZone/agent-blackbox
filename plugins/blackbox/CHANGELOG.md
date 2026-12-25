@@ -217,6 +217,11 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **Claude Code inside VS Code is monitored, and refused in Block mode.** The extension brings its own
+  copy of Claude Code, which Blackbox did not recognise, so it recorded nothing that copy did and did
+  not refuse it as an agent outside the sandbox. Its actions are now checked and recorded, Block mode
+  refuses them while Claude Code is set to run in the sandbox (start it from a new terminal window
+  instead), and Blackbox's status no longer says "connected" for it.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but
