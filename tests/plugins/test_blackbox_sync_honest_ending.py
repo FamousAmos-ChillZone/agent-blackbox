@@ -209,6 +209,69 @@ def test_a_true_completion_that_a_test_build_wrote_needs_no_new_download(machine
     assert not first_load.still_loading(GRAPH)
 
 
+def _node_log_says(machine, *, head: int, pending: int, watermark: str = "100 -> 140") -> None:
+    """The node's own newest reconcile pass, as DKG 10.1.2 logs it: *head* is the graph's size on chain."""
+    (machine.tmp / "node" / "daemon.log").write_text(
+        f'2026-12-25 21:28:40 system x [DKGAgent] VM reconcile pass timing for "{GRAPH}": source=live processed=10 pending={pending} continue=1\n'
+        f"2026-12-25 21:28:40 system x [DKGAgent] reconcile {GRAPH}: watermark {watermark} (head={head}, processed=10, reconciled=10, pending={pending})\n",
+        encoding="utf-8")
+
+
+def _job_covers(machine, assets: int) -> None:
+    """The node's job ends complete and current over *assets* assets, all committed."""
+    ask = machine.node.request
+
+    def request(method, path, body=None, timeout=15):
+        job = ask(method, path, body, timeout)
+        if job.get("state") == "complete":
+            job["result"].update(assets=assets, committed=assets)
+        return job
+    machine.node.request = request
+
+
+@pytest.mark.parametrize("watermark", ["100 -> 140", "held at 9"])   # both ways the node words a pass
+def test_an_automatic_sync_that_completes_far_short_of_the_graph_ends_no_first_download(machine, monkeypatch, watermark):
+    """BB-221: 810 of 2,815. Whatever a job's own counts say, the node's log states the graph's size on chain."""
+    _node_log_says(machine, head=ASSETS, pending=2_005, watermark=watermark)
+    monkeypatch.setattr(core, "_store_busy", lambda _cfg, _scope: "")
+    monkeypatch.setattr(core.sys, "stdin", SimpleNamespace(isatty=lambda: False))   # the dashboard's own sync
+    _job_covers(machine, 810)
+    assert _sync() != 0 and machine.node.asked == 1
+    record = state.read_for_graph(GRAPH)
+    assert record["status"] == "partial" and record["graph_complete"] is False, record
+    assert first_load.still_loading(GRAPH) and _lookup_outcome(monkeypatch) == ruleset.live.COULD_NOT_TELL
+    _job_covers(machine, ASSETS)
+    assert _next_sync_runs(machine) == 0 and machine.node.asked == 2, "the next sync did not go on with the download"
+    assert not first_load.still_loading(GRAPH)
+
+
+def test_assets_published_since_the_job_read_the_graph_do_not_undo_its_completion(machine):
+    _node_log_says(machine, head=ASSETS + 20, pending=20)
+    assert _next_sync_runs(machine) == 0 and not first_load.still_loading(GRAPH)
+
+
+@pytest.mark.parametrize("ended", ["still running", "ended by a signal"])
+def test_two_syncs_at_once_end_no_first_download(machine, ended):
+    """BB-221: a second dashboard started its own sync twice beside the first one's, and was stopped each time."""
+    _node_log_says(machine, head=ASSETS, pending=2_005)
+    if ended == "still running":
+        with managed_node._managed_sync_lock() as acquired:
+            assert acquired
+            state.write("running", context_graph_id=GRAPH, phase="recovering-core-snapshot", assets=ASSETS, committed=810)
+            during = state.read_for_graph(GRAPH)
+            assert _sync() != 0
+            assert machine.node.log == [] and state.read_for_graph(GRAPH) == during, "the second sync wrote over the first's record"
+    else:
+        path = machine.tmp / "bb" / "authoritative-sync.json"
+        left = {**json.loads(path.read_text(encoding="utf-8")), "status": "running", "phase": "preparing-managed-sync", "pid": 2 ** 22 + 7}
+        path.write_text(json.dumps(left), encoding="utf-8")
+    assert _sync() != 0                                  # the first dashboard's next sync: the store is busy, no job
+    assert state.read_for_graph(GRAPH)["status"] != "done"
+    assert first_load.still_loading(GRAPH)
+    first_load.note(GRAPH, pending=2_005, held=810, node="node-a")
+    assert first_load.still_loading(GRAPH) and _lookup_outcome(machine.monkeypatch) == ruleset.live.COULD_NOT_TELL
+
+
 def core_fails(_why: str):
     raise core.DkgError("the node stopped answering")
 
