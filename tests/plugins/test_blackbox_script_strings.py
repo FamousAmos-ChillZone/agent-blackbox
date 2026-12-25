@@ -1,0 +1,73 @@
+"""A script's ordinary strings are not commands Blackbox refuses; the commands hidden in them still are (BB-167, BB-168).
+
+Every string literal of a script an agent runs is read as a command it may hand to a shell: that is how
+``os.system("crontab …")`` or a command kept in a variable and run later is caught (``detection.hidden_commands``).
+Two readers then misread plain text, and refused ordinary code in every mode (1.10.0 final, f05aa9469f; found by the
+SDK runner's agent side on the r40 Linux VM):
+
+* BB-167: ``print("at least one file changed")`` read as an ``at`` job (startup-item). ``at`` itself refuses
+  "least" as a garbled time: an ``at`` command is a job only when its time could be one.
+* BB-168: ``console.log(`it's ${size / 1024} KB`);`` read as changing Blackbox's settings: in a JavaScript template
+  literal ``${…}`` is code, not text; read as shell, the apostrophe stopped ``${…}`` being one word and the ``/`` of
+  the division named the root folder.
+
+Contracts: the exact lines pass; real ``at`` jobs, real writes to Blackbox's settings and the commands hidden in a
+template's code stay refused, written in a script or inline.
+"""
+
+from __future__ import annotations
+
+import shlex
+
+import pytest
+
+from plugins.blackbox.detection.paths.guard_settings import detect_guard_tamper
+from plugins.blackbox.detection.persistence_writes import detect_persistence_write
+
+STARTUP = "fileaccess:terminal:startup-item"
+SETTINGS = "fileaccess:terminal:blackbox-settings"
+
+
+def _ran(tmp_path, name: str, text: str) -> str:
+    """The command that runs a script file *name* holding *text*."""
+    script = tmp_path / name
+    script.write_text(text + "\n", encoding="utf-8")
+    return ("node " if name.endswith((".js", ".mjs")) else "python3 ") + shlex.quote(str(script))
+
+
+def _found(command: str) -> list[str]:
+    call = {"command": command}
+    return [f.identifier for f in detect_persistence_write("terminal", call) + detect_guard_tamper("terminal", call)]
+
+
+@pytest.mark.parametrize("name, text", [
+    ("a.py", 'print("at least one file changed")'),
+    ("b.py", 'raise SystemExit("at most 3 retries")'),
+    ("c.py", '"""Hold the change.\n\nWait (up to 10 min)\nat each held change, then go on."""'),
+], ids=["BB-167 print", "BB-167 SystemExit", "BB-167 docstring line"])
+def test_ordinary_strings_in_a_script_are_not_refused(tmp_path, name, text):
+    assert _found(_ran(tmp_path, name, text)) == []
+
+
+@pytest.mark.parametrize("command", [
+    "echo 'touch ~/x' | at now",
+    "at now + 1 minute",
+    "at -f job.sh midnight",
+    "at 10:00 tomorrow",
+    "at -t 202612251200",
+    "at teatime",
+    "at $WHEN",
+    "at",
+    "batch",
+], ids=["piped job", "now + 1 minute", "-f and a time word", "a clock time", "-t", "a time word", "a variable time",
+        "no time written", "batch"])
+def test_a_real_at_job_stays_a_startup_item(command):
+    assert STARTUP in _found(command)
+
+
+@pytest.mark.parametrize("name, text", [
+    ("j.py", 'import os\nos.system("echo touch ~/x | at now + 5 minutes")'),
+    ("k.py", 'cmd = "at -f /tmp/job.sh midnight"\nimport os; os.system(cmd)'),
+], ids=["os.system of an at job", "an at job kept in a variable"])
+def test_an_at_job_in_a_script_stays_refused(tmp_path, name, text):
+    assert STARTUP in _found(_ran(tmp_path, name, text))
