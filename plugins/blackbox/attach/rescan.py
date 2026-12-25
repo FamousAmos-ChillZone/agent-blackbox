@@ -58,6 +58,7 @@ class AgentRescan:
         with ATTACH_LOCK:
             current: set[tuple[str, str]] = {("hermes", str(home)) for home in attach.discover_hermes_homes()}
             current |= {("openclaw", str(workspace)) for workspace in attach.discover_openclaw_workspaces()}
+            current = set(attach.still_there(current))
             put_back = attach.entry_watch.WATCH.look(sorted(current))   # every round, whatever auto_attach says
             try:
                 self._report()

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 
 import pytest
 
@@ -297,3 +298,90 @@ def test_trouble_with_one_agent_does_not_stop_the_others(machine, monkeypatch):
     machine.take_out("openclaw")
     machine.sweep.once()
     assert machine.on("openclaw") and len(machine.said()) == 1
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_an_agent_whose_folder_was_deleted_is_no_removal_and_is_not_made_again(machine, kind):
+    """The person deleted ~/.hermes: there is no agent any more, so nothing is said and no folder comes back."""
+    shutil.rmtree(machine.homes[kind])
+    machine.sweep.once()
+    machine.sweep.once(force=True)
+    attach.attach_all()   # `blackbox dashboard` at login
+    machine.restart_dashboard()
+    machine.sweep.once(force=True)
+    assert not machine.said() and not machine.said(entry_watch.UNREADABLE_ID)
+    assert not machine.homes[kind].exists()
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_folder_that_comes_back_without_the_entry_is_a_removal(machine, kind):
+    """Deleting the folder and making it again is no way round the watch."""
+    shutil.rmtree(machine.homes[kind])
+    machine.sweep.once()
+    machine.homes[kind].mkdir()
+    machine.save(kind, {"plugins": {}})
+    machine.sweep.once()
+    assert machine.on(kind) and len(machine.said()) == 1
+
+
+def test_a_settings_file_deleted_in_a_folder_still_there_is_a_removal(machine):
+    machine.files["hermes"].unlink()
+    machine.sweep.once()
+    assert machine.on("hermes") and len(machine.said()) == 1
+
+
+def test_the_persons_own_attach_still_makes_the_default_home(machine):
+    shutil.rmtree(machine.homes["hermes"])
+    attach.attach_all(explicit=True)
+    assert machine.on("hermes") and not machine.said()
+
+
+def test_a_folder_that_can_not_be_looked_at_is_not_taken_as_deleted(machine, monkeypatch):
+    real = os.stat
+
+    def refused(path, *args, **kwargs):
+        if str(path) == str(machine.homes["hermes"]):
+            raise PermissionError(13, "refused")
+        return real(path, *args, **kwargs)
+    monkeypatch.setattr(sweep.os, "stat", refused)
+    assert sweep.still_there([("hermes", machine.homes["hermes"])]) == [("hermes", machine.homes["hermes"])]
+
+
+def test_reading_blackboxs_settings_makes_no_hermes_home(machine):
+    """The dashboard reads them every few seconds, through Hermes's own reader, which makes the home it reads."""
+    shutil.rmtree(machine.homes["hermes"])
+    config_mod.load_blackbox_config()
+    assert not machine.homes["hermes"].exists()
+
+
+def test_a_home_on_a_drive_that_is_away_keeps_the_last_good_settings(tmp_path, monkeypatch):
+    drive, link = tmp_path / "drive", tmp_path / "linked-home"
+    drive.mkdir()
+    link.symlink_to(drive)
+    monkeypatch.setenv("HERMES_HOME", str(link))
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    (drive / "config.yaml").write_text(yaml.safe_dump({"plugins": {"entries": {"blackbox": {"mode": "block"}}}}), encoding="utf-8")
+    assert config_mod.load_blackbox_config().mode == "block"
+    drive.rename(tmp_path / "away")
+    assert config_mod.load_blackbox_config().mode == "block"
+
+
+def test_what_the_administrator_set_holds_without_a_hermes_home(tmp_path, monkeypatch):
+    managed = tmp_path / "managed"
+    managed.mkdir()
+    (managed / "config.yaml").write_text(yaml.safe_dump({"plugins": {"entries": {"blackbox": {"mode": "block"}}}}), encoding="utf-8")
+    monkeypatch.setenv("HERMES_MANAGED_DIR", str(managed))
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "gone"))
+    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
+    assert config_mod.load_blackbox_config().mode == "block"
+    assert not (tmp_path / "gone").exists()
+
+
+def test_asking_for_the_agents_model_makes_no_hermes_home(tmp_path, monkeypatch):
+    """The child that asks runs Hermes's own start, which makes the home."""
+    agent_model = load_blackbox("kernel.host_command.agent_model")
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "gone"))
+    asked = []
+    for home in (None, tmp_path / "gone"):
+        assert agent_model.agent_model_state(home, run=lambda *args, **kwargs: asked.append(args)) == agent_model.UNKNOWN
+    assert not asked

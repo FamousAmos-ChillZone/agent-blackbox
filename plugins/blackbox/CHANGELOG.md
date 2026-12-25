@@ -316,6 +316,7 @@ confirmed with your system password instead.
 - **Blackbox's entry in Hermes's and OpenClaw's settings is watched.** When it disappears other than through Blackbox's own
   switch, Blackbox puts it back within seconds (also with "protect every agent" off), records a HIGH finding and tells you
   to restart the sessions started in between. Settings it can't read are reported and never written.
+  A Hermes folder you deleted is no longer an agent: nothing is reported, and Blackbox no longer makes the folder again.
 - **Agents can not read Blackbox's own records.** Blackbox's findings, activity logs, events and
   timelines, kept prompt text, the files and packages it recorded, the notifications feed, the threat
   graph node's home and the local rule map are refused to agents in every mode and closed by every

@@ -73,6 +73,7 @@ def attach_all(*, hermes: bool = True, openclaw: bool = True, dry_run: bool = Fa
     elif dry_run:
         chosen = [target for target in targets if include_declined or not declined.is_declined(*target)]
     else:
+        targets = still_there(targets)
         WATCH.look(targets)   # an entry taken out since is put back and reported, not quietly joined again
         if auto_attach is None:
             auto_attach = load_blackbox_config().auto_attach
@@ -275,6 +276,22 @@ def is_attached(kind: str, target: str | Path) -> bool:
     except Exception as exc:   # a broken config is the operator's to fix; never a reason to write it
         logger.debug("blackbox.attach: could not read %s %s: %s", kind, path, exc, exc_info=True)
         return False
+
+
+def still_there(targets: Iterable[Target]) -> list[Target]:
+    """*targets* without those whose folder is gone, for an automatic sweep. WHY: Hermes's default home is listed even when it
+    does not exist, for the person's own attach; a folder the person deleted is no agent that lost its entry, and no sweep
+    makes it again. One that can not be looked at stays in: it is not known to be gone. It stays on the watch's record."""
+    kept = []
+    for kind, target in targets:
+        try:
+            os.stat(target)
+        except (FileNotFoundError, NotADirectoryError):
+            continue
+        except OSError:
+            pass   # could not tell: judged by its settings, which says so
+        kept.append((kind, target))
+    return kept
 
 
 def automatic_targets(current: Iterable[Target], known: Iterable[Target], *, reconcile: bool,
