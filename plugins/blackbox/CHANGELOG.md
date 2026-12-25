@@ -287,6 +287,8 @@ confirmed with your system password instead.
 - **An apostrophe in a script no longer gets it refused.** With a file or folder protected in File Shield, a script
   that prints "it's done" is not refused as unreadable. A stray quote in one of a script's strings also no longer
   keeps Blackbox from reading the commands beside it.
+- **`hermes chat -Q` keeps its answer.** When Blackbox recorded a finding during a one-shot Hermes chat, the answer went
+  to the error stream, so a script that captured it got nothing. It stays on the normal output now.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
 
