@@ -20,7 +20,10 @@ raises a held ``trusted`` freeze to the ordered ``full`` one.
 
 Without the helper (not installed) a freeze pauses the agents only: it is held in the request,
 reads ``in_effect=False``, and :func:`unfreeze` checks the release here (there is no root side to
-ask). Host names in *keep_reachable* are resolved when the freeze is asked (DNS stays closed
+ask). A helper that took a freeze and then went silent or was removed is the same case: a ``trusted``
+freeze lifts here, and the helper's last report is marked lifted. Known limit: a ``full`` freeze does not,
+even for the right release, because its key and code hash went to the helper's root state; it lifts once
+the helper runs again (install it again). Host names in *keep_reachable* are resolved when the freeze is asked (DNS stays closed
 while frozen, so they could not be resolved later).
 
 Usage::
@@ -177,6 +180,7 @@ def freeze(level: str, by: str, reason: str, *, auto_release_seconds: int = 0, r
     order = _order(command_id, order_expires_at, order_signature.lower(), auto_release_seconds)
     current = freeze_state()
     if current.frozen and not (order.get("command_id") and current.level == "trusted" and level == "full"):
+        frozen_mark.put(current)   # asked to freeze: the agents pause, whatever happened to an earlier pause
         return current
     now = time.time()
     state = FreezeState(frozen=True, freeze_id=secrets.token_hex(16), level=level, by=by, reason=_reason(reason),   # type: ignore[arg-type]
@@ -255,5 +259,6 @@ def unfreeze(*, by: str, signature_hex: str = "", release_code: str = "", comman
         requests.note_refused(state.freeze_id, by)
         raise ShieldApiError(403, "That release does not lift this freeze.")
     requests.clear(state.freeze_id)
+    report_part.lifted_here(state.freeze_id)
     frozen_mark.remove()
     return replace(NOT_FROZEN)

@@ -306,3 +306,36 @@ def test_status_says_a_freeze_in_force_and_nothing_when_there_is_none(capsys):
     cli._print_freeze()
     said = capsys.readouterr().out
     assert "!! FROZEN" in said and "AI agents are paused" in said and "network stays open" in said and "Network Shield page" in said
+
+
+# ------------------------------------------------------------------ a helper gone silent or removed while it held a freeze
+
+@pytest.fixture
+def helper_gone():
+    """The helper took a freeze, then reported nothing for longer than a report is believed; answers the freeze's id."""
+    asked = _asked("freeze", {"reason": "away"})
+    _helper_report(_taken(asked["freeze_id"], **NO_NETWORK), time.time() - 600)
+    assert ssh_access.guard_findings("terminal") and front.freeze_status()["frozen"]
+    return asked["freeze_id"]
+
+
+def test_a_freeze_lifted_without_its_helper_reads_lifted_and_the_next_one_pauses_the_agents(helper_gone):
+    lifted = _asked("unfreeze", {"by": "local"})
+    assert (lifted["frozen"], lifted["agents_paused"]) == (False, False)
+    assert front.freeze_status()["frozen"] is False, "the helper's last report must not keep it frozen"
+    assert ssh_access.guard_findings("terminal") == []
+    again = _asked("freeze", {"reason": "again"})
+    assert again["frozen"] and again["freeze_id"] != helper_gone and again["agents_paused"]
+    assert ssh_access.guard_findings("terminal"), "the next freeze pauses every agent"
+
+
+def test_asking_for_a_freeze_always_pauses_the_agents_even_when_one_is_held(helper_gone):
+    ssh_access.frozen_mark.remove()   # the pause was lost while the freeze is still held
+    assert _asked("freeze", {})["freeze_id"] == helper_gone
+    assert ssh_access.guard_findings("terminal")
+
+
+def test_a_helper_that_comes_back_still_holding_the_freeze_is_believed(helper_gone):
+    _asked("unfreeze", {"by": "local"})
+    _helper_report(_taken(helper_gone, **NO_NETWORK), time.time())
+    assert front.freeze_status()["frozen"] and ssh_access.guard_findings("terminal"), "the root helper decides"
