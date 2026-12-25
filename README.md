@@ -69,8 +69,11 @@ with untrusted hooks is a HIGH finding. Blackbox never approves them for you.
 **What every agent gets.** It cannot install a package the verified graph lists as malicious (Block
 mode), switch off its own hooks, leave something that starts by itself later, or stop or change
 Blackbox. In **Audit** mode threats are flagged; in **Block** mode a verified threat is refused.
-Self-protection, the items you add to File Shield and the startup places are enforced in both modes.
-**Docker** and **stopping one of your own programs** ask you first.
+Self-protection, the items you add to File Shield and the startup places (launchd jobs, login items,
+systemd units, cron, `at`, SSH login files) are enforced in both modes. Your shell startup files
+(`~/.zshrc`, `~/.bashrc` …) are open by default, because installers write them: an agent's edit the
+hooks see is recorded and flagged in both modes, not refused. You can set that permission to ask or
+block. **Docker** and **stopping one of your own programs** ask you first.
 
 **What the hooks and the sandbox each keep closed.** Files and folders you add to File Shield are
 refused in every mode, also when a script file the agent runs names them. Blackbox's built-in list
@@ -246,7 +249,8 @@ agent: every boundary fails open.
 
 **What the sandbox closes:** your protected files and keys; Blackbox's own files and settings
 (Hermes's `config.yaml` and `.env`); startup places (launchd, systemd, cron, `at`, `~/.ssh` login
-files, Homebrew's folders); shell startup files; your own PATH folders; every agent's hook settings
+files, Homebrew's folders); shell startup files once you set their permission to ask or block (open by
+default); your own PATH folders; every agent's hook settings
 and the folders above them; the Docker socket; `sudo` and setuid programs; signals to programs
 outside it.
 

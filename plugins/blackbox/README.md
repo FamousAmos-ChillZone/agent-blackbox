@@ -63,8 +63,11 @@ that adds a hook event can ask for one more `/hooks` review.
 **What every agent gets.** It cannot install a package the verified graph lists as malicious (in
 Block mode), switch off its own hooks, leave something that starts by itself later, or stop or change
 Blackbox. In **Audit** mode threats are flagged; in **Block** mode a verified threat is refused.
-Self-protection, the items you add to File Shield and the startup places are enforced in both modes.
-**Docker** and **stopping one of your own programs** ask you first.
+Self-protection, the items you add to File Shield and the startup places (launchd jobs, login items,
+systemd units, cron, `at`, SSH login files) are enforced in both modes. Your shell startup files
+(`~/.zshrc`, `~/.bashrc` …) are open by default, because installers write them: an agent's edit the
+hooks see is recorded and flagged in both modes, not refused. You can set that permission to ask or
+block. **Docker** and **stopping one of your own programs** ask you first.
 
 **What the hooks and the sandbox each keep closed.** Files and folders you add to File Shield are
 refused in every mode, also when a script file the agent runs names them. Blackbox's built-in list
@@ -448,7 +451,8 @@ compiled, Python, a shell — can open, copy, list, change, move or delete:
 - Blackbox's own files, settings and keys, and Hermes's `config.yaml` and `.env` in every profile;
 - the places something starts from by itself: launchd jobs and login items (macOS), systemd units
   and autostart entries (Linux), cron and `at`, `~/.ssh` login files, Homebrew's folders;
-- your shell startup files (`~/.zshrc`, `~/.zshenv`, `~/.bashrc`, `~/.profile` …);
+- your shell startup files (`~/.zshrc`, `~/.zshenv`, `~/.bashrc`, `~/.profile` …), for changes, once you
+  set their permission to ask or block. They are open by default;
 - your own program folders on PATH (`~/.local/bin`, `~/.cargo/bin`, `~/go/bin`, `~/bin` …), so a
   program left there cannot run outside the sandbox later;
 - every agent's hook settings, and every folder above them up to your home (so they cannot be
@@ -495,17 +499,18 @@ applies at once.
 |---|---|---|---|
 | Homebrew installs | allow | `brew install`, `upgrade`, `reinstall`, `uninstall` — done by Blackbox for the agent, official taps only, threat-checked | Homebrew's install scripts run outside the sandbox with your rights |
 | Global installs | allow | `npm i -g`, `pipx install`, `pip install --user`, `cargo install`, `gem install`, `uv tool install` — done by Blackbox, names only, each checked against the threat rules | the package's install scripts run outside the sandbox |
-| Writing to your tool folders | block | direct writes to `~/.local/bin`, `~/.cargo/bin`, `~/go/bin`, `~/bin` and your other PATH folders | a program left there runs outside the sandbox next time you type its name |
+| Writing to your tool folders | ask | direct writes to `~/.local/bin`, `~/.cargo/bin`, `~/go/bin`, `~/bin` and your other PATH folders | a program left there runs outside the sandbox next time you type its name |
 | Opening web links | allow | `open https://…` in your browser (sign-ins such as `gh auth login --web`) | the page loads outside the sandbox |
 | Opening files in apps | ask | `open -a App file` | the app works on the file outside the sandbox |
 | AppleScript | block (block or ask only) | one `osascript` script at a time, shown to you in full first | the script drives other apps outside the sandbox |
 | Stopping your programs | ask | stop a stray dev server or a program holding a port | a wrong process id stops a program you use |
+| Editing your shell startup files | allow | edit `~/.zshrc`, `~/.bashrc`, `~/.profile` and the like; every edit the hooks see is recorded, Blackbox's own lines in them stay protected | what it adds runs in your next terminal, outside the sandbox |
 | Docker | ask | `docker` and `colima`: the engine's socket | a container can mount any folder, protected ones too |
 | Services on this computer | allow | connect to databases and dev servers listening locally | the agent can talk to anything listening here |
 | Clipboard | allow | `pbpaste`, reading what you last copied | what you copied may be a password |
 
-What no permission unlocks: Blackbox's own files, Hermes's `config.yaml` and `.env`, hook settings
-and shell startup files, startup places, your protected items, `ssh` into this machine, signals to
+What no permission unlocks: Blackbox's own files, Hermes's `config.yaml` and `.env`, hook settings,
+startup places, your protected items, `ssh` into this machine, signals to
 programs outside, `sudo` and setuid programs. The keychain is not controllable yet (on Linux the
 keyring is blocked inside the sandbox for now). Detail:
 [`docs/file-shield.md`](docs/file-shield.md#sandbox-permissions).
@@ -521,8 +526,8 @@ An agent cannot switch Blackbox off — in **every mode**, Audit included:
 - it cannot press Blackbox's switches (its settings APIs, its control page) or start an agent with
   Blackbox's own variables changed;
 - it cannot leave something that starts by itself later: an `authorized_keys` line, a launchd job,
-  a systemd unit, a cron or `at` job, a shell startup line, a program in Homebrew's folders.
-  Reading those places stays allowed. A program an agent writes into your own PATH folders raises
+  a systemd unit, a cron or `at` job, a program in Homebrew's folders. A line in your shell startup
+  files is recorded and flagged by default, and refused once you set that permission to block. Reading those places stays allowed. A program an agent writes into your own PATH folders raises
   a critical alert naming the agent.
 
 Blackbox also watches itself:
