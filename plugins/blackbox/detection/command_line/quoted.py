@@ -210,6 +210,18 @@ def first_join(text: str, limit: int) -> Optional[Join]:
     return best
 
 
+#: Code that runs a command, or reaches a function by a name it builds: any sign of it keeps every string a possible command.
+_MAY_RUN = re.compile(r"system|subprocess|popen|exec|spawn|eval|getattr|import_|importlib|globals|\brun\b|\bcall\b|\bpty\b|%x|`|\bsh\b|shell",
+                      re.IGNORECASE)
+_LONE_STAR = re.compile(r"(?<!\S)\*(?!\S)")
+
+
+def as_command(literal: str, code: str) -> str:
+    """The string *literal* of *code* as the command line it could be. In code that runs nothing no shell reads it, so a ``*``
+    standing alone is a multiplication or a bullet, not every file in the folder (``print("3 * 4")``, BB-198): left out."""
+    return literal if "*" not in literal or _MAY_RUN.search(code) else _LONE_STAR.sub("", literal)
+
+
 __all__ = [
     "JS_INTERPRETERS",
     "TEMPLATE_VALUE",
@@ -217,6 +229,7 @@ __all__ = [
     "Quotes",
     "ansi_c_decoded",
     "ansi_c_end",
+    "as_command",
     "code_literals",
     "first_join",
     "literals",
