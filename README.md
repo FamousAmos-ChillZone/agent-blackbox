@@ -967,12 +967,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,120 Python files, 167,072 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,121 Python files, 167,107 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 211 | 30,351 | `████████████████████` |
-| `kernel/` | 149 | 20,097 | `█████████████` |
+| `kernel/` | 150 | 20,131 | `█████████████` |
 | `detection/` | 89 | 14,988 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 61 | 12,427 | `████████` |
@@ -1789,7 +1789,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 149 files · 20,097 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 150 files · 20,131 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1807,6 +1807,7 @@ Click a module to open its file list.
 | `agent_hosts/hook_switches.py` | Every file an agent reads a hooks-off switch from — the ONE list every layer reads |
 | `agent_hosts/installs.py` | The installed code that CALLS Blackbox's hooks — THE one list every layer guards |
 | `agent_hosts/keychain_items.py` | Each coding agent's OWN keychain items: the service names it keeps its sign-in under — the ONE definition the |
+| `agent_hosts/not_protected.py` | Blackbox's words for the coding agents found on this machine that it does not protect yet: ONE definition, said by |
 | `agent_hosts/other_homes.py` | The config homes of a coding agent OTHER than its default one — the one list both the hook |
 | `agent_hosts/runner_record.py` | The hook runner's record: which interpreters run every agent's hooks, their binaries' hashes, and the |
 | `agent_hosts/session_keys.py` | An agent session's key: ``<agent>:<16 hex>``, the one spelling every part of Blackbox names a session by |

@@ -4145,7 +4145,16 @@ ${graph_note}
 EOF
     protection_summary
     print_sharing_notice
+    unprotected_agents_notice
     echo ""
+}
+
+# The coding agents found here that Blackbox does not protect yet, named in the install's last lines with the one command
+# that protects them (kernel.agent_hosts.not_protected, the same words as `blackbox status`). WHY (decided with LES-067 /
+# KI-429): with no terminal to ask on, an install protects no other agent without a yes; it must not leave that silent.
+unprotected_agents_notice() {
+    [ -n "${HERMES_BIN:-}" ] && [ -x "$HERMES_BIN" ] || return 0
+    "$HERMES_BIN" blackbox status --unprotected 2>/dev/null || true
 }
 
 # ── The agent's AI model (2026-11-19) ───────────────────────────────────────
