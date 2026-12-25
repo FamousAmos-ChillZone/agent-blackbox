@@ -222,6 +222,8 @@ confirmed with your system password instead.
 - **Another program on the dashboard's port is said plainly.** `blackbox status`, `sync`, `approve` and
   `stop` crashed when the dashboard was stopped and something else answered on its port. They now say that
   it did not prove it is Blackbox and is not trusted, and `status` goes on with the rest of its checks.
+  Nothing that program wrote in an error is printed, and `blackbox lookup` shows an answer as plain
+  characters, so it cannot send control codes to your terminal.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but

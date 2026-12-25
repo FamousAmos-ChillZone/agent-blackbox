@@ -39,37 +39,57 @@ FORGERIES = {"a refusal": _forged_error(403, "not_authorized"), "an internal err
 STRANGERS.update(FORGERIES)
 
 
+@pytest.fixture
+def serve(tmp_path):
+    """``serve(answer, with_key=False)`` → ``(home, seen)``: a program answering ``answer(path)`` (a status and bytes, or
+    JSON) on the port the record in *home* names; *seen*: every request's headers."""
+    servers = []
+
+    def start(answer, with_key=False):
+        seen: list[str] = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append(str(self.headers))
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                status, body = answer(self.path)
+                data = body if isinstance(body, bytes) else json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            do_POST = do_GET
+
+            def log_message(self, *_args):
+                pass
+
+        home = tmp_path / "blackbox"
+        home.mkdir(mode=0o700)
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        servers.append(server)
+        (home / "engine.json").write_text(json.dumps({"api": "v1", "engine_version": "1.10.0", "port": server.server_address[1],
+                                                      "pid": 1, "started_at": 1, "instance_id": "i-1"}), encoding="utf-8")
+        if with_key:
+            (home / "dashboard-change.key").write_text("k" * 40, encoding="utf-8")
+            (home / "dashboard-change.key").chmod(0o600)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        return home, seen
+
+    yield start
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
 @pytest.fixture(params=[(answer, key) for answer in STRANGERS for key in (True, False)],
                 ids=lambda given: f"{given[0]}, {'owner key' if given[1] else 'no key'}")
-def stranger(request, tmp_path, monkeypatch):
-    """A program answering on the port the stopped dashboard's record names: ``{home, seen}`` (*seen*: every header sent)."""
-    (status, body), with_key = STRANGERS[request.param[0]], request.param[1]
-    seen: list[str] = []
-
-    class Handler(BaseHTTPRequestHandler):
-        def do_GET(self):
-            seen.append(str(self.headers))
-            self.send_response(status)
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def log_message(self, *_args):
-            pass
-
-    home = tmp_path / "blackbox"
-    home.mkdir(mode=0o700)
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-    (home / "engine.json").write_text(json.dumps({"api": "v1", "engine_version": "1.10.0", "port": server.server_address[1],
-                                                  "pid": 1, "started_at": 1, "instance_id": "i-1"}), encoding="utf-8")
-    if with_key:
-        (home / "dashboard-change.key").write_text("k" * 40, encoding="utf-8")
-        (home / "dashboard-change.key").chmod(0o600)
+def stranger(request, serve, monkeypatch):
+    """A program answering on the port the stopped dashboard's record names: ``{home, answer}``."""
+    answer, with_key = request.param
+    home, seen = serve(lambda _path: STRANGERS[answer], with_key)
     monkeypatch.setenv("BLACKBOX_HOME", str(home))
-    threading.Thread(target=server.serve_forever, daemon=True).start()
-    yield SimpleNamespace(home=home, seen=seen, answer=request.param[0])
-    server.shutdown()
-    server.server_close()
+    yield SimpleNamespace(home=home, answer=answer)
     assert seen and "k" * 40 not in "".join(seen)   # the stranger was asked, and never given the key
 
 
@@ -117,3 +137,30 @@ def test_blackbox_status_says_it_and_goes_on_with_the_rest(stranger, tmp_path):
                           timeout=180, env=env, cwd="/", check=False, stdin=subprocess.DEVNULL)
     assert done.returncode == 0 and "Traceback" not in done.stderr, done.stdout + done.stderr
     assert "did not prove it is Blackbox" in done.stdout and "coding agents:" in done.stdout, done.stdout
+
+
+HEALTHY = (200, {"api": "v1", "state": "on", "engine_version": "1.10.0"})
+LOOKUPS = {   # what a stranger that passes for an engine (no key: nothing is proven) says to one lookup, and its exit code
+    "a failure": (500, {"error": {"code": "internal", "message": FORGED}}, 3),
+    "too many": (429, {"error": {"code": "rate_limited", "message": FORGED}}, 4),
+    "listed": (200, {"value": "x", "found": True, **dict.fromkeys(("tier", "category", "severity", "title", "hint"), FORGED),
+                     "matches": [FORGED]}, 1),
+    "not listed": (200, {"value": "x", "found": False, "checked": [FORGED], "hint": FORGED}, 0),
+}
+
+
+@pytest.mark.parametrize("answer", LOOKUPS)
+def test_blackbox_lookup_never_sends_an_escape_code_to_the_terminal(answer, serve, monkeypatch, capsys):
+    """`blackbox lookup` printed the answer as it came. An error's words are dropped; a listing's (a graph title is
+    written by outsiders even when the engine is real) are shown as plain characters."""
+    from plugins.blackbox.chat import lookup_command
+    from plugins.blackbox.kernel import bundled_sdk
+
+    status, body, code = LOOKUPS[answer]
+    home, _seen = serve(lambda path: HEALTHY if path.startswith("/api/v1/health") else (status, body))
+    sdk = bundled_sdk.client()
+    monkeypatch.setattr(sdk, "connect", lambda: sdk.client.connect(home=home, read_retries=0))
+    assert lookup_command.cmd_lookup(SimpleNamespace(value="evil.example")) == code
+    said = capsys.readouterr().out
+    assert "evil.example" in said and "\x1b" not in said, repr(said)
+    assert ("evil-installer" in said) is (status == 200), said
