@@ -60,12 +60,20 @@ installed, run `codex`, type `/hooks` and trust Blackbox's hooks. Until you do, 
 hooks are untrusted is a HIGH finding. Blackbox never approves them for you. A Blackbox update
 that adds a hook event can ask for one more `/hooks` review.
 
-**What every agent gets.** It cannot read the files you protect (`~/.ssh`, `.env`, keys, wallets),
-install a package the verified graph lists as malicious (in Block mode), switch off its own hooks,
-leave something that starts by itself later, or stop or change Blackbox. In **Audit** mode threats
-are flagged; in **Block** mode a verified threat is refused. Self-protection, your protected files
-and the startup places are enforced in both modes. **Docker** and **stopping one of your own
-programs** ask you first.
+**What every agent gets.** It cannot install a package the verified graph lists as malicious (in
+Block mode), switch off its own hooks, leave something that starts by itself later, or stop or change
+Blackbox. In **Audit** mode threats are flagged; in **Block** mode a verified threat is refused.
+Self-protection, the items you add to File Shield and the startup places are enforced in both modes.
+**Docker** and **stopping one of your own programs** ask you first.
+
+**What the hooks and the sandbox each keep closed.** Files and folders you add to File Shield are
+refused in every mode, also when a script file the agent runs names them. Blackbox's built-in list
+(SSH keys, AWS credentials, `.env` files, key files) is checked in what the tool call itself says:
+refused in Block mode, flagged in Audit mode. The hooks do not check that list inside a script file
+the agent runs. The sandbox does not depend on that: it closes your SSH keys and AWS credentials to
+the agent and everything it starts. A project's own `.env` and key files stay readable to the
+programs an agent runs, so add the ones that matter to File Shield. An agent outside the sandbox
+(started another way, as below; OpenClaw; or any agent while File Shield is off) has the hooks only.
 
 **When an agent is inside the sandbox.** Blackbox puts a launcher for each agent first on your
 PATH, so typing `claude`, `codex`, `gemini`, `cline`, `opencode`, `copilot` or `cursor-agent`
@@ -563,7 +571,7 @@ Read the prompt before you confirm it: it names the change.
 | Suspicious skill | `skill:{name}@{version}`, or `skill:artifact:{sha256}:{shape}` for a local one | `skill:sneaky-skill@1.0.0` | verified rules block |
 | Known-bad indicator | `ioc:{type}:{value}` — domain, url, ip, hash, wallet, contract | `ioc:domain:evil.example` | only flags in tool calls, in Block mode too. Once you switch them on, DNS Shield refuses listed domains for programs that use this machine's DNS settings, and the Threat Firewall refuses listed IP addresses machine-wide. URLs, hashes, wallets and contracts are only flagged, except approving a listed wallet, which Block mode refuses |
 | Secret exposure | `secret:{type}` — the type only, never the value | `secret:aws-access-key` | blocks at `block_severity`; a secret sent off the machine is rated critical |
-| Your protected paths | a local rule | `~/.ssh/*`, `**/.env` | blocks, in every mode |
+| Your protected paths | a local rule | `~/.ssh/*`, `**/.env` | blocks in Block mode, flags in Audit mode; an item you add to File Shield is refused in every mode |
 | Root | `agent:elevation-request`, `agent:running-as-root` | `sudo …` | not refused: flagged, shown on the agent and notified |
 
 **When does Blackbox block?** Three things must all be true: `mode: block`, a

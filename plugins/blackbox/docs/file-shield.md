@@ -40,7 +40,12 @@ does not run anything. Within that, it judges:
 - any script file a command runs (`python3 r.py`, `node x.js`, `bash x.sh`, `./x`), read from disk
   when it is run (up to 256 KiB) with the arguments the command hands it (`sys.argv`,
   `process.argv`, `ARGV`, `$1`), in the folder the agent works in — also when it is handed to
-  another shell (`bash -lc '…'`, `/bin/zsh -lc '…'`);
+  another shell (`bash -lc '…'`, `/bin/zsh -lc '…'`). It is judged for the items on File Shield's own
+  list, the startup places and Blackbox's own files, not for your folder rules or Blackbox's built-in
+  list of secrets (SSH keys, AWS credentials, `.env` files, key files), which the hooks check only in
+  what the tool call itself says. The sandbox (Layer 2) closes your SSH keys and AWS credentials to
+  everything the agent starts; a project's own `.env` and key files stay readable to the programs it
+  runs, so add the ones that matter to File Shield's list;
 - a script written AND run in the same command (`cat > r.py <<EOF … EOF && python3 r.py`,
   `printf … > x.sh; sh x.sh`, `… | tee x.py; python3 x.py`): the text it writes is the text judged,
   because the file does not exist yet when the hook looks (security round 6);
@@ -78,8 +83,8 @@ What only the sandbox (Layer 2, below) stops, because no text says which file wi
 
 **Hooks only can never be a guarantee.** Layer 1 judges what a call SAYS; a script can always be
 written so that what it does is decided only when it runs. For an agent on hooks only — one you
-took out of the sandbox, one started another way, an IDE that starts its own agent — Blackbox
-refuses everything it can read and flags what it cannot, and that is all. The sandbox (Layer 2) is
+took out of the sandbox, one started another way, an IDE that starts its own agent, OpenClaw, or any
+agent while File Shield is off — what the hooks can read, as listed above, is all there is. The sandbox (Layer 2) is
 the guarantee: the kernel refuses the open, the write or the job whatever the script computes.
 - Hermes's `execute_code` tool beyond what its code text says. When the Hermes agent is picked for
   the sandbox, Blackbox sets Hermes's interpreter-launcher hook point
