@@ -46,6 +46,9 @@ SRC = REPO / "plugins/blackbox/sdk/typescript/src"
 UID, GID = os.getuid(), os.getgid()   # windows-footgun: ok — the module skips on Windows
 ME = pwd.getpwuid(UID).pw_name
 
+#: A number written in another script's digits (Arabic-Indic): Python's int() reads it, the account files never hold it.
+OTHER_DIGITS = str.maketrans("0123456789", "\u0660\u0661\u0662\u0663\u0664\u0665\u0666\u0667\u0668\u0669")
+
 #: Each layout of the account files: (group lines, passwd lines) -> whether this user's primary group is private.
 LAYOUTS = {
     "private": ([f"{ME}:x:{GID}:"], [f"{ME}:x:{UID}:{GID}::/home/{ME}:/bin/bash"], True),
@@ -54,6 +57,11 @@ LAYOUTS = {
     "another account's primary": ([f"{ME}:x:{GID}:"], [f"{ME}:x:{UID}:{GID}::/home/{ME}:/bin/bash",
                                                        f"other:x:{UID + 1}:{GID}::/home/other:/bin/bash"], False),
     "listed twice": ([f"{ME}:x:{GID}:", f"{ME}2:x:{GID}:"], [f"{ME}:x:{UID}:{GID}::/home/{ME}:/bin/bash"], False),
+    # Red on b8010bf61f in Python only (``\d`` and int() took them); TypeScript refused already.
+    "group number in another script": ([f"{ME}:x:{str(GID).translate(OTHER_DIGITS)}:"],
+                                       [f"{ME}:x:{UID}:{GID}::/home/{ME}:/bin/bash"], False),
+    "primary number in another script": ([f"{ME}:x:{GID}:"],
+                                         [f"{ME}:x:{UID}:{str(GID).translate(OTHER_DIGITS)}::/home/{ME}:/bin/bash"], False),
 }
 
 
@@ -193,3 +201,22 @@ def test_typescript_lookup_installed_under_a_group_writable_folder(tmp_path, mod
             f"process.stdout.write(JSON.stringify(lookup.lookupInstalled({json.dumps(str(home))}, files)));\n")
     assert _typescript(tmp_path, body) is installed
 
+
+
+@NEEDS_TSX
+def test_typescript_asks_the_system_lookup_once_per_group_for_each_proof(tmp_path):
+    """getent is a process: one proof asks it once per group, however many folders and files share the group; the
+    next proof asks again (nothing is kept past the proof)."""
+    home = _installed(tmp_path, 0o775)
+    group, passwd = _files(tmp_path, "private")
+    body = (f"const asked: number[] = [];\n"
+            f"const files = {{ group: {json.dumps(group)}, passwd: {json.dumps(passwd)}, "
+            f"lookup: (gid: number) => {{ asked.push(gid); return {{ name: {json.dumps(ME)}, members: [] }}; }} }};\n"
+            f"const first = lookup.lookupInstalled({json.dumps(str(home))}, files);\n"
+            f"const once = [...asked];\n"
+            f"const second = lookup.lookupInstalled({json.dumps(str(home))}, files);\n"
+            f"process.stdout.write(JSON.stringify([first, once, second, asked.length]));\n")
+    first, once, second, total = _typescript(tmp_path, body)
+    assert first is True and second is True
+    assert once == [GID], once                  # red on b8010bf61f: asked once per group-writable file and folder
+    assert total == 2

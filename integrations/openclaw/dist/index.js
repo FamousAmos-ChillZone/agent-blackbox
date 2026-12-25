@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:99d36d8590e311a24074a03a0881b999642bf6b665e201440f31f1f46d79f5f2 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:02f983c818320515fe32633af786a845a89f46747b7028f8ce73f196a8228a96 */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -163,7 +163,17 @@ function onlyOurs(file, files) {
     return false;
   }
 }
-function lookupInstalled(home, files = ACCOUNT_FILES) {
+function onceEachGroup(files) {
+  const ask = files.lookup ?? systemGroup;
+  const answered = /* @__PURE__ */ new Map();
+  return { ...files, lookup: (gid) => {
+    if (!answered.has(gid))
+      answered.set(gid, ask(gid));
+    return answered.get(gid) ?? null;
+  } };
+}
+function lookupInstalled(home, given = ACCOUNT_FILES) {
+  const files = onceEachGroup(given);
   const folder = path3.join(home, "agent-hooks");
   const interpreter = recordedInterpreter(folder);
   return !!interpreter && fs4.existsSync(path3.join(folder, LOOKUP_FILE)) && [folder, path3.join(folder, LOOKUP_FILE), path3.join(folder, RECORD_FILE3)].every((each) => onlyOurs(each, files)) && chainSafe(path3.join(folder, LOOKUP_FILE), files) && interpreterTrusted(interpreter, recordedHash(folder, interpreter), files);
