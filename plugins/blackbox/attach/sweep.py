@@ -261,13 +261,13 @@ def discovered_target(kind: str, target: str | Path) -> Optional[Path]:
 
 def is_attached(kind: str, target: str | Path) -> bool:
     """Whether Blackbox is switched on in this target's own config right now: ``blackbox`` in a
-    Hermes home's ``plugins.enabled``, or an OpenClaw config OpenClaw would load it from
+    Hermes home's ``plugins.enabled`` and not in its ``plugins.disabled``, or an OpenClaw config OpenClaw would load it from
     (``openclaw_discovery.loads_blackbox``). An unreadable config reads as not attached (a sweep
     then leaves it alone)."""
     path = Path(str(target)).expanduser()
     try:
         if kind == "hermes":
-            return hermes_homes.enabled_list_has(yaml_files.load_yaml(path / "config.yaml"), "blackbox")
+            return hermes_homes.loads_blackbox(yaml_files.load_yaml(path / "config.yaml"))
         config_path = openclaw_discovery._openclaw_config_path(path)
         if not config_path.exists():
             return False

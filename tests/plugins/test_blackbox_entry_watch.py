@@ -153,6 +153,17 @@ def test_openclaw_told_not_to_load_the_entry_is_a_removal_too(machine):
     assert len(machine.said()) == 2
 
 
+def test_hermes_told_not_to_load_the_plugin_is_a_removal_too(machine):
+    """Hermes never loads a plugin its ``plugins.disabled`` names, also when ``plugins.enabled`` still does."""
+    data = machine.load("hermes")
+    data["plugins"]["disabled"] = ["another", "blackbox"]
+    machine.save("hermes", data)
+    assert not machine.on("hermes")
+    machine.sweep.once()
+    assert machine.on("hermes") and len(machine.said()) == 1
+    assert machine.load("hermes")["plugins"]["disabled"] == ["another"]
+
+
 @pytest.mark.parametrize("kind", KINDS)
 def test_an_agent_switched_off_on_blackboxs_page_stays_off_and_nothing_is_said(machine, kind):
     [row] = attach.apply_switches([sweep.Switch(kind, str(machine.homes[kind]), False)])

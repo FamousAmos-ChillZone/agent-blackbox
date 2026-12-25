@@ -45,7 +45,7 @@ def _in_settings(kind: str, file: Path) -> Optional[bool]:
     """Whether the agent whose settings are *file* loads Blackbox; None when that can not be read."""
     try:
         if kind == "hermes":
-            return hermes_homes.enabled_list_has(yaml_files.load_for_edit(file), "blackbox")
+            return hermes_homes.loads_blackbox(yaml_files.load_for_edit(file))
         return openclaw_discovery.loads_blackbox(openclaw_discovery._load_openclaw_config(file))
     except (OSError, ValueError, RecursionError) as exc:
         logger.debug("blackbox.attach: could not read %s: %s", file, exc)
