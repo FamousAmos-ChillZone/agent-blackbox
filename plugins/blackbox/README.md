@@ -496,6 +496,9 @@ applies at once.
 | Services on this computer | allow | connect to databases and dev servers listening locally | the agent can talk to anything listening here |
 | Clipboard | allow | `pbpaste`, reading what you last copied | what you copied may be a password |
 
+**An agent running without its internet limit (macOS).** `blackbox status` and File Shield's page name
+any running agent that is without its internet limit. Quit that agent and start it again.
+
 What no permission unlocks: Blackbox's own files, Hermes's `config.yaml` and `.env`, hook settings
 and shell startup files, startup places, your protected items, `ssh` into this machine, signals to
 programs outside, `sudo` and setuid programs. The keychain is not controllable yet (on Linux the

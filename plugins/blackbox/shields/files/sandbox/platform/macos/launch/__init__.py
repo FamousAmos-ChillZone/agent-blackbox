@@ -8,6 +8,9 @@ and before the sandbox starts, that adjusts that one start (Facade over the modu
 - :mod:`.keychains`: the keychains the person has, read again at each start (BB-079).
 - :mod:`.disclaim`: starts the agent on its own responsibility, so it never uses the terminal's privacy permissions.
 
+:mod:`.unlimited` is read afterwards, by its own name (it reads the launcher, which reads this package): which running
+agents started without their internet limit.
+
 Usage::
 
     from .launch import env_sockets_script, exec_function, grants_script, smart_ports_script, smart_lines, disclaim_lines, strict_home_script, LISTENING

@@ -61,7 +61,7 @@ def guard_path_block() -> None:
 from .hermes import HERMES_CODE_LAUNCHER, HERMES_LAUNCHER_ENV, HERMES_SHELLS, HermesCover, enter_hermes_process, sync_shells
 from .layout import CLI_AGENTS, agent_profile, canary_path, chosen, hermes_shell_dir, home, launcher_dir, profile_path, started_dir, write_if_changed
 from .places import Places, build, canonical
-from .status import HOOKS_ONLY, NOT_INSTALLED_NOTE, SANDBOXED, SHELLS_ONLY, offer, protection, status
+from .status import HOOKS_ONLY, NOT_INSTALLED_NOTE, SANDBOXED, SHELLS_ONLY, internet_limits, offer, protection, status
 
 __all__ = [
     "CLI_AGENTS",
@@ -85,6 +85,7 @@ __all__ = [
     "guard_path_block",
     "hermes_shell_dir",
     "home",
+    "internet_limits",
     "launcher_dir",
     "lines_added",
     "network_rules",
