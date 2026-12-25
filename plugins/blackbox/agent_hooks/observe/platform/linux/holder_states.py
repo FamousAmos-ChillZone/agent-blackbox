@@ -29,15 +29,20 @@ def ended(folder: str) -> bool:
     memory map left), which read as an unreadable process.
 
     WHY every thread and not the process's own state: a group leader can exit while its other threads run on and
-    hold the file table; that leader shows "Z" too and must stay unreadable."""
+    hold the file table; that leader shows "Z" too and must stay unreadable. WHY the task folder is listed again
+    after the states are read, and must name the same threads: a thread started after the first listing, by a leader
+    that then exits, would leave every listed thread a zombie while the new one runs on (review of the placement)."""
+    task = os.path.join(folder, "task")
     try:
+        threads = os.listdir(task)
         states = []
-        for thread in os.listdir(os.path.join(folder, "task")):
-            with open(os.path.join(folder, "task", thread, "stat"), encoding="ascii", errors="replace") as stat:
+        for thread in threads:
+            with open(os.path.join(task, thread, "stat"), encoding="ascii", errors="replace") as stat:
                 states.append(stat.read().rpartition(")")[2].split()[0])
+        again = os.listdir(task)
     except (OSError, IndexError):
         return False
-    return bool(states) and all(state in ENDED_STATES for state in states)
+    return bool(states) and set(again) == set(threads) and all(state in ENDED_STATES for state in states)
 
 
 def unexeced_fork(child: int, parent: int, proc_root: str) -> bool:
