@@ -978,7 +978,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,121 Python files, 167,539 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,124 Python files, 167,860 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -990,15 +990,15 @@ plugins/blackbox/
 | `community/` | 73 | 11,005 | `███████` |
 | `engine/` | 66 | 9,794 | `██████` |
 | `ruleset/` | 48 | 9,074 | `██████` |
-| `dashboard/` | 69 | 8,527 | `██████` |
+| `dashboard/` | 70 | 8,580 | `██████` |
 | `sdk/` | 70 | 8,498 | `██████` |
 | `sync/` | 42 | 7,279 | `█████` |
 | `setup/` | 22 | 3,055 | `██` |
+| `attach/` | 17 | 2,919 | `██` |
 | `guard/` | 20 | 2,804 | `██` |
-| `attach/` | 15 | 2,656 | `██` |
 | `audit/` | 15 | 2,403 | `██` |
 | `approvals/` | 15 | 2,001 | `█` |
-| `notify/` | 12 | 1,726 | `█` |
+| `notify/` | 12 | 1,731 | `█` |
 | `desktop/` | 4 | 922 | `█` |
 | `devtools/` | 4 | 891 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -1569,7 +1569,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 69 files · 8,527 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 70 files · 8,580 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1585,6 +1585,7 @@ Click a module to open its file list.
 | `assistant/runner.py` | One Blackbox assistant turn (``blackbox chat`` in the managed profile) — the one runner |
 | `assistant/state_brief.py` | A short, fresh snapshot of Blackbox's state handed to the assistant with every question |
 | `background/__init__.py` | The dashboard's background work, started and stopped with the app: the agent rescanner, the automatic |
+| `background/entry_reports.py` | Says what the entry watch found (``attach.entry_watch``): one HIGH finding per lost or unreadable agent entry, in the |
 | `background/ruleset_loop.py` | The dashboard's automatic verified-graph sync: one daemon loop that refreshes the verified rows every |
 | `background/runtime.py` | The dashboard-owned Agent Blackbox backend: one supervised ``hermes`` gateway process on 127.0.0.1:9121, run |
 | `command.py` | ``blackbox dashboard`` — start the local dashboard (replacing a stale one on the port) |
@@ -1646,7 +1647,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>attach/</code></b> · 15 files · 2,656 lines · Finds every local agent and wires protection into it.</summary>
+<summary><b><code>attach/</code></b> · 17 files · 2,919 lines · Finds every local agent and wires protection into it.</summary>
 
 | File | What it does |
 |---|---|
@@ -1656,6 +1657,8 @@ Click a module to open its file list.
 | `copy_fingerprint.py` | The content fingerprint of a plugin tree — how an installed copy is known to be current |
 | `coverage.py` | Which agents on this machine Blackbox protects, and which new ones it just protected |
 | `declined.py` | The agents the operator switched protection OFF for — so no automatic sweep switches it back on |
+| `entry_record/__init__.py` | What the entry watch keeps on disk: the agents Blackbox's entry was put into, and the losses not yet said |
+| `entry_watch/__init__.py` | Blackbox's entry in Hermes's and OpenClaw's settings, watched: one that disappears without Blackbox's own switch-off |
 | `hermes_homes.py` | Protecting Hermes agents: discover homes, enable/disable Blackbox in each |
 | `openclaw_bridge.py` | Protecting OpenClaw workspaces through the bundled JS bridge plugin |
 | `openclaw_discovery.py` | Finding OpenClaw workspaces and reading their config and version |
@@ -2186,7 +2189,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>notify/</code></b> · 12 files · 1,726 lines</summary>
+<summary><b><code>notify/</code></b> · 12 files · 1,731 lines</summary>
 
 | File | What it does |
 |---|---|

@@ -265,7 +265,10 @@ verified graph confirms. Switch any time on the dashboard's Security page (`/sec
 
 **Protect every agent.** The same choice later: `blackbox attach --all --auto` (or `--no-auto`),
 `blackbox setup --protect-new-agents` / `--no-protect-new-agents`, or Settings → Agents. An agent
-you switch off stays off.
+you switch off stays off. If Blackbox disappears from the settings of a Hermes or OpenClaw it
+protects in any other way, it puts itself back within seconds while its dashboard runs, whatever this
+choice says, and tells you to restart the sessions started in between. Settings it can't read are
+reported and never written.
 
 ### The system protection helper
 

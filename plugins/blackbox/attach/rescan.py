@@ -10,7 +10,8 @@ folder or config while a sweep does.
 Which targets a round may attach is ``attach.automatic_targets`` (one policy): with ``auto_attach``
 off (the default) nothing new is ever attached and a reconcile (``force`` = the manual refresh, or
 every :data:`RECONCILE_INTERVAL_S`) only re-hooks targets already attached; with it on, new targets
-too. Never one the operator switched off. Fail-open per target.
+too. Never one the operator switched off. Fail-open per target. Before that, every round, an entry taken out of
+an agent's settings outside Blackbox is put back and reported (``attach.entry_watch``).
 
 Usage::
 
@@ -41,10 +42,11 @@ _STOP_CHECK_S = 0.1
 class AgentRescan:
     """One dashboard's sweep state: the targets found last round and when the last full pass ran.
 
-    *stopped* is the dashboard's "shutting down" flag; :meth:`loop` returns soon after it reads true."""
+    *stopped* is the dashboard's "shutting down" flag; :meth:`loop` returns soon after it reads true. *report* says what
+    the entry watch found (the dashboard's ``entry_reports.record``); without it that waits for a sweep that has one."""
 
-    def __init__(self, stopped: Callable[[], bool]) -> None:
-        self._stopped = stopped
+    def __init__(self, stopped: Callable[[], bool], report: Callable[[], None] = lambda: None) -> None:
+        self._stopped, self._report = stopped, report
         self._known: set[tuple[str, str]] = set()
         self._last_reconcile = 0.0
 
@@ -56,13 +58,18 @@ class AgentRescan:
         with ATTACH_LOCK:
             current: set[tuple[str, str]] = {("hermes", str(home)) for home in attach.discover_hermes_homes()}
             current |= {("openclaw", str(workspace)) for workspace in attach.discover_openclaw_workspaces()}
+            put_back = attach.entry_watch.WATCH.look(sorted(current))   # every round, whatever auto_attach says
+            try:
+                self._report()
+            except Exception:  # health: allow BLE001 -- a report that could not be kept waits; the sweep goes on
+                logger.warning("blackbox rescan: could not report a lost entry", exc_info=True)
             now = time.monotonic()
             reconcile = force or now - self._last_reconcile >= RECONCILE_INTERVAL_S
             targets = attach.automatic_targets(current, self._known, reconcile=reconcile,
                                                auto_attach=load_blackbox_config().auto_attach)
             if reconcile:
                 self._last_reconcile = now
-            touched = attach.protect_automatically(targets)   # notes each newly protected agent
+            touched = put_back + attach.protect_automatically(targets)   # notes each newly protected agent
             for kind, target in self._known - current:
                 logger.info("blackbox rescan: %s workspace vanished at %s", kind, target)
             self._known = current

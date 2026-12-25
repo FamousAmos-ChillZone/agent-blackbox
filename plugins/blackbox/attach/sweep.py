@@ -32,6 +32,7 @@ from . import hermes_homes
 from . import openclaw_bridge
 from . import openclaw_discovery
 from . import serial
+from .entry_watch import WATCH
 from .report import AttachReport
 
 logger = logging.getLogger(__name__)
@@ -72,6 +73,7 @@ def attach_all(*, hermes: bool = True, openclaw: bool = True, dry_run: bool = Fa
     elif dry_run:
         chosen = [target for target in targets if include_declined or not declined.is_declined(*target)]
     else:
+        WATCH.look(targets)   # an entry taken out since is put back and reported, not quietly joined again
         if auto_attach is None:
             auto_attach = load_blackbox_config().auto_attach
         allowed = automatic_targets(targets, (), reconcile=True, auto_attach=auto_attach)
