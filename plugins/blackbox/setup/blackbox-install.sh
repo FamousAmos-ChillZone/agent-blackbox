@@ -3719,7 +3719,7 @@ attach_all_agents() {
         if ask_protect_every_agent; then every=true; else every=false; fi
     fi
     if [ "$every" = true ]; then
-        step "Protecting every Hermes profile and OpenClaw workspace, now and later ..."
+        step "Protecting every agent here, now and later (Hermes profiles, OpenClaw workspaces and coding agents like Claude Code) ..."
         # --leave-switched-off: this run is automatic (a saved answer, a variable, or a silence read as yes), so a
         # coding agent the person switched off stays off; their own `blackbox attach --all` protects it again (BB-171).
         if "$HERMES_BIN" blackbox attach --all --auto --leave-switched-off; then
@@ -4145,7 +4145,16 @@ ${graph_note}
 EOF
     protection_summary
     print_sharing_notice
+    unprotected_agents_notice
     echo ""
+}
+
+# The coding agents found here that Blackbox does not protect yet, named in the install's last lines with the one command
+# that protects them (kernel.agent_hosts.not_protected, the same words as `blackbox status`). WHY (decided with LES-067 /
+# KI-429): with no terminal to ask on, an install protects no other agent without a yes; it must not leave that silent.
+unprotected_agents_notice() {
+    [ -n "${HERMES_BIN:-}" ] && [ -x "$HERMES_BIN" ] || return 0
+    "$HERMES_BIN" blackbox status --unprotected 2>/dev/null || true
 }
 
 # ── The agent's AI model (2026-11-19) ───────────────────────────────────────
