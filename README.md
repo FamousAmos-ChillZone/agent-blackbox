@@ -967,11 +967,11 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,121 Python files, 167,373 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,122 Python files, 167,494 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 211 | 30,351 | `████████████████████` |
+| `shields/` | 212 | 30,472 | `████████████████████` |
 | `kernel/` | 150 | 20,163 | `█████████████` |
 | `detection/` | 89 | 15,189 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
@@ -1185,7 +1185,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 211 files · 30,351 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 212 files · 30,472 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1205,6 +1205,7 @@ Click a module to open its file list.
 | `files/mode.py` | File Shield's setting: on or off, the files and folders the person protected from every AI |
 | `files/mounts.py` | The host folders a container command mounts (``docker run -v ~/Documents/Taxes:/x …``) |
 | `files/protect.py` | File Shield inside Blackbox's guard: no AI agent touches an item the person protected |
+| `files/refusal_gaps.py` | Sandbox refusals the helper could not keep, said as that |
 | `files/refusals.py` | Every Blackbox sandbox refusal the system protection helper reports live |
 | `files/sandbox/__init__.py` | File Shield, Layer 2: AI agents run inside an operating-system sandbox built from the person's |
 | `files/sandbox/addon_places.py` | The add-on places the agent sandbox keeps closed to writes, as it keeps the plugin's own |
