@@ -294,6 +294,8 @@ confirmed with your system password instead.
   the folder out of reach or read only.
 - **Blackbox's own hooks no longer fill the refusals list.** Inside the sandbox each hook call tried to save Python's
   compiled files in Blackbox's closed folders, and each try was listed as a refusal. They no longer try.
+- **A refusal a script reports is counted on its session.** When the sandbox refused a file to a Node, Ruby, Perl or PHP
+  script, the agent's session could show no refusal. Blackbox now reads those languages' own error words.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
 
