@@ -23,7 +23,7 @@ import logging
 from pathlib import Path
 from typing import Any, Callable
 from .. import attach
-from ..kernel import agent_hosts, settings
+from ..kernel import settings
 from ..kernel.display_safety import show_hidden
 from ..kernel.terminal_question import ask as _ask_terminal
 
