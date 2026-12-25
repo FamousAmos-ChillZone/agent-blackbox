@@ -18,9 +18,10 @@ from ......kernel import engine_link
 
 from .. import posix_scripts
 from ...permissions.egress_ports import LIVE_FOLDER
+from ..codex_start import SWITCH_ARGUMENTS
 from ..posix_scripts import ONCE_MINUTES, PROJECT_INDEX, RUN_INFIX, quote_shell, with_tools
 from .profile import EGRESS_BEGIN, EGRESS_END, EGRESS_PORT_MARK, PROFILE_SUFFIX, SANDBOX_EXEC
-from .launch import (LISTENING, SWITCH_ARGUMENTS, env_sockets_script, exec_function, grants_script, keychains_script, own_sandbox_script,
+from .launch import (LISTENING, env_sockets_script, exec_function, grants_script, keychains_script, own_sandbox_script,
                      smart_ports_script, strict_home_script)
 from .sbpl import REFUSAL_TAG
 

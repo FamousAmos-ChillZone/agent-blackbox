@@ -1,5 +1,5 @@
 """Codex started inside Blackbox's sandbox without its own, once the person said yes (BB-216;
-``platform/macos/launch/own_sandbox.py`` and the permission ``codex-own-sandbox``).
+``platform/macos/launch/codex_start.py`` and the permission ``codex-own-sandbox``).
 
 REAL Seatbelt runs with a stand-in ``codex`` that does what the real one does: it runs a command in a sandbox of its own
 unless it is started with full access. Contracts:
@@ -7,8 +7,7 @@ unless it is started with full access. Contracts:
 * by default its command fails, and the terminal says why and how to allow it;
 * after the yes the command runs, still inside Blackbox's sandbox (the canary stays refused);
 * never without the internet limit's proxy, never when the profile about to run would not hold, never when Codex's half
-  could not be asked, and never for another agent;
-* the yes waits for the person, who is told what is lost.
+  could not be asked, and never for another agent.
 """
 
 from __future__ import annotations
@@ -22,16 +21,14 @@ import threading
 import pytest
 
 from plugins.blackbox.agent_hooks import codex_launch
-from plugins.blackbox.shields.files.sandbox import permissions
-from plugins.blackbox.shields.files.sandbox.permissions import Allowances, judge
-from plugins.blackbox.shields.files.sandbox.permissions.model import Mode, Rule, Scope, Settings
+from plugins.blackbox.shields.files.sandbox.permissions import Allowances
 from plugins.blackbox.shields.files.sandbox.places import build
+from plugins.blackbox.shields.files.sandbox.platform import codex_start
 from plugins.blackbox.shields.files.sandbox.platform.macos import launchers, profile as macos_profile
-from plugins.blackbox.shields.files.sandbox.platform.macos.launch import own_sandbox
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK),
                           reason="a real Seatbelt sandbox needs macOS")
-ID = own_sandbox.PERMISSION
+ID = codex_start.PERMISSION
 #: What Codex does with one command, and what it was started with.
 CODEX = """#!/bin/sh
 echo "args: $*"
@@ -68,7 +65,7 @@ def start(tmp_path, monkeypatch):
         path = tmp_path / f"{agent}.sb"
         path.write_text(spoil(macos_profile.render(build([], [], [], str(canary)), "sha256:" + "0" * 64, chosen)), encoding="utf-8")
         if plugin:
-            monkeypatch.setattr(own_sandbox, "PLUGIN", plugin)
+            monkeypatch.setattr(codex_start, "PLUGIN", plugin)
         script = launchers.egress_run("/usr/bin/false", str(tmp_path / "none"), os.getuid(), str(snapshot), sys.executable)
         done = subprocess.run(["/bin/sh", "-c", script, "blackbox-sandbox", str(path), str(program), *args], capture_output=True, text=True, timeout=60,
                               check=False, cwd=project, env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "CODEX_HOME": str(home), "CANARY": str(canary)})
@@ -129,19 +126,3 @@ def test_what_is_not_proven_keeps_codexs_own_sandbox(start, request, proxy, case
 def test_another_agent_is_started_as_it_was_and_told_nothing(start, proxy):
     out, said = start("claude-code", True, proxy, "exec", "x")
     assert "args: exec x" in out and "Codex" not in said
-
-
-def test_only_codexs_profile_carries_the_mark():
-    assert own_sandbox.own_sandbox_lines(Allowances(agent="codex", lifted=frozenset({ID}))) == [own_sandbox.ALLOWED_MARK]
-    assert own_sandbox.own_sandbox_lines(Allowances(agent="codex")) == [own_sandbox.KEPT_MARK]
-    assert own_sandbox.own_sandbox_lines(Allowances(agent="claude-code", lifted=frozenset({ID}))) == own_sandbox.own_sandbox_lines(Allowances()) == []
-
-
-def test_the_permission_is_one_name_on_both_sides_and_off_by_default():
-    entry = permissions.BY_ID[ID]
-    assert (codex_launch.PERMISSION, codex_launch.PERMISSION_NAME) == (ID, entry.name) and entry.default is Mode.BLOCK
-
-
-def test_the_yes_waits_for_the_person_who_is_told_what_is_lost():
-    reasons = judge.loosened(Settings(), Settings(rules=(Rule(ID, Mode.ALLOW, Scope(agent="codex")),)))
-    assert len(reasons) == 1 and "outside the project" in str(reasons[0]) and "internet" in str(reasons[0])

@@ -123,14 +123,14 @@ PERMISSIONS: tuple[Permission, ...] = (
                Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW,
                controllable=LINUX, note=NESTED_PODMAN_NOTE if LINUX else "Linux only",
                when_blocked="the agent's own sandboxing fails inside: run a browser with --no-sandbox, or allow this for the agent"),
-    # BB-216: macOS starts no sandbox inside another, so Codex's own refused every command it ran. Off only after the person's
+    # BB-216, BB-224: Codex's own sandbox can not start inside Blackbox's, so every command it ran failed. Off only after the person's
     # yes, told what is lost, and only for a start that passes every check (agent_hooks/codex_launch).
-    Permission("codex-own-sandbox", "Codex without its own sandbox", "Codex runs commands inside Blackbox's sandbox: macOS starts no "
-               "sandbox inside another, so Blackbox starts Codex with its own switched off, one start at a time",
+    Permission("codex-own-sandbox", "Codex without its own sandbox", "Codex runs commands inside Blackbox's sandbox: its own "
+               "can not start there, so Blackbox starts Codex with its own switched off, one start at a time",
                "you lose what Codex's own sandbox adds: Codex can write outside the project, in your other folders too, and its "
-               "commands reach the internet through Blackbox's check. Blackbox's sandbox still holds; block Your whole home folder "
-               "for Codex to keep its writes to the project", Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW,
-               controllable=MACOS, note="Codex only" if MACOS else "macOS only", cost_told=True,
+               "commands reach the internet through Blackbox's check. Blackbox's sandbox still holds; " + ("block Your whole home "
+               "folder for Codex to keep its writes to the project" if MACOS else "a folder rule keeps a folder out of Codex's reach"), Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW,
+               controllable=MACOS or LINUX, note="Codex only" if MACOS or LINUX else "macOS and Linux only", cost_told=True,
                when_blocked="Codex started by name can not run commands; Blackbox says so when it starts. Read-only and a managed "
                             "policy are never overridden"),
     Permission("local-ports", f"Services on {THIS_MACHINE}", f"connecting to programs listening on {THIS_MACHINE} (databases, dev servers)",

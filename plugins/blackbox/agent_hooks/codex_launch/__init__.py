@@ -1,7 +1,7 @@
-"""Whether Blackbox's launcher starts Codex without Codex's own sandbox (BB-216).
+"""Whether Blackbox's launcher starts Codex without Codex's own sandbox (BB-216, BB-224).
 
-macOS starts no sandbox inside another (``sandbox_apply: Operation not permitted``), so Codex started inside Blackbox's
-could run no command at all. ``--sandbox danger-full-access`` on that one launch makes it work: Blackbox's sandbox still
+Codex's own sandbox can not start inside Blackbox's: macOS starts none inside another (``sandbox_apply: Operation not
+permitted``), and on Linux its bubblewrap fails there. So Codex could run no command at all. ``--sandbox danger-full-access`` on that one launch makes it work: Blackbox's sandbox still
 holds. It covers less than Codex's own (writes outside the project, the network through Blackbox's proxy), so the person
 says yes first: the sandbox permission :data:`PERMISSION`.
 
@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import os
+import socket
 import sys
 import tomllib
 from dataclasses import dataclass
@@ -49,6 +50,7 @@ _MANAGED_PER_USER = "/Library/Managed Preferences/{user}/com.openai.codex.plist"
 _MANAGED_IN_HOME, _CLOUD_COPIES = "managed_config.toml", ("cloud-config-bundle-cache.json", "cloud-requirements-cache.json", "managed-config-*.json")
 _POLICY_LISTS = ("config_toml", "requirements_toml")
 _MAX_CONFIG_BYTES = 1024 * 1024
+_PROXY_SECONDS = 2.0
 
 #: Said first in every reason: what the person sees go wrong.
 _FAILS = "Codex can not run commands here: its own sandbox can not start inside Blackbox's"
@@ -200,9 +202,21 @@ def decide(args: list[str], *, allowed: bool, limited: bool, cwd: Path, codex_ho
     return Answer(switch=True, place=launch.place, text=launch.prefix + FULL_ACCESS)
 
 
+def _limited(told: str) -> bool:
+    """The internet limit as the launcher told it: ``limited`` (it asked the proxy itself), ``proxy:PORT`` (it answers now)."""
+    kind, _, port = told.partition(":")
+    if kind != "proxy" or not port.isdigit():
+        return told == "limited"
+    try:
+        socket.create_connection(("127.0.0.1", int(port)), timeout=_PROXY_SECONDS).close()
+    except (OSError, OverflowError):
+        return False
+    return True
+
+
 def main(argv: list[str]) -> int:
-    """The launcher's question: ``<yes|no> <limited|open> <codex's arguments>``; one line on stdout (module doc)."""
-    allowed, limited, args = argv[0] == "yes", argv[1] == "limited", argv[2:]
+    """The launcher's question: ``<yes|no> <limited|proxy:PORT|open> <codex's arguments>``; one line on stdout (module doc)."""
+    allowed, limited, args = argv[0] == "yes", _limited(argv[1]), argv[2:]
     home = Path(os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex"))
     answer = decide(args, allowed=allowed, limited=limited, cwd=Path.cwd(), codex_home=home)
     if answer.switch:

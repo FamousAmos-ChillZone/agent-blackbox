@@ -217,9 +217,9 @@ confirmed with your system password instead.
 
 ### Fixed
 
-- **Codex can run commands inside Blackbox's sandbox on macOS, once you allow it.** macOS starts no
-  sandbox inside another, so Codex started by name could run no command. The terminal now says why and
-  how to allow it: the sandbox permission *Codex without its own sandbox*, off by default, which says
+- **Codex can run commands inside Blackbox's sandbox, once you allow it (macOS and Linux).** Codex's own
+  sandbox can not start inside Blackbox's, so Codex started by name could run no command. The terminal
+  now says why and how to allow it: the sandbox permission *Codex without its own sandbox*, off by default, which says
   what you lose. Read-only and a policy your organisation manages are never overridden.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds

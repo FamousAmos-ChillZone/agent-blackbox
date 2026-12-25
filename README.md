@@ -967,15 +967,15 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,124 Python files, 167,815 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,126 Python files, 167,918 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 212 | 30,453 | `████████████████████` |
+| `shields/` | 214 | 30,542 | `████████████████████` |
 | `kernel/` | 150 | 20,163 | `█████████████` |
 | `detection/` | 89 | 15,189 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 63 | 12,767 | `████████` |
+| `agent_hooks/` | 63 | 12,781 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
 | `engine/` | 66 | 9,794 | `██████` |
 | `ruleset/` | 48 | 9,074 | `██████` |
@@ -1185,7 +1185,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 212 files · 30,453 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 214 files · 30,542 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1238,12 +1238,14 @@ Click a module to open its file list.
 | `files/sandbox/permissions/section.py` | The person's sandbox permissions in the config: ``plugins.entries.blackbox.agent_sandbox`` |
 | `files/sandbox/places.py` | What an agent sandbox refuses, worked out once for every operating system (no OS calls here) |
 | `files/sandbox/platform/__init__.py` | The operating-system seam of the agent sandbox: one module per OS (per-OS structure, product decision |
+| `files/sandbox/platform/codex_start.py` | What both POSIX launchers share to start Codex without its own sandbox, once the person said yes |
 | `files/sandbox/platform/linux/__init__.py` | Layer 2 on Linux: the agent sandbox is ``blackbox-sandbox`` (the helper crate's second program |
 | `files/sandbox/platform/linux/agent_placeholders.py` | The "no hooks" form of every closed file an agent or Hermes reads (security finding, HIGH |
 | `files/sandbox/platform/linux/apps.py` | GUI editors (Cursor, Windsurf) relaunched inside the sandbox on Linux. An Electron |
 | `files/sandbox/platform/linux/browser_roots.py` | Browser profile roots that appear while their browser is not installed, reported (Linux) |
 | `files/sandbox/platform/linux/closing/__init__.py` | Which places the Linux sandbox closes as a whole folder, and which no agent starts without |
 | `files/sandbox/platform/linux/cover_events/__init__.py` | Records every sandbox cover the Linux launcher lost and put back, or could not put back |
+| `files/sandbox/platform/linux/launch/__init__.py` | Codex started without its own sandbox on Linux, once the person said yes |
 | `files/sandbox/platform/linux/launchers.py` | The shell launchers on Linux: the POSIX ports' shared scripts (``platform/posix_scripts.py``) with |
 | `files/sandbox/platform/linux/network.py` | The per-agent network rules a Linux policy asks of the root helper (design "Linux deep layers" |
 | `files/sandbox/platform/linux/opener.py` | Opening a web link or a file in an app FOR a sandboxed agent, outside the sandbox (sandbox |
@@ -1282,7 +1284,7 @@ Click a module to open its file list.
 | `files/sandbox/platform/macos/launch/env_sockets.py` | The session servers the agent's OWN environment names, closed by the launcher for that one start |
 | `files/sandbox/platform/macos/launch/grants.py` | The launcher's check of the terminal's privacy grants (the package doc of ``sandbox/terminal_grants.py``) |
 | `files/sandbox/platform/macos/launch/keychains.py` | The launcher refreshes which keychains the person has, at each start |
-| `files/sandbox/platform/macos/launch/own_sandbox.py` | Codex started without its own sandbox, once the person said yes |
+| `files/sandbox/platform/macos/launch/own_sandbox.py` | Codex started without its own sandbox on macOS, once the person said yes |
 | `files/sandbox/platform/macos/launch/smart_ports.py` | Smart local ports: an agent reaches the |
 | `files/sandbox/platform/macos/launch/strict_home.py` | Strict home's started-in folder: the launcher |
 | `files/sandbox/platform/macos/launchers.py` | The shell launchers that start a program inside the profile: one per command-line agent (first on |
@@ -1948,7 +1950,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 63 files · 12,767 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 63 files · 12,781 lines</summary>
 
 | File | What it does |
 |---|---|

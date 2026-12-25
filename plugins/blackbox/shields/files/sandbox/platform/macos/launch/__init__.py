@@ -20,9 +20,9 @@ from .disclaim import disclaim_lines, exec_function
 from .env_sockets import env_sockets_script
 from .grants import grants_script
 from .keychains import keychains_script
-from .own_sandbox import SWITCH_ARGUMENTS, own_sandbox_lines, own_sandbox_script
+from .own_sandbox import own_sandbox_script
 from .smart_ports import LISTENING, smart_lines, smart_ports_script
 from .strict_home import strict_home_script
 
-__all__ = ["LISTENING", "SWITCH_ARGUMENTS", "disclaim_lines", "env_sockets_script", "exec_function", "grants_script", "keychains_script",
-           "own_sandbox_lines", "own_sandbox_script", "smart_lines", "smart_ports_script", "strict_home_script"]
+__all__ = ["LISTENING", "disclaim_lines", "env_sockets_script", "exec_function", "grants_script", "keychains_script",
+           "own_sandbox_script", "smart_lines", "smart_ports_script", "strict_home_script"]
