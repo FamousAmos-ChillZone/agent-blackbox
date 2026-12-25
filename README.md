@@ -78,8 +78,7 @@ block. **Docker** and **stopping one of your own programs** ask you first.
 **What the hooks and the sandbox each keep closed.** Files and folders you add to File Shield are
 refused in every mode, also when a script file the agent runs names them. Blackbox's built-in list
 (SSH keys, AWS credentials, `.env` files, key files) is checked in what the tool call itself says:
-refused in Block mode, flagged in Audit mode. The hooks do not check that list inside a script file
-the agent runs. The sandbox does not depend on that: it closes your SSH keys and AWS credentials to
+refused in Block mode, flagged in Audit mode. The sandbox closes your SSH keys and AWS credentials to
 the agent and everything it starts. A project's own `.env` and key files stay readable to the
 programs an agent runs, so add the ones that matter to File Shield. An agent outside the sandbox
 (started another way, as below; OpenClaw; or any agent while File Shield is off) has the hooks only.
