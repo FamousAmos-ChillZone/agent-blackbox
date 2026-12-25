@@ -375,11 +375,11 @@ _UNSEEN_STATES = frozenset({"trust-required", "degraded"})
 def _print_coding_agents(only_unseen: bool = False, named_only: bool = False) -> None:
     """Each coding agent on this machine with its honest state (``agent_hooks.rows``); an agent
     whose hooks do not run — Codex until the person trusts them (L7) — is said NOT protected,
-    with the step. *only_unseen* (``blackbox attach``, L8 BB-LINUX-PENDING-61d736: it said "all
-    protected" while Codex's hooks waited for the person's trust): just those, under a heading.
-    Last, each agent found without Blackbox's hooks (``available``) is NAMED with the one command that
-    protects it (``kernel.agent_hosts.not_protected``; LES-067: an install with no terminal leaves them,
-    so it says so; an agent the person switched off is their choice); *named_only*: just that.
+    with the step. *only_unseen* (``blackbox attach``, L8 BB-LINUX-PENDING-61d736: it said "all protected" while Codex's
+    hooks waited for the person's trust): just those, under a heading. Last, except for attach (an install's first
+    attach would name an agent its next step protects), each agent found without Blackbox's hooks (``available``) is
+    NAMED with the one command that protects it (``kernel.agent_hosts.not_protected``; LES-067: an install with no
+    terminal leaves them, so it says so; one the person switched off is their choice); *named_only*: just that.
     Fail-open: neither command crashes on an agent's config."""
     from . import agent_hooks   # late: only status and attach read the agents
     try:
@@ -396,5 +396,5 @@ def _print_coding_agents(only_unseen: bool = False, named_only: bool = False) ->
         print(f"  coding agents:     {len(rows)}")
         for row in rows:
             print(f"      - {'!! ' if row in unseen else ''}{row.name}: {row.state} — {row.detail}")
-    for line in agent_hosts.not_protected.notice([row.name for row in rows if row.state == "available"]):
+    for line in agent_hosts.not_protected.notice([] if only_unseen else [row.name for row in rows if row.state == "available"]):
         print(line)

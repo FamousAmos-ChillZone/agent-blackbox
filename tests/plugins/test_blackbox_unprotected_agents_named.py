@@ -130,3 +130,51 @@ def test_the_printed_command_run_as_printed_protects_the_agent_it_named(tmp_path
     after = subprocess.run([str(machine["hermes"]), "blackbox", "status", "--unprotected"], capture_output=True,
                            text=True, timeout=180, env=_env(machine), cwd="/", check=False)
     assert "NOT protected" not in after.stdout, after.stdout + after.stderr
+
+
+def _install_tail(tmp_path, answer: str) -> str:
+    """The installer's real agent step and its last lines, as one install runs them with no terminal (*answer*: the
+    BLACKBOX_AUTO_ATTACH an install was given, "" for none), on a home with Claude Code."""
+    machine = _machine(tmp_path)
+    script = f"""
+heading() {{ echo "== $*"; }}
+step() {{ echo "   $*"; }}
+ok() {{ echo "OK $*"; }}
+warn() {{ echo "WARN $*"; }}
+protection_summary() {{ echo "(protection summary)"; }}
+print_sharing_notice() {{ echo "(sharing notice)"; }}
+blackbox_store_description() {{ echo oxigraph; }}
+read_blackbox_mode() {{ echo audit; }}
+saved_auto_attach() {{ echo false; }}
+REPO_URL=https://example.invalid/agent-blackbox.git
+BLACKBOX_DKG_DAEMON_URL=http://127.0.0.1:9
+HERMES_BIN={shlex.quote(str(machine['hermes']))}
+HERMES_HOME={shlex.quote(str(machine['home'] / '.hermes'))}
+BLACKBOX_AUTO_ATTACH={shlex.quote(answer)}
+{_function("ask_protect_every_agent")}
+{_function("auto_attach_answer")}
+{_function("attach_all_agents")}
+{_function("unprotected_agents_notice")}
+{_function("next_steps")}
+attach_all_agents </dev/null
+next_steps </dev/null
+"""
+    path = tmp_path / "install-tail.sh"
+    path.write_text(script, encoding="utf-8")
+    done = subprocess.run(["bash", str(path)], capture_output=True, text=True, timeout=400, env=_env(machine), cwd="/",
+                          check=False, stdin=subprocess.DEVNULL)
+    return done.stdout + done.stderr
+
+
+def test_an_install_whose_answer_is_yes_never_says_an_agent_it_protects_is_unprotected(tmp_path):
+    """Seen on Windows (pwsh) and the same in bash: with the answer already yes, the first `blackbox attach <home>`
+    said "These agents are NOT protected by Blackbox yet: Claude Code" a moment before the yes step protected it. The
+    words are said once, in the install's last lines, about what is really still unprotected."""
+    said = _install_tail(tmp_path, "1")
+    assert "NOT protected by Blackbox yet" not in said, said
+
+
+def test_an_install_with_no_yes_says_it_once_in_its_last_lines(tmp_path):
+    said = _install_tail(tmp_path, "")
+    assert said.count("NOT protected by Blackbox yet") == 1, said
+    assert HEADLINE in [line for line in said.splitlines() if line.strip()][-2], said
