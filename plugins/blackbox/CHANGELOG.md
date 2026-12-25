@@ -219,6 +219,9 @@ confirmed with your system password instead.
 ### Fixed
 
 - **`blackbox detach --dry-run` says what it would do.** It no longer ends with "Blackbox detached".
+- **Another program on the dashboard's port is said plainly.** `blackbox status`, `sync`, `approve` and
+  `stop` crashed when the dashboard was stopped and something else answered on its port. They now say that
+  it did not prove it is Blackbox and is not trusted, and `status` goes on with the rest of its checks.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but

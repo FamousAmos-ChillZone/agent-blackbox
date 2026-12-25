@@ -169,6 +169,9 @@ def _owner_client(tty: TextIO, not_running: str = NOT_RUNNING) -> Any:
         print(f"Blackbox's running engine is older than this command: {old.message}. Restart it (blackbox dashboard) "
               "and try again.", file=tty)
         return None
+    except sdk.errors.BlackboxError as stranger:   # another program on the engine's port (BB-201)
+        print(f"Blackbox's engine: {bundled_sdk.why_unusable(stranger)}.", file=tty)
+        return None
     if not bb.running:
         # WHY the reason connect() recorded, not health(): a second request to an engine that timed out waits again
         print(STARTING if bb.why_not_running == "starting" else not_running, file=tty)

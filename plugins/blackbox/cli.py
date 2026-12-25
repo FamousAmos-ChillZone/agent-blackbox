@@ -214,8 +214,8 @@ def _print_engine() -> Any:
     sdk = bundled_sdk.client()
     try:
         bb = bundled_sdk.connect()
-    except sdk.errors.EngineTooOld as old:
-        print(f"  engine:            running, but older than this command ({old.message}); restart it after an upgrade")
+    except sdk.errors.BlackboxError as unusable:   # too old, or another program on its port (BB-201)
+        print(f"  engine:            {bundled_sdk.why_unusable(unusable)}")
         return None
     if not bb.running:
         state = ("starting — run `blackbox status` again in a moment" if bb.why_not_running == "starting"   # WHY not health():
