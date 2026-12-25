@@ -17,6 +17,9 @@ Contracts, through the real managed sync, snapshot route, sync record, first-loa
 - a person whose sync the engine ran is told the node was subscribed again, once, by the sync that did it;
 - a person's ``--timeout`` ends the wait on the engine's job, which goes on in the engine;
 - status and the dashboard's health say a first download that is not complete, never "ok - nothing to do";
+- one ordinary reboot mid-download (macOS, 713 of 2,815): the node comes back following nothing, and the syncs after
+  it subscribe it, never write ``loaded`` or say "live" before the graph is whole, and finish the download;
+- a machine that already carries the false ``loaded`` a 1.10.0 test build wrote recovers by itself after the upgrade;
 - a snapshot job that covered every asset IS the proof: ``done``, synced, and the first download over.
 Red on 098f2ddaea.
 """
@@ -24,6 +27,7 @@ Red on 098f2ddaea.
 from __future__ import annotations
 
 import argparse
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -144,6 +148,64 @@ def test_the_next_sync_asks_the_node_again_and_its_covered_job_is_the_completion
     assert not first_load.still_loading(GRAPH)
     assert sync.threat_status(machine.cfg, core.ruleset).state == "synced", "a proven complete sync does not read synced"
     assert _lookup_outcome(machine.monkeypatch) == ruleset.live.CLEAN
+
+
+def _status_lines(machine, capsys, monkeypatch) -> str:
+    """The two lines of ``blackbox status`` on the verified graph, with every asset that arrived compiled."""
+    cli = load_blackbox("cli")
+    rules = ruleset.Ruleset(context_graph_id=GRAPH)
+    rules.verified_scope = machine.scope
+    monkeypatch.setattr(ruleset, "verified_progress", lambda _graph: {"assets_compiled": 881, "assets_total": 881})
+    capsys.readouterr()
+    cli._print_verified_progress(machine.cfg, rules)
+    return cli._verified_lookups_text(rules) + capsys.readouterr().out
+
+
+def _next_sync_runs(machine) -> int:
+    """A later sync that a person ran, with the store at rest."""
+    machine.monkeypatch.setattr(core, "_store_busy", lambda _cfg, _scope: "")
+    machine.monkeypatch.setattr(core.sys, "stdin", SimpleNamespace(isatty=lambda: True))
+    return _sync()
+
+
+def test_one_ordinary_reboot_in_the_first_download_is_recovered_and_never_called_complete(machine, monkeypatch, capsys):
+    """Live on macOS (098f2ddaea): 0 subscriptions and no job after the reboot, ``loaded`` with held 0, "live"."""
+    machine.node.listed, machine.node.job = [], {"state": "idle"}
+    assert _sync() != 0                                           # the store is still opening: no job yet
+    assert machine.node.log == [("subscribe", GRAPH, False)]
+    first_load.note(GRAPH, pending=None, held=881, node="node-a")   # the meter: the node logged no pass since the boot
+    said = _status_lines(machine, capsys, monkeypatch)
+    assert "NOT live yet" in said and "881 of 881 assets that have arrived so far" in said, said
+    assert _lookup_outcome(monkeypatch) == ruleset.live.COULD_NOT_TELL
+    assert _next_sync_runs(machine) == 0 and machine.node.asked == 1
+    assert not first_load.still_loading(GRAPH) and first_load._read(GRAPH)["held"] == ASSETS
+    assert "NOT live" not in _status_lines(machine, capsys, monkeypatch)
+
+
+@pytest.mark.parametrize("filled_in", [{"held": 0}, {"held": 881, "node": "node-a"}])
+def test_a_machine_that_already_carries_the_false_completion_recovers_after_the_upgrade(machine, monkeypatch, capsys, filled_in):
+    """Its two files as that build left them; the meter had filled in the node and what it held."""
+    note = {"graph": GRAPH, "state": "loaded", "at": 1_000.0, "completed_by": "sync", **filled_in}
+    (machine.tmp / "bb" / first_load.NOTE_NAME).write_text(json.dumps(note), encoding="utf-8")
+    state.write("done", context_graph_id=GRAPH, phase="preparing-managed-sync", public_entries=0)
+    machine.node.listed = []
+    assert "NOT live yet" in _status_lines(machine, capsys, monkeypatch)
+    assert _lookup_outcome(monkeypatch) == ruleset.live.COULD_NOT_TELL
+    first_load.note(GRAPH, pending=None, held=881, node="node-a")
+    assert first_load.still_loading(GRAPH), "a reading that could not tell brought the false completion back"
+    assert _next_sync_runs(machine) == 0
+    assert machine.node.log == [("subscribe", GRAPH, False), "job"]
+    assert not first_load.still_loading(GRAPH)
+
+
+def test_a_true_completion_that_a_test_build_wrote_needs_no_new_download(machine):
+    """Same marker, but the sync's own record proves it by its counts: the meter's next beat settles it."""
+    state.write("done", context_graph_id=GRAPH, phase="snapshot-coverage-checked", assets=ASSETS, committed=ASSETS)
+    note = {"graph": GRAPH, "state": "loaded", "at": state.time.time() + 5, "held": ASSETS, "completed_by": "sync"}
+    (machine.tmp / "bb" / first_load.NOTE_NAME).write_text(json.dumps(note), encoding="utf-8")
+    assert first_load.still_loading(GRAPH)
+    state.note_completion(state.read_for_graph(GRAPH))
+    assert not first_load.still_loading(GRAPH)
 
 
 def core_fails(_why: str):

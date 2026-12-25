@@ -236,6 +236,8 @@ confirmed with your system password instead.
   If the threat-graph node restarts and no longer follows the verified graph, the next sync subscribes
   it again and says so, also before the first record has arrived. `blackbox status` says while the first download is not
   complete, and `blackbox sync --wait --timeout` returns when its time is up.
+  A computer restarted during the first download goes on with it, and one where an earlier 1.10.0 test
+  build had recorded that download as complete too early checks again and finishes it.
 - **OpenClaw keeps its own plugin settings.** Attaching never creates a plugin allow-list in
   OpenClaw's config: Blackbox is added only to a list you already have. Detaching removes a list that
   is left empty.

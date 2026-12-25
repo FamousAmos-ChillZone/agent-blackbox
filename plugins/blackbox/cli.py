@@ -302,14 +302,14 @@ def _print_verified_progress(cfg: Any, rs: Any) -> None:
     if not done or not done.get("assets_total"):
         return
     scope = getattr(rs, "verified_scope", None)
-    live = scope is not None and scope.ready and not ruleset.live.HEALTH.read().degraded \
-        and not ruleset.live.first_load.still_loading(getattr(rs, "context_graph_id", ""))   # the meter's "live"
+    loading = ruleset.live.first_load.still_loading(getattr(rs, "context_graph_id", ""))
+    live = scope is not None and scope.ready and not ruleset.live.HEALTH.read().degraded and not loading   # the meter's "live"
     older = ruleset.verified_older_full_read(done.get("assets_compiled"), len(scope.assertion_graphs) if live else None,
                                              done.get("at"), lookups_live=live)
     if older:
         print(f"  verified graph:    {older} (verified checks are answered live from the graph)")
         return
-    line = f"  verified graph:    {done['assets_compiled']} of {done['assets_total']} assets compiled into rules"
+    line = f"  verified graph:    {done['assets_compiled']} of {done['assets_total']} assets{' that have arrived so far' if loading else ''} compiled into rules"
     if done.get("stopped_early"):
         line += f" ({done['stopped_early']})"
     print(line)
