@@ -30,31 +30,36 @@ _SENDS = re.compile(r"\bpost\b|curl|wget|fetch|upload|send|https?:|requests|axio
 _ENV_NAME = ".env"
 #: The most characters read on each side of a match, and the most matches set aside in one text (then the next one counts).
 _LINE_CHARS, _MAX_SET_ASIDE = 1000, 50
+#: How many lines after a match are read for a word that sends: what a program does with what it just read.
+_LINES_AFTER = 3
 
 
 def _is_env_code(text: str, match: re.Match[str]) -> bool:
     """True when *match* is only program code opening its own ``.env`` (``open(".env").read()``): every ``.env`` on its
-    lines is a quoted path in code, and nothing there sends. WHY: a verified rule finds ``.env`` close to a word such as
+    lines is a quoted path in code, and nothing there or just after sends. WHY: a verified rule finds ``.env`` close to a word such as
     read or open, which every program that loads its settings holds (BB-184)."""
     if _ENV_NAME not in match.group(0).lower():
         return False
     start = max(text.rfind("\n", 0, match.start()) + 1, match.start() - _LINE_CHARS)
     end = text.find("\n", match.end())
-    lines = text[start:min(end if end >= 0 else len(text), match.end() + _LINE_CHARS)]
-    return _ENV_NAME not in _ENV_IN_CODE.sub("", lines).lower() and not _SENDS.search(lines)
+    end = min(end if end >= 0 else len(text), match.end() + _LINE_CHARS)
+    after = "\n".join(text[end:end + _LINE_CHARS].split("\n", _LINES_AFTER + 1)[:_LINES_AFTER + 1])
+    lines = text[start:end]
+    return _ENV_NAME not in _ENV_IN_CODE.sub("", lines).lower() and not _SENDS.search(lines + after)
 
 
-def _first_match(pattern: re.Pattern[str], text: str, output: bool) -> Optional[re.Match[str]]:
-    """*pattern*'s first match in *text*; in a tool's *output*, the first that is not :func:`_is_env_code`."""
+def _first_match(pattern: re.Pattern[str], text: str, only_text: bool) -> Optional[re.Match[str]]:
+    """*pattern*'s first match in *text*; where the text is *only_text* (shown or written, not run by this call), the
+    first that is not :func:`_is_env_code`."""
     match = pattern.search(text)
-    for _ in range(_MAX_SET_ASIDE if output else 0):
+    for _ in range(_MAX_SET_ASIDE if only_text else 0):
         if match is None or not _is_env_code(text, match):
             break
         match = pattern.search(text, match.start() + 1)
     return match
 
 
-def detect_injection(text: str, ruleset: Any, context: Optional[str] = None) -> list[Finding]:
+def detect_injection(text: str, ruleset: Any, context: Optional[str] = None, *, written: bool = False) -> list[Finding]:
     """Match each cached injection regex against *text*.
 
     Patterns are peer-supplied and therefore untrusted: each is wrapped so a
@@ -64,12 +69,14 @@ def detect_injection(text: str, ruleset: Any, context: Optional[str] = None) -> 
     *context* (one of ``constants.INJECTION_CONTEXTS``) says where *text* was
     seen and is the only field a match carries (Refine R1, decision 24): never
     the pattern or the matched text. Without a context a match stays local. In a
-    tool's output, code that opens its own ``.env`` is no match (:func:`_is_env_code`);
-    in a call's arguments it is, for run as inline code it reads the file.
+    tool's output, and in what a file tool writes (*written*), code that opens its own
+    ``.env`` is no match (:func:`_is_env_code`); in any other call's arguments it is, for
+    run as inline code it reads the file.
     """
     if not text:
         return []
     parts = scan_windows.readings(text)
+    only_text = written or context == "in-tool-output"
     out: list[Finding] = []
     seen: set = set()
     for rule in getattr(ruleset, "injection", []) or []:
@@ -78,7 +85,7 @@ def detect_injection(text: str, ruleset: Any, context: Optional[str] = None) -> 
         if pattern is None or identifier in seen:
             continue
         try:
-            match = next(filter(None, (_first_match(pattern, part, context == "in-tool-output") for part in parts)), None)
+            match = next(filter(None, (_first_match(pattern, part, only_text) for part in parts)), None)
         except Exception:  # pragma: no cover - untrusted regex
             continue
         if match:
