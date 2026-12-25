@@ -40,6 +40,7 @@ snapshot_config = load_blackbox("kernel.snapshot_config")
 command = load_blackbox("sync.command")
 core = load_blackbox("sync.core_snapshot")
 managed_node = load_blackbox("sync.managed_node")
+meter = load_blackbox("sync.meter")
 person = load_blackbox("sync.background.person")
 ruleset = load_blackbox("ruleset")
 state = load_blackbox("sync.state")
@@ -205,7 +206,7 @@ def test_a_true_completion_that_a_test_build_wrote_needs_no_new_download(machine
     note = {"graph": GRAPH, "state": "loaded", "at": state.time.time() + 5, "held": ASSETS, "completed_by": "sync"}
     (machine.tmp / "bb" / first_load.NOTE_NAME).write_text(json.dumps(note), encoding="utf-8")
     assert first_load.still_loading(GRAPH)
-    state.note_completion(state.read_for_graph(GRAPH))
+    state.note_completion(state.read_for_graph(GRAPH), dkg_home=machine.cfg.dkg_home)
     assert not first_load.still_loading(GRAPH)
 
 
@@ -243,6 +244,26 @@ def test_an_automatic_sync_that_completes_far_short_of_the_graph_ends_no_first_d
     _job_covers(machine, ASSETS)
     assert _next_sync_runs(machine) == 0 and machine.node.asked == 2, "the next sync did not go on with the download"
     assert not first_load.still_loading(GRAPH)
+
+
+@pytest.mark.parametrize("graph_size, still_arriving", [(ASSETS, True), (810, False)])
+def test_a_saved_finished_record_ends_the_first_download_only_if_it_covers_the_graph(machine, monkeypatch, graph_size, still_arriving):
+    """BB-221 after the upgrade: the older build's own record says "done, 810 of 810", and the dashboard reads it back
+    on every beat. The node's log says how large the graph is."""
+    _node_log_says(machine, head=graph_size, pending=graph_size - 810)
+    (machine.tmp / "bb" / "authoritative-sync.json").write_text(json.dumps({
+        "status": "done", "context_graph_id": GRAPH, "phase": "snapshot-coverage-checked", "assets": 810, "committed": 810,
+        "started_at": 900.0, "updated_at": 1_000.0, "finished_at": 1_000.0, "pid": 1}), encoding="utf-8")
+    (machine.tmp / "bb" / first_load.NOTE_NAME).write_text(json.dumps(
+        {"graph": GRAPH, "state": "loaded", "at": 1_000.0, "held": 810, "completed_by": "sync"}), encoding="utf-8")
+    for _beat in range(3):   # no count of what the node holds yet: only the saved record can speak
+        meter.read_sync_meter(machine.cfg, node_reachable=False, verified_rules=0,
+                              counts=meter.DownloadCountReader(start=lambda work: work(), read=lambda _cfg: None))
+        assert first_load.still_loading(GRAPH) is still_arriving
+    if still_arriving:
+        assert _lookup_outcome(monkeypatch) == ruleset.live.COULD_NOT_TELL
+        assert _next_sync_runs(machine) == 0 and machine.node.asked == 1, "the download was not gone on with"
+        assert not first_load.still_loading(GRAPH)
 
 
 def test_assets_published_since_the_job_read_the_graph_do_not_undo_its_completion(machine):
