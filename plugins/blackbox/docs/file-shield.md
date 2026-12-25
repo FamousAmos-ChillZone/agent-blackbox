@@ -283,7 +283,9 @@ built from, for the agent and the folder it works in: a folder kept out refuses 
 listing, a `cd`, writing, a whole-tree command on a folder above it); a read-only folder refuses
 writes, redirects, deletes, moves, new files and permission changes there, and stays readable. Like
 every hook check, it judges what a call names: a program that builds a path while it runs is stopped
-only by the sandbox.
+only by the sandbox. The hooks do not check a script file the agent runs for folder rules. They do
+check it for the items on File Shield's own list, so for an agent on hooks only, add a folder that must
+stay closed to that list too.
 
 ## Setting
 
