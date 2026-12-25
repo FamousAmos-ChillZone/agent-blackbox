@@ -69,11 +69,13 @@ def why_unusable(error: Any) -> str:
     ``BlackboxError`` :func:`connect` raised. An older engine, else a program that is not trusted (BB-201).
 
     WHY every other error is one answer: a stranger's error depends on what it happens to answer (no proof, a web
-    page, a 404), and what the person must do is the same."""
+    page, a 404), and what the person must do is the same. WHY never ``error.message``, for an older engine either:
+    without the owner key nothing is proven, so those words (and the version in them) may be the stranger's own —
+    escape codes, or advice to run something."""
     if isinstance(error, client().errors.EngineTooOld):
-        return f"running, but older than this command ({error.message}); restart it after an upgrade"
-    return (f"NOT trusted — a program on the dashboard's port did not prove it is Blackbox ({error.message}). Stop that "
-            "program, then run `blackbox dashboard`; until then do not open the dashboard's address")
+        return "running, but older than this command; restart it after an upgrade"
+    return ("NOT trusted — a program on the dashboard's port did not prove it is Blackbox. Stop that program, then run "
+            "`blackbox dashboard`; until then do not open the dashboard's address")
 
 
 __all__ = ["PACKAGE", "ROOT", "client", "connect", "why_unusable"]

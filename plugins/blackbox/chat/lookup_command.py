@@ -43,8 +43,8 @@ def rules_from_engine(engine: Any = None) -> str:
         if engine is None and not client.running:
             return "could not tell (this program may not read the rule map, and Blackbox's engine is not running)"
         rules = client.threats.status()
-    except sdk.errors.BlackboxError as failed:
-        return f"could not tell (this program may not read the rule map, and the engine did not answer: {failed.message})"
+    except sdk.errors.BlackboxError:   # WHY not its words: without the owner key they may be another program's (BB-201)
+        return "could not tell (this program may not read the rule map, and the engine did not answer)"
     return f"{rules.verified_rules:,} verified and {rules.community_rules:,} community rules (the engine's)"
 
 
