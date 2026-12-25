@@ -3720,7 +3720,9 @@ attach_all_agents() {
     fi
     if [ "$every" = true ]; then
         step "Protecting every Hermes profile and OpenClaw workspace, now and later ..."
-        if "$HERMES_BIN" blackbox attach --all --auto; then
+        # --leave-switched-off: this run is automatic (a saved answer, a variable, or a silence read as yes), so a
+        # coding agent the person switched off stays off; their own `blackbox attach --all` protects it again (BB-171).
+        if "$HERMES_BIN" blackbox attach --all --auto --leave-switched-off; then
             ok "Every agent you add later is protected automatically (switch: dashboard Settings → Agents)"
         else
             warn "Could not protect every agent (this is non-fatal). Turn it on in the dashboard: Settings → Agents."
@@ -3730,7 +3732,7 @@ attach_all_agents() {
     case "$(printf '%s' "${BLACKBOX_ATTACH_ALL:-}" | tr '[:upper:]' '[:lower:]')" in
         1|true|yes)
             step "BLACKBOX_ATTACH_ALL is set: protecting every Hermes home + OpenClaw workspace found ..."
-            "$HERMES_BIN" blackbox attach --all || warn "Could not protect every agent (this is non-fatal)."
+            "$HERMES_BIN" blackbox attach --all --leave-switched-off || warn "Could not protect every agent (this is non-fatal)."
             return 0 ;;
     esac
     # Answered no (or no terminal): change nothing more — the question is asked once only.

@@ -2274,7 +2274,7 @@ function Protect-AllAgents {
     }
     if ($every -eq "true") {
         Write-Step "Protecting every Hermes profile and OpenClaw workspace, now and later ..."
-        & $HermesBin blackbox attach --all --auto
+        & $HermesBin blackbox attach --all --auto --leave-switched-off
         if ($LASTEXITCODE -eq 0) {
             Write-Ok "Every agent you add later is protected automatically (switch: dashboard Settings -> Agents)"
         } else {
@@ -2284,7 +2284,7 @@ function Protect-AllAgents {
     }
     if (@('1', 'true', 'yes') -contains "$env:BLACKBOX_ATTACH_ALL".ToLower()) {
         Write-Step "BLACKBOX_ATTACH_ALL is set: protecting every Hermes home + OpenClaw workspace found ..."
-        & $HermesBin blackbox attach --all
+        & $HermesBin blackbox attach --all --leave-switched-off
         if ($LASTEXITCODE -ne 0) { Write-Warn2 "Could not protect every agent (this is non-fatal)." }
         return
     }
