@@ -234,8 +234,8 @@ def install_binding(command: str) -> str:
     what can not change the install. WHY (BB-164): the agent's retry of an allowed install, in a new session, spelled
     it another way (``npm install is-odd 2>&1; echo "exit status: $?"``), so a grant bound to the raw text was lost.
 
-    Left out: an :data:`OUTPUT_ONLY` command with no variable in front, no command substitution, no redirection left
-    and nothing piped from it into the next command; and a redirection to ``/dev/null`` or of one output stream to the
+    Left out: an :data:`OUTPUT_ONLY` command named bare, with no variable in front, no command substitution or
+    ``${``, no redirection left, no option to ``printf``, and nothing piped from it into the next command; and a redirection to ``/dev/null`` or of one output stream to the
     other. Everything else stays: every package and flag, a variable in front of the manager, a change of folder, any
     other command, a file redirect. A subshell, a background job or any other operator binds the whole text, as
     before (pentest 2026-12-03: one allow never covers a longer list or another registry).
@@ -270,11 +270,15 @@ def install_binding(command: str) -> str:
 
 
 def _output_only(segment: list[str]) -> bool:
-    """Whether *segment* only shows text: an :data:`OUTPUT_ONLY` program first, no command substitution, no
-    redirection left."""
-    if not segment or segment[0].rsplit("/", 1)[-1] not in OUTPUT_ONLY:
+    """Whether *segment* only shows text: an :data:`OUTPUT_ONLY` program named bare (``/tmp/x/echo`` is any program),
+    no command substitution, no ``${`` (``${NAME:=…}`` assigns a variable; ``$?`` and ``$NAME`` only read), no
+    redirection left, and for ``printf`` no option at all (``printf -v NAME`` sets a variable, which an exported
+    ``npm_config_registry`` or ``PIP_INDEX_URL`` turns into another registry; security review of c0d6785876)."""
+    if not segment or segment[0] not in OUTPUT_ONLY:
         return False
-    return not any("$(" in word or "`" in word or word in REDIRECTIONS for word in segment)
+    if segment[0] == "printf" and any(word.startswith("-") for word in segment[1:]):
+        return False
+    return not any("$(" in word or "`" in word or "${" in word or word in REDIRECTIONS for word in segment)
 
 
 __all__ = ["OUTPUT_ONLY", "REDIRECTIONS", "install_binding", "parse_dependency_installs", "redirection_groups"]

