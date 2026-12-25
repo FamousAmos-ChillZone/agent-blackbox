@@ -11,7 +11,10 @@ made with each of:
 
 Held: a wrong type and a negative number are refused (by the client before sending: ``TypeError`` / ``ValueError``, or
 by the engine: ``InvalidRequest``, 400), or, for an id, not found (404). Whatever the value, the engine never fails
-(no 500) and the client never raises anything but its typed errors.
+(no 500), never goes away (a timeout, a lost connection, not running: its own outcome, "engine-away", never a
+refusal), and still answers its health after the case; the client never raises anything but its typed errors.
+WHY the health read after each case: the engine is the module's, so an input that hangs or ends it would otherwise
+read as refused for every case after it, and the case to blame would go unnamed.
 """
 
 from __future__ import annotations
@@ -63,6 +66,8 @@ def _outcome(call) -> tuple[str, str]:
         return "refused", getattr(refused, "param", "") or type(refused).__name__
     except errors.NotFound:
         return "not-found", ""
+    except errors.EngineUnavailable as away:   # a timeout, a lost connection, not running, starting: never a refusal
+        return "engine-away", f"{type(away).__name__}: {away}"
     except errors.EngineError as failed:
         return ("server-error" if (failed.status or 500) >= 500 else "refused"), failed.message
     except errors.BlackboxError as other:
@@ -85,6 +90,8 @@ def test_a_call_given_bad_input_is_refused_and_never_fails(path, parameter, why,
     else:
         kwargs[parameter] = value
     outcome, detail = _outcome(lambda: method(*args, **kwargs))
-    assert outcome not in ("server-error", "crash"), (path, parameter, why, outcome, detail)
+    assert outcome not in ("server-error", "crash", "engine-away"), (path, parameter, why, outcome, detail)
+    health = blackbox.connect(home=engine, read_retries=0, timeout=10).health()
+    assert health.state not in ("off", "starting"), ("the engine is away after", path, parameter, why, health.state)
     if why in ("wrong type", "negative"):
         assert outcome in ("refused", "not-found"), (path, parameter, why, outcome, detail)

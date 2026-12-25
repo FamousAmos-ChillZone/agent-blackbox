@@ -4,6 +4,10 @@
 
 One script makes every call for every property on one FakeEngine and prints what each did; each property is then one
 test per call here, so a failure names the call.
+
+The client checks the type only of what it transforms itself (``src/arguments.ts``: a mapping it walks, a list it
+joins, a switch it reads), and only those are held here; every other argument goes to the engine as given, and
+``test_blackbox_sdk_every_call_real_ts`` proves on the real engine that each one given wrong is refused.
 """
 
 from __future__ import annotations
@@ -11,6 +15,8 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
+import tempfile
+from pathlib import Path
 
 import pytest
 
@@ -23,7 +29,22 @@ TSX = str(REPO / "node_modules/.bin/tsx") if (REPO / "node_modules/.bin/tsx").ex
 pytestmark = pytest.mark.skipif(TSX is None, reason="tsx runs the SDK's TypeScript (npm install in the main checkout)")
 MADE = sorted(set(CALLS) - NOT_MADE)
 RESUMES = {"events.stream"}   # as the Python twin: a stream rides out an engine that is away or late
-NOT_SERVED = {"approvals.answer", "approvals.challenge", "approvals.confirm"}   # the fakes' NOT_SERVED, by operation
+
+
+def _not_served() -> frozenset[str]:
+    """The operations the TypeScript FakeEngine does not serve: its own ``NOT_SERVED``, read from testing.ts (none when
+    tsx is missing, and then every test here skips)."""
+    if TSX is None:
+        return frozenset()
+    with tempfile.TemporaryDirectory() as folder:
+        script = Path(folder) / "not_served.mts"
+        script.write_text(f'import {{ NOT_SERVED }} from "{(SDK / "typescript" / "src" / "testing.ts").as_uri()}";\n'
+                          "process.stdout.write(JSON.stringify(Object.keys(NOT_SERVED)));\n", encoding="utf-8")
+        done = subprocess.run([TSX, str(script)], capture_output=True, text=True, timeout=60, check=True)
+    return frozenset(json.loads(done.stdout))
+
+
+NOT_SERVED = _not_served()
 SERVED = [path for path in MADE if CALLS[path]["op"] not in NOT_SERVED]
 OWNER_ONLY = [path for path in MADE if path not in AGENT_CALLS]
 HOLDABLE = [path for path in SERVED if ROUTE[CALLS[path]["op"]].may_hold]
@@ -152,6 +173,8 @@ for (const p of %(made)s) {
 const free = await new Promise((done) => { const s = net.createServer().listen(0, "127.0.0.1", () => { const port = s.address().port; s.close(() => done(port)); }); });
 const goneHome = fs.mkdtempSync(path.join(os.tmpdir(), "bb-gone-"));
 fs.writeFileSync(path.join(goneHome, "engine.json"), JSON.stringify({ ...JSON.parse(fs.readFileSync(path.join(fake.home, "engine.json"), "utf8")), port: free }));
+fs.copyFileSync(path.join(fake.home, "dashboard-change.key"), path.join(goneHome, "dashboard-change.key"));   // gone, not keyless
+fs.chmodSync(path.join(goneHome, "dashboard-change.key"), 0o600);
 for (const p of %(not_resuming)s) {
   const client = await connect({ home: goneHome, readRetries: 0, asAgent: agentOnly.has(p) });
   try { await make(client, p); out.gone[p] = "answered"; } catch (error) { out.gone[p] = name(error); }
@@ -224,7 +247,7 @@ def test_a_typescript_call_on_an_engine_still_starting_gets_engine_starting(path
 
 @pytest.mark.parametrize("path", sorted(set(MADE) - RESUMES))
 def test_a_typescript_call_on_an_engine_that_is_gone_gets_engine_not_running(path, made):
-    assert made["gone"][path] in ("EngineNotRunning", "NotAuthorized"), (camel(path), made["gone"][path])
+    assert made["gone"][path] == "EngineNotRunning", (camel(path), made["gone"][path])
 
 
 @pytest.mark.parametrize("path", sorted(set(MADE) - RESUMES))

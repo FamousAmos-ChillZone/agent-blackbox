@@ -4,7 +4,13 @@ only): the twin of ``test_blackbox_sdk_every_call_real`` (read it for the inputs
 The TypeScript signatures follow the Python ones: a Python positional parameter is the TypeScript call's argument in
 the same place, and a keyword-only one is a camel-cased key of the call's last argument, its options object. One
 script makes every case on one engine and prints each outcome; each case is then one test here, so a failure names
-the call, the parameter and the input.
+the call, the parameter and the input. The engine going away (a timeout, a lost connection, not running) is its own
+outcome, "engine-away", never a refusal, and after each case the script reads the engine's health: an input that hangs
+or ends the engine is named by its own case, not hidden as a refusal of every case after it.
+
+The TypeScript client checks the type only of what it transforms itself (``src/arguments.ts``: a mapping it walks, a
+list it joins, a switch it reads); every other argument goes to the engine as given, and this test is what proves the
+engine refuses each of those that is wrong.
 """
 
 from __future__ import annotations
@@ -57,7 +63,7 @@ CASES = _cases()
 MARKS = {gap: [pytest.mark.xfail(strict=True, reason=why)] for gap, why in ENGINE_GAPS.items()}
 
 HARNESS = r"""
-import { connect, BlackboxError, EngineError, NotFound } from "%(src)s/index.ts";
+import { connect, BlackboxError, EngineError, EngineUnavailable, NotFound } from "%(src)s/index.ts";
 const cases = %(cases)s, quick = %(quick)s, home = %(home)s;
 const camel = (p) => p.split(".").map((part) => part.replace(/_([a-z])/g, (_, c) => c.toUpperCase())).join(".");
 const owner = await connect({ home, readRetries: 0, timeoutMs: 40000 });
@@ -78,6 +84,7 @@ async function outcome(run) {
   } catch (error) {
     if (error instanceof TypeError || error instanceof RangeError) return ["refused", error.message];
     if (error instanceof NotFound) return ["not-found", ""];
+    if (error instanceof EngineUnavailable) return ["engine-away", error.constructor.name + ": " + error.message];
     if (error instanceof EngineError) return [(error.status || 500) >= 500 ? "server-error" : "refused", error.message];
     if (error instanceof BlackboxError) return ["refused", error.constructor.name];
     return ["crash", (error?.constructor?.name ?? "") + ": " + (error?.message ?? String(error))];
@@ -104,6 +111,8 @@ for (const [id, c] of Object.entries(cases)) {
     if (last && typeof last === "object" && !Array.isArray(last)) Object.assign(last, quick[c.path]); else args.push({ ...quick[c.path] });
   }
   out[id] = await outcome(() => method.apply(holder, args));
+  const health = await owner.health();
+  if (health.state === "off" || health.state === "starting") out[id] = ["engine-away", "health after the case: " + health.state];
 }
 process.stdout.write(JSON.stringify(out));
 """
@@ -126,6 +135,6 @@ def made(tmp_path_factory, request):
 def test_a_typescript_call_given_bad_input_is_refused_and_never_fails(case, made):
     c, (outcome, detail) = CASES[case], made[case]
     seen = (camel(c["path"]), c["place"], c["why"], outcome, detail[:300])
-    assert outcome not in ("server-error", "crash"), seen
+    assert outcome not in ("server-error", "crash", "engine-away"), seen
     if c["why"] in ("wrong type", "negative"):
         assert outcome in ("refused", "not-found"), seen

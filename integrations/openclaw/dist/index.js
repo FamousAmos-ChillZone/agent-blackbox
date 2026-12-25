@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:7ac860131cb8fcd88ac7cfefc180ae44ccb4329184de681c17c152748237670c */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:7b9923eb1cca70bbf799538ac38923a3c86ec6ecc8ab9015d6bda711f2cdc5ab */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {

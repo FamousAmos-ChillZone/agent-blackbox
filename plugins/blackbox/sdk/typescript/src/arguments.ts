@@ -1,7 +1,9 @@
 /**
  * The checks a namespace makes of an argument it turns into a request itself: a list it joins, a mapping it walks, a
- * switch it reads. Each throws a `TypeError` naming the parameter, before anything is sent. An argument the client
- * sends as it is goes to the engine, which judges it (a 400 naming the field).
+ * switch it reads. Each throws a `TypeError` naming the parameter, before anything is sent. The client checks only what
+ * it transforms: an argument it sends as it is goes to the engine, which judges it (a 400 naming the field), and the
+ * real-engine test (`tests/plugins/test_blackbox_sdk_every_call_real_ts.py`) proves the engine refuses each such
+ * argument given wrong.
  *
  * Usage (inside a namespace only):
  *

@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import shutil
 import socket
 import threading
 import time
@@ -180,8 +181,9 @@ def test_an_engine_that_is_gone_gives_each_call_engine_not_running(path, fake, t
         port = probe.getsockname()[1]
     record = json.loads((fake.home / discovery.RECORD_FILE).read_text(encoding="utf-8"))
     (tmp_path / discovery.RECORD_FILE).write_text(json.dumps({**record, "port": port}), encoding="utf-8")
+    shutil.copy2(fake.home / discovery.KEY_FILE, tmp_path / discovery.KEY_FILE)   # the owner's key: gone, not keyless
     bb = blackbox.connect(home=tmp_path, read_retries=0, as_agent=_agent_only(path))
-    with pytest.raises((errors.EngineNotRunning, errors.NotAuthorized)):
+    with pytest.raises(errors.EngineNotRunning):
         make(bb, path, _entry(path, fake))
 
 
