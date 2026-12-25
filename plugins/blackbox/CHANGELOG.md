@@ -292,6 +292,8 @@ confirmed with your system password instead.
 - **A folder rule is named when it is why.** When the sandbox refused a file because of your own folder rule, the agent
   was told it was "a protected item, or a file that keeps Blackbox's hook". It is now told that your folder rule keeps
   the folder out of reach or read only.
+- **Blackbox's own hooks no longer fill the refusals list.** Inside the sandbox each hook call tried to save Python's
+  compiled files in Blackbox's closed folders, and each try was listed as a refusal. They no longer try.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
 
