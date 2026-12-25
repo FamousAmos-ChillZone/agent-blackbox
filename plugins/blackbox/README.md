@@ -527,7 +527,7 @@ An agent cannot switch Blackbox off — in **every mode**, Audit included:
   Blackbox's own variables changed;
 - it cannot leave something that starts by itself later: an `authorized_keys` line, a launchd job,
   a systemd unit, a cron or `at` job, a program in Homebrew's folders. A line in your shell startup
-  files is recorded and flagged by default, and refused once you set that permission to block. Reading those places stays allowed. A program an agent writes into your own PATH folders raises
+  files is recorded and flagged by default, and refused once you set that permission to block, or to ask (until you allow it). Reading those places stays allowed. A program an agent writes into your own PATH folders raises
   a critical alert naming the agent.
 
 Blackbox also watches itself:

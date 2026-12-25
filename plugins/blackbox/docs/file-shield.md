@@ -131,7 +131,7 @@ sandbox with real agents).
   (`~/.ssh/authorized_keys`, `authorized_keys2`, `rc`, `environment`) and Homebrew's own folders — are
   ONE list (`kernel/persistence_places`). Your shell startup files are on it too, but open by default:
   an agent's edit the hooks see is recorded and flagged in both modes, and refused once you set their
-  permission to block. The rest of this point is about the other places. The sandbox's profile closes
+  permission to block, or to ask (until you allow it). The rest of this point is about the other places. The sandbox's profile closes
   them to writes, and Blackbox's hooks refuse an agent's write to them in every mode, by any route
   (`>>`, `tee`, `cp`, a script it writes or runs, Python, a file tool, Codex's `apply_patch`), plus
   the commands that schedule a job without naming a file (`crontab -`, `at`, `launchctl
@@ -244,7 +244,7 @@ what can go wrong if you relax it.
 | Camera and microphone | recording; while blocked no camera or audio device is visible, so no sound plays inside either | profile | block | the agent could record you |
 | Opening apps you installed | `open -a` for an app you put in `/Applications` or `~/Applications` yourself (owned by you, writable by nobody else, never an app driver); also needs *Opening files in apps* | Blackbox | ask | any program running as you can replace such an app |
 | Adding things that start by themselves | launchd jobs, login items, cron and `at`, systemd units, SSH login files, git's settings — for an agent outside the sandbox; refused in every mode while blocked | hooks | block | it runs later by itself, outside Blackbox's checks |
-| Editing your shell startup files | `~/.zshrc`, `~/.bashrc`, `~/.profile` and the like — Blackbox's own line in them stays protected; recorded and flagged while allowed, refused in every mode while blocked | hooks and profile | allow | what it adds runs in your next terminal, outside the sandbox |
+| Editing your shell startup files | `~/.zshrc`, `~/.bashrc`, `~/.profile` and the like — Blackbox's own line in them stays protected; recorded and flagged while allowed; refused in every mode while blocked, and on ask until you allow it | hooks and profile | allow | what it adds runs in your next terminal, outside the sandbox |
 | sudo changes to system folders | `sudo` writes into `/etc`, `/usr`, `/boot` and the machine's other own folders (refused in Block mode while blocked) | hooks | block | the agent can change how the whole machine works |
 | Installs that name no publisher | a skill install naming no publisher while a curator kill for a whole publisher is in force | hooks | block | the killed publisher's package can come in unnamed |
 | Packages with known vulnerabilities | installing a version with a published vulnerability (always flagged; blocked in Block mode while this is blocked) | hooks | allow | the vulnerable version stays until someone upgrades it |
