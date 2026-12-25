@@ -71,3 +71,15 @@ def test_the_contract_names_the_cursor_and_the_cap():
     routes = {route.operation: route for route in load_blackbox("engine.contract").ROUTES}
     params = {param.name: param for param in routes["shields.network.blocks"].params}
     assert "cursor" in params and "300" in params["limit"].description
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("limit", [0, 300 + 1])
+def test_the_real_engine_refuses_a_blocked_limit_it_does_not_serve(tmp_path, request, limit):
+    """On the real engine, through the Python client: a limit of 0 or over the cap is the engine's own refusal."""
+    from _real_engine import real_engine
+    import blackbox
+    from blackbox import errors
+    with real_engine(tmp_path, request) as home:
+        with pytest.raises(errors.InvalidRequest):
+            blackbox.connect(home=home).shields.network.blocked(limit=limit)
