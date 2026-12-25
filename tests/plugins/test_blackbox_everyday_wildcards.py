@@ -108,6 +108,7 @@ def test_a_star_in_a_command_a_script_can_run_is_still_a_wildcard(home, text):
     ("y.lua", 'os.execute("rm -rf * .x")'),
     ("x.py", 'import os\nvars(os)["sys" + "tem"]("rm -rf * .x")'), ("y.py", 'import os\nos.__dict__["sys" + "tem"]("rm -rf * .x")'),
     ("z.py", 'import ctypes\nctypes.CDLL(None)["sys" + "tem"](b"rm -rf * .x")'),
+    ("b.py", 'from fabric import *\nlocal("rm -rf * .x")'), ("c.py", 'import commands\ncommands.getoutput("rm -rf * .x")'),
     ("a.mjs", 'const c = require("child_" + "process"); c["ex" + "ecSync"]("rm -rf * .x");'),
 ])
 def test_a_star_in_a_command_is_a_wildcard_in_every_language_that_can_run_it(home, name, text):

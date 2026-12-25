@@ -978,13 +978,13 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,124 Python files, 167,995 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,125 Python files, 168,077 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 211 | 30,363 | `████████████████████` |
 | `kernel/` | 150 | 20,188 | `█████████████` |
-| `detection/` | 89 | 15,374 | `██████████` |
+| `detection/` | 90 | 15,456 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 61 | 12,468 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
@@ -1043,7 +1043,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 89 files · 15,374 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 90 files · 15,456 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1071,6 +1071,7 @@ Click a module to open its file list.
 | `content_scanners.py` | Content scanners: what is IN the text an agent is about to act on |
 | `detectors.py` | Pure, testable matcher over a:class:`~plugins.blackbox.ruleset.Ruleset` |
 | `elevation.py` | An AI agent ASKING for root: ``sudo`` and every other way a tool call reaches for more than |
+| `env_code/__init__.py` | Program code that opens its own ``.env`` and does nothing else with it, told from everything that only looks like it |
 | `finding.py` | The detection result type, shared by every detector |
 | `hidden_commands.py` | The commands a command line runs that its own words do not show — read so every check sees them |
 | `hook_switches/__init__.py` | An agent may not switch off an agent's hooks — its own or another's, user-level or in any |

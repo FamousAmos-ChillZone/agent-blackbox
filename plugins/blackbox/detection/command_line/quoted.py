@@ -215,6 +215,9 @@ def first_join(text: str, limit: int) -> Optional[Join]:
 _MAY_RUN = re.compile(r"system|subprocess|popen|exec|spawn|eval|getattr|import_|importlib|globals|vars\(|__dict__|attrgetter|ctypes|posix|child_|"
                       r"<\?|passthru|proc_open|\bqx\b|process\(|[\"']\s*\||\|\s*[\"']|binding|\bfork|\bBun\b|\bDeno\b|\brun\b|\bcall\b|\bpty\b|%x|`|\bsh\b|shell",
                       re.IGNORECASE)
+#: A command that changes files, written out: its ``*`` is one whatever the code around seems able to do.
+_CHANGES_FILES = re.compile(r"(?<![\w-])(?:sudo|doas|rm|rmdir|unlink|shred|truncate|mv|cp|ln|install|rsync|dd|tee|touch|chmod|chown|chflags|tar|unzip|"
+                            r"xargs|find|env|sh|bash|zsh|dash|ksh|git|sed|perl)\s")
 _LONE_STAR = re.compile(r"(?<!\S)\*(?!\S)")
 
 
@@ -223,7 +226,7 @@ def as_command(literal: str, code: str, interpreter: str) -> str:
     standing alone is a multiplication or a bullet, not every file in the folder (``print("3 * 4")``, BB-198): left out. Only
     in Python and JavaScript: PHP, Ruby and Perl run a command in too many ways to say so (``passthru``, ``open("| …")``)."""
     read = interpreter.startswith("python") or interpreter in JS_INTERPRETERS
-    return literal if "*" not in literal or not read or _MAY_RUN.search(code) else _LONE_STAR.sub("", literal)
+    return literal if "*" not in literal or not read or _CHANGES_FILES.search(literal) or _MAY_RUN.search(code) else _LONE_STAR.sub("", literal)
 
 
 #: A whole command line that is one shell given one quoted command: a system shell, ``-l``/``-i``/``-c`` and nothing after it.
