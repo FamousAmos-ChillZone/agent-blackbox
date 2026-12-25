@@ -109,6 +109,14 @@ def mark_fresh(context_graph_id: str, *, node: str = "", now: Optional[float] = 
     return _write(record, {"graph": context_graph_id, "state": LOADING, "since": now, "at": now})
 
 
+def mark_begun(context_graph_id: str) -> None:
+    """A sync found a node that holds none of *context_graph_id*: its first load starts now, unless a note says
+    where it stands. For a machine whose installer could not write the mark (:func:`mark_fresh`): without one, a
+    lookup read an empty graph as "nothing listed" (BB-200)."""
+    if context_graph_id and not _read(context_graph_id):
+        mark_fresh(context_graph_id)
+
+
 def note(context_graph_id: str, *, pending: Optional[int], held: int, node: str = "",
          read_at: Optional[float] = None, now: Optional[float] = None,
          pass_id: str = "", from_head: bool = False) -> str:

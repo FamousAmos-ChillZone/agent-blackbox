@@ -12,6 +12,8 @@ Contracts, through the real managed sync, snapshot route, sync record, first-loa
 - a node that held assets and came back without its subscription (BB-200: killed mid-download) is subscribed again by
   the next sync, before any job and whether or not one starts, with shared memory only if it had it; never while a
   job runs, never on a fresh node (its first job subscribes), never on a listing that could not be read;
+- a node that holds nothing yet but lists the graph as not followed is subscribed before its job, which DKG would
+  refuse; and a lookup on a node that holds nothing could not tell, also when the installer left no mark;
 - a snapshot job that covered every asset IS the proof: ``done``, synced, and the first download over.
 Red on 098f2ddaea.
 """
@@ -65,6 +67,9 @@ class _Node:
         if method == "POST":
             self.asked += 1
             self.log.append("job")
+            if any(row["id"] == GRAPH and not row["subscribed"] for row in self.listed or ()):   # DKG 10.1.2 refuses it
+                self.job = {"id": "job-1", "state": "failed", "request": body, "error": "Graph subscription is inactive"}
+                return self.job
             self.job = {"id": "job-1", "state": "complete", "request": body,
                         "result": {"mode": body["mode"], "current": True, "completeAsOfSnapshot": True,
                                    "assets": ASSETS, "committed": ASSETS}}
@@ -138,6 +143,10 @@ def test_the_next_sync_asks_the_node_again_and_its_covered_job_is_the_completion
     assert _lookup_outcome(machine.monkeypatch) == ruleset.live.CLEAN
 
 
+def core_fails(_why: str):
+    raise core.DkgError("the node stopped answering")
+
+
 LOST = [[], [{"id": GRAPH, "subscribed": False}]]
 
 
@@ -162,6 +171,31 @@ def test_a_whole_graph_whose_subscription_was_lost_is_subscribed_again_with_the_
     machine.node.listed = []
     assert _sync() == 0
     assert machine.node.log == [("subscribe", GRAPH, True)]
+
+
+@pytest.fixture
+def empty(machine):
+    """A machine whose node was restarted before the first asset arrived: it holds nothing, its store is idle."""
+    machine.scope.ready, machine.scope.assertion_graphs, machine.scope.store_url = False, frozenset(), "http://127.0.0.1:1"
+    machine.monkeypatch.setattr(core, "_store_busy", lambda _cfg, _scope: "")
+    return machine
+
+
+def test_a_node_that_holds_nothing_and_lists_the_graph_as_not_followed_is_subscribed_before_its_job(empty):
+    empty.node.listed = [{"id": GRAPH, "subscribed": False}]
+    assert _sync() == 0, "the node's job was refused: the first download never starts"
+    assert empty.node.log == [("subscribe", GRAPH, False), "job"]
+
+
+def test_a_lookup_on_a_node_that_holds_nothing_could_not_tell_without_the_installers_mark(empty):
+    (empty.tmp / "bb" / first_load.NOTE_NAME).unlink()
+    empty.node.listed = None                                  # nothing can be restored, and the job goes unanswered
+    empty.monkeypatch.setattr(core, "_start", lambda _c, _p, why: core_fails(why()))
+    _sync()
+    rules = ruleset.Ruleset(context_graph_id=GRAPH)
+    rules.verified_scope = empty.scope
+    empty.monkeypatch.setattr(ruleset, "get", lambda config=None: rules)
+    assert ruleset.lookup_value("npm:not-arrived-yet@1.0.0").outcome == ruleset.live.COULD_NOT_TELL
 
 
 @pytest.mark.parametrize("case", ["still subscribed", "listing unreadable", "fresh node", "job running"])

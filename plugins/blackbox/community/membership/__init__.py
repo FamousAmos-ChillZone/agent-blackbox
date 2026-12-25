@@ -166,14 +166,17 @@ class CommunityMembership:
                 return True, "subscribed"
         return self._subscribe(client, graph)
 
-    def restore(self, client: DkgClient, graph: str) -> bool:
+    def restore(self, client: DkgClient, graph: str, *, held: bool) -> bool:
         """Subscribe this node to *graph* again after it LOST the subscription (BB-200: a node killed mid-download
-        came back without it, and then fetched nothing more). For a caller that knows the node held the graph: a
-        fresh node's first subscription is the snapshot job's own. With shared memory only if this node had added it
-        (KI-449). A listing that names the graph subscribed, or can not be read, requests nothing (LES-011).
+        came back without it, and then fetched nothing more). *held*: the caller knows this node holds some of the
+        graph. A node that holds nothing and does not list the graph is left alone: its snapshot job subscribes it.
+        One that lists it as not followed (DKG catalogues graphs it finds) is subscribed here, held or not: the job
+        refuses an inactive subscription. With shared memory only if this node had added it (KI-449). A listing that
+        names the graph subscribed, or can not be read, requests nothing (LES-011).
         Returns whether the node took a new subscription. Never call it while a snapshot job runs: DKG ends a job
         whose subscription is replaced."""
-        if read_join_state(client, graph) is not JoinState.JOINING:
+        readable, entry = listing_row(client, graph)
+        if join_state_of(entry, listing_read=readable) is not JoinState.JOINING or (entry is None and not held):
             return False
         try:
             reply = client.subscribe_context_graph(graph, include_shared_memory=self._readiness.shared_memory_added(graph))
@@ -343,9 +346,9 @@ def ensure_community_subscription(client: DkgClient, cfg: object) -> tuple[bool,
     return MEMBERSHIP.ensure(client, cfg)
 
 
-def restore_subscription(client: DkgClient, graph: str) -> bool:
-    """Subscribe this node again to a graph it held and no longer follows (:meth:`CommunityMembership.restore`)."""
-    return MEMBERSHIP.restore(client, graph)
+def restore_subscription(client: DkgClient, graph: str, *, held: bool) -> bool:
+    """Subscribe this node again to a graph it no longer follows (:meth:`CommunityMembership.restore`)."""
+    return MEMBERSHIP.restore(client, graph, held=held)
 
 
 __all__ = [

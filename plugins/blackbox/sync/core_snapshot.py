@@ -35,8 +35,7 @@ SNAPSHOT_JOB = "a DKG snapshot job"
 #: change), ending after this long without a change or at :data:`CEILING_SECONDS` (FIX-0603:
 #: a 4-CPU machine's first sync outlasted a fixed hour while still loading, and was cut off).
 STALL_SECONDS = 600.0
-#: While ``--wait`` watches a job, its state is printed when it changes and at least this often
-#: (BB-120: a 20-minute watch printed nothing).
+#: While ``--wait`` watches a job, its state is printed on a change and at least this often (BB-120).
 HEARTBEAT_SECONDS = 60.0
 #: While a job is watched, the local rules are re-read at most this often; the coverage barrier
 #: forces ONE fresh generation per job (BB-PENDING-9bce7b: a wait re-read the whole verified graph
@@ -122,8 +121,10 @@ def _why_not_start(cfg) -> str:
     """Why no NEW job is started now ("" = start one): no reason for one, a busy store, or a back-off. Before either,
     a subscription the node lost is restored: a job on an inactive one is refused, and no job means nothing is fetched."""
     scope = getattr(ruleset.peek(cfg), "verified_scope", None)
-    if getattr(scope, "ready", False) and community.restore_subscription(DkgClient.for_config(cfg), cfg.context_graph_id):
-        print("The DKG node no longer followed the verified graph; it is subscribed again.")   # held it, lost it: BB-200
+    if scope is not None and not scope.assertion_graphs:
+        ruleset.live.first_load.mark_begun(cfg.context_graph_id)
+    if community.restore_subscription(DkgClient.for_config(cfg), cfg.context_graph_id, held=getattr(scope, "ready", False)):
+        print("The DKG node did not follow the verified graph; it is subscribed again.")   # BB-200
     if not _reason_for_job(cfg, scope):
         return "the node holds every verified asset Blackbox knows of, and none changed"
     busy = _store_busy(cfg, scope)
@@ -357,8 +358,7 @@ def run(client, cfg, args):
     try:
         job = _start(client, payload, lambda: _why_not_start(cfg))
         progress.job_id = job["id"]
-        # Pin the validated descriptor, including any selected transport, for
-        # every subsequent poll. Never normalize away a mid-job change.
+        # Pin the validated descriptor (transport included) for every poll: never normalize away a mid-job change.
         payload = deepcopy(job["request"])
         while wait.goes_on(job, progress):
             outcome = _observe(job, payload, progress, args)
