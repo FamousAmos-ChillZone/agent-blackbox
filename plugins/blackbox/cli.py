@@ -119,29 +119,17 @@ def _cmd_dashboard(args: argparse.Namespace) -> int:
 
 def _add_sync_parser(sub) -> None:
     parser = sub.add_parser("sync", help="Force a ruleset refresh from the DKG node")
-    parser.add_argument(
-        "--rebuild-store",
-        action="store_true",
-        help="When the node's graph store is damaged (it will not open): set it aside and start the node empty to download the graph again",
-    )
+    parser.add_argument("--rebuild-store", action="store_true",
+                        help="When the node's graph store is damaged (it will not open): set it aside and start the node "
+                             "empty to download the graph again")
     parser.add_argument("--wait", action="store_true", help="Wait for DKG catch-up before refreshing the Blackbox cache")
-    parser.add_argument(
-        "--timeout",
-        type=int,
-        default=3600,
-        help="Seconds to wait for complete curator catch-up with --wait (default: 3600)",
-    )
-    parser.add_argument(
-        "--require-rules",
-        action="store_true",
-        help="Return non-zero if the refreshed ruleset is empty (used by installers)",
-    )
-    parser.add_argument(
-        "--node-profile-only",
-        action="store_true",
-        help="Write the managed DKG node's sync profile into its config.json and exit: no transfer, "
-             "no restart (used by installers before the node's service first starts it)",
-    )
+    parser.add_argument("--timeout", type=int, default=3600,
+                        help="Seconds to wait for complete curator catch-up with --wait (default: 3600)")
+    parser.add_argument("--require-rules", action="store_true",
+                        help="Return non-zero if the refreshed ruleset is empty (used by installers)")
+    parser.add_argument("--node-profile-only", action="store_true",
+                        help="Write the managed DKG node's sync profile into its config.json and exit: no transfer, "
+                             "no restart (used by installers before the node's service first starts it)")
     parser.add_argument("--worker", action="store_true",
                       help="Sync in this process, never through the running engine (the engine's own sync passes it)")
     parser.set_defaults(func=sync.person_sync)   # through the running engine when there is one (DEC-295)
