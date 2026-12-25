@@ -217,6 +217,8 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **Reading `~/.zshrc` through `bash -lc "…"` is no longer refused.** Codex can wrap every shell command so; `cat ~/.zshrc` in
+  the wrapper was called a change to Blackbox's settings. The wrapped command is now judged as the command it is.
 - **Adding a line to `~/.zshrc` and checking it in one command is no longer refused.** `echo … >> ~/.zshrc && ls` was called a
   change to Blackbox's settings; the line is now judged by itself, and everything else on it as before.
 - **A check that ran out of time says what to do.** The refusal named a busy computer first and said to try again, which can not

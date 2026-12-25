@@ -222,6 +222,32 @@ def as_command(literal: str, code: str) -> str:
     return literal if "*" not in literal or _MAY_RUN.search(code) else _LONE_STAR.sub("", literal)
 
 
+#: A whole command line that is one shell given one quoted command: a system shell, ``-l``/``-i``/``-c`` and nothing after it.
+_WHOLE_SHELL = re.compile(r"""\s*(?:(?:/usr|/usr/local|/opt/homebrew)?/bin/)?(?:ba|z|da|k)?sh(?:[ \t]+-[li]+)*[ \t]+-[li]*c[ \t]+"""
+                          r"""((?:'[^']*'|"(?:[^"\\]|\\.)*")+)\s*""", re.DOTALL)
+_QUOTED_PIECE = re.compile(r"""'([^']*)(?:'|$)|"((?:[^"\\]|\\.?)*)(?:"|$)""", re.DOTALL)   # an unclosed one runs to the end: read once
+#: In double quotes: an escape the outer shell takes off, the home folder it fills in, or anything else it would expand.
+_IN_DOUBLE = re.compile(r'\\([$`"\\\n])|(\$HOME\b|\$\{HOME\})|([$`])')
+
+
+def whole_shell(line: str, home: str) -> str | None:
+    """The command of a *line* that is nothing but ``bash -lc "…"`` (``zsh -lc '…'``, ``sh -c``; one inside another too), as
+    that shell reads it, or None. WHY: Codex wraps every command so, and it is the same command (BB-203). The outer shell fills
+    in ``$HOME`` before the inner one reads a word, so *home* is put there; None when it would expand anything else."""
+    found = _WHOLE_SHELL.fullmatch(line)
+    if found is None:
+        return None
+    inner = ""
+    for piece in _QUOTED_PIECE.finditer(found.group(1)):
+        single, double = piece.groups()
+        if double is not None:
+            if any(mark.group(3) for mark in _IN_DOUBLE.finditer(double)):
+                return None
+            double = _IN_DOUBLE.sub(lambda mark: home if mark.group(2) else mark.group(1).strip("\n"), double)
+        inner += single if double is None else double
+    return whole_shell(inner, home) or inner
+
+
 __all__ = [
     "JS_INTERPRETERS",
     "TEMPLATE_VALUE",
@@ -236,4 +262,5 @@ __all__ = [
     "one_line_word",
     "quoted_literals",
     "template_text",
+    "whole_shell",
 ]
