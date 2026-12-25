@@ -217,6 +217,15 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **A freeze on a Mac can be lifted.** A Mac can not close its network for a freeze yet, but a freeze still pauses every
+  AI agent. Once the system protection helper held it, nothing could lift it: not the person's yes, not its timer. It
+  now lifts, and removing the helper clears it too. This needs the new helper.
+- **A freeze lifted while the system protection helper is silent or removed is really lifted.** Blackbox kept saying
+  frozen, and the next freeze then paused no agent. Known limit: a full freeze (one only its organisation or a release
+  code can lift) stays until the helper runs again; install the helper again to lift it.
+- **A freeze says what it really does.** Every answer about a freeze now says, apart, whether the AI agents are paused
+  and whether the network is closed, not supported here, or not confirmed. The Network Shield page shows it, and
+  `blackbox status` says when the computer is frozen and where to lift it.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but
