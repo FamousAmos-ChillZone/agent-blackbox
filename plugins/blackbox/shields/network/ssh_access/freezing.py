@@ -28,6 +28,7 @@ Usage::
     state = freeze("full", "organisation", "incident 42", release_code_hash=h, keep_reachable=("203.0.113.5",))
     unfreeze(by="code", release_code="…")      # FreezeState (still frozen until the helper confirms)
     freeze_state()
+    freeze_parts(freeze_state()).network       # what it really does: "in_effect", "not_supported", ...
 """
 
 from __future__ import annotations
@@ -45,7 +46,7 @@ from ....kernel.secret_compare import same_secret
 from ...shield_api import ShieldApiError
 from ..mode import normalise_source
 from . import frozen_mark, report_part, requests
-from .model import FREEZE_BY, FREEZE_LEVELS, NOT_FROZEN, UNFREEZE_BY, FreezeState
+from .model import FREEZE_BY, FREEZE_LEVELS, NOT_FROZEN, UNFREEZE_BY, FreezeParts, FreezeState
 
 RELEASE_PREFIX = "blackbox-release-v2:"
 #: What a release code is hashed with (the organisation's server makes the hash the same way).
@@ -117,6 +118,35 @@ def freeze_state(now: Optional[float] = None) -> FreezeState:
     if pending is not None and (reported is None or reported.freeze_id != pending.freeze_id):
         return pending
     return reported or NOT_FROZEN
+
+
+#: Each network part in the person's words (:class:`FreezeParts`); a failure adds the helper's own reason.
+_NETWORK_SAID = {
+    "in_effect": "The network is closed, except for what must stay reachable.",
+    "not_supported": "Blackbox can not close the network on this system yet, so the network stays open.",
+    "waiting": "The system protection helper has not closed the network yet.",
+    "unconfirmed": "The system protection helper is not reporting, so nothing confirms that the network is closed.",
+    "failed": "The network is not closed.",
+}
+
+
+def freeze_parts(state: FreezeState, now: Optional[float] = None) -> FreezeParts:
+    """What *state* does now, part by part: the agents' pause as the guard reads it, the network as the helper reports it."""
+    now = time.time() if now is None else now
+    paused = frozen_mark.frozen()
+    if not state.frozen:
+        return FreezeParts(agents_paused=paused, network="", detail="")
+    kept = report_part.state(now)
+    helper = kept.get("freeze") or {}
+    holds = report_part.helper_holds(state.freeze_id, now)
+    network = ("in_effect" if state.in_effect else "unconfirmed" if not (kept["fresh"] and helper)
+               else "not_supported" if helper.get("supported") is False else "failed" if holds else "waiting")
+    said = ["AI agents are paused." if paused else "AI agents are not paused.", _NETWORK_SAID[network]]
+    if network == "failed" and helper.get("error"):
+        said.append(f"The helper says: {helper['error']}.")
+    if holds and (requests.plan_requests(now)["unfreeze"] or {}).get("freeze_id") == state.freeze_id:
+        said.append("Lifting it was asked: it stays frozen until the helper confirms.")
+    return FreezeParts(agents_paused=paused, network=network, detail=" ".join(said))   # type: ignore[arg-type]
 
 
 def _order(command_id: str, order_expires_at: int, order_signature: str, auto_release_seconds: int) -> dict[str, object]:
