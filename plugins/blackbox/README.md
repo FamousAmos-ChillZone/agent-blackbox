@@ -128,7 +128,8 @@ not been through the real-agent test rounds.
 - **Codex needs your `/hooks` approval** once before Blackbox protects it.
 - **The first sync is heavy.** The first download of the verified graph takes about half an hour,
   longer on a slow machine or network, at a lower priority than your own work. The built-in rules
-  protect meanwhile.
+  protect meanwhile. If the computer restarts part-way, the download can take up to an hour to go on;
+  `blackbox sync` starts it sooner.
 
 How each protection is enforced and tested: [the threat model](docs/THREAT_MODEL.md).
 
@@ -1104,7 +1105,8 @@ blackbox sync --wait
 
 Right after an install the node's store is still starting and the first sync is still running
 (about half an hour, longer on a slow machine). Meanwhile the built-in rules protect and verified
-lookups wait. Follow the progress on the dashboard's Threat graph panel. If it does not finish, run
+lookups wait. Follow the progress on the dashboard's Threat graph panel. After a restart part-way the
+download can take up to an hour to go on; `blackbox sync` starts it sooner. If it does not finish, run
 `blackbox sync --wait --timeout 180` and include the peer ID and the DKG log it shows when you
 report the problem. A store that stays down raises the "Threat graph unavailable" finding (see
 [When the threat graph cannot answer](#when-the-threat-graph-cannot-answer)).

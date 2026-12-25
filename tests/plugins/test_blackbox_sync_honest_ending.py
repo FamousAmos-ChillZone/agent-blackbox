@@ -176,6 +176,7 @@ def test_one_ordinary_reboot_in_the_first_download_is_recovered_and_never_called
     first_load.note(GRAPH, pending=None, held=881, node="node-a")   # the meter: the node logged no pass since the boot
     said = _status_lines(machine, capsys, monkeypatch)
     assert "NOT live yet" in said and "881 of 881 assets that have arrived so far" in said, said
+    assert "`blackbox sync` starts it sooner" in said, said
     assert _lookup_outcome(monkeypatch) == ruleset.live.COULD_NOT_TELL
     assert _next_sync_runs(machine) == 0 and machine.node.asked == 1
     assert not first_load.still_loading(GRAPH) and first_load._read(GRAPH)["held"] == ASSETS

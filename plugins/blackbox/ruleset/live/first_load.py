@@ -96,7 +96,8 @@ UNPROVEN_SYNC = "sync"
 #: What the lookup says when it found no row while the first download is unfinished.
 STILL_LOADING = "the verified threat graph is still downloading for the first time"
 #: What a status surface says instead of "live" meanwhile (LES-166: never protection it is not).
-STATUS_TEXT = "first download not complete — a package it has no record for yet is not checked (Block mode holds it)"
+STATUS_TEXT = ("first download not complete — a package it has no record for yet is not checked (Block mode holds it); "
+               "after a restart it can take up to an hour to go on: `blackbox sync` starts it sooner")
 
 
 def _read(context_graph_id: str) -> dict:

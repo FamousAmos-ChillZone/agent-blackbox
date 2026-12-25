@@ -24,7 +24,7 @@ def alarms(problem: str, *, first_sync: str = "", first_download: bool = False) 
     if not problem or first_sync in ("running", "starting"):
         return [("info", "the verified threat graph's first download is not complete: a package it has no record for "
                  "yet is not checked (Block mode holds it)",
-                 "nothing to do while it goes on; if this stays, run `blackbox sync --wait`")] if first_download else []
+                 "nothing to do while it goes on; after a restart that can take up to an hour: `blackbox sync` starts it sooner")] if first_download else []
     return [("action", f"the verified threat graph's sync did not finish: {problem}",
              "checks use the verified rules loaded so far; Blackbox tries again at the next sync — "
              "if this stays, run `blackbox sync --wait` and check the DKG node is running")]
