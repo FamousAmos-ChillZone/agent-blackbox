@@ -14,6 +14,8 @@ Contracts, through the real managed sync, snapshot route, sync record, first-loa
   job runs, never on a fresh node (its first job subscribes), never on a listing that could not be read;
 - a node that holds nothing yet but lists the graph as not followed is subscribed before its job, which DKG would
   refuse; and a lookup on a node that holds nothing could not tell, also when the installer left no mark;
+- a person's ``--timeout`` ends the wait on the engine's job, which goes on in the engine;
+- status and the dashboard's health say a first download that is not complete, never "ok - nothing to do";
 - a snapshot job that covered every asset IS the proof: ``done``, synced, and the first download over.
 Red on 098f2ddaea.
 """
@@ -290,3 +292,41 @@ def test_the_person_is_told_the_first_download_is_still_arriving(machine, monkey
     assert person.person_sync(argparse.Namespace(wait=True, timeout=5, require_rules=False)) == 1
     said = capsys.readouterr().out
     assert "not finished" in said and "first" in said and "failed" not in said and "done" not in said
+
+
+def test_the_persons_timeout_ends_the_wait_on_the_engines_job(machine, monkeypatch, capsys):
+    """Live on 1.10.0: ``--timeout 30`` had not returned after 55 s; it was followed two minutes past its end."""
+    clock = SimpleNamespace(now=0.0)
+
+    def still_running(_job_id):
+        clock.now += 2.0
+        return job
+    job = SimpleNamespace(id="job_1", state="running", error_code=None)
+    monkeypatch.setattr(person, "_engine_is_an_ancestor", lambda: False)
+    monkeypatch.setattr(person, "POLL_SECONDS", 0.0)
+    monkeypatch.setattr(person, "time", SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(load_blackbox("kernel.bundled_sdk"), "connect", lambda **_: SimpleNamespace(
+        running=True, scope="owner", threats=SimpleNamespace(sync=lambda: job), jobs=SimpleNamespace(get=still_running)))
+    assert person.person_sync(argparse.Namespace(wait=True, timeout=30, require_rules=False)) == 1
+    assert clock.now <= 32, f"waited {clock.now:.0f} s for --timeout 30"
+    assert "still running in the engine" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("arriving", [True, False])
+@pytest.mark.parametrize("surface", ["status", "dashboard"])
+def test_health_says_a_first_download_that_is_not_complete(machine, monkeypatch, capsys, surface, arriving):
+    if not arriving:
+        first_load.note(GRAPH, pending=0, held=ASSETS)
+    state.write("running", context_graph_id=GRAPH, phase="recovering-core-snapshot")
+    rules = ruleset.Ruleset(context_graph_id=GRAPH)
+    rules.dependency["npm:known-bad@1.0.0"] = {"identifier": "npm:known-bad@1.0.0", "source": "public"}
+    monkeypatch.setattr(ruleset, "peek", lambda _cfg=None: rules)
+    if surface == "status":
+        load_blackbox("cli")._print_health(machine.cfg, rules, machine.node, False)
+        said = capsys.readouterr().out
+    else:
+        monkeypatch.setattr(load_blackbox("engine").Wiring, "settings_now", staticmethod(lambda _settings=None: machine.cfg))
+        monkeypatch.setattr(ruleset, "pulse", lambda _cfg: None)
+        items, _ = load_blackbox("dashboard.operator_health").reading(lambda _cfg: None, lambda _cfg: False)
+        said = " ".join(item.message for item in items)
+    assert ("first download is not complete" in said) is arriving, said

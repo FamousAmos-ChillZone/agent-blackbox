@@ -8,7 +8,8 @@ Usage (the CLI's ``sync`` handler)::
 When an engine answers (the bundled SDK client's owner connection), the command asks ``threats.sync`` and follows the
 job: one sync at a time (R2), shown by the dashboard as the job it is. It returns 0 when the job is done; when it
 failed, or the first download is still arriving (said as "not finished"), 2 with ``--require-rules`` (as installers
-read it) else 1.
+read it) else 1. ``--timeout`` is how long the person waits: at its end the command returns, saying the sync still runs
+in the engine, which carries it on.
 
 The WORKER always syncs in this process: the engine's child is told by the ``--worker`` flag the engine passes
 (``argv.network_sync_argv``), and — so an engine still running older code during an upgrade, whose child has no flag,
@@ -23,8 +24,8 @@ import threading
 import time
 from typing import Any, Optional
 
-#: How often the job is asked again, and how long past ``--timeout`` it is followed.
-POLL_SECONDS, FOLLOW_MARGIN_SECONDS = 2.0, 120.0
+#: How often the job is asked again.
+POLL_SECONDS = 2.0
 
 
 def person_sync(args: argparse.Namespace) -> int:
@@ -67,7 +68,7 @@ def _through_engine(args: argparse.Namespace) -> Optional[int]:
     try:
         job = bb.threats.sync()
         print(f"Syncing through the running Blackbox engine (job {job.id})…", flush=True)
-        job = _followed(bb, job, deadline=time.monotonic() + int(getattr(args, "timeout", 3600)) + FOLLOW_MARGIN_SECONDS)
+        job = _followed(bb, job, deadline=time.monotonic() + int(getattr(args, "timeout", 3600)))
     except sdk.errors.BlackboxError as refused:
         print(f"Blackbox sync: the engine refused it ({refused.message}).")
         return 2 if getattr(args, "require_rules", False) else 1
@@ -93,9 +94,9 @@ def _first_download_arriving() -> bool:
 def _followed(bb: Any, job: Any, *, deadline: float) -> Any:
     pause = threading.Event()
     while job.state == "running" and time.monotonic() < deadline:
-        pause.wait(POLL_SECONDS)
+        pause.wait(min(POLL_SECONDS, max(0.0, deadline - time.monotonic())))
         job = bb.jobs.get(job.id)
     return job
 
 
-__all__ = ["FOLLOW_MARGIN_SECONDS", "POLL_SECONDS", "person_sync"]
+__all__ = ["POLL_SECONDS", "person_sync"]
