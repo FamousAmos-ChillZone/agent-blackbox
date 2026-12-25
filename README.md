@@ -263,7 +263,7 @@ Detail for each: [plugin README → The protection layers](plugins/blackbox/READ
 | Shield | What it protects | Needs the helper for |
 |---|---|---|
 | **File Shield** | the files and folders you choose, from every agent, by every route, in every mode | real-time watching |
-| **Network Shield** | agent network lockdown (allowed hosts only), your block list, live system and connection status; **DNS Shield** (malicious domains refused for every program that uses this machine's DNS settings; one with its own secure DNS is not covered), the **Threat Firewall** (pf on macOS, nftables on Linux), cutting malicious connections, SSH lockdown — each repairs itself within seconds with a HIGH alert | DNS Shield, the Threat Firewall, cutting connections, SSH lockdown |
+| **Network Shield** | Off until you switch it on in Settings → Shields. Agent network lockdown (allowed hosts only), your block list, live system and connection status; **DNS Shield** (malicious domains refused for every program that uses this machine's DNS settings; one with its own secure DNS is not covered), the **Threat Firewall** (pf on macOS, nftables on Linux), cutting malicious connections, SSH lockdown — each repairs itself within seconds with a HIGH alert | DNS Shield, the Threat Firewall, cutting connections, SSH lockdown |
 | **Trader Shield** | wallets (11 supported), seed phrases, private keys, exchange API keys, drainer approvals | — |
 
 Detail: [plugin README → Shields](plugins/blackbox/README.md#shields).
@@ -371,7 +371,7 @@ In the default audit mode every one is flagged and logged, nothing is stopped. S
 | Dangerous command | `escalation:<tool>:<arg shape>` | `escalation:terminal:remote-script-pipe` | verified rules block |
 | Sensitive file access | `fileaccess:<tool>:<category>` | `fileaccess:read_file:ssh-private-key` | verified rules block |
 | Suspicious skill | `skill:<name>@<version>` (registry) · `skill:artifact:<sha256>:<shape>` (local) | `skill:sneaky-skill@1.0.0` | verified rules block |
-| Known-bad indicator | `ioc:<type>:<value>`, types `domain` `url` `ip` `hash` `wallet` `contract` | `ioc:domain:evil.example` | flags in tool calls; DNS Shield refuses listed domains for programs that use this machine's DNS settings, and the Threat Firewall refuses listed addresses machine-wide |
+| Known-bad indicator | `ioc:<type>:<value>`, types `domain` `url` `ip` `hash` `wallet` `contract` | `ioc:domain:evil.example` | only flags in tool calls, in Block mode too. Once you switch them on, DNS Shield refuses listed domains for programs that use this machine's DNS settings, and the Threat Firewall refuses listed IP addresses machine-wide. URLs, hashes, wallets and contracts are only flagged, except approving a listed wallet, which Block mode refuses |
 | Secret exposure | `secret:<type>` | records the type of secret, never its value | blocks at `block_severity`; a secret sent off-box is rated critical |
 | Your protected paths | local rule | `~/.ssh/*`, `**/.env` | blocks, in every mode |
 | Root | `agent:elevation-request`, `agent:running-as-root` | `sudo …` | not refused: flagged, shown on the agent, notified |
@@ -967,11 +967,11 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,121 Python files, 167,431 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,121 Python files, 167,432 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 211 | 30,351 | `████████████████████` |
+| `shields/` | 211 | 30,352 | `████████████████████` |
 | `kernel/` | 150 | 20,163 | `█████████████` |
 | `detection/` | 89 | 15,247 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
@@ -1185,7 +1185,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 211 files · 30,351 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 211 files · 30,352 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|

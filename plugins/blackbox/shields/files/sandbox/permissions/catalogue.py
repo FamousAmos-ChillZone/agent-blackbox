@@ -131,8 +131,9 @@ PERMISSIONS: tuple[Permission, ...] = (
                "not through Blackbox's proxy",
                "the agent can reach any server, known-bad ones too, and send out what it can read",
                Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW, controllable=MACOS or LINUX, note="" if MACOS or LINUX else INTERNET_ELSEWHERE,
-               when_blocked="the agent reaches the internet only through Blackbox's proxy, which refuses known-bad hosts; "
-                            "tools that ignore proxy settings can not connect"),
+               when_blocked="the agent reaches the internet only through Blackbox's proxy. While DNS Shield is on, the proxy "
+                            "refuses the domains on its lists; listed IP addresses need the Threat Firewall. Tools that "
+                            "ignore proxy settings can not connect"),
     Permission("terminal-permissions", "Your terminal's privacy permissions",
                "the agent uses what you allowed your terminal app: Full Disk Access, ~/Documents, ~/Desktop, ~/Downloads, "
                "the camera and the others in Privacy & Security, without asking you again",
