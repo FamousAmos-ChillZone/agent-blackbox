@@ -15,8 +15,8 @@ from __future__ import annotations
 
 from typing import Sequence
 
-#: The command that protects them now and every agent added later (``auto_attach``; the dashboard's sweep then puts
-#: Blackbox's hooks in each coding agent, at the latest at its next full sweep, every 5 minutes).
+#: The command that protects every agent found, coding agents included, before it returns, and every agent added
+#: later (``auto_attach``; BB-171).
 PROTECT_COMMAND = "blackbox attach --all --auto"
 HEADLINE = "These agents are NOT protected by Blackbox yet: {names}."
 
@@ -26,8 +26,7 @@ def notice(names: Sequence[str]) -> list[str]:
     if not names:
         return []
     return [f"  !! {HEADLINE.format(names=', '.join(names))}",
-            f"     Protect them, and every agent you add later:  {PROTECT_COMMAND}",
-            "     (the dashboard then puts Blackbox's hooks in each one within 5 minutes)"]
+            f"     Protect every agent, now and later:  {PROTECT_COMMAND}"]
 
 
 __all__ = ["HEADLINE", "PROTECT_COMMAND", "notice"]

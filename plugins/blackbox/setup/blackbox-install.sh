@@ -3719,7 +3719,7 @@ attach_all_agents() {
         if ask_protect_every_agent; then every=true; else every=false; fi
     fi
     if [ "$every" = true ]; then
-        step "Protecting every Hermes profile and OpenClaw workspace, now and later ..."
+        step "Protecting every agent here, now and later (Hermes profiles, OpenClaw workspaces and coding agents like Claude Code) ..."
         if "$HERMES_BIN" blackbox attach --all --auto; then
             ok "Every agent you add later is protected automatically (switch: dashboard Settings → Agents)"
         else
