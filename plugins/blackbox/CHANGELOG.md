@@ -217,6 +217,9 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **A second dashboard no longer cuts agents and programs off.** Starting one on another port took over
+  the record they find Blackbox by, so they lost it when that one ended. The second one now says where
+  the first runs and does not start.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but

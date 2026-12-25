@@ -38,6 +38,15 @@ def started_ticks(pid: str = "self") -> int | None:
         return None
 
 
+def started_at(pid: int) -> int | None:
+    """When *pid* started, as this OS's hook runner compares it: the one reading for the record's writer and its readers."""
+    ticks = started_ticks(str(pid))
+    if ticks is not None:
+        return ticks
+    from .. import agent_hooks   # no /proc (macOS)
+    return agent_hooks.process_facts.started(pid)
+
+
 def record_dashboard(port: int, sockets: list | None = None) -> None:
     """Record this process as the dashboard on *port* (:data:`DASHBOARD_RECORD_FILE`): its pid and its
     start time — the hook runner takes a verdict only from the process this names (DEC-176) — and, where the OS
@@ -46,11 +55,7 @@ def record_dashboard(port: int, sockets: list | None = None) -> None:
     (BB-LINUX-PENDING-027e91)."""
     record = constants.blackbox_home() / "agent-hooks" / DASHBOARD_RECORD_FILE
     record.parent.mkdir(parents=True, exist_ok=True)
-    start = started_ticks()
-    if start is None:   # no /proc (macOS): the start this OS's hook runner compares, read the same way
-        from .. import agent_hooks
-        start = agent_hooks.process_facts.started(os.getpid())
-    row: dict[str, Any] = {"pid": os.getpid(), "port": port, "start": start}
+    row: dict[str, Any] = {"pid": os.getpid(), "port": port, "start": started_at(os.getpid())}
     if marks := platform.listener_marks(list(sockets or [])):
         row["listeners"] = marks
     atomic_write(record, json.dumps(row) + "\n")
@@ -65,7 +70,10 @@ def record_when_serving(server: Any) -> None:
         pause = threading.Event()
         while not server.started and not server.should_exit:
             pause.wait(SERVING_LOOK_SECONDS)
-        if server.started:
+        if server.started and (other := _running_elsewhere(int(server.config.port))):   # two started at once (BB-222)
+            print(_already_runs(*other, int(server.config.port)))
+            server.should_exit = True
+        elif server.started:
             record_dashboard(int(server.config.port), [sock for each in getattr(server, "servers", []) for sock in each.sockets])
             from . import v1_routes
             v1_routes.publish(server.config.app, int(server.config.port))   # the key and engine.json, after bind (G2)
@@ -91,6 +99,9 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     if said == platform.HANDED:
         print(f"Blackbox's dashboard service started it on http://127.0.0.1:{port}")
         return 0
+    if other := _running_elsewhere(port):
+        print(_already_runs(*other, port))
+        return 1
     try:
         from .server import start_dashboard
     except Exception as exc:
@@ -215,18 +226,38 @@ def _port_answers(port: int) -> bool:
         sock.close()
 
 
-def _recorded_dashboard(port: int) -> int | None:
-    """The pid the dashboard's own record (:data:`DASHBOARD_RECORD_FILE`) names for *port*, when that
-    process still runs with the start time recorded (a reused pid is another program) and is not this
-    one; None otherwise. The record is written only by a dashboard once it holds its port, in Blackbox's
-    home, where no agent may write."""
+def _live_record() -> tuple[int, int] | None:
+    """``(pid, port)`` of the dashboard's own record (:data:`DASHBOARD_RECORD_FILE`), when that process
+    still runs with the start time recorded (a reused pid is another program) and is not this one; None
+    otherwise. The record is written only by a dashboard once it holds its port, in Blackbox's home,
+    where no agent may write."""
     record = read_json_object(constants.blackbox_home() / "agent-hooks" / DASHBOARD_RECORD_FILE) or {}
-    pid, start = record.get("pid"), record.get("start")
-    if record.get("port") != port or not isinstance(pid, int) or pid == os.getpid():
+    pid, port, start = record.get("pid"), record.get("port"), record.get("start")
+    if not isinstance(pid, int) or not isinstance(port, int) or pid <= 0 or pid == os.getpid():
         return None
-    if start is None:   # no /proc here (macOS): the running program itself must be a Blackbox dashboard
-        return pid if _is_blackbox_dashboard(pid) else None
-    return pid if started_ticks(str(pid)) == start else None
+    now = started_at(pid)
+    if start is None or now is None:   # not read then or now: the running program itself must be a Blackbox dashboard
+        return (pid, port) if _is_blackbox_dashboard(pid) else None
+    return (pid, port) if now == start else None
+
+
+def _recorded_dashboard(port: int) -> int | None:
+    """The pid of the recorded dashboard still running on *port* (:func:`_live_record`); None otherwise."""
+    live = _live_record()
+    return live[0] if live and live[1] == port else None
+
+
+def _running_elsewhere(port: int) -> tuple[int, int] | None:
+    """``(pid, port)`` of the recorded dashboard still running on ANOTHER port than *port*. WHY one at a time
+    (BB-222): agents' hooks and programs find Blackbox by the one record a dashboard writes; a second one
+    took it over, and they lost Blackbox when it ended."""
+    live = _live_record()
+    return live if live and live[1] != port else None
+
+
+def _already_runs(pid: int, running: int, asked: int) -> str:
+    return (f"error: Blackbox's dashboard already runs on http://127.0.0.1:{running} (pid {pid}). Only one runs at a time, because "
+            f"agents and programs find Blackbox through it. Open that one, or stop it first to use port {asked}.")
 
 
 def _listening_pids(port: int) -> set[int]:
