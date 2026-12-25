@@ -87,3 +87,46 @@ def test_an_at_job_in_a_script_stays_refused(tmp_path, name, text):
         "${HOME} in Python is the shell's"])
 def test_a_real_change_to_blackbox_in_a_script_stays_refused(tmp_path, name, text):
     assert SETTINGS in _found(_ran(tmp_path, name, text))
+
+
+# -- Security review of eeb9d8c12a: single-quoted stretches come from the ONE lexer, never a second quote reader --------
+# A hand-written scanner hid commands bash really runs. Where the lexer can not tell (an unclosed quote, a heredoc), every
+# ``$(`` counts, as before (LES-238).
+
+#: A job only the substitution reader shows (its words are inside ``$(…)``): a cron table, a user unit enabled.
+HIDDEN = ("$(crontab /tmp/evil)", "$(systemctl --user enable evil)")
+
+
+@pytest.mark.parametrize("shape", [
+    'echo "x\\"\'"; {} #\'',
+    "true # don't\n{}\necho 'x'",
+    "cat <<EOF\nit's {}\nEOF",
+    "cat <<EOF\n'{}'\nEOF",
+    "echo 'unclosed {}",
+], ids=["an escaped quote inside double quotes", "an apostrophe in a comment", "an apostrophe in a heredoc",
+        "single quotes in a heredoc", "an unclosed quote"])
+@pytest.mark.parametrize("hidden", HIDDEN, ids=["crontab", "systemctl"])
+def test_a_substitution_bash_really_runs_is_found(shape, hidden):
+    assert STARTUP in _found(shape.format(hidden))
+
+
+def test_a_substitution_inside_single_quotes_is_not_run_and_not_read():
+    """What the shell never runs is no command: inside single quotes, and inside a $'…' word. (Inline code's own strings
+    are still read as commands it may run: that is the literal reading, kept.)"""
+    for command in ("echo '$(crontab /tmp/evil)'", "echo $'$(crontab /tmp/evil)'"):
+        assert STARTUP not in _found(command), command
+
+
+@pytest.mark.parametrize("text", [
+    'require("child_process").execSync(`black${""}box uninstall --yes`);',
+    "require('child_process').execSync(`black${'box'} uninstall --yes`);",
+    "HOME_SPLIT",
+], ids=["an empty constant part", "a constant part", "Blackbox's home split by a constant part"])
+def test_a_constant_template_part_reads_as_its_value(tmp_path, text):
+    """Security review of eeb9d8c12a: a ``${""}`` or ``${'box'}`` part is a known value, spliced in, never a placeholder
+    that would split a guarded name or path in two."""
+    from plugins.blackbox.kernel import constants
+    home = str(constants.hermes_home())
+    split = home[:len(home) // 2] + '${""}' + home[len(home) // 2:]
+    text = text if text != "HOME_SPLIT" else f"require('child_process').execSync(`rm -rf {split}/plugins/blackbox`);"
+    assert SETTINGS in _found(_ran(tmp_path, "y.mjs", text))

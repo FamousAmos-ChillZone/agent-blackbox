@@ -136,9 +136,13 @@ def code_literals(text: str, limit: int, language: str = "") -> Iterator[str]:
             yield body
 
 
+#: A template part that is one plain string literal (no escape): its value is known, so it is spliced in as written.
+_CONSTANT_PART = re.compile(r"""\s*(['"])((?:(?!\1)[^\\\n])*)\1\s*""")
+
+
 def template_text(body: str) -> tuple[str, list[str]]:
     """``(text, parts)`` of a JavaScript template literal's *body*: its text with each ``${…}`` it still holds (what a
-    static reading did not write out) as :data:`TEMPLATE_VALUE`, and each part's code. WHY (BB-168): read as text,
+    static reading did not write out) as :data:`TEMPLATE_VALUE`, or its value when it is a plain string literal, and each part's code. WHY (BB-168): read as text,
     ``console.log(`it's ${size / 1024} KB`)`` was a shell line whose apostrophe split ``${…}`` and whose ``/`` named the
     root folder. A ``${`` that does not close leaves *body* as is, with no parts."""
     text, parts, index = [], [], 0
@@ -151,32 +155,12 @@ def template_text(body: str) -> tuple[str, list[str]]:
             end += 1
         if end >= len(body):
             return body, []
-        text.append(body[index:start] + TEMPLATE_VALUE)
-        parts.append(body[start + 2:end])
+        part = body[start + 2:end]
+        constant = _CONSTANT_PART.fullmatch(part)   # ``${""}`` / ``${'mes'}``: its value (security review of eeb9d8c12a)
+        text.append(body[index:start] + (constant.group(2) if constant else TEMPLATE_VALUE))
+        parts.append(part)
         index = end + 1
     return "".join(text) + body[index:], parts
-
-
-def outside_single_quotes(text: str) -> str:
-    """*text* with each single-quoted part (its quotes too) as spaces, the same length: what the shell reads as code. A
-    single quote inside double quotes or after a backslash is a character; one nothing closes quotes the rest (a whole
-    command so written is one the shell refuses; a line cut from a longer one closes it on a later line)."""
-    out, index, double = list(text), 0, False
-    while index < len(text):
-        char = text[index]
-        if char == "\\" and not double:
-            index += 2
-            continue
-        if char == '"':
-            double = not double
-        elif char == "'" and not double:
-            close = text.find("'", index + 1)
-            end = len(text) if close < 0 else close + 1
-            out[index:end] = " " * (end - index)
-            index = end
-            continue
-        index += 1
-    return "".join(out)
 
 
 #: The escapes ``$'…'`` takes for characters that would end or split a line (any other control one as ``\xHH``).
@@ -237,7 +221,6 @@ __all__ = [
     "first_join",
     "literals",
     "one_line_word",
-    "outside_single_quotes",
     "quoted_literals",
     "template_text",
 ]

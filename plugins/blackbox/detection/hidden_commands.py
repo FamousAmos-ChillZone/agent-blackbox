@@ -48,7 +48,7 @@ from itertools import islice
 from .paths.shell_scripts import MAX_DECODED_CHARS, _INTERPRETERS, _decode_bytes, _resolved, _unescape
 from .command_line import quoted, valued_commands
 from .command_line.lexer import unresolved
-from .paths.shell_words import _SEPARATORS, _words
+from .paths.shell_words import _SEPARATORS, _words, outside_single_quotes
 from ..kernel.linear_search import AnyOf, Chain
 
 #: The most ``$(`` that nothing closes (each is read to the end of the command): past it the command, which no shell
@@ -98,10 +98,10 @@ def _quoted(text: str) -> str:
 
 def _substitutions(command: str) -> list[tuple[int, int, str]]:
     """``(start, end, inner)`` for each ``$(…)`` (parentheses balanced, quotes respected) and each
-    backtick pair in *command*, outermost first, never in single quotes (:func:`.command_line.quoted.outside_single_quotes`:
+    backtick pair in *command*, outermost first, never in single quotes (:func:`.paths.shell_words.outside_single_quotes`:
     the shell runs neither there; BB-168). Raises ValueError past :data:`MAX_UNCLOSED`."""
     found: list[tuple[int, int, str]] = []
-    index, length, unclosed, code = 0, len(command), 0, quoted.outside_single_quotes(command)
+    index, length, unclosed, code = 0, len(command), 0, outside_single_quotes(command)
     while index < length and len(found) < MAX_HIDDEN:
         if code.startswith("$(", index) and not code.startswith("$((", index):
             depth, position, quote = 1, index + 2, ""
