@@ -213,10 +213,12 @@ confirmed with your system password instead.
   `--leave-switched-off` option, so an upgrade leaves an agent you switched off alone.
 - **An install says what it left unprotected.** The installer's last lines and `blackbox status` name
   each coding agent found that Blackbox does not protect yet, with the one command that protects them.
-  `blackbox status --unprotected` prints only that.
+  `blackbox status --unprotected` prints only that, and an agent whose hooks are in place but do not
+  run yet (Codex until you trust them) with its next step.
 
 ### Fixed
 
+- **`blackbox detach --dry-run` says what it would do.** It no longer ends with "Blackbox detached".
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but
