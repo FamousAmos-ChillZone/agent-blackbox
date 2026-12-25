@@ -5526,6 +5526,10 @@ UNIT
             [ -n "$node_bin_dir" ] || { warn "$no_node"; return 0; }
             # Every Blackbox LaunchAgent runs with Umask 63 (0o077): a file its program makes is the
             # person's alone unless the program sets the mode itself (the audit log, the store, keys).
+            # And as ProcessType Interactive: an agent's command waits on all three (the dashboard's engine
+            # checks it; its lookup goes through the read front to this node's store). Without the key
+            # launchd runs a job below ordinary programs, and on a Mac with every CPU busy each command
+            # waited about 10 s (BB-223). The graph sync steps back by itself (sync/background/argv.py).
             local plist="$HOME/Library/LaunchAgents/$BLACKBOX_DKG_LAUNCHD_LABEL.plist"
             local written="$plist.new.$$"
             mkdir -p "$HOME/Library/LaunchAgents"
@@ -5548,6 +5552,7 @@ UNIT
   </dict>
   <key>RunAtLoad</key><true/>
   <key>Umask</key><integer>63</integer>
+  <key>ProcessType</key><string>Interactive</string>
   <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>StandardErrorPath</key><string>$(xml_escape "$(blackbox_dkg_launchd_error_log)")</string>
 </dict></plist>
@@ -5812,6 +5817,7 @@ DASHUNIT
   </dict>
   <key>RunAtLoad</key><true/>
   <key>Umask</key><integer>63</integer>
+  <key>ProcessType</key><string>Interactive</string>
   <key>KeepAlive</key><true/>
 </dict></plist>
 DASHPLIST
@@ -5899,6 +5905,7 @@ register_read_front_service() {
   </dict>
   <key>RunAtLoad</key><true/>
   <key>Umask</key><integer>63</integer>
+  <key>ProcessType</key><string>Interactive</string>
   <key>KeepAlive</key><true/>
 </dict></plist>
 FRONTPLIST
