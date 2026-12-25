@@ -200,7 +200,7 @@ def _tampers_read(text: str, left: list[int]) -> bool:
     folder = guard_paths.start_folder()
     code_written: list[tuple[str, str]] = []
     for line in _lines(text, code_written):
-        if not line.strip() or (guard_places.scope() == guard_places.OWN and guard_startup.plain_startup_append(line)):
+        if not (line := guard_startup.without_plain_appends(line) if guard_places.scope() == guard_places.OWN else line).strip():
             continue
         if _says_it(line, ports):
             return True

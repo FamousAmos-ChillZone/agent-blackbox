@@ -217,6 +217,8 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **Adding a line to `~/.zshrc` and checking it in one command is no longer refused.** `echo … >> ~/.zshrc && ls` was called a
+  change to Blackbox's settings; the line is now judged by itself, and everything else on it as before.
 - **A check that ran out of time says what to do.** The refusal named a busy computer first and said to try again, which can not
   help when the action itself takes too long to read. It now says so, and to run it in smaller steps if it is refused again.
 - **A `*` in ordinary work is no longer called a startup item.** `git add *`, `rm *` or `chmod +x *` in a project, and a script
