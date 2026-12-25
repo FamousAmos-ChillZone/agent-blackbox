@@ -13,7 +13,7 @@ and flags or blocks it before anything happens.
 |---|---|
 | **Protects** | Hermes (this plugin), Claude Code, Codex, Gemini CLI, Cline, OpenCode, Cursor, Copilot CLI, Windsurf and OpenClaw (see [Supported agents](#supported-agents)) |
 | **Runs on** | macOS and Linux with full protection; Windows with the hooks only (see [Platforms](#platforms)) |
-| **Catches** | prompt injection, dangerous commands, sensitive-file access, secret exposure, malicious packages, unsafe skills, known-bad domains and wallets, attempts on crypto wallets and keys, attempts to switch Blackbox off |
+| **Catches** | prompt injection, dangerous commands, sensitive-file access, secret exposure, malicious packages, unsafe skills, known-bad domains and wallets, attempts on your keys (and on crypto wallets, with Trader Shield on), attempts to switch Blackbox off |
 | **Learns from** | Umanitek's verified threat graph (may block) and the community's reports (flags only), both on the OriginTrail Decentralized Knowledge Graph (DKG) |
 | **Shows** | every finding in a local dashboard, an audit trail and your system's notifications |
 | **Shares** | privacy-safe, signed threat reports with the community — opt-in: off until you turn it on |
@@ -60,12 +60,16 @@ installed, run `codex`, type `/hooks` and trust Blackbox's hooks. Until you do, 
 hooks are untrusted is a HIGH finding. Blackbox never approves them for you. A Blackbox update
 that adds a hook event can ask for one more `/hooks` review.
 
-**What every agent gets.** It cannot read the files you protect (`~/.ssh`, `.env`, keys, wallets),
+**What every agent gets.** It cannot read the files you protect (`~/.ssh`, `.env`, keys),
 install a package the verified graph lists as malicious (in Block mode), switch off its own hooks,
 leave something that starts by itself later, or stop or change Blackbox. In **Audit** mode threats
 are flagged; in **Block** mode a verified threat is refused. Self-protection, your protected files
 and the startup places are enforced in both modes. **Docker** and **stopping one of your own
 programs** ask you first.
+
+**Crypto wallet files are not protected until you choose it.** Switch on Trader Shield: agents are then
+refused your wallets' key stores in Block mode, and flagged in Audit mode. Or add a wallet's folder
+to File Shield, which refuses agents in both modes.
 
 **When an agent is inside the sandbox.** Blackbox puts a launcher for each agent first on your
 PATH, so typing `claude`, `codex`, `gemini`, `cline`, `opencode`, `copilot` or `cursor-agent`
@@ -223,8 +227,9 @@ hermes blackbox setup
 The one-line install does these two steps for you when it finds a Hermes it did not install
 (Hermes Desktop, or Hermes's own installer): Blackbox goes into that Hermes, and no second Hermes is
 installed. `BLACKBOX_USE_EXISTING_HERMES=0` keeps the standalone install. Until setup has run, the
-built-in rules (protected paths, secrets, Trader Shield) already protect, and `blackbox status`
-says setup is still needed.
+built-in rules (protected paths, secrets) already protect, and `blackbox status` says setup is still
+needed. Crypto wallets are protected only once you switch on Trader Shield or add their folders to
+File Shield.
 
 **What the installer sets up**
 
@@ -376,8 +381,9 @@ Read this before installing. Blackbox sends **no telemetry or usage data**.
   - The system protection helper runs as root. On macOS it is part of every install; on Linux, once you
     installed it.
 - **Files outside its own folder.** To protect wallets and keys, Blackbox
-  matches the paths an agent touches against protected locations: browser
-  wallet-extension folders, wallet apps, `~/.ssh`, `~/.aws`, `.env` files. To
+  matches the paths an agent touches against protected locations: `~/.ssh`,
+  `~/.aws/credentials`, `.env` files and, with Trader Shield on, browser
+  wallet-extension folders and wallet apps. To
   find wallets it reads two small settings files: a Firefox profile's `prefs.js`
   (which add-on lives in which folder) and the Solana CLI's `config.yml` (where
   its keypair is). It never reads wallet contents or keys. `blackbox attach`
@@ -436,7 +442,9 @@ own rules, locally and offline, so stopping the dashboard does not switch protec
 **What the sandbox closes.** Inside the sandbox, nothing the agent starts — a script, a program it
 compiled, Python, a shell — can open, copy, list, change, move or delete:
 
-- your protected files and folders (File Shield's list), keys and wallets;
+- your protected files and folders (File Shield's list), your SSH private keys and your AWS credentials
+  file. A crypto wallet is closed here only when its folder is on File Shield's list: Trader Shield
+  checks an agent's calls and does not add wallets to the sandbox;
 - Blackbox's own files, settings and keys, and Hermes's `config.yaml` and `.env` in every profile;
 - the places something starts from by itself: launchd jobs and login items (macOS), systemd units
   and autostart entries (Linux), cron and `at`, `~/.ssh` login files, Homebrew's folders;
@@ -645,7 +653,7 @@ with why and a Remove button; removing an entry that protects something asks you
 |---|---|---|
 | **File Shield** | your chosen files and folders, from every agent, by every route | real-time watching |
 | **Network Shield** | where agents may connect, and this machine's network | DNS Shield, the Threat Firewall, cutting connections, SSH lockdown |
-| **Trader Shield** | crypto wallets, seed phrases, private keys, exchange API keys, token approvals | — |
+| **Trader Shield** | off until you switch it on: crypto wallets, seed phrases, private keys, exchange API keys, token approvals | — |
 
 ### File Shield
 
