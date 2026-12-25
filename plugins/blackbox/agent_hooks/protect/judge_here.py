@@ -138,9 +138,8 @@ TIMEOUT_SECONDS = 4.0
 BUDGET_SECONDS = 6.5
 #: What the agent is told when a call could not be judged inside :data:`BUDGET_SECONDS`: refused,
 #: never passed unjudged (the same rule Hermes keeps for its own timed-out ``pre_tool_call``).
-NOT_CHECKED_IN_TIME = ("Blackbox could not check this action in time, so it was refused. It may take too long to read (a long "
-                       "command, or a script that starts other programs), or the computer is very busy. Try it once more; if it "
-                       "is refused again, run it in smaller steps.")
+NOT_CHECKED_IN_TIME = ("Blackbox could not check this action in time, so it was refused. It takes too long to read, or the computer is "
+                       "very busy. Try it once more; if it is refused again, run it in smaller steps.")
 #: What an agent is told when its pre-tool payload could not be read whole (too large, nested too
 #: deep, not a JSON object). WHY refused (review 2026-11-26): read as "no call", it was ALLOWED
 #: unjudged on every agent — now the same rule as :data:`NOT_CHECKED_IN_TIME`.
