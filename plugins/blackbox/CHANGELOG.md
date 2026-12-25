@@ -252,6 +252,9 @@ confirmed with your system password instead.
 - **New startup and hook places are caught at once.** A startup or hook place that appears is matched
   straight away (there was a gap of a few seconds); on macOS, many hook calls at once no longer stall
   long enough for agents to stop waiting.
+- **Short SSH logins on Linux are reported.** A login with a key that is not approved was usually missed when it
+  ended within a second. Each one is now reported once, also when the system protection helper restarts in between.
+  If the system's log of logins can not be read, Blackbox says so. This needs the new helper.
 - **System protection helper.** It stops at once even while waiting for a slow plan, and installs,
   upgrades and uninstalls wait until the old helper is really gone, so an upgrade no longer keeps the
   old helper and DNS is no longer left on a stopped resolver. If its plan reader keeps failing, it

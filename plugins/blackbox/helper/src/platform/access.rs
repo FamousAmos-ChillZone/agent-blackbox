@@ -7,6 +7,7 @@
 //! `linux/observe/ssh_sessions.rs`). macOS and other systems take the defaults for now.
 
 use crate::ssh_access::judge::SessionSeen;
+use crate::ssh_access::logins::LoginLog;
 use crate::ssh_access::{Control, FreezeRecord, Inventory};
 
 use super::sshd_files::Written;
@@ -62,6 +63,11 @@ pub trait AccessControl {
     }
     /// The SSH sessions live now, with how each logged in (None: this system cannot tell).
     fn ssh_sessions(&self) -> Option<Vec<SessionSeen>> {
+        None
+    }
+    /// The logins sshd accepted since the place *after* in its log ("" the first time: from now on), each once and
+    /// however short, and why when they can not be read. None: not read on this system.
+    fn ssh_logins(&self, _after: &str) -> Option<LoginLog> {
         None
     }
     /// A cheap mark of what SSH access judges (the live sessions, the keys files and their folders,
