@@ -289,6 +289,9 @@ confirmed with your system password instead.
   keeps Blackbox from reading the commands beside it.
 - **`hermes chat -Q` keeps its answer.** When Blackbox recorded a finding during a one-shot Hermes chat, the answer went
   to the error stream, so a script that captured it got nothing. It stays on the normal output now.
+- **A folder rule is named when it is why.** When the sandbox refused a file because of your own folder rule, the agent
+  was told it was "a protected item, or a file that keeps Blackbox's hook". It is now told that your folder rule keeps
+  the folder out of reach or read only.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
 

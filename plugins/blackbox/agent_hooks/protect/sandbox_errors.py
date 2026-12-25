@@ -367,11 +367,17 @@ RETRY_WORDS = {
 }
 
 
+def _line(refused: Refusal, agent: str, folder: str) -> str:
+    """:meth:`Refusal.line`, or for a file the person's own folder rule closes, that rule (never "a protected item")."""
+    rule = sandbox_run.folder_rule(refused.name, agent, folder) if refused.kind == FILE else ""
+    return f"{refused.name}): the person's folder rule keeps this folder {rule} for this agent" if rule else refused.line()
+
+
 def note(found: list[Refusal], agent: str = "", folder: str = "") -> str:
     """One line per refusal, "Blackbox's sandbox refused this (<what>): <why>." — "" for none, and
     nothing for what Blackbox's own stand-in already said. When the person is asked about it (*agent* in *folder*,
     ``sandbox_run.retry_route``), the line says how to go on once they allow it."""
-    return " ".join(f"Blackbox's sandbox refused this ({each.line()})." + RETRY_WORDS.get(sandbox_run.retry_route(each.kind, agent, folder), "")
+    return " ".join(f"Blackbox's sandbox refused this ({_line(each, agent, folder)})." + RETRY_WORDS.get(sandbox_run.retry_route(each.kind, agent, folder), "")
                     for each in found if each.kind != OWN)
 
 
