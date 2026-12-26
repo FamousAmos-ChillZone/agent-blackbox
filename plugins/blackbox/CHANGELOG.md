@@ -281,6 +281,9 @@ confirmed with your system password instead.
   covers the same install when the agent tries it again with harmless shell around it (an `echo` of the
   exit status, output sent to `/dev/null`). Another package, registry, folder or variable still asks
   again.
+- **The strongest rule judges a package.** When several rules cover one install, the one that protects most
+  now decides, for an install command and for a lockfile. An npm range is also refused by a rule that lists a
+  version it could install, and a lockfile is no longer refused for a version such a rule does not list.
 - **A lookup with a version sees every rule that covers it.** `blackbox lookup npm:name@1.0.0`, and the
   same in both SDKs, said "not listed" for a package whose every version is listed; the install itself was
   refused. Another spelling of a listed version, an npm range that could install one, and a tag such as

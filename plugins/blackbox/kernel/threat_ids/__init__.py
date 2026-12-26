@@ -18,6 +18,7 @@ from typing import Iterable, Mapping, Optional
 # IOC identifiers (network + crypto indicators) live in :mod:`.ioc`; re-exported here so
 # ``threat_ids.ioc_identifier`` and the other names keep working for every caller.
 from ..whole_numbers import plain_digits
+from . import package_rules  # which rules cover a package, and which one judges it
 from . import versions  # version ranges: versions.is_range / versions.admits (FIX-0568)
 from .address_spellings import bracketed_url_hosts, written_address  # an address written another way (E12)
 from .private_hosts import PRIVATE_NAME_SUFFIXES, is_private_name, names_private_host  # never shared (N9)
@@ -65,6 +66,7 @@ __all__ = [
     "is_self_protection",
     "names_private_host",
     "normalize_ioc_value",
+    "package_rules",
     "parse_dependency_identifier",
     "parse_ioc_identifier",
     "report_uri",

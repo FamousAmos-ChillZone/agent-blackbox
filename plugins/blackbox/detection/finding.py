@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from ..kernel import threat_ids
+
 #: ``Finding.kind`` of a finding that may flag but must never block, whatever its
 #: ``source`` and severity and whatever ``block_severity`` the operator chose — e.g.
 #: a token approval to an address only community reports list, or an unlimited
@@ -106,8 +108,7 @@ def _rule_source(rule: dict[str, Any]) -> str:
     An UNTAGGED rule is ``public`` — rules built before tier tagging (and rules handed in directly
     by tests) were always verified. A tag this build does not know is ``community``: an unknown
     tier never gains the power to block (fail closed on trust, LES-011)."""
-    src = str(rule.get("source") or "public").strip().lower()
-    return "public" if src == "public" else "community"
+    return "public" if threat_ids.package_rules.is_verified(rule) else "community"
 
 
 #: What a lookup answer says about itself when the graph store could not answer and

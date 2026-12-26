@@ -15,7 +15,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Callable, Optional, TypedDict
 from .. import audit, detection, overrides, shields
-from ..kernel import action_context, agent_hosts, config as config_mod, constants, persistence_places
+from ..kernel import action_context, agent_hosts, config as config_mod, constants, persistence_places, threat_ids
 from ..kernel.config import BlackboxConfig
 from . import api_request, background, graph_rules
 from . import injection_sites
@@ -112,8 +112,9 @@ def _would_block(cfg: BlackboxConfig, findings: list[detection.Finding],
     always = [f for f in findings if f.matched in detection.ALWAYS_BLOCKED_MATCHES]
     if not cfg.block_enabled:
         return always
-    flag_kinds = ("historical", detection.KIND_FLAG_ONLY, *(() if permissions.blocks(constants.KIND_VULNERABILITY)
-                                                            else (constants.KIND_VULNERABILITY,)))
+    # The set the rule choice reads too: a rule of one of these kinds is never picked over one that blocks.
+    flag_kinds = threat_ids.package_rules.FLAGGING_KINDS - (
+        {constants.KIND_VULNERABILITY} if permissions.blocks(constants.KIND_VULNERABILITY) else frozenset())
     return always + [
         f for f in findings
         if (f.confirmed or f.source in ("custom", "secret")) and getattr(f, "kind", None) not in flag_kinds

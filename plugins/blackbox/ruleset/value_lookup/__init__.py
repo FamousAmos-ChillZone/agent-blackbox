@@ -138,11 +138,12 @@ def lookup_value(value: str, *, config: Any = None) -> ValueLookup:
 def _named_version(rules: Any, text: str, ecosystem: str, name: str, version: str) -> ValueLookup:
     """``ecosystem:name@version``, an exact version or an npm range: every rule that covers it. That is its own rule in
     any spelling of the release, the whole-package rule (``@*``), and for a range each listed version it could install.
-    A verified rule is named first, then the closest one."""
+    The rule the hook would judge by is named first (``package_rules.precedence``)."""
     candidates = [(ecosystem, name, spelling) for spelling in _spellings(ecosystem, version)]
     answer = rules.dependency_rules([*candidates, (ecosystem, name, "*")])
-    covering = sorted((key for key, rule in answer.rules.items() if _covers(rule, ecosystem, version)),
-                      key=lambda key: (answer.rules[key].get("source") == "community", key.endswith("@*"), key))
+    covering = sorted((key for key, rule in answer.rules.items()
+                       if any(threat_ids.package_rules.affects(rule, ecosystem, spelling) for _eco, _name, spelling in candidates)),
+                      key=lambda key: (threat_ids.package_rules.precedence(key, answer.rules[key]), key))
     checked = (f"{ecosystem} package",)
     if covering:
         return ValueLookup(text, True, HIT, covering[0], answer.rules[covering[0]], checked=checked, matches=tuple(covering))
@@ -156,14 +157,6 @@ def _spellings(ecosystem: str, version: str) -> list[str]:
     bare = version.lstrip("=").lstrip("vV")
     written = [version, *([bare, f"v{bare}"] if EXACT_VERSION.fullmatch(version) else [])]
     return list(dict.fromkeys(spelling for one in written for spelling in threat_ids.version_spellings(ecosystem, one)))
-
-
-def _covers(rule: Mapping[str, Any], ecosystem: str, version: str) -> bool:
-    """Whether *rule* covers *version*: one that lists the versions it affects (``affectedVersions``) covers only
-    those, any spelling of them, or a range that could install one; every other rule covers what it was found by."""
-    listed = rule.get("affectedVersions")
-    return (not listed or any(spelling in listed for spelling in _spellings(ecosystem, version))
-            or any(threat_ids.versions.admits(ecosystem, version, one) for one in listed))
 
 
 __all__ = ["EXACT_HINT", "MAX_VALUE_CHARS", "NO_KIND", "TOO_LONG", "ValueLookup", "lookup_value"]

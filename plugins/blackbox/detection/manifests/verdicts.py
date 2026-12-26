@@ -2,7 +2,7 @@
 
 :func:`listed_packages` asks the ruleset for every package of a :class:`~.model.DependencyGraph`
 — the exact version (every spelling of it) and the whole-package ``@*`` rule, as
-``detectors._dependency_candidates`` does for ``npm install x@1`` — in chunks of
+``kernel.threat_ids.package_rules`` does for ``npm install x@1`` — in chunks of
 :data:`LOOKUP_CHUNK` candidates (the live lookup reads at most 4,000 values per question).
 :func:`findings_for` turns the hits into :class:`~..finding.Finding` rows of the usual
 ``dependency`` category, so the tiers are today's: a verified match is confirmed (blockable), a
@@ -25,7 +25,7 @@ from typing import Any, Optional
 
 from ...kernel import threat_ids
 from .. import osv
-from ..detectors import _dependency_candidates, dependency_rules
+from ..detectors import dependency_rules
 from ..finding import Finding, _rule_source, rule_subject
 from .model import CHAIN_ARROW, DependencyGraph, Package
 
@@ -49,21 +49,21 @@ class Hit:
     rule: dict[str, Any]
 
 
-def _candidate(package: Package) -> dict[str, str]:
-    """The named-install shape ``_dependency_candidates`` reads; a range has no version to key on."""
-    return {"ecosystem": package.ecosystem, "name": package.name, "version": package.version if package.exact else ""}
+def _named(package: Package) -> tuple[str, str, str]:
+    """``(ecosystem, name, version)`` as the rules are asked; a range has no version to key on ("")."""
+    return package.ecosystem.lower(), package.name, package.version if package.exact else ""
 
 
 def _ask(ruleset: Any, graph: DependencyGraph) -> list[Hit]:
-    per_node = {node: _dependency_candidates(_candidate(package)) for node, package in graph.nodes.items()}
-    candidates = list(dict.fromkeys(c for wanted in per_node.values() for c in wanted))
+    named = {node: _named(package) for node, package in graph.nodes.items()}
+    candidates = list(dict.fromkeys(c for one in named.values() for c in threat_ids.package_rules.candidates(*one)))
     rules: dict[str, dict[str, Any]] = {}
     for start in range(0, len(candidates), LOOKUP_CHUNK):
         rules.update(dependency_rules(ruleset, candidates[start:start + LOOKUP_CHUNK]))
     hits: list[Hit] = []
     seen: set[str] = set()
-    for node, wanted in per_node.items():
-        key = next((k for k in (threat_ids.dependency_key(*c) for c in wanted) if k in rules), None)
+    for node, one in named.items():
+        key = next(iter(threat_ids.package_rules.covering(rules, *one)), None)   # the strongest rule judges
         if key is not None and key not in seen:
             seen.add(key)
             hits.append(Hit(node, key, rules[key]))
