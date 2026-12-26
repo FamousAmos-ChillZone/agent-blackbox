@@ -218,6 +218,9 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **The activity log keeps no tool output.** For Hermes and OpenClaw it kept what each tool printed or read, file
+  contents included, cut at 2,000 characters. It now keeps only how the call ended, its exit code and how long the
+  output was, as for the other agents. Entries written before this update keep their text until the log drops them.
 - **macOS: Remote Login is no longer reported switched off and on when nobody touched it.** Network Shield
   took one reading without the SSH listener as "off". It now says "off" after two readings in a row, and
   "on" at the first reading that shows it.

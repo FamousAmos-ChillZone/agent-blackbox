@@ -316,7 +316,7 @@ def _row(event: str, detail: Optional[dict[str, Any]], *, framework: str, worksp
         # Redact the detail normally, but rebuild ``detail.context`` via ``_bounded_context``: a plain ``redact``
         # would re-clamp the conversation snapshot to the 1200-char ``input``/``prompt`` cap.
         raw_context = detail.get("context") if isinstance(detail, dict) else None
-        base["detail"] = redaction.redact_detail(detail)
+        base["detail"] = redaction.redact_detail(detail, event)
         bounded = _bounded_context(raw_context) if isinstance(raw_context, dict) else None
         if bounded:
             base["detail"]["context"] = bounded

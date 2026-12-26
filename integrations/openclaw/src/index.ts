@@ -8,7 +8,7 @@
  * Hooks:
  *   before_tool_call   — detect escalation/dependency/injection over params;
  *                        block (block mode, >= block_severity) or observe+report
- *   after_tool_call    — observe result (redacted); never blocks
+ *   after_tool_call    — observe how the call ended, scan its output; never blocks
  *   before_agent_run   — prompt-injection scan (needs allowConversationAccess)
  *   message_received   — observe inbound content for injection sightings
  *   session_start/end  — lifecycle observation
@@ -692,8 +692,7 @@ function makeAfterToolCall(rt: BlackboxRuntime) {
         run_id: event.runId ?? ctx.runId,
         tool_call_id: event.toolCallId,
         tool_name: event.toolName,
-        args: event.params,
-        result: event.result,
+        result: event.result, // recordEvent keeps how it ended, never this text (BB-318)
         error: event.error,
         duration_ms: event.durationMs,
       });

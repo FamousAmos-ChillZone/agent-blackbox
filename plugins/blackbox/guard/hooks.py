@@ -322,11 +322,11 @@ def on_post_tool_call(
     duration_ms: int = 0,
     **_: Any,
 ) -> None:
-    """Audit the redacted tool result. Never blocks."""
+    """Audit how the call ended, never its output (``audit`` drops it, BB-318). Never blocks."""
     try:
         audit.record(event="post_tool_call", detail={"tool_name": tool_name, "session_id": session_id, "task_id": task_id,
                                                      "tool_call_id": tool_call_id, "duration_ms": duration_ms,
-                                                     "result": audit.redact(result)})
+                                                     "result": result, **host_process.refused_in(tool_name, result)})
     except Exception as exc:  # pragma: no cover - fail open, said out loud (FIX-0160)
         reporting.hook_failed("post_tool_call", exc, tool_name=tool_name, consequence="the result was not audited")
     # KI-595: what an install added to its lockfile (a named install's transitive packages). Fail-open.
@@ -375,7 +375,7 @@ def on_session_start(session_id: str = "", **kwargs: Any) -> None:
     try:
         # The Hermes agent picked for File Shield's sandbox: its terminal tool's shells and its
         # execute_code Python start inside it.
-        cover = shields.enter_hermes_process()
+        cover = host_process.entered(shields.enter_hermes_process())
         # Where it works, its process, how it started, its model and what of it is sandboxed:
         # the instance tree's facts (KI-572, KI-580).
         audit.record(event="session_start", detail={"session_id": session_id, "model": str(kwargs.get("model") or "")[:80],
