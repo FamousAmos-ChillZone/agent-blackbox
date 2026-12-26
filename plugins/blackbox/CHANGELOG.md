@@ -312,6 +312,10 @@ confirmed with your system password instead.
 - **Verified lookups work in engines that bring their own Python.** The store's read front now starts
   through `hermes`, restarts on time after its listener stops, and a failed re-install puts its
   previous launcher back.
+- **You are told when a nearly full disk pauses checks against the threat graph.** Blackbox stops the
+  threat-graph node before it fills the disk, and until there is room packages and addresses are not
+  checked against the graph. A notification now says so, and another says when it ends. `blackbox status`
+  says it beside "protection: on", and no longer advises a sync that a paused node refuses.
 - **Sync status is accurate.** A failed or running sync no longer blanks when the last finished sync
   ended, and the threat-graph status and the automatic-sync log no longer show "0 community" rules.
 - **The threat-graph node no longer freezes on a 4 GB Linux machine.** During the first download a memory

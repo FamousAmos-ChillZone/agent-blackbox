@@ -1002,7 +1002,7 @@ plugins/blackbox/
 | `guard/` | 20 | 2,810 | `██` |
 | `audit/` | 15 | 2,465 | `██` |
 | `approvals/` | 15 | 2,000 | `█` |
-| `notify/` | 12 | 1,844 | `█` |
+| `notify/` | 12 | 1,875 | `█` |
 | `desktop/` | 4 | 922 | `█` |
 | `devtools/` | 4 | 891 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -2208,7 +2208,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>notify/</code></b> · 12 files · 1,844 lines</summary>
+<summary><b><code>notify/</code></b> · 12 files · 1,875 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2222,7 +2222,7 @@ Click a module to open its file list.
 | `platform/macos/session.py` | macOS: is the person at this Mac — and can they see a banner right now? |
 | `platform/unsupported.py` | An operating system without a notifier yet: nothing is shown, and that is said plainly |
 | `policy.py` | What the person wants to be told: the notification policy (``notifications.*`` in config.yaml) |
-| `sources.py` | Where notices come from: five things Blackbox already records, read and compared each tick |
+| `sources.py` | Where notices come from: six things Blackbox already records, read and compared each tick |
 | `wording.py` | How a notification is worded: WHICH agent, WHAT it did in plain words, and Blackbox's VERDICT |
 
 </details>
