@@ -191,7 +191,7 @@ def _cmd_status(args: argparse.Namespace) -> int:
         print("  !! UNPROTECTED:    threat ruleset is EMPTY — detection has no rules.")
         print("                     Run 'hermes blackbox sync --wait' to load the threat graph.")
     _print_this_machine(cfg, engine)
-    _print_attached_targets()
+    attach.print_attached_targets()
     _print_coding_agents()
     return 0
 
@@ -360,13 +360,6 @@ def _print_shield_warnings() -> None:
     for card in (card for card in cards if card.mode.enabled):
         for row in (row for section in card.sections for row in section.rows if row.state == "warn"):
             print(f"  !! {shields.shield_name(card.shield_id)}: {row.text}" + (f" — {row.sub}" if row.sub else ""))
-
-
-def _print_attached_targets() -> None:
-    """Which local Hermes homes and OpenClaw workspaces load Blackbox (``attach.attached_lines``)."""
-    found = (("hermes", attach.discover_hermes_homes()), ("openclaw", attach.discover_openclaw_workspaces()))
-    print(*attach.attached_lines(found), sep="\n")
-    attach.print_detached_homes()
 
 
 #: Coding-agent states where Blackbox's hooks are installed but do NOT run (said loudly).

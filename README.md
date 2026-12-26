@@ -982,24 +982,24 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,140 Python files, 170,613 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,140 Python files, 170,771 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 217 | 30,928 | `████████████████████` |
-| `kernel/` | 153 | 20,495 | `█████████████` |
-| `detection/` | 90 | 15,505 | `██████████` |
+| `kernel/` | 153 | 20,516 | `█████████████` |
+| `detection/` | 90 | 15,552 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 64 | 12,955 | `████████` |
 | `community/` | 73 | 11,031 | `███████` |
-| `engine/` | 66 | 9,820 | `██████` |
+| `engine/` | 66 | 9,822 | `██████` |
 | `ruleset/` | 49 | 9,236 | `██████` |
 | `dashboard/` | 70 | 8,669 | `██████` |
-| `sdk/` | 70 | 8,521 | `██████` |
+| `sdk/` | 70 | 8,557 | `██████` |
 | `sync/` | 43 | 7,541 | `█████` |
 | `setup/` | 23 | 3,229 | `██` |
-| `attach/` | 17 | 3,101 | `██` |
-| `guard/` | 20 | 2,810 | `██` |
+| `attach/` | 17 | 3,104 | `██` |
+| `guard/` | 20 | 2,834 | `██` |
 | `audit/` | 15 | 2,465 | `██` |
 | `approvals/` | 15 | 2,000 | `█` |
 | `notify/` | 12 | 1,875 | `█` |
@@ -1019,7 +1019,7 @@ plugins/blackbox/
 Click a module to open its file list.
 
 <details>
-<summary><b><code>guard/</code></b> · 20 files · 2,810 lines · The hooks. Every tool call and model request passes here first.</summary>
+<summary><b><code>guard/</code></b> · 20 files · 2,834 lines · The hooks. Every tool call and model request passes here first.</summary>
 
 | File | What it does |
 |---|---|
@@ -1047,7 +1047,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 90 files · 15,505 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 90 files · 15,552 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1660,7 +1660,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>attach/</code></b> · 17 files · 3,101 lines · Finds every local agent and wires protection into it.</summary>
+<summary><b><code>attach/</code></b> · 17 files · 3,104 lines · Finds every local agent and wires protection into it.</summary>
 
 | File | What it does |
 |---|---|
@@ -1816,7 +1816,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 153 files · 20,495 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 153 files · 20,516 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -2123,7 +2123,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,820 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,822 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2241,7 +2241,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 70 files · 8,521 lines</summary>
+<summary><b><code>sdk/</code></b> · 70 files · 8,557 lines</summary>
 
 | File | What it does |
 |---|---|
