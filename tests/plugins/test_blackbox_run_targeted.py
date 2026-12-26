@@ -242,3 +242,30 @@ def test_the_arguments_handed_over_switch_a_real_live_test_on_in_a_wiped_environ
     ran = subprocess.run([sys.executable, "-m", "pytest", CANARY, "-q", *arguments], cwd=SCRIPT.parents[3], env=wiped,
                          capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
     assert "1 passed" in ran.stdout and "skipped" not in ran.stdout, ran.stdout + ran.stderr
+
+
+def test_a_live_test_skipped_for_another_reason_still_names_the_switch(tmp_path):
+    """Two skipif marks: pytest reports the first alone, which would hide the live test from the wrapper."""
+    probe = tmp_path / "test_probe.py"
+    probe.write_text(textwrap.dedent("""
+        import os
+        import pytest
+        COMPILER = pytest.mark.skipif(True, reason="needs a compiler")
+        LIVE = pytest.mark.skipif(os.environ.get("BLACKBOX_LIVE_PROBES") != "1", reason="only with BLACKBOX_LIVE_PROBES=1")
+
+        @COMPILER
+        @LIVE
+        def test_live():
+            pass
+
+        @COMPILER
+        def test_not_live():
+            pass
+        """), encoding="utf-8")
+    report = tmp_path / "report.xml"
+    subprocess.run([sys.executable, "-m", "pytest", str(probe), "-q", "-p", "no:cacheprovider", *run_targeted.LIVE_ARGUMENTS,
+                    "-o", "junit_family=xunit1", f"--junitxml={report}"], cwd=SCRIPT.parents[3],
+                   env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path), "TMPDIR": str(tmp_path)},
+                   capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    _files, skips = run_targeted.read_reports(tmp_path)
+    assert {skip.test: skip.not_live for skip in skips} == {"test_live": True, "test_not_live": False}
