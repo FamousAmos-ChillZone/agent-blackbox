@@ -23,7 +23,7 @@
     "sync/meter/graph_health.py::graph_progress": 116,
     "detection/detectors.py::detect_dependency": 28,
     "detection/detectors.py::discover_dependency_candidates": 51,
-    "detection/reviewer_setup/__init__.py::cmd_setup_llm": 76,
+    "detection/reviewer_setup/__init__.py::cmd_setup_llm": 72,
     "guard/hooks.py::on_pre_tool_call": 38,
     "kernel/config.py::load_blackbox_config": 71,
     "ruleset/compiler.py::Ruleset.graph_entries": 47,

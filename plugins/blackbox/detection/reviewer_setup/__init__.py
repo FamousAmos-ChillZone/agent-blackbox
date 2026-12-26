@@ -124,6 +124,14 @@ def _warn_when_unreadable(provider: str, model: str, api_key: str) -> None:
             print(f"A model Blackbox can read:  blackbox setup-llm --provider {provider} --model {default}")
 
 
+def _say_enabled(provider: str, model: str, api_key: str) -> None:
+    """What the person is told once the reviewer they set up is saved, with the warning when it can not be read."""
+    print(f"\nLLM reviewer enabled: provider={provider}  model={model}  key={_mask_key(api_key)}\n"
+          "It gives a second opinion on prompt injection over the observer path (never blocks).\n"
+          "Disable anytime with:  hermes blackbox setup-llm --disable")
+    _warn_when_unreadable(provider, model, api_key)
+
+
 def _reuse_found_config(ask_it: bool = True) -> Optional[int]:
     """Use a reviewer config found elsewhere (Blackbox's own, or Hermes's). *ask_it* False: one already in use is not
     asked a test question (an installer's run).
@@ -221,12 +229,7 @@ def cmd_setup_llm(args: argparse.Namespace) -> int:
         if not result.get("ok"):
             print(f"error: could not save settings: {result.get('errors')}")
             return 1
-        print(
-            f"\nLLM reviewer enabled: provider={provider}  model={model}  key={_mask_key(api_key)}\n"
-            "It gives a second opinion on prompt injection over the observer path (never blocks).\n"
-            "Disable anytime with:  hermes blackbox setup-llm --disable"
-        )
-        _warn_when_unreadable(provider, model, api_key)
+        _say_enabled(provider, model, api_key)
         return 0
     finally:
         if tty is not None:
