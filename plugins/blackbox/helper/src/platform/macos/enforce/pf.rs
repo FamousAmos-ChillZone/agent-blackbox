@@ -350,6 +350,24 @@ mod tests {
         assert!(!rules(&Filter::default()).contains("port { 22"), "off: no lock rules");
     }
 
+    /// BB-376: a blocked address was refused inbound only, so an SSH session already open kept sending to it for about 20 s
+    /// (measured on a macOS VM). What this Mac sends it is turned to loopback and refused there, which resets the session.
+    #[test]
+    fn a_blocked_address_is_sent_nothing_more_and_its_open_sessions_are_reset() {
+        let text = rules(&Filter { remote_block: Some(vec![]), ssh_allow: Some(vec![]), remote_lock: true, ..Default::default() });
+        let at = |rule: &str| text.find(rule).unwrap_or_else(|| panic!("{rule}\n{text}"));
+        // `no state`: a rule that keeps state matches a connection's first packet only, never one already open.
+        let v4 = at("pass out quick on ! lo0 route-to (lo0 127.0.0.1) inet proto tcp from any to <bb_remote_block> no state\n");
+        let v6 = at("pass out quick on ! lo0 route-to (lo0 ::1) inet6 proto tcp from any to <bb_remote_block> no state\n");
+        let rest = at("block return out quick on ! lo0 to <bb_remote_block>\n");
+        // Not from the table itself: this Mac's own network address can be on it (its own failed logins), and what the Mac
+        // sends itself goes over loopback from that address to that address.
+        let refused = at("block return in quick on lo0 from ! <bb_remote_block> to <bb_remote_block>\n");
+        assert!(v4 < rest && v6 < rest, "{text}");
+        assert!(refused < at("pass in quick on lo0"), "before every rule that passes loopback: {text}");
+        at("block drop in quick on ! lo0 from <bb_remote_block>\n");
+    }
+
     /// The addresses the person allowed for SSH stay allowed under the lock, on port 22 only, and their open sessions too: a
     /// pass that keeps state matches a connection's first packet only, so an open session would meet the refusal.
     #[test]
