@@ -323,7 +323,7 @@ confirmed with your system password instead.
   refused. Another spelling of a listed version, an npm range that could install one, and a tag such as
   `@latest` are now checked too. So are `name@1.0.0` with no ecosystem, in every one, and a PyPI name with
   `[extras]`. A value nothing was checked for, an email address for one or a name copied with a stray
-  character, is now "could not tell", with exit code 3 and the reason, never "not listed".
+  character or a sentence's full stop, is now "could not tell", with exit code 3 and the reason, never "not listed".
 - **Words in a script are not read as commands.** A script that prints "at least one file changed", or
   a JavaScript template such as `${size / 1024} KB`, was refused as a scheduled job or as a change to
   Blackbox's settings. Real commands inside a script are still caught.

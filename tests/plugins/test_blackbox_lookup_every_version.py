@@ -63,6 +63,8 @@ def _listing(subject: str, name: str, versions: list[str]) -> list[tuple]:
 GRAPHS = {PART_A: _dep("urn:t:1", "noblox.js-proxy", "*") + _dep("urn:t:2", "event-stream", "3.3.6")
           + _dep("urn:t:3", "foo-bar", "1.0", eco="pypi") + _dep("urn:t:5", "example.org/bad", "v1.2.0", eco="go")
           + _dep("urn:t:6", "@scope/x", "*") + _listing("urn:t:4", "bb-versioned", ["1.0.3", "1.0.4"])}
+COPIED = ("npm:event-stream@3.3.6.", "npm:event-stream@3.3.6-", "npm:event-stream@3.3.6_", "npm:event-stream@3.3.6~",
+          "npm:event-stream@3.3.6!", "npm:event-stream@3.3..6", "npm:event-stream@3.3.6,")
 #: What is asked → the rule that covers it (None: not listed).
 CASES = {
     "npm:noblox.js-proxy": "npm:noblox.js-proxy@*",
@@ -105,15 +107,19 @@ CASES = {
     "event-stream@^3.3.0": "npm:event-stream@3.3.6",
     "event-stream@3.3.5": None,
     "@scope/x@1.0.0": "npm:@scope/x@*",
+    # copied with what followed it in the text: checked as any version
+    **dict.fromkeys(COPIED, "npm:event-stream@3.3.6"),
 }
 #: Checked, but not as one exact ecosystem:name@version: the answer asks for it.
 HINTED = {"npm:noblox.js-proxy", "npm:noblox.js-proxy@latest", "npm:event-stream@latest", "npm:event-stream@*", "pypi:foo-bar@>=0.9",
-          "pypi:foo-bar[extra]", *(value for value in CASES if not value.lower().startswith(("npm:", "pypi:", "go:")))}
+          "pypi:foo-bar[extra]", *COPIED, *(value for value in CASES if not value.lower().startswith(("npm:", "pypi:", "go:")))}
 #: Nothing is checked for these: could not tell.
 UNREAD = ("bob@mail.example", "john.doe@163.com", "admin@1password.com", "root@10.0.0.1", "deploy@build-host", "event-stream@latest",
           "not a value of any kind", "pypi:foo-bar==1.0", "npm:bar@npm:event-stream@3.3.6", "npm:bar@github:someone/event-stream",
           "npm:event-stream@3.3.6;", "npm:event-stream@3.3.6\u200b", "npm:event\u200b-stream@3.3.6", "event-stream@3.3.6\u200b",
-          "npm:event-stream@\uff13.3.6", "npm:event-\u017ftream@3.3.6", "pypi:foo-bar[extra\u200b]@1.0")
+          "npm:event-stream@\uff13.3.6", "npm:event-\u017ftream@3.3.6", "pypi:foo-bar[extra\u200b]@1.0",
+          "event-stream@3.3.6.", "event-stream.@3.3.6", "npm:event-stream.@3.3.6", "npm:event-stream/@3.3.6", "npm:noblox.js-proxy.",
+          "noblox.js-proxy.", "1.2.3.4.", "npm:scope/x@1.0.0", "npm:@scope", "pypi:foo-bar-@1.0", "go:example.org/bad/@v1.2.0")
 
 
 @pytest.fixture
@@ -174,11 +180,22 @@ def test_a_value_nothing_was_checked_for_is_could_not_tell_and_never_a_package(r
     ("go:example.org/~user/bad@v1.2.0+incompatible", ("example.org/~user/bad", "v1.2.0+incompatible")),
     ("pypi:foo@1!2.0", ("foo", "1!2.0")), ("pypi:foo@1.0+local.1", ("foo", "1.0+local.1")), ("npm:@scope/x@1.0.0-rc.1", ("@scope/x", "1.0.0-rc.1")),
     ("maven:org.example:thing@1.0.Final", ("org.example:thing", "1.0.Final")), ("composer:some/thing@v2.0.0", ("some/thing", "v2.0.0")),
-    ("homebrew:gtk+@3.24", ("gtk+", "3.24")), ("cargo:foo_bar@1.0.0", ("foo_bar", "1.0.0")), ("rubygems:foo@1.0.0.pre", ("foo", "1.0.0.pre")),
+    ("homebrew:gtk+@3.24", ("gtk+", "3.24")), ("homebrew:gtk+@3", ("gtk+", "3")), ("npm:foo_@1.0.0", ("foo_", "1.0.0")),
+    ("npm:@-x/y@1.0.0", ("@-x/y", "1.0.0")), ("npm:foo@1.0.0--x.y", ("foo", "1.0.0--x.y")), ("maven:org.a:b@1.0", ("org.a:b", "1.0")),
+    ("cargo:foo_bar@1.0.0", ("foo_bar", "1.0.0")), ("rubygems:foo@1.0.0.pre", ("foo", "1.0.0.pre")),
     ("nuget:Some.Thing@1.0.0.0", ("Some.Thing", "1.0.0.0")), ("maven:org.example:thing@[1.0,2.0)", ("org.example:thing", ""))])
 def test_the_signs_an_ecosystem_uses_are_still_read(value, package):
     [read] = reading.read(value).packages
     assert (read.name, read.version) == package
+
+
+def test_an_indicator_copied_with_a_full_stop_is_still_found():
+    """A domain may end in one; a URL may too, so it is asked for as given and without what a sentence puts after it."""
+    domain = reading.read("evil.example.")
+    assert domain.identifiers == ("ioc:domain:evil.example",) and {package.name for package in domain.packages} == {"evil.example"}
+    assert set(reading.read("https://evil.example/a.").identifiers) >= {"ioc:url:https://evil.example/a", "ioc:url:https://evil.example/a."}
+    assert "ioc:endpoint:203.0.113.7:80" in reading.read("203.0.113.7:80.").identifiers
+    assert reading.read("https://evil.example/a").identifiers == ("ioc:url:https://evil.example/a",)
 
 
 def test_a_graph_that_can_not_answer_is_the_engines_error_not_the_values(rules, tmp_path, monkeypatch):
