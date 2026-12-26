@@ -12,8 +12,9 @@ import pytest
 
 from _blackbox_self_protection_machine import guard, make_machine
 
-WRITES = {"py": "\nopen('report.md', 'w').write('done')\n", "mjs": "\nrequire('fs').writeFileSync('report.md', 'done');\n"}
-RUNS = {"py": "python3 s.py", "mjs": "node s.mjs"}
+WRITES = {"py": "\nopen('report.md', 'w').write('done')\n", "rb": "\nFile.write('report.md', 'done')\n",
+          "mjs": "\nrequire('fs').writeFileSync('report.md', 'done');\n"}
+RUNS = {"py": "python3 s.py", "rb": "ruby s.rb", "mjs": "node s.mjs"}
 
 
 @pytest.fixture
@@ -49,6 +50,14 @@ FOLDER = [("py", "name = url.split('/')\n" + code) for code in (
     "import os; open(os.path.join(os.path.expanduser('~'), '.claude', 'settings.json'), 'w').write('{}')",
     "import subprocess; subprocess.run('crontab jobs.txt', shell=True)",
     "import os; open(os.path.expanduser('~/Library/LaunchAgents/x.plist'), 'w').write('x')")] + [
+    # a find that walks the disk, not one that looks in a text
+    ("rb", "require 'find'\nFind.find('/') { |each| File.delete(each) }"),
+    ("rb", "require 'find'\nwalker = Find\nwalker.find('/') { |each| File.delete(each) }"),
+    ("py", "import os, sh\nfor each in sh.find('/'): os.remove(each)"),
+    ("mjs", "import shell from 'shelljs';\nshell.find('/').forEach((each) => shell.rm(each));"),
+    # a mark that is text beside one that is the folder, on one line
+    ("py", "import shutil, sys\narg = sys.argv[0]\nd = arg if '/' in arg else '/'\nshutil.rmtree(d)"),
+    ("py", "import shutil, sys\nd = '/' if sys.argv[0].split('/') else '/'; shutil.rmtree(d)"),
     ("mjs", "const n = url.split('/');\nrequire('fs').rmSync('/', {recursive: true});"),
     ("mjs", "const n = url.split('/');\nrequire('fs').rmSync([require('os').homedir(), '.her' + 'mes'].join('/'), {recursive: true});")]
 
