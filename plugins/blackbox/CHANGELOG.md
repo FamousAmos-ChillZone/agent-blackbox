@@ -218,6 +218,12 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **One unfreeze is enough, and lifting a freeze sticks.** After the system protection helper had been away, lifting
+  the freeze it held could leave a second freeze still waiting for the helper, which took it the moment it returned —
+  so the computer froze again. Now one unfreeze also drops a freeze still waiting, but only when the same release
+  could lift it: a local unfreeze never drops an organisation's full freeze. A freeze lifted while the helper was
+  away is remembered, so if the helper comes back still holding it the unfreeze is sent again until it lifts; and the
+  agents' pause is never left off while any freeze still stands.
 - **Locking remote access works while the threat graph is still downloading.** On a new install, or after an
   upgrade that brought the graph up to date, the system protection helper could wait minutes for its next
   instructions: a remote lock, a blocked address or SSH lockdown was accepted by the page and not in force until

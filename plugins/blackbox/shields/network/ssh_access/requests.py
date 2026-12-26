@@ -134,6 +134,32 @@ def clear(freeze_id: str) -> None:
         _write(held)
 
 
+def remember_lift(freeze_id: str, by: str, signature_hex: str, release_code: str,
+                  release: Optional[Mapping[str, Any]] = None) -> None:
+    """Remembers a freeze lifted HERE while no helper held it, so the unfreeze is sent again if the helper comes back
+    still holding it (BB-412). One at a time; :func:`forget_lift` drops it once the helper holds that freeze no longer.
+    The release material lives in this 0600 file only until then (as a one-shot unfreeze request already does)."""
+    with _lock:
+        held = _read()
+        held["lifted"] = {"freeze_id": freeze_id, "by": by, "signature_hex": signature_hex,
+                          "release_code": release_code, "at": time.time(), **dict(release or {})}
+        _write(held)
+
+
+def remembered_lift(freeze_id: str) -> Optional[dict[str, Any]]:
+    """The remembered lift for *freeze_id* (its release material, to send the unfreeze again), or None."""
+    raw = _read().get("lifted")
+    return dict(raw) if isinstance(raw, dict) and raw.get("freeze_id") == freeze_id else None
+
+
+def forget_lift() -> None:
+    """Drops the remembered lift: the helper holds that freeze no longer, so the lift is done."""
+    with _lock:
+        held = _read()
+        if held.pop("lifted", None) is not None:
+            _write(held)
+
+
 def note_refused(freeze_id: str, by: str) -> None:
     """Records a refused release made here (the helper records its own): ``freeze_release_refused``."""
     from . import events

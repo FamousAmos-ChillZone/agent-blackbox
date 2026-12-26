@@ -193,6 +193,16 @@ def record(part: Optional[dict[str, Any]], now: float) -> None:
     held = part["freeze"]
     if held and held.get("freeze_id"):
         requests.taken(held["freeze_id"])
+    # BB-412: a freeze lifted here while the helper was away is remembered; if the helper comes back still holding it,
+    # send it the unfreeze again (kept fresh each report) until it holds that freeze no longer, then the lift is done.
+    held_id = str(held["freeze_id"]) if held and held.get("frozen") and held.get("freeze_id") else ""
+    resend = requests.remembered_lift(held_id) if held_id else None
+    if resend is not None:
+        requests.ask_unfreeze(resend["freeze_id"], str(resend.get("by") or ""), str(resend.get("signature_hex") or ""),
+                              str(resend.get("release_code") or ""),
+                              {key: resend[key] for key in ("command_id", "expires_at", "machine_id") if key in resend})
+    else:
+        requests.forget_lift()
     frozen_mark.sync(freeze(now) or requests.pending_freeze(now))
 
 
