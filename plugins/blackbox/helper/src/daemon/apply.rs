@@ -10,10 +10,18 @@ pub(super) struct PlanRead {
     body: Option<Vec<u8>>,
 }
 
-/// Puts *lists* in the *resolver*.
-fn swap_lists(resolver: &dns::Resolver, lists: dns::Blocklists, _active: bool, _forget: impl FnOnce()) {
+/// Puts *lists* in the *resolver* and, when the names changed while DNS Shield is on (*active*), has the system *forget* the
+/// answers it cached. WHY (BB-350): a name looked up shortly before it was blocked went on resolving from macOS's own cache
+/// for minutes, never asking the resolver. After the swap, never before: a lookup between the two would be cached again.
+/// Off, there is nothing to forget: switching DNS Shield on does it.
+fn swap_lists(resolver: &dns::Resolver, lists: dns::Blocklists, active: bool, forget: impl FnOnce()) {
+    // Compared under the read lock, so lookups go on meanwhile (a complete list holds over a million names).
+    let changed = active && resolver.lists.read().map(|current| *current != lists).unwrap_or(true);
     if let Ok(mut current) = resolver.lists.write() {
         *current = lists;
+    }
+    if changed {
+        forget();
     }
 }
 
@@ -80,7 +88,11 @@ impl Helper {
         }
         let plan = &plan;
         let mut errors = vec![];
-        swap_lists(&self.resolver, lists, self.state.lock().map(|state| state.dns_active).unwrap_or(false), || {});
+        swap_lists(&self.resolver, lists, self.state.lock().map(|state| state.dns_active).unwrap_or(false), || {
+            if let Err(error) = self.enforcer.forget_dns_answers() {
+                eprintln!("blackbox-netd: a name just listed may resolve from the system's cache until it expires: {error}");
+            }
+        });
         self.dns_wanted.store(plan.dns.enabled, Ordering::SeqCst);
         let dns_error = self.set_dns(plan.dns.enabled);
         let filter_error = self.set_filter(plan);
