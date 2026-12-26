@@ -51,9 +51,10 @@ SESSION_SERVER_PLACES = (
     "{home}/Library/Application Support/iTerm2/private",
 )
 KIND = "session-server"
-#: The local databases' default socket files on macOS: Postgres' (with its lock file), MySQL's and MariaDB's (the X protocol's and
-#: one per port too), MongoDB's. The names only: anything else in ``/tmp`` stays the agent's to use.
-DATABASE_SOCKETS = ("/private/tmp/.s.PGSQL.*", "/private/tmp/mysql*.sock", "/private/tmp/mongodb-*.sock")   # no-tmp: ok — servers' own places
+#: The local databases' default socket files on macOS: Postgres' (with its lock file), MySQL's (the X protocol's and one per port
+#: too), MariaDB's (MySQL's name by default, its own where set), MongoDB's. The names only: anything else in ``/tmp`` stays the agent's to use.
+DATABASE_SOCKETS = ("/private/tmp/.s.PGSQL.*", "/private/tmp/mysql*.sock", "/private/tmp/mariadb*.sock",   # no-tmp: ok — servers' own places
+                    "/private/tmp/mongodb-*.sock")   # no-tmp: ok — servers' own places
 DATABASE_KIND = "local-database"
 
 

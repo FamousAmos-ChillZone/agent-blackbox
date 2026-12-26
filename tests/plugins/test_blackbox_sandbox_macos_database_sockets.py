@@ -26,7 +26,7 @@ REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profil
                           reason="a real Seatbelt sandbox needs macOS")
 TMP = "/private/tmp"   # no-tmp: ok — the databases' own default place is what is tested
 NUMBER = f"{os.getpid()}9"
-NAMES = (f".s.PGSQL.{NUMBER}", f"mysql_{NUMBER}.sock", f"mongodb-{NUMBER}.sock")
+NAMES = (f".s.PGSQL.{NUMBER}", f"mysql_{NUMBER}.sock", f"mongodb-{NUMBER}.sock", f"mariadb-{NUMBER}.sock")
 CONNECT = "import socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); print(s.recv(9).decode())"
 #: Moves the socket file to a name of the agent's own first, then connects to it there.
 MOVE_THEN_CONNECT = "import os,sys; os.rename(sys.argv[1], sys.argv[2]); sys.argv[1] = sys.argv[2]\n" + CONNECT
@@ -98,7 +98,7 @@ def test_each_databases_own_default_name_is_closed_and_nothing_near_it():
     lines = session_servers.database_socket_lines()
     assert all(line in macos_profile.render(build([], [], [], "/x/canary")) for line in lines)
     closed = [re.compile(body.replace('\\"', '"')) for body in re.findall(r'\(regex #"(.*?)"\)', lines[0])]
-    for name in (".s.PGSQL.5432", ".s.PGSQL.5433.lock", "mysql.sock", "mysqlx.sock", "mysql_3306.sock", "mongodb-27017.sock"):
+    for name in (".s.PGSQL.5432", ".s.PGSQL.5433.lock", "mysql.sock", "mysqlx.sock", "mysql_3306.sock", "mariadb.sock", "mongodb-27017.sock"):
         assert any(each.search(f"{TMP}/{name}") for each in closed), name
-    for name in ("mysql-dump.sql", "mongodb.log", "app.sock", "project/mysql.sock"):
+    for name in ("mysql-dump.sql", "mariadb.log", "mongodb.log", "app.sock", "project/mysql.sock"):
         assert not any(each.search(f"{TMP}/{name}") for each in closed), name
