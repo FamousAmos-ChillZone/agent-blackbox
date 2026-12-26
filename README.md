@@ -1007,7 +1007,7 @@ plugins/blackbox/
 | `devtools/` | 4 | 891 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
-| `chat/` | 3 | 492 | `█` |
+| `chat/` | 3 | 497 | `█` |
 | `watch/` | 3 | 422 | `█` |
 | `docs/` | 19 | 394 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
@@ -1019,7 +1019,7 @@ plugins/blackbox/
 Click a module to open its file list.
 
 <details>
-<summary><b><code>guard/</code></b> · 20 files · 2,804 lines · The hooks. Every tool call and model request passes here first.</summary>
+<summary><b><code>guard/</code></b> · 20 files · 2,810 lines · The hooks. Every tool call and model request passes here first.</summary>
 
 | File | What it does |
 |---|---|
@@ -1197,6 +1197,7 @@ Click a module to open its file list.
 | `row_adapters.py` | Row adapters: one verified-graph result row -> one rule / graph entry |
 | `safe_regex.py` | Compile a scanning regex only if it cannot blow up |
 | `value_lookup/__init__.py` | ``lookup_value(value)``: what the threat graph says about one exact value (the engine's ``threats.lookup`` |
+| `value_lookup/reading.py` | What a looked-up value could be: the packages and the indicators to ask the graph for |
 
 </details>
 
@@ -1804,7 +1805,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>chat/</code></b> · 3 files · 492 lines · The Blackbox operator chat.</summary>
+<summary><b><code>chat/</code></b> · 3 files · 497 lines · The Blackbox operator chat.</summary>
 
 | File | What it does |
 |---|---|
@@ -1966,6 +1967,7 @@ Click a module to open its file list.
 | `threat_ids/__init__.py` | Deterministic threat identifiers and URIs — the shared naming vocabulary |
 | `threat_ids/address_spellings.py` | An address written another way: a number, hex, short dotted form, a bracketed or IPv4-mapped IPv6 |
 | `threat_ids/ioc.py` | IOC identifiers: the network and crypto indicator types, their canonical spellings and the |
+| `threat_ids/package_rules.py` | Which of the graph's rules cover a package at a version, and which of them judges it: the ONE definition the hook's |
 | `threat_ids/private_hosts.py` | Names and addresses that belong to a person's own network: never sent in a community report |
 | `threat_ids/versions.py` | Version ranges an install names, and whether a listed version is one the range could install |
 | `whole_numbers/__init__.py` | Numbers read out of text someone else wrote: total, bounded, and said plainly when there is none |

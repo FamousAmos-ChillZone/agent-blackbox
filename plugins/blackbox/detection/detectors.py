@@ -41,34 +41,6 @@ from ..kernel import constants, persistence_places, threat_ids
 
 logger = logging.getLogger(__name__)
 
-def _dependency_candidates(dep: dict[str, Any]) -> list[Any]:
-    """The ``(ecosystem, name, version)`` candidates one parsed install can match:
-    the exact pinned version first, then the package-level ``@*`` rule — whole-
-    package malware / typosquats where EVERY version is bad, including an
-    unpinned ``install <pkg>`` (which has no version to key on)."""
-    ecosystem = dep["ecosystem"].lower()
-    version = dep.get("version") or ""
-    # Every spelling of the same release (PyPI: 1 == 1.0 == 1.0.0), the given one first.
-    exact = [(ecosystem, dep["name"], spelling) for spelling in threat_ids.version_spellings(ecosystem, version)] if version else []
-    return exact + [(ecosystem, dep["name"], "*")]
-
-
-def _affects(rule: dict[str, Any], ecosystem: str, version: str) -> bool:
-    """Whether *rule* covers this install's *version*: a rule that lists the versions it affects
-    (``affectedVersions``, a bb package record's) covers only those, in every spelling of the
-    release; any other rule, and an install with no version (the protective reading), is covered."""
-    listed = rule.get("affectedVersions")
-    if not listed or not version:
-        return True
-    return any(spelling in listed for spelling in threat_ids.version_spellings(ecosystem, version))
-
-
-def _in_range(rules: dict[str, dict[str, Any]], dep: dict[str, Any]) -> list[str]:
-    """The keys among *rules* whose version the install's version RANGE could install (``~1.2.3``,
-    ``^1.2``, ``>=1 <2``: FIX-0568); none for an exact version, a dist-tag or no version."""
-    ranges = threat_ids.version_ranges([(dep["ecosystem"].lower(), dep["name"], dep.get("version") or "")])
-    return sorted(key for key in rules if threat_ids.in_version_range(key, ranges)) if ranges else []
-
 
 def dependency_answer(ruleset: Any, candidates: list[Any]) -> tuple[dict[str, dict[str, Any]], str]:
     """``(rules, why the verified graph could not tell)`` for *candidates* — :func:`dependency_rules`
@@ -188,23 +160,16 @@ def detect_dependency(tool_name: str, args: Any, ruleset: Any) -> list[Finding]:
     if not command:
         return []
     installs = action_parsing.parse_dependency_installs(command)
+    named = [(dep["ecosystem"].lower(), dep["name"], dep.get("version") or "") for dep in installs]
     # One round trip asks for every candidate of every install at once.
-    rules, could_not_tell = dependency_answer(ruleset, [c for dep in installs for c in _dependency_candidates(dep)])
+    rules, could_not_tell = dependency_answer(ruleset, [c for one in named for c in threat_ids.package_rules.candidates(*one)])
     out: list[Finding] = []
-    unchecked: list[dict[str, str]] = []   # installs with no hit while the lookup could not tell
-    seen: set = set()
-    for dep in installs:
-        version = dep.get("version") or ""
-        eco = dep["ecosystem"].lower()
-        keys = [threat_ids.dependency_key(*candidate) for candidate in _dependency_candidates(dep)] + _in_range(rules, dep)
-        key = next((k for k in keys if k in rules and _affects(rules[k], eco, version)), None)
-        if key is None:
-            unchecked.append(dep)
-        if key is None or key in seen:
-            continue
-        seen.add(key)
-        out.append(_dependency_finding(tool_name, dep, key, rules[key]))
-    return out + ([_unchecked(tool_name, unchecked, could_not_tell, command)] if could_not_tell and unchecked else [])
+    for keys in threat_ids.package_rules.judged(rules, named):
+        first, *others = [_dependency_finding(tool_name, installs[index], key, rules[key]) for key, index in keys.items()]
+        first.others = others
+        out.append(first)
+    # Every install, a listed one too: whether its rule blocks is the guard's to say, and only that lifts the hold.
+    return out + ([_unchecked(tool_name, installs, could_not_tell, command)] if could_not_tell and installs else [])
 
 
 def detect_fileaccess(tool_name: str, args: Any, ruleset: Any) -> list[Finding]:
@@ -260,14 +225,13 @@ def discover_dependency_candidates(tool_name: str, args: Any, ruleset: Any, osv_
     candidates; clean deps never surface (privacy). Runs OFF the blocking path.
     """
     command = shell_shapes.command_from_args(tool_name, args, any_tool=True)   # "" parses to no installs
-    pinned = [dep for dep in action_parsing.parse_dependency_installs(command) if dep.get("version")]
+    pinned = [{**dep, "version": threat_ids.versions.canonical(dep["ecosystem"], dep["version"])}   # asked and reported so
+              for dep in action_parsing.parse_dependency_installs(command) if dep.get("version")]
     covered = dependency_rules(ruleset, [(dep["ecosystem"].lower(), dep["name"], dep["version"]) for dep in pinned])
     out: list[Finding] = []
     seen: set = set()
     for dep in pinned:
-        version = dep["version"]
-        eco = dep["ecosystem"].lower()
-        name = dep["name"]
+        eco, name, version = dep["ecosystem"].lower(), dep["name"], dep["version"]
         key = threat_ids.dependency_key(eco, name, version)   # the same key the graph rule has (PyPI names canonical)
         if key in covered or key in seen:
             continue  # already a graph rule (confirmed elsewhere) or duped
