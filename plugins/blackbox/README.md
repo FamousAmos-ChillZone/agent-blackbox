@@ -514,7 +514,8 @@ across upgrades.
 What an agent inside the sandbox may do beyond your files is a list you control, on File Shield's
 page: **block**, **ask** each time, or **allow** — for every agent, one agent, one project folder, or
 one agent in one project (the most specific rule wins). On "ask" you answer **Allow once**, **Always
-for this agent here** or **Keep blocked**. Turning a permission up asks you first; turning one down
+for this agent here** or **Keep blocked**. The Hermes agent has no **Allow once** for what its sandbox profile
+holds, such as your tool folders: allow it for the Hermes agent, and block it again later. Turning a permission up asks you first; turning one down
 applies at once.
 
 | Permission | Default | What it lets the agent do | The cost when allowed |

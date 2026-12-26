@@ -425,6 +425,9 @@ confirmed with your system password instead.
   version it could install, and a lockfile is no longer refused for a version such a rule does not list.
   Your settings count: with vulnerable packages on Block, or one rule switched off, any other rule that blocks
   still refuses the install, also when a lockfile holds more than ten listed packages.
+- **Hermes is asked only what your answer can change.** "Allow once" for a Hermes agent did nothing: it was refused again and
+  asked again. It is no longer offered where it can not work. "Allow for Hermes agent" is, and applies from its next
+  command or session. Opening a file in an app is refused for Hermes without an ask.
 - **An install that names no version is flagged when some versions are listed.** When the threat graph lists only
   certain versions of a package, `npm install name`, `name@latest` or `pip install 'name>=0.9'` went through
   without a word. Blackbox now flags it, names the listed versions and advises naming an exact one. It does not
