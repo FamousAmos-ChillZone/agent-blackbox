@@ -982,7 +982,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,138 Python files, 170,216 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,139 Python files, 170,239 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -990,7 +990,7 @@ plugins/blackbox/
 | `kernel/` | 150 | 20,230 | `█████████████` |
 | `detection/` | 90 | 15,485 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 66 | 13,113 | `████████` |
+| `agent_hooks/` | 67 | 13,136 | `████████` |
 | `community/` | 73 | 11,031 | `███████` |
 | `engine/` | 66 | 9,817 | `██████` |
 | `ruleset/` | 48 | 9,099 | `██████` |
@@ -1973,7 +1973,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 66 files · 13,113 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 67 files · 13,136 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1991,6 +1991,7 @@ Click a module to open its file list.
 | `instances/views.py` | What the dashboard and a companion app read: the live tree, the history and one instance |
 | `judge_python.py` | Which Pythons can run the hook runner's local judgement — the ones the hook launcher names first |
 | `launcher/__init__.py` | The hook launcher (``agent-hooks/python``): the small shell script every coding agent's hook names instead of a Python |
+| `launcher/mark.py` | The mark the hook launcher leaves when it finds no Python: the time, in the hook spool (``protect.spool.folder``) |
 | `launcher/unchecked.py` | The agents' actions went unchecked because the hook launcher found no Python: said once, and never "connected" over it |
 | `observe/__init__.py` | Which coding-agent processes run on this machine right now — whether or not Blackbox has a |
 | `observe/asker.py` | Which process is asking the dashboard, from the connection it came in on — and whether it is a real web browser |

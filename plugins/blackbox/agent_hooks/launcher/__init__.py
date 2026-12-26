@@ -23,7 +23,7 @@ from ...kernel import constants, engine_link
 from ...kernel.agent_hosts import runner_record
 from ...kernel.bounded_files import atomic_write, narrow_mode
 from .. import judge_python
-from . import unchecked
+from . import mark
 
 NAME = "python"
 #: The two ends of the launcher's own list of Pythons, by which :func:`python_now` reads it back.
@@ -50,7 +50,7 @@ def write() -> Path:
         f"{_NAMED}{first}{_NEWEST} -t {hermes_envs} 2>/dev/null); do\n"
         '    [ -x "$py" ] && exec "$py" -I -S "$@"\n'
         "done\n"
-        f"{unchecked.shell_lines()}"
+        f"{mark.shell_lines()}"
         "exit 0   # no Python left: the agent goes on (fail-open), and the next hook watch says so\n"
     )
     if not target.exists() or target.read_text(encoding="utf-8-sig") != text:
@@ -85,4 +85,4 @@ def python_now() -> str:
     return next((python for python in [*named, *envs] if os.access(python, os.X_OK)), "")
 
 
-__all__ = ["NAME", "believed_pythons", "path", "python_now", "pythons", "unchecked", "write"]
+__all__ = ["NAME", "believed_pythons", "path", "python_now", "pythons", "write"]

@@ -22,7 +22,7 @@ import pytest
 
 from plugins.blackbox import agent_hooks
 from plugins.blackbox.agent_hooks import judge_python
-from plugins.blackbox.agent_hooks.launcher import unchecked
+from plugins.blackbox.agent_hooks.launcher import mark, unchecked
 from plugins.blackbox.agent_hooks.protect import spool
 from plugins.blackbox.shields.contract import ShieldMode
 from plugins.blackbox.shields.files import mode as files_mode, sandbox
@@ -41,7 +41,7 @@ def no_python_left(tmp_path, monkeypatch):
 
 
 def _mark():
-    return spool.folder() / unchecked.MARK
+    return spool.folder() / mark.MARK
 
 
 def _run_launcher() -> subprocess.CompletedProcess:

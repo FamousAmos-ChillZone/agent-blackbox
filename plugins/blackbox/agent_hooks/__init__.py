@@ -40,6 +40,7 @@ from .. import audit
 from ..kernel.config import hook_payload_limit_mb, load_blackbox_config
 from . import judge_python, launcher, owners, process_facts, profiles, prompt_text, tracking, versions
 from .instances import entry_id, instance_of
+from .launcher import mark as no_python_mark, unchecked as hook_gap
 from .observe import Sender, hook_trust
 from .observe.launched import SandboxedProcess, still_sandboxed
 from .observe.asker import Asker, launch_folder, process_asker, process_started, who_asks
@@ -169,11 +170,11 @@ def _report_unchecked() -> list[dict[str, Any]]:
     changed = hook_watch.take_interpreter_changed_finding()
     if changed:
         audit.record_for("agent-hooks", event="agent_hook_interpreter_changed", findings=[changed], detail={"decision": "flag"})
-    unchecked = launcher.unchecked.look(lambda: bool(hooked_agents()))
+    unchecked = hook_gap.look(lambda: bool(hooked_agents()))
     if unchecked:
         audit.record_for("agent-hooks", event="agent_hook_no_python", findings=[unchecked], detail={"decision": "flag"})
     return [{"kind": "agent-hooks", "restored": False, "lost": lost} for lost in
-            (changed and changed["fields"]["interpreters"], unchecked and [launcher.unchecked.MARK]) if lost]
+            (changed and changed["fields"]["interpreters"], unchecked and [no_python_mark.MARK]) if lost]
 
 
 def keep_hooks() -> list[dict[str, Any]]:
@@ -245,7 +246,7 @@ def _state_of(host: Host, hooked: bool, runnable: bool, record: dict[str, Any], 
         return "available", "Found on this machine; Blackbox's hooks are not installed."
     if not runnable:
         return "degraded", "The hook cannot run: the Python or the runner it names is gone. Protect it again."
-    if unchecked := launcher.unchecked.status(last, CONNECTED_SECONDS):   # never "connected" over it (BB-307)
+    if unchecked := hook_gap.status(last, CONNECTED_SECONDS):   # never "connected" over it (BB-307)
         return "degraded", unchecked
     if invalid:
         return "degraded", f"{host.name} would not run Blackbox's hook as written ({invalid[0]}). Protect it again."
