@@ -62,7 +62,7 @@ def test_the_dashboards_switch_is_logged_with_who_and_how(app):
 
 def test_one_save_that_switches_the_mode_and_stops_protecting_new_agents_writes_both(app):
     """Two records stand around the same save (BB-357, BB-288): neither may take the other's place."""
-    assert _save(app, {"mode": "block"}) == 200
+    assert _save(app, {"mode": "block", "auto_attach": True}) == 200
     assert _save(app, {"mode": "audit", "auto_attach": False}, confirm=True) == 200
     assert sorted((row["kind"], row["what"], row["agent"]) for row in _entries()[1:]) == [
         ("mode", "audit", "person"), ("setting", "new-agents-off", "person")]
