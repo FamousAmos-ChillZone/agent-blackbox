@@ -229,6 +229,10 @@ confirmed with your system password instead.
   verdict or never came was taken for "no injection". It is now recorded in the audit log, once an hour for
   each cause, and `blackbox setup-llm` asks the chosen model a test question and warns when it can not read
   the answer. Models that think before they answer are not supported yet; the default models are.
+- **SDK: a web page on Blackbox's port no longer stops your program.** `connect()` raised when another program
+  answered there. It is now an engine that is not running: `check()` follows your `on_unavailable` choice.
+- **SDK: a refused agent name says why.** The verdict names the agent, how to register it and how to free a name
+  another program has, instead of only "refused".
 - **`blackbox detach --dry-run` says what it would do.** It no longer ends with "Blackbox detached".
 - **Another program on the dashboard's port is said plainly.** `blackbox status`, `sync`, `approve` and
   `stop` crashed when the dashboard was stopped and something else answered on its port. They now say that
