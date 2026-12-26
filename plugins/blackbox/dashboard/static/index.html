@@ -7106,7 +7106,16 @@
     return "";
   }
 
-  function parseToolResult(result) {
+  // How a tool call ended: from the row's own outcome, or from the result a row written before BB-318 still holds.
+  function parseToolResult(detail) {
+    var status = detail.result_status, ended = detail.exit_code;
+    if (status) {
+      if (status === "blocked") return parseToolResult({ result: { error: "BLOCKED" } });
+      // An exit code is shown only when it agrees: Hermes gives a refused or failed command one too (-1, even 0).
+      if (status === "ok" ? ended === 0 : ended > 0) return parseToolResult({ result: { exit_code: ended } });
+      return status === "error" ? parseToolResult({ result: { error: "error" } }) : "";
+    }
+    var result = detail.result;
     if (result == null) return "";
     var obj = result;
     if (typeof result === "string") {
@@ -7158,7 +7167,7 @@
         : esc(toolName);
       var bits2 = [];
       if (ev === "post_tool_call") {
-        var res = parseToolResult(detail.result);
+        var res = parseToolResult(detail);
         if (res) bits2.push(res);
       }
       if (detail.duration_ms != null) bits2.push(fmtDuration(detail.duration_ms));
@@ -7397,7 +7406,7 @@
     var actionText = toolActionText(detail.tool_name, detail.args);
     if (!actionText && detail.tool_call_id && toolCmdById[detail.tool_call_id]) actionText = toolCmdById[detail.tool_call_id];
     if (actionText) kv += '<dt>Command</dt><dd><code>' + esc(actionText) + '</code></dd>';
-    var resStatus = parseToolResult(detail.result);
+    var resStatus = parseToolResult(detail);
     if (resStatus) kv += '<dt>Result</dt><dd>' + resStatus + '</dd>';
     if (detail.model) kv += '<dt>Model</dt><dd>' + esc(detail.model) + '</dd>';
     if (detail.provider) kv += '<dt>Provider</dt><dd>' + esc(detail.provider) + '</dd>';

@@ -124,6 +124,7 @@ _WHY = {
 _WHAT = {SETUID: "{name}, a setuid program", APP_DRIVER: "{name}", OPEN_APP: "open",
          SIGNAL: "a signal to a process outside the sandbox", UNSEEN_SIGNAL: "a signal to process {name}", NESTED: "a second sandbox", DOCKER: "Docker", TOOL_FOLDER: "{name}", SIGN_IN: "{name}", LOCAL_PORT: f"a service on {THIS_MACHINE}", FILE: "{name}", STARTUP: "{name}",
          PERSISTENCE: "{name}", DEV_TOKENS: "{name}", SYSTEM_SERVICES: "the session bus", DISPLAY: "the display"}
+KINDS = frozenset({*_WHAT, OWN})   #: every kind there is: what a stored refusal is read back against
 def _script_words(why: str) -> str:
     """How Node, Ruby, Perl and PHP name a file the system refused, *why* being its words for it (BB-183)."""
     return (rf"|(?:EPERM|EACCES|EROFS|EBUSY): {why}, \w+ '(?P<node>/[^'\n]+)'" rf"|{why} @ \w+ - \(?(?P<ruby>/[^\n,]+?)(?:\)|,| \(Errno|$)"

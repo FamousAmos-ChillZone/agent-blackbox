@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ddce45795669c49feec147067fe5499c378dc95c7738aabe43aa73bde3b5205f */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:8d2c2aacbc5407513e8e26411e1dcb6e72bff3081b59ae84aced34249c712c1e */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -3898,8 +3898,8 @@ function redactCredentials(text2) {
   out = out.replace(BASIC_RE, (whole, value) => basicValue(whole, value));
   out = out.replace(USER_OPTION_RE, (whole, opt, user, pw) => DIGITS.test(user) && DIGITS.test(pw) ? whole : `${opt}${user}:${REDACTED}`);
   out = out.replace(URL_PASSWORD_RE, (_whole, pre) => `${pre}:${REDACTED}@`);
-  for (const kept2 of [COOKIE_HEADER_RE, ...PROGRAM_SECRET_RES, SECRET_OPTION_RE, DB_PASSWORD_RE, SSHPASS_RE]) {
-    out = out.replace(kept2, (_whole, first) => first + REDACTED);
+  for (const kept3 of [COOKIE_HEADER_RE, ...PROGRAM_SECRET_RES, SECRET_OPTION_RE, DB_PASSWORD_RE, SSHPASS_RE]) {
+    out = out.replace(kept3, (_whole, first) => first + REDACTED);
   }
   out = out.replace(QUOTED_SECRET_RE, "$<key>$<sep>$<quote>" + REDACTED + "$<quote>");
   return out.replace(SHORT_SECRET_RE, "$<key>$<sep>" + REDACTED);
@@ -4081,6 +4081,44 @@ function boundedContext(ctx) {
 function isoNow() {
   return (/* @__PURE__ */ new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
 }
+var MAX_PARSED = 1024 * 1024;
+var MAX_TEXT_DEPTH = 5;
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function textChars(value, depth = 0) {
+  if (typeof value === "string") {
+    let count = 0;
+    for (const _char of value) count += 1;
+    return count;
+  }
+  if (depth > MAX_TEXT_DEPTH || typeof value !== "object" || value === null) return 0;
+  return Object.values(value).reduce((sum, item) => sum + textChars(item, depth + 1), 0);
+}
+function outcomeOf(result, error) {
+  let answer = result;
+  if (typeof result === "string" && result.trimStart().startsWith("{") && result.length <= MAX_PARSED) {
+    try {
+      answer = JSON.parse(result);
+    } catch {
+    }
+  }
+  const parts = isRecord(answer) ? [answer, answer.details].filter(isRecord) : [];
+  const code = parts.flatMap((part) => [part.exit_code, part.exitCode]).find((value) => Number.isInteger(value));
+  const failure = error || parts.map((part) => part.error).find(Boolean);
+  const said = typeof failure === "string" ? failure : typeof answer === "string" ? answer : "";
+  const words2 = said.trimStart().slice(0, 64).toLowerCase();
+  const failed = parts.some((part) => part.isError === true || part.success === false || part.status === "error" || part.status === "failed");
+  let status = result == null ? "" : "ok";
+  if (/^(?:blackbox )?blocked/.test(words2)) status = "blocked";
+  else if (failure || code || failed || /^(?:error|traceback \(most recent call last\))/.test(words2)) status = "error";
+  return { result_status: status, result_chars: textChars(result), ...code === void 0 ? {} : { exit_code: code } };
+}
+function kept(event, detail) {
+  if (event !== "post_tool_call") return detail;
+  const { result, error, ...rest } = detail;
+  return { ...rest, ...outcomeOf(result, error) };
+}
 function recordEvent(home, event, detail = {}) {
   try {
     if (!home) return;
@@ -4094,7 +4132,7 @@ function recordEvent(home, event, detail = {}) {
         event,
         framework: FRAMEWORK,
         workspace: currentWorkspace(),
-        detail: redact(detail)
+        detail: redact(kept(event, detail))
       }) + "\n",
       "utf8"
     );
@@ -4299,7 +4337,7 @@ var BY_STATUS = {
   429: "rate_limited",
   503: "engine_unavailable"
 };
-function isRecord(value) {
+function isRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function text(envelope, name, fallback) {
@@ -4307,10 +4345,10 @@ function text(envelope, name, fallback) {
   return typeof value === "string" && value ? value : fallback;
 }
 function fromAnswer(status, body, baseUrl, requestId = "", retryAfter = null) {
-  const envelope = isRecord(body) && isRecord(body.error) ? body.error : null;
+  const envelope = isRecord2(body) && isRecord2(body.error) ? body.error : null;
   const fallback = BY_STATUS[status] ?? "internal";
   const code = text(envelope, "code", fallback);
-  const details = isRecord(envelope?.details) ? Object.fromEntries(Object.entries(envelope.details).map(([key, value]) => [key, String(value)])) : {};
+  const details = isRecord2(envelope?.details) ? Object.fromEntries(Object.entries(envelope.details).map(([key, value]) => [key, String(value)])) : {};
   const Class = BY_CODE[code] ?? BY_CODE[fallback] ?? EngineError;
   return new Class(text(envelope, "message", `the engine answered ${status}`), {
     code,
@@ -4512,7 +4550,7 @@ var RECORDED_SLACK_SECONDS = 2;
 var LOOPBACK = "127.0.0.1";
 var ANY = { "0.0.0.0": "127.0.0.1", "::": "::1" };
 var PROOF_TTL_MS = 3e4;
-var kept = /* @__PURE__ */ new Map();
+var kept2 = /* @__PURE__ */ new Map();
 var DASHBOARD_RECORD = "dashboard.json";
 function alive(pid) {
   try {
@@ -4605,11 +4643,11 @@ function proveOnMac(port, record, now, ask) {
     return "could-not-tell";
   const key = `${record.home}\0${port}`;
   const start = record.engineStart ?? record.dashboardStart;
-  const last = kept.get(key);
+  const last = kept2.get(key);
   if (last && last.pid === record.pid && last.start === start && now() - last.at < PROOF_TTL_MS && alive(record.pid)) {
     return "proven";
   }
-  kept.delete(key);
+  kept2.delete(key);
   const found = mac.listenerOf(port, record.home, ask);
   if (found === null)
     return "could-not-tell";
@@ -4617,7 +4655,7 @@ function proveOnMac(port, record, now, ask) {
     return "not-ours";
   const proof = startHolds(record, found.start, found.start);
   if (proof === "proven")
-    kept.set(key, { pid: record.pid, start, at: now() });
+    kept2.set(key, { pid: record.pid, start, at: now() });
   return proof;
 }
 function reachesRecorded(host, where) {
@@ -8770,14 +8808,14 @@ var NOT_RUNNING = "ECONNREFUSED";
 var NOT_READ = /* @__PURE__ */ new Set([400, 413]);
 var UNREAD = "unread";
 var UNREAD_MESSAGE = "Blackbox could not read this action in full, so it was refused. Write it more simply, or split it into smaller steps, and try again.";
-function isRecord2(value) {
+function isRecord3(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function readVerdict(body) {
-  if (!isRecord2(body) || !Array.isArray(body.findings) || !Array.isArray(body.blocked)) return null;
+  if (!isRecord3(body) || !Array.isArray(body.findings) || !Array.isArray(body.blocked)) return null;
   const findings = [];
   for (const row of body.findings) {
-    if (!isRecord2(row)) return null;
+    if (!isRecord3(row)) return null;
     const { identifier, category, severity: severity2, title } = row;
     if (typeof identifier !== "string" || typeof category !== "string" || typeof severity2 !== "string" || typeof title !== "string") return null;
     findings.push(row);
@@ -8866,7 +8904,7 @@ var SOURCE_OF_TIER = {
 var UNKNOWN_TIER_SOURCE = "secret";
 var V1_DECISIONS = /* @__PURE__ */ new Set(["allow", "flag", "ask", "block"]);
 function remoteFinding(row) {
-  if (!isRecord2(row)) return null;
+  if (!isRecord3(row)) return null;
   const { id, category, severity: severity2, title } = row;
   if (typeof id !== "string" || typeof category !== "string" || typeof severity2 !== "string" || typeof title !== "string") return null;
   const text2 = (value) => typeof value === "string" ? value : "";
@@ -8881,7 +8919,7 @@ function remoteFinding(row) {
     confirmed: row.confirmed === true,
     source: SOURCE_OF_TIER[String(row.tier)] ?? UNKNOWN_TIER_SOURCE,
     kind: text2(row.kind) || null,
-    fields: isRecord2(row.fields) ? row.fields : {}
+    fields: isRecord3(row.fields) ? row.fields : {}
   };
 }
 function remoteDecision(decision, overridden) {
@@ -8890,7 +8928,7 @@ function remoteDecision(decision, overridden) {
   return "block";
 }
 function fromV1(body) {
-  if (!isRecord2(body) || !Array.isArray(body.findings) || typeof body.decision !== "string" || !V1_DECISIONS.has(body.decision)) return null;
+  if (!isRecord3(body) || !Array.isArray(body.findings) || typeof body.decision !== "string" || !V1_DECISIONS.has(body.decision)) return null;
   const rows = body.findings;
   const findings = rows.map(remoteFinding);
   if (findings.some((finding) => finding === null)) return null;
@@ -10148,8 +10186,8 @@ function makeAfterToolCall(rt) {
         run_id: event.runId ?? ctx.runId,
         tool_call_id: event.toolCallId,
         tool_name: event.toolName,
-        args: event.params,
         result: event.result,
+        // recordEvent keeps how it ended, never this text (BB-318)
         error: event.error,
         duration_ms: event.durationMs
       });
