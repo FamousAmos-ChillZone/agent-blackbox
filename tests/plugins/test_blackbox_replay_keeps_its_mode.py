@@ -7,6 +7,8 @@ The replay judged every spooled event with the mode of NOW:
   refusal never reached the protection log (BB-356);
 * passed in Audit, replayed in Block: the person was told Blackbox could not stop it in time (BB-289).
 
+The mode in a note is a claim (the agent can edit the note), and a replay asks the person nothing.
+
 Every row here is written by the real hook runner, spool, settings writer and replay, and read back from disk.
 """
 
@@ -33,6 +35,7 @@ from tests.waiting import wait_until
 LISTED_ID = "dep:npm:easy-day-js@1.11.21"
 RULES = {"npm:easy-day-js@1.11.21": {"identifier": LISTED_ID, "severity": "critical", "kind": "malware",
                                      "name": "SafeDep malicious package: npm/easy-day-js@1.11.21", "source": "public"}}
+READ_RULES = ruleset_mod.get
 DOWN = "http://127.0.0.1:9"   # nothing listens on the discard port
 INSTALL = {"session_id": "s1", "cwd": "/tmp", "hook_event_name": "PreToolUse", "tool_name": "Bash",
            "tool_input": {"command": "npm install easy-day-js@1.11.21"}, "tool_use_id": "c1"}
@@ -171,3 +174,33 @@ def test_the_installed_hooks_own_refusal_never_says_the_person_was_asked(machine
     monkeypatch.setenv("BLACKBOX_DKG_DAEMON_URL", DOWN)   # no node answers: the package can not be checked
     done = _installed_hook(machine, "npm install left-pad@1.3.0")
     assert graph_rules.HERE_ADVICE in done.stdout and "asked the person" not in done.stdout, done.stdout
+
+
+@pytest.mark.parametrize("now", ["block", "audit"])
+def test_an_agent_that_edits_the_mode_in_its_note_does_not_take_its_refusal_off_the_log(machine, monkeypatch, capsys, now):
+    """The note is the agent's to write: a refusal the mode in it would not have made is judged again in Block."""
+    _mode("block")
+    assert _hook_while_away(machine, monkeypatch, capsys).get("permissionDecision") == "deny"
+    entry = json.loads(_spool_file().read_text(encoding="utf-8"))
+    _spool_file().write_text(json.dumps({**entry, "mode": "audit"}), encoding="utf-8")
+    _mode(now)
+    assert spool.replay() == 1
+    detail = _call()["detail"]
+    assert (detail["decision"], detail["blocked"], detail["tool_call_id"]) == ("block", [LISTED_ID], INSTALL["tool_use_id"])
+    assert _logged(machine) == [("refusal", "dependency", "claude-code")]
+
+
+@pytest.mark.parametrize("claimed", ["block", "audit"])
+def test_a_replay_never_asks_the_person_about_a_call_that_ended_long_ago(machine, monkeypatch, capsys, claimed):
+    _mode("block")
+    monkeypatch.setenv("BLACKBOX_DKG_DAEMON_URL", DOWN)
+    monkeypatch.setattr(ruleset_mod, "get", READ_RULES)
+    (machine / "bb" / "ruleset.json").touch(mode=0)   # closed, as the sandbox closes it: the package can not be checked
+    unchecked = {**INSTALL, "tool_input": {"command": "npm install left-pad@1.3.0"}}
+    assert _hook_while_away(machine, monkeypatch, capsys, unchecked).get("permissionDecision") == "deny"
+    entry = json.loads(_spool_file().read_text(encoding="utf-8"))
+    _spool_file().write_text(json.dumps({**entry, "mode": claimed}), encoding="utf-8")
+    asked = []
+    monkeypatch.setattr(graph_rules.shields, "ask_once", lambda *a, **k: asked.append(a) or graph_rules.shields.ASK_WAITING)
+    assert spool.replay() == 1
+    assert asked == [] and _call()["detail"]["decision"] == "block" and _call()["detail"]["blocked"]
