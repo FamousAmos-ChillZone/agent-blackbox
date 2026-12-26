@@ -336,6 +336,10 @@ confirmed with your system password instead.
   limit slowed the node and its store almost to a stop until the node was restarted. The hard memory cap
   stays. The node also reads community data from one peer at a time there, so that the verified download
   waits less. Run the installer again to update a node that is already set up.
+- **The Linux installer waits for a new machine's own updates.** On a machine that had just started, one failed
+  try to install the `libatomic` package Node.js needs stopped the whole install, without the reason. The
+  installer now waits up to two minutes for another package install, tries once more, and shows what the
+  package manager said when it still fails.
 - **The first sync finishes on slow machines.** A first download of the verified graph that runs past
   the threat-graph node's one-hour job limit is picked up again at once instead of backing off every
   hour, and its failures are counted in the sync record. `threats.status` says syncing, not synced,

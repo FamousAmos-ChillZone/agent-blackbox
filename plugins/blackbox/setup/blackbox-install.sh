@@ -4298,6 +4298,31 @@ node_library_present() {
     return 1
 }
 
+# How long apt-get waits for another program's package install (a new machine updates itself at its first
+# boot, BB-LINUX-173), and the pause before the second try.
+BLACKBOX_PACKAGE_LOCK_WAIT_SECONDS=120
+BLACKBOX_PACKAGE_RETRY_PAUSE_SECONDS=10
+
+# Install Node's system library with the package command given ("$@", run through sudo at the terminal):
+# 0 when the linker then lists it. A first failure is tried once more, for apt-get after reading its package
+# lists again (a new machine's can be missing or old). A refused sudo is not asked twice. When it still fails
+# it prints the last lines the command said, for the caller to show. Its messages go to stderr.
+install_node_library() {
+    local try said=""
+    for try in 1 2; do
+        if [ "$try" = 2 ]; then
+            step "That did not work; trying once more in $BLACKBOX_PACKAGE_RETRY_PAUSE_SECONDS seconds" >&2
+            sleep "$BLACKBOX_PACKAGE_RETRY_PAUSE_SECONDS"
+            [ "$1" != apt-get ] || sudo_with_tty apt-get update >/dev/null 2>&1 || true
+        fi
+        said="$(sudo_with_tty "$@" 2>&1)" || true
+        if node_library_present; then return 0; fi
+        [ "$(id -u)" = 0 ] || "$(system_sudo)" -n true 2>/dev/null || break
+    done
+    printf '%s\n' "$said" | tr '\r' '\n' | grep -v '^[[:space:]]*$' | tail -n 5 || true
+    return 1
+}
+
 # Linux: the Node that Hermes's setup stages links libatomic.so.1, which a minimal or desktop
 # install may lack (BB-LINUX-129: Ubuntu 24.04 arm64 had none). Hermes's setup tries `sudo -n`, which
 # fails wherever sudo asks a password, so the install went through the helper and a rollback first.
@@ -4311,16 +4336,18 @@ preflight_node_library() {
         ok "Node's library libatomic.so.1: present"
         return 0
     fi
-    local install_command=""
+    local install_command="" lock_wait="" said="" line
     if command -v apt-get >/dev/null 2>&1; then
         install_command="apt-get install -y libatomic1"
+        lock_wait="-o DPkg::Lock::Timeout=$BLACKBOX_PACKAGE_LOCK_WAIT_SECONDS"   # dnf waits by itself
     elif command -v dnf >/dev/null 2>&1; then
         install_command="dnf install -y libatomic"
     fi
     if [ -n "$install_command" ]; then
         step "Node.js needs libatomic.so.1, which this machine lacks: installing it (sudo $install_command); sudo may ask for your password"
+        [ -z "$lock_wait" ] || step "If this machine is installing updates, this waits for them, up to $((BLACKBOX_PACKAGE_LOCK_WAIT_SECONDS / 60)) minutes at a time"
         # shellcheck disable=SC2086 # the command's words are meant to split
-        sudo_with_tty $install_command >/dev/null 2>&1 || true
+        said="$(install_node_library "${install_command%% *}" $lock_wait ${install_command#* })" || true
         "$(system_sudo)" -k 2>/dev/null || true
     fi
     if node_library_present; then
@@ -4328,6 +4355,10 @@ preflight_node_library() {
         return 0
     fi
     err "Node.js needs libatomic.so.1, and this machine does not have it."
+    if [ -n "$said" ]; then
+        step "What the install of it said last:"
+        while IFS= read -r line; do printf '    %s\n' "$line"; done <<<"$said"
+    fi
     step "Install it (Debian/Ubuntu: sudo apt-get install -y libatomic1; Fedora/RHEL: sudo dnf install -y libatomic), then run the installer again."
     exit 1
 }
