@@ -336,6 +336,10 @@ confirmed with your system password instead.
   limit slowed the node and its store almost to a stop until the node was restarted. The hard memory cap
   stays. The node also reads community data from one peer at a time there, so that the verified download
   waits less. Run the installer again to update a node that is already set up.
+- **The Linux installer waits for a new machine's own updates.** On a machine that had just started, one failed
+  try to install the `libatomic` package Node.js needs stopped the whole install, without the reason. The
+  installer now waits up to two minutes for another package install, tries once more, and shows what the
+  package manager said when it still fails.
 - **The first sync finishes on slow machines.** A first download of the verified graph that runs past
   the threat-graph node's one-hour job limit is picked up again at once instead of backing off every
   hour, and its failures are counted in the sync record. `threats.status` says syncing, not synced,
@@ -418,6 +422,14 @@ confirmed with your system password instead.
   had stopped waiting and refused the action, the audit kept the late answer, often "allow". It now keeps what the agent was
   told. Such an action can show up a few seconds later than others.
   A note about an action counts only when the agent's own hook wrote it, so another program can not change the record.
+- **An install that names no version is flagged when some versions are listed.** When the threat graph lists only
+  certain versions of a package, `npm install name`, `name@latest` or `pip install 'name>=0.9'` went through
+  without a word. Blackbox now flags it, names the listed versions and advises naming an exact one. It does not
+  stop it, in Block mode either, also when one graph record lists several versions (that one was refused): many well-known packages have a bad version in their past, and Blackbox can not
+  see which version would be installed. An exact version that is listed is refused as before, now
+  also when an option or a colon gives it (`gem install name -v 1.2.3`, `gem install name:1.2.3`,
+  `cargo install name --version 1.2.3`, `cargo add name@=1.2.3`), and
+  in every spelling RubyGems reads as one version (`1.0` is `1.0.0`).
 - **"Not checked" stays "not checked".** When the threat graph can not answer, a rule that only flags no longer
   lets the install through in Block mode. An install from a lockfile (`npm ci`) now says that its packages were
   not checked, and the next one asks the graph again.

@@ -400,6 +400,8 @@ medium, alert-only risk.
 **Packages** are checked by the names an install command writes, and by the lockfiles and manifests
 an install reads (npm, pnpm, yarn, bun, pip requirements, uv, poetry, Pipfile, pyproject, Cargo,
 Gemfile), down the whole dependency tree; a block names the package, version, file and chain.
+An install that names no version (`npm install name`) of a package with only certain versions listed is
+flagged, not stopped, in Block mode too: name an exact version to have it checked before it is installed.
 Prompt injection is checked on prompts and on tool output. Detail and limits:
 [plugin README → What it catches](plugins/blackbox/README.md#what-it-catches).
 
@@ -982,18 +984,18 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,142 Python files, 171,154 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,142 Python files, 171,282 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 217 | 30,945 | `████████████████████` |
-| `kernel/` | 153 | 20,516 | `█████████████` |
-| `detection/` | 90 | 15,552 | `██████████` |
+| `shields/` | 217 | 30,946 | `████████████████████` |
+| `kernel/` | 153 | 20,570 | `█████████████` |
+| `detection/` | 90 | 15,618 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 66 | 13,213 | `█████████` |
-| `community/` | 73 | 11,031 | `███████` |
+| `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,822 | `██████` |
-| `ruleset/` | 49 | 9,236 | `██████` |
+| `ruleset/` | 49 | 9,239 | `██████` |
 | `dashboard/` | 70 | 8,669 | `██████` |
 | `sdk/` | 70 | 8,557 | `██████` |
 | `sync/` | 43 | 7,541 | `█████` |
@@ -1002,7 +1004,7 @@ plugins/blackbox/
 | `guard/` | 20 | 2,883 | `██` |
 | `audit/` | 15 | 2,516 | `██` |
 | `approvals/` | 15 | 2,000 | `█` |
-| `notify/` | 12 | 1,875 | `█` |
+| `notify/` | 12 | 1,878 | `█` |
 | `desktop/` | 4 | 922 | `█` |
 | `devtools/` | 4 | 891 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -1047,7 +1049,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 90 files · 15,552 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 90 files · 15,618 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1145,7 +1147,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 49 files · 9,236 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 49 files · 9,239 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1202,7 +1204,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 217 files · 30,945 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 217 files · 30,946 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1427,7 +1429,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>community/</code></b> · 73 files · 11,031 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
+<summary><b><code>community/</code></b> · 73 files · 11,032 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
 
 | File | What it does |
 |---|---|
@@ -1816,7 +1818,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 153 files · 20,516 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 153 files · 20,570 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -2210,7 +2212,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>notify/</code></b> · 12 files · 1,875 lines</summary>
+<summary><b><code>notify/</code></b> · 12 files · 1,878 lines</summary>
 
 | File | What it does |
 |---|---|
