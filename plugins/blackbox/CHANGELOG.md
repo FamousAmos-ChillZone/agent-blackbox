@@ -244,6 +244,10 @@ confirmed with your system password instead.
   help when the action itself takes too long to read. It now says so, and to run it in smaller steps if it is refused again.
 - **A `*` in ordinary work is no longer called a startup item.** `git add *`, `rm *` or `chmod +x *` in a project, and a script
   that prints a text such as "3 * 4", were refused in every mode. A wildcard that names a startup place is still refused.
+- **macOS: agents no longer slow down when the Mac is busy.** macOS ran Blackbox's background services
+  below ordinary programs, so with every CPU busy each command an agent ran could wait about ten
+  seconds for its check. They now run at the same priority as an app. An update applies it to an
+  existing install.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but
