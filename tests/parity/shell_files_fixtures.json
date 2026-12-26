@@ -4026,6 +4026,864 @@
       ]
     },
     {
+      "command": "npm i -f evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm i -p evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm i -gf evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm i -C d evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm i -gC d evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm i --audit-level high evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm --audit-level high i evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm --fetch-retries 3 i evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm -w a i evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm --regis http://r.test i evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm --forc i evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm --unknown i evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm --no-registry i evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm -reg http://r.test i evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "pnpm add -w evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "pnpm add -r evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "pnpm add -wD evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "pnpm add -C d evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "pnpm --filter x add evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "pnpm --some-new-option v add evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "yarn add -W evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "yarn add -f evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "bun add -f evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "bun add -d evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npx --package evil cmd",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npx --package=evil cmd",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npx -p evil cmd",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npx -y --package evil -- cmd",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm exec --package=evil -- cmd",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm exec --package evil -- cmd",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm --package=evil exec -- cmd",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm --package evil exec -- cmd",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npx -c cmd evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "pnpm --package=evil dlx cmd",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "yarn dlx -p evil cmd",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "bunx --package evil cmd",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npx --loglevel error evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "cargo install -f evil",
+      "packages": [
+        {
+          "ecosystem": "cargo",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "cargo --target-dir d install evil",
+      "packages": [
+        {
+          "ecosystem": "cargo",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "cargo install --target-dir d evil",
+      "packages": [
+        {
+          "ecosystem": "cargo",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "cargo install -j 4 evil",
+      "packages": [
+        {
+          "ecosystem": "cargo",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "cargo install --profile p evil",
+      "packages": [
+        {
+          "ecosystem": "cargo",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "cargo install --index u evil",
+      "packages": [
+        {
+          "ecosystem": "cargo",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "cargo install --target t evil",
+      "packages": [
+        {
+          "ecosystem": "cargo",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "cargo add -p m evil",
+      "packages": [
+        {
+          "ecosystem": "cargo",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "cargo add -F derive evil",
+      "packages": [
+        {
+          "ecosystem": "cargo",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "cargo install -qj 4 evil",
+      "packages": [
+        {
+          "ecosystem": "cargo",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "gem install -f evil",
+      "packages": [
+        {
+          "ecosystem": "rubygems",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "gem install -r evil",
+      "packages": [
+        {
+          "ecosystem": "rubygems",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "gem i -N evil",
+      "packages": [
+        {
+          "ecosystem": "rubygems",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "gem install -g evil",
+      "packages": [
+        {
+          "ecosystem": "rubygems",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "gem install -w evil",
+      "packages": [
+        {
+          "ecosystem": "rubygems",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "gem install --platform ruby evil",
+      "packages": [
+        {
+          "ecosystem": "rubygems",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "gem install -P HighSecurity evil",
+      "packages": [
+        {
+          "ecosystem": "rubygems",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "gem i -s http://r.test evil",
+      "packages": [
+        {
+          "ecosystem": "rubygems",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "gem i -i d evil",
+      "packages": [
+        {
+          "ecosystem": "rubygems",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "gem exec -g evil cmd",
+      "packages": [
+        {
+          "ecosystem": "rubygems",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "gem --norc i evil",
+      "packages": [
+        {
+          "ecosystem": "rubygems",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "brew install -f evil",
+      "packages": [
+        {
+          "ecosystem": "homebrew",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "brew install -s evil",
+      "packages": [
+        {
+          "ecosystem": "homebrew",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "brew install -v evil",
+      "packages": [
+        {
+          "ecosystem": "homebrew",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "brew install --cask evil",
+      "packages": [
+        {
+          "ecosystem": "homebrew",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "pip install -t d evil",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "pip install -qr r.txt evil",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "pip install -v evil",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "pip install -C k=v evil",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "pip install --report r evil",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "uv add -p 3.12 evil",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "uvx --from evil cmd",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "uv tool run --from evil cmd",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "uvx -p 3.12 evil",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "pipx run --spec evil cmd",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "pipx install --python 3.12 evil",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "gem i -Nv 1.2.0 evil",
+      "packages": [
+        {
+          "ecosystem": "rubygems",
+          "name": "evil",
+          "version": "1.2.0"
+        }
+      ]
+    },
+    {
+      "command": "npx -p a --package=b --package c cmd arg",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "a",
+          "version": ""
+        },
+        {
+          "ecosystem": "npm",
+          "name": "b",
+          "version": ""
+        },
+        {
+          "ecosystem": "npm",
+          "name": "c",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npx cmd --package a",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "cmd",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm --registry i evil",
+      "packages": []
+    },
+    {
+      "command": "npm i -Cg d evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "d",
+          "version": ""
+        },
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "uvx --with a,b==1 tool x",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "a",
+          "version": ""
+        },
+        {
+          "ecosystem": "pypi",
+          "name": "b",
+          "version": "1"
+        },
+        {
+          "ecosystem": "pypi",
+          "name": "tool",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "uvx -w a tool",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "a",
+          "version": ""
+        },
+        {
+          "ecosystem": "pypi",
+          "name": "tool",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm -desc i evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm install-cl evil",
+      "packages": []
+    },
+    {
+      "command": "npm --allow-directory install evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm --no-ca zzz install evil",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
       "command": "npm run install evil && cargo +nightly run evil && gem update --system 3.5.0",
       "packages": []
     },

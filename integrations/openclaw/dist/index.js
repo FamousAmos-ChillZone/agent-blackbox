@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9f5847a5b8484b151ec613d4ec2495576fbb75b10b58e0d99915a46190c86a7b */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:8ae8754a991cd09200d7eb8ea280b82800b0131f8f94de367b6a303747327a0a */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -1499,13 +1499,13 @@ function programIndex(words2) {
     }
     const name = baseName2(words2[index]);
     if (!Object.hasOwn(WRAPPERS, name)) return index;
-    const takesValue = WRAPPERS[name];
+    const takesValue2 = WRAPPERS[name];
     let valueFirst = TAKES_VALUE_FIRST.has(name);
     index += 1;
     while (index < words2.length && (words2[index].startsWith("-") || valueFirst || name === "env" && words2[index].includes("="))) {
       const word = words2[index];
       if (!word.startsWith("-") && !(name === "env" && word.includes("="))) valueFirst = false;
-      index += takesValue.includes(word) ? 2 : 1;
+      index += takesValue2.includes(word) ? 2 : 1;
     }
   }
   return index;
@@ -1651,7 +1651,7 @@ var NPM_WORDS = {
   "install": "ad add i in ins inst insta instal isnt isnta isntal isntall",
   "install-test": "install-t install-te install-tes it",
   "install-ci-test": "cit sit si install-ci install-ci- install-ci-t install-ci-te install-ci-tes clean-install- clean-install-t clean-install-te clean-install-tes clean-install-test",
-  "ci": "clean-install install-clean isntall-clean ic",
+  "ci": "clean-install install-cl install-cle install-clea install-clean isntall- isntall-c isntall-cl isntall-cle isntall-clea isntall-clean ic",
   "update": "u ud udp udpa udpat udpate up upd upda updat upg upgr upgra upgrad upgrade",
   "exec": "exe x",
   "init": "cr cre crea creat create ini inn inni innit",
@@ -1659,62 +1659,41 @@ var NPM_WORDS = {
 };
 var NPM_VERBS = new Map(Object.entries(NPM_WORDS).flatMap(([name, words2]) => words2.split(" ").map((word) => [word, name])));
 var GEM_VERBS = [["install", "ins"], ["update", "up"], ["exec", "ex"]];
-var VALUE_OPTIONS = /* @__PURE__ */ new Set([
-  // npm, pnpm, yarn, bun
-  "--prefix",
-  "-C",
-  "--dir",
-  "--cwd",
-  "--loglevel",
-  "--registry",
-  "--userconfig",
-  "--globalconfig",
-  "--cache",
-  "--workspace",
-  "-w",
-  "--filter",
-  "-F",
-  "--tag",
-  "--omit",
-  "--include",
-  "--location",
-  "--install-strategy",
-  "--otp",
-  "--scope",
-  "--before",
-  "--node-options",
-  "--config",
-  "--color",
-  "--reporter",
-  "--cache-folder",
-  "--modules-folder",
-  "--global-folder",
-  "--mutex",
-  // pip
-  "--log",
-  "--proxy",
-  "--retries",
-  "--timeout",
-  "--exists-action",
-  "--trusted-host",
-  "--cert",
-  "--client-cert",
-  "--cache-dir",
-  "--use-feature",
-  "--use-deprecated",
-  "--python",
-  "--keyring-provider",
-  // cargo, uv, poetry, pdm, gem
-  "-Z",
-  "--directory",
-  "--project",
-  "--config-file",
-  "--allow-insecure-host",
-  "-P",
-  "-p"
-]);
-var FLAGS = /* @__PURE__ */ new Map([["npm", ["-p", "-P", "--color"]], ["pnpm", ["-p", "-P", "-w", "--color"]], ["yarn", ["-p", "-P"]], ["bun", ["-p"]]]);
-var FLAG_VALUES = /* @__PURE__ */ new Set(["true", "false", "always"]);
+var wordSet = (words2) => new Set(words2.trim().split(/\s+/));
+var NPM_VALUES = wordSet(
+  "_auth access also audit-level auth-type before browser ca cache cache-max cache-min cafile call cert cidr cpu depth diff diff-dst-prefix diff-src-prefix diff-unified editor expect-result-count fetch-retries fetch-retry-factor fetch-retry-maxtimeout fetch-retry-mintimeout fetch-timeout git globalconfig heading https-proxy include init-author-email init-author-name init-author-url init-license init-module init-type init-version init.author.email init.author.name init.author.url init.license init.module init.version install-strategy key libc local-address location lockfile-version loglevel logs-dir logs-max maxsockets message node-gyp node-options noproxy omit only os otp pack-destination package prefix preid provenance-file proxy registry replace-registry-host save-prefix sbom-format sbom-type scope script-shell searchexclude searchlimit searchopts searchstaleness shell tag tag-version-prefix umask user-agent userconfig viewer which workspace "
+);
+var NPM_SHORT_VALUES = wordSet("C L c m w reg enjoy-by");
+var FLAG_VALUES = wordSet("true false always");
+var VALUE_OPTIONS = new Map(Object.entries({
+  pnpm: "-C --dir --filter -F --filter-prod --reporter --loglevel --registry --store-dir --virtual-store-dir --global-dir --global-bin-dir --config-dir --modules-dir --lockfile-dir --cache-dir --state-dir --userconfig --prefix --package --allow-build --network-concurrency --child-concurrency --workspace-concurrency --node-linker --hoist-pattern --public-hoist-pattern --resolution-mode --package-import-method --use-node-version --tag --otp --cpu --os --libc --fetch-retries --fetch-timeout --minimum-release-age --save-catalog-name --proxy --https-proxy",
+  yarn: "--cwd --cache-folder --modules-folder --global-folder --preferred-cache-folder --link-folder --mutex --registry --prefix --use-yarnrc --network-concurrency --network-timeout --proxy --https-proxy --otp --tag --access --mode --package",
+  bun: "--cwd --registry --cache-dir --backend --concurrent-scripts --network-concurrency --omit --filter --ca --cafile --cpu --os --linker --minimum-release-age --package",
+  deno: "-c --config --import-map --lock --root -n --name --cert -L --log-level --seed --location",
+  pip: "-r --requirement -c --constraint -e --editable -t --target --platform --python-version --implementation --abi --root --prefix --src --upgrade-strategy --install-option --global-option --build-option -C --config-settings --config-setting --no-binary --only-binary --progress-bar -i --index-url --extra-index-url -f --find-links --log --proxy --retries --timeout --exists-action --trusted-host --cert --client-cert --cache-dir --use-feature --use-deprecated --python --report --group --keyring-provider --root-user-action --resume-retries --uploaded-prior-to",
+  uv: "-r --requirements --requirement -c --constraints --constraint -e --editable -m --marker --optional --group --only-group --no-group --bounds --rev --tag --branch --extra --no-extra --package --script --no-install-package --index --default-index -i --index-url --extra-index-url -f --find-links --index-strategy --keyring-provider -P --upgrade-package --upgrade-group --resolution --prerelease --prerelease-package --fork-strategy --exclude-newer --exclude-newer-package --no-sources-package --reinstall-package --link-mode -C --config-setting --config-settings --config-settings-package --no-build-isolation-package --no-build-package --no-binary-package --cache-dir --refresh-package -p --python --color --allow-insecure-host --directory --project --config-file --env-file --python-platform --python-version -t --target --prefix -b --build-constraints --overrides --override --excludes --torch-backend --no-binary --only-binary --with-requirements --with-editable --from",
+  pipx: "--python -i --index-url --pip-args --suffix --preinstall --spec --backend --fetch-python",
+  pipenv: "--python -i --index --extra-pip-args --pypi-mirror --categories -r --requirements -e --editable",
+  poetry: "-C --directory -P --project -G --group -E --extras --python --platform --source --markers --with --without --only -e --editable",
+  pdm: "-p --project -c --config -G --group -L --lockfile --venv -e --editable --override",
+  rye: "--features --git --path --url --tag --branch --rev --pyproject -p --python --include-dep --extra-requirement --pin",
+  cargo: "-Z -C --config --color --index --registry --git --branch --tag --rev --path --root --message-format --bin --example -F --features -j --jobs --profile --target --target-dir --rename -m --manifest-path -p --package --base --lockfile-path",
+  go: "-C -mod -modfile -overlay -p -ldflags -gcflags -asmflags -tags -toolexec -exec -compiler -installsuffix -pkgdir -buildmode -pgo -covermode -coverpkg -gccgoflags -o",
+  gem: "--platform -v --version -i --install-dir -n --bindir --build-root -P --trust-policy --without -B --bulk-threshold -s --source --config-file --target-rbconfig -C --system --gem",
+  brew: "--cc --env --appdir --fontdir --language --bottle-arch --only-json",
+  bundle: "--gemfile --path --with --without -j --jobs --retry -g --group -s --source -v --version --git --branch --ref --glob"
+}).map(([manager, options2]) => [manager, wordSet(options2)]));
+var COMMON_FLAGS = wordSet("-q --quiet -s --silent -v -vv --verbose -V --version -h --help -g --global -y --yes -n --offline --locked --frozen --debug");
+var RUNNERS = /* @__PURE__ */ new Map([["npx", "npm"], ["pnpx", "pnpm"], ["bunx", "bun"], ["uvx", "uv"]]);
+var PACKAGE_OPTIONS = new Map(Object.entries({
+  npm: "-p --package",
+  pnpm: "--package",
+  yarn: "-p --package",
+  bun: "-p --package",
+  uv: "--from",
+  pipx: "--spec",
+  gem: "-g --gem"
+}).map(([manager, options2]) => [manager, wordSet(options2)]));
 function program2(word) {
   const name = word.slice(word.lastIndexOf("/") + 1).toLowerCase();
   return VERSIONED.exec(name)?.[1] ?? name;
@@ -1726,12 +1705,35 @@ function verb(manager, word) {
   if (said === "i") return "install";
   return GEM_VERBS.find(([name, shortest]) => said.startsWith(shortest) && name.startsWith(said))?.[0] ?? said;
 }
-function verbAt(manager, words2, start) {
+function npmTakesValue(word) {
+  const name = word.replace(/^-+/, "");
+  if (NPM_SHORT_VALUES.has(name) || NPM_VALUES.has(name)) return true;
+  if (word.startsWith("--") || !new RegExp("^\\p{L}+$", "u").test(name) || name === "desc") return false;
+  let pending = false;
+  for (const letter of name) pending = !pending && NPM_SHORT_VALUES.has(letter);
+  return pending;
+}
+function takesValue(manager, word) {
+  const owner = RUNNERS.get(manager) ?? manager;
+  if (word.includes("=") || !word.startsWith("-")) return false;
+  if (owner === "npm") return npmTakesValue(word);
+  const options2 = VALUE_OPTIONS.get(owner);
+  if (!options2) return false;
+  if (owner === "go") return options2.has(word) || options2.has(word.replace("--", "-"));
+  return options2.has(word) || new RegExp("^-\\p{L}{2,}$", "u").test(word) && options2.has(`-${word.at(-1)}`) && ![...word.slice(1, -1)].some((letter) => options2.has(`-${letter}`));
+}
+function namesPackage(manager, option) {
+  return PACKAGE_OPTIONS.get(RUNNERS.get(manager) ?? manager)?.has(option) ?? false;
+}
+function verbAt(manager, words2, start, verbs) {
   let at = start;
   if (manager === "cargo" && /^\+./s.test(words2[at] ?? "")) at += 1;
+  const isVerb = (index) => index < words2.length && verbs.has(verb(manager, words2[index]));
   while (at < words2.length && words2[at].startsWith("-")) {
-    const valued = VALUE_OPTIONS.has(words2[at]) && !FLAGS.get(manager)?.includes(words2[at]);
-    at += valued || (manager === "npm" || manager === "pnpm") && FLAG_VALUES.has(words2[at + 1] ?? "") ? 2 : 1;
+    const word = words2[at];
+    const valued = takesValue(manager, word) || (manager === "npm" || manager === "pnpm") && FLAG_VALUES.has(words2[at + 1] ?? "");
+    const unknown = !word.includes("=") && !COMMON_FLAGS.has(word);
+    at += valued || unknown && !isVerb(at + 1) && isVerb(at + 2) ? 2 : 1;
   }
   return Math.min(at, words2.length);
 }
@@ -1757,75 +1759,7 @@ var MANAGERS = {
 };
 var DEEPER = { "uv pip": ["install"], "uv tool": ["install", "run"], "yarn global": ["add"] };
 var RUNS_FIRST = /* @__PURE__ */ new Set(["", "run", "dlx", "exec"]);
-var VALUE_OPTIONS2 = /* @__PURE__ */ new Set([
-  "-r",
-  "--requirement",
-  "-c",
-  "--constraint",
-  "-e",
-  "--editable",
-  "-i",
-  "--index-url",
-  "--extra-index-url",
-  "--index",
-  "--default-index",
-  "-f",
-  "--find-links",
-  "-t",
-  "--target",
-  "--python",
-  "-p",
-  "--prefix",
-  "--root",
-  "--src",
-  "--platform",
-  "--python-version",
-  "--implementation",
-  "--abi",
-  "--cache-dir",
-  "--trusted-host",
-  "--proxy",
-  "--timeout",
-  "--retries",
-  "--cert",
-  "--client-cert",
-  "--log",
-  "--report",
-  "--exists-action",
-  "--upgrade-strategy",
-  "--progress-bar",
-  "--group",
-  "--extra",
-  "--registry",
-  "--tag",
-  "--cache",
-  "--userconfig",
-  "-C",
-  "--dir",
-  "--cwd",
-  "--filter",
-  "-w",
-  "--workspace",
-  "--otp",
-  "--scope",
-  "--omit",
-  "--include",
-  "--install-strategy",
-  "--source",
-  "--install-dir",
-  "--bindir",
-  "--features",
-  "-F",
-  "--manifest-path",
-  "--package",
-  "--rename",
-  "--branch",
-  "--rev",
-  "--git",
-  "--path",
-  "--system"
-]);
-var ECOSYSTEM_ONLY = { "--system": "rubygems", "-p": "pypi", "-F": "cargo", "-C": "npm" };
+var WITH_OPTIONS = /* @__PURE__ */ new Set(["--with", "--with-editable", "-w"]);
 var REQUIREMENT = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*(?:\[[^\]]*\])?\s*((?:===|==|~=|!=|>=|<=|<|>|@|;).*)?(?=\n?$)/;
 var EXACT_PIN = /^===?\s*([A-Za-z0-9._+!-]+)\s*(?:;.*)?(?=\n?$)/;
 var EXACT_VERSION = /^=?\s*v?(\d[A-Za-z0-9._+-]*)$/;
@@ -1843,7 +1777,8 @@ function versionOption(word, ecosystem) {
   if (option.length >= "--vers".length && "--version".startsWith(option)) {
     return { value: equals < 0 ? "" : word.slice(equals + 1), next: equals < 0 };
   }
-  return ecosystem === "rubygems" && word.startsWith("-v") ? { value: word.slice(2), next: word === "-v" } : null;
+  const letters = ecosystem === "rubygems" ? /^-[NfwElrbVqu]*v(.*)/s.exec(word) : null;
+  return letters && { value: letters[1], next: !letters[1] };
 }
 function versionGiven(words2, start, ecosystem) {
   let given = "";
@@ -1883,19 +1818,51 @@ function managerAt(words2, index) {
     name = program2(words2[index]);
   }
   const table = Object.hasOwn(MANAGERS, name) ? MANAGERS[name] : null;
-  if (!table) return ["", "", -1];
-  if (Object.hasOwn(table, "")) return [table[""], "", index + 1];
-  const verbFrom = (start) => {
-    const found = verbAt(name, words2, start);
+  if (!table) return null;
+  const before = index + 1;
+  if (Object.hasOwn(table, "")) return { manager: name, ecosystem: table[""], sub: "", before, start: before };
+  const verbFrom = (start, verbs) => {
+    const found = verbAt(name, words2, start, new Set(verbs));
     return [found, found < words2.length ? verb(name, words2[found]) : ""];
   };
-  const [at, sub] = verbFrom(index + 1);
+  const seconds = Object.keys(DEEPER).filter((key) => key.startsWith(`${name} `)).map((key) => key.slice(name.length + 1));
+  const [at, sub] = verbFrom(before, [...Object.keys(table), ...seconds]);
   const deeper = Object.hasOwn(DEEPER, `${name} ${sub}`) ? DEEPER[`${name} ${sub}`] : null;
   if (deeper) {
-    const [then, third] = verbFrom(at + 1);
-    return deeper.includes(third) ? [name === "uv" ? "pypi" : "npm", third, then + 1] : ["", "", -1];
+    const [then, third] = verbFrom(at + 1, deeper);
+    return deeper.includes(third) ? { manager: name, ecosystem: name === "uv" ? "pypi" : "npm", sub: third, before, start: then + 1 } : null;
   }
-  return Object.hasOwn(table, sub) ? [table[sub], sub, at + 1] : ["", "", -1];
+  return Object.hasOwn(table, sub) ? { manager: name, ecosystem: table[sub], sub, before, start: at + 1 } : null;
+}
+function readOption(word, next, install) {
+  const { manager, ecosystem, sub } = install;
+  const equals = word.indexOf("=");
+  const option = equals < 0 ? word : word.slice(0, equals);
+  const value = equals < 0 ? next : word.slice(equals + 1);
+  if (RUNS_FIRST.has(sub)) {
+    if (ecosystem === "pypi" && WITH_OPTIONS.has(option)) return { names: value.split(","), packaged: false, valued: equals < 0 };
+    if (namesPackage(manager, option)) return { names: [value], packaged: true, valued: equals < 0 };
+  }
+  return { names: [], packaged: false, valued: versionOption(word, ecosystem)?.next ?? takesValue(manager, word) };
+}
+function* namesOf(words2, install, end) {
+  const { before, start } = install;
+  const runs = RUNS_FIRST.has(install.sub);
+  const early = runs ? words2.slice(before, Math.max(before, start - 1)) : [];
+  const said = [...early, ...words2.slice(start, end)];
+  let packaged = false;
+  for (let at = 0; at < said.length; at += 1) {
+    if (said[at].startsWith("-")) {
+      const option = readOption(said[at], said[at + 1] ?? "", install);
+      packaged ||= option.packaged;
+      yield* option.names;
+      if (option.valued) at += 1;
+    } else if (at >= early.length) {
+      if (packaged) return;
+      yield said[at];
+      if (runs) return;
+    }
+  }
 }
 function parseDependencyInstalls(command) {
   if (!command || !MANAGER_WORD.test(command.replace(/["'\\]/g, ""))) return [];
@@ -1904,22 +1871,17 @@ function parseDependencyInstalls(command) {
   const seen = /* @__PURE__ */ new Set();
   let index = 0;
   while (index < words2.length) {
-    const [ecosystem, sub, start] = managerAt(words2, index);
-    if (start < 0) {
+    const install = managerAt(words2, index);
+    if (!install) {
       index += 1;
       continue;
     }
-    index = start;
+    const { ecosystem, start } = install;
+    let end = start;
+    while (end < words2.length && !SEPARATORS.has(words2[end])) end += 1;
     const given = versionGiven(words2, start, ecosystem);
-    while (index < words2.length && !SEPARATORS.has(words2[index])) {
-      const word = words2[index];
-      index += 1;
-      if (word.startsWith("-")) {
-        const version2 = versionOption(word, ecosystem);
-        if (version2 ? version2.next : VALUE_OPTIONS2.has(word) && (ECOSYSTEM_ONLY[word] ?? ecosystem) === ecosystem) index += 1;
-        continue;
-      }
-      const parsed2 = packageOf(word, ecosystem);
+    for (const name of namesOf(words2, install, end)) {
+      const parsed2 = packageOf(name, ecosystem);
       if (!parsed2) continue;
       parsed2.version ||= given;
       const key = `${ecosystem}:${parsed2.name.toLowerCase()}:${parsed2.version}`;
@@ -1927,9 +1889,8 @@ function parseDependencyInstalls(command) {
         seen.add(key);
         out.push({ ecosystem, name: parsed2.name, version: parsed2.version });
       }
-      if (RUNS_FIRST.has(sub)) break;
     }
-    while (index < words2.length && !SEPARATORS.has(words2[index])) index += 1;
+    index = Math.max(end, index + 1);
   }
   return out;
 }

@@ -16,7 +16,7 @@
  *   parseDependencyInstalls('pip install "evil[x]>=1" requests==2.31.0')
  *   // [{ ecosystem: "pypi", name: "evil", version: "" }, { ecosystem: "pypi", name: "requests", version: "2.31.0" }]
  */
-import { program, verb, verbAt } from "./managerSpellings.js";
+import { namesPackage, program, takesValue, verb, verbAt } from "./managerSpellings.js";
 import { SEPARATORS, splitWords } from "./shellFiles.js";
 
 export interface ParsedPackage {
@@ -50,19 +50,8 @@ const MANAGERS: Record<string, Record<string, string>> = {
 const DEEPER: Record<string, readonly string[]> = { "uv pip": ["install"], "uv tool": ["install", "run"], "yarn global": ["add"] };
 /** Subcommands that run the first package they name; every later word is its own argument. */
 const RUNS_FIRST = new Set(["", "run", "dlx", "exec"]);
-/** Options whose next word is their value (a file, an address, a folder), never a package. */
-const VALUE_OPTIONS = new Set([
-  "-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-i", "--index-url", "--extra-index-url",
-  "--index", "--default-index", "-f", "--find-links", "-t", "--target", "--python", "-p", "--prefix", "--root",
-  "--src", "--platform", "--python-version", "--implementation", "--abi", "--cache-dir", "--trusted-host",
-  "--proxy", "--timeout", "--retries", "--cert", "--client-cert", "--log", "--report", "--exists-action",
-  "--upgrade-strategy", "--progress-bar", "--group", "--extra", "--registry", "--tag", "--cache", "--userconfig",
-  "-C", "--dir", "--cwd", "--filter", "-w", "--workspace", "--otp", "--scope", "--omit", "--include",
-  "--install-strategy", "--source", "--install-dir", "--bindir", "--features", "-F",
-  "--manifest-path", "--package", "--rename", "--branch", "--rev", "--git", "--path", "--system",
-]);
-/** Options that take a value only for one ecosystem. */
-const ECOSYSTEM_ONLY: Record<string, string> = { "--system": "rubygems", "-p": "pypi", "-F": "cargo", "-C": "npm" };
+/** Options of a pypi runner whose value names packages it installs too (`uvx --with a,b tool`). */
+const WITH_OPTIONS = new Set(["--with", "--with-editable", "-w"]);
 /** A PEP 508 requirement: the name, optional extras, then an optional version clause. */
 const REQUIREMENT = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*(?:\[[^\]]*\])?\s*((?:===|==|~=|!=|>=|<=|<|>|@|;).*)?(?=\n?$)/;
 const EXACT_PIN = /^===?\s*([A-Za-z0-9._+!-]+)\s*(?:;.*)?(?=\n?$)/;
@@ -89,7 +78,9 @@ function versionOption(word: string, ecosystem: string): { value: string; next: 
   if (option.length >= "--vers".length && "--version".startsWith(option)) {
     return { value: equals < 0 ? "" : word.slice(equals + 1), next: equals < 0 };
   }
-  return ecosystem === "rubygems" && word.startsWith("-v") ? { value: word.slice(2), next: word === "-v" } : null;
+  // gem's `-v`, alone or after flags run together with it (`-Nv 1.0`)
+  const letters = ecosystem === "rubygems" ? /^-[NfwElrbVqu]*v(.*)/s.exec(word) : null;
+  return letters && { value: letters[1]!, next: !letters[1] };
 }
 
 /** The exact version an option of the install whose words begin at `start` gives its packages, or "". */
@@ -127,27 +118,77 @@ function packageOf(raw: string, ecosystem: string): { name: string; version: str
   return (ecosystem === "npm" ? NPM_NAME : OTHER_NAME).test(token) ? { name: token, version: "" } : null;
 }
 
-/** `[ecosystem, subcommand by its full name, where its packages start]` for a manager word at `index`, else `["", "", -1]`. */
-function managerAt(words: string[], index: number): [string, string, number] {
+/** One install in a command's words: `before` is where the words before its verb begin, `start` where its own do. */
+interface Install {
+  manager: string;
+  ecosystem: string;
+  /** The subcommand by its full name, "" for a runner (`npx`). */
+  sub: string;
+  before: number;
+  start: number;
+}
+
+/** The install a manager word at `index` begins, or null. */
+function managerAt(words: string[], index: number): Install | null {
   let name = program(words[index]!);
   if (PYTHON.test(name) && words[index + 1] === "-m" && index + 2 < words.length) {
     index += 2;
     name = program(words[index]!);
   }
   const table = Object.hasOwn(MANAGERS, name) ? MANAGERS[name]! : null;
-  if (!table) return ["", "", -1];
-  if (Object.hasOwn(table, "")) return [table[""]!, "", index + 1];
-  const verbFrom = (start: number): [number, string] => {
-    const found = verbAt(name, words, start);
+  if (!table) return null;
+  const before = index + 1;
+  if (Object.hasOwn(table, "")) return { manager: name, ecosystem: table[""]!, sub: "", before, start: before };
+  const verbFrom = (start: number, verbs: Iterable<string>): [number, string] => {
+    const found = verbAt(name, words, start, new Set(verbs));
     return [found, found < words.length ? verb(name, words[found]!) : ""];
   };
-  const [at, sub] = verbFrom(index + 1);
+  const seconds = Object.keys(DEEPER).filter((key) => key.startsWith(`${name} `)).map((key) => key.slice(name.length + 1));
+  const [at, sub] = verbFrom(before, [...Object.keys(table), ...seconds]);
   const deeper = Object.hasOwn(DEEPER, `${name} ${sub}`) ? DEEPER[`${name} ${sub}`]! : null;
   if (deeper) {
-    const [then, third] = verbFrom(at + 1);
-    return deeper.includes(third) ? [name === "uv" ? "pypi" : "npm", third, then + 1] : ["", "", -1];
+    const [then, third] = verbFrom(at + 1, deeper);
+    return deeper.includes(third) ? { manager: name, ecosystem: name === "uv" ? "pypi" : "npm", sub: third, before, start: then + 1 } : null;
   }
-  return Object.hasOwn(table, sub) ? [table[sub]!, sub, at + 1] : ["", "", -1];
+  return Object.hasOwn(table, sub) ? { manager: name, ecosystem: table[sub]!, sub, before, start: at + 1 } : null;
+}
+
+/**
+ * What the option `word` of `install` tells, `next` being the word after it: the packages it names, whether they are the
+ * package a runner runs (`npx --package x cmd`), and whether `next` is its value.
+ */
+function readOption(word: string, next: string, install: Install): { names: string[]; packaged: boolean; valued: boolean } {
+  const { manager, ecosystem, sub } = install;
+  const equals = word.indexOf("=");
+  const option = equals < 0 ? word : word.slice(0, equals);
+  const value = equals < 0 ? next : word.slice(equals + 1);
+  if (RUNS_FIRST.has(sub)) {
+    if (ecosystem === "pypi" && WITH_OPTIONS.has(option)) return { names: value.split(","), packaged: false, valued: equals < 0 };
+    if (namesPackage(manager, option)) return { names: [value], packaged: true, valued: equals < 0 };
+  }
+  return { names: [], packaged: false, valued: versionOption(word, ecosystem)?.next ?? takesValue(manager, word) };
+}
+
+/** Each word of `install` (its words end at `end`) that names a package, options and their values told apart. */
+function* namesOf(words: string[], install: Install, end: number): Generator<string> {
+  const { before, start } = install;
+  const runs = RUNS_FIRST.has(install.sub);
+  // The options before the verb name no package, but for a runner's `--package` (`npm --package x exec -- cmd`).
+  const early = runs ? words.slice(before, Math.max(before, start - 1)) : [];
+  const said = [...early, ...words.slice(start, end)];
+  let packaged = false;   // an option named the package a runner runs: the first plain word is then its command
+  for (let at = 0; at < said.length; at += 1) {
+    if (said[at]!.startsWith("-")) {
+      const option = readOption(said[at]!, said[at + 1] ?? "", install);
+      packaged ||= option.packaged;
+      yield* option.names;
+      if (option.valued) at += 1;
+    } else if (at >= early.length) {
+      if (packaged) return;
+      yield said[at]!;
+      if (runs) return;   // `npx pkg arg…`: the rest are its arguments
+    }
+  }
 }
 
 /**
@@ -161,19 +202,14 @@ export function parseDependencyInstalls(command: string): ParsedPackage[] {
   const seen = new Set<string>();
   let index = 0;
   while (index < words.length) {
-    const [ecosystem, sub, start] = managerAt(words, index);
-    if (start < 0) { index += 1; continue; }
-    index = start;
+    const install = managerAt(words, index);
+    if (!install) { index += 1; continue; }
+    const { ecosystem, start } = install;
+    let end = start;
+    while (end < words.length && !SEPARATORS.has(words[end]!)) end += 1;
     const given = versionGiven(words, start, ecosystem);
-    while (index < words.length && !SEPARATORS.has(words[index]!)) {
-      const word = words[index]!;
-      index += 1;
-      if (word.startsWith("-")) {
-        const version = versionOption(word, ecosystem);
-        if (version ? version.next : VALUE_OPTIONS.has(word) && (ECOSYSTEM_ONLY[word] ?? ecosystem) === ecosystem) index += 1;
-        continue;
-      }
-      const parsed = packageOf(word, ecosystem);
+    for (const name of namesOf(words, install, end)) {
+      const parsed = packageOf(name, ecosystem);
       if (!parsed) continue;
       parsed.version ||= given;
       const key = `${ecosystem}:${parsed.name.toLowerCase()}:${parsed.version}`;
@@ -181,9 +217,8 @@ export function parseDependencyInstalls(command: string): ParsedPackage[] {
         seen.add(key);
         out.push({ ecosystem, name: parsed.name, version: parsed.version });
       }
-      if (RUNS_FIRST.has(sub)) break;   // `npx pkg arg…`: only the first word is a package, the rest are its arguments
     }
-    while (index < words.length && !SEPARATORS.has(words[index]!)) index += 1;
+    index = Math.max(end, index + 1);
   }
   return out;
 }

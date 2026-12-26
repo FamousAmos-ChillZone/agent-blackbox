@@ -31,7 +31,7 @@ Usage::
 from __future__ import annotations
 
 import re
-from typing import Optional
+from typing import Container, Iterator, NamedTuple, Optional
 
 from ...kernel import threat_ids
 from ..paths import shell_words
@@ -71,27 +71,16 @@ _DEEPER = {("uv", "pip"): ("install",), ("uv", "tool"): ("install", "run"), ("ry
 #: ``yarn workspace <name> add x``: the workspace's name sits between the manager and its subcommand.
 _NAMED_SCOPE = {("yarn", "workspace")}
 #: Subcommands that run the first package they name; every later word is its own argument.
-_RUNS_FIRST = frozenset({"", "run", "dlx", "exec", "x", "init", "create"})
+_RUNS_FIRST = frozenset({"", "run", "tool run", "dlx", "exec", "x", "init", "create"})
 #: Options that name extra packages to install for the run (``uvx --with a,b tool``, ``uv run --with a s.py``).
 _WITH_OPTIONS = frozenset({"--with", "--with-editable", "-w"})
-#: Options whose next word is their value (a file, an address, a folder), never a package.
-_VALUE_OPTIONS = frozenset({
-    "-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-i", "--index-url", "--extra-index-url",
-    "--index", "--default-index", "-f", "--find-links", "-t", "--target", "--python", "-p", "--prefix", "--root",
-    "--src", "--platform", "--python-version", "--implementation", "--abi", "--cache-dir", "--trusted-host",
-    "--proxy", "--timeout", "--retries", "--cert", "--client-cert", "--log", "--report", "--exists-action",
-    "--upgrade-strategy", "--progress-bar", "--group", "--extra", "--registry", "--tag", "--cache", "--userconfig",
-    "-C", "--dir", "--cwd", "--filter", "-w", "--workspace", "--otp", "--scope", "--omit", "--include",
-    "--install-strategy", "--source", "--install-dir", "--bindir", "--features", "-F",
-    "--manifest-path", "--package", "--rename", "--branch", "--rev", "--git", "--path", "--system",
-})
-#: Options that take a value only for one ecosystem.
-_ECOSYSTEM_ONLY = {"--system": "rubygems", "-p": "pypi", "-F": "cargo", "-C": "npm"}
 #: A PEP 508 requirement: the name, optional extras, then an optional version clause.
 _REQUIREMENT = re.compile(r"^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*+(?:\[[^\]]*\])?\s*+(?P<clause>(?:===|==|~=|!=|>=|<=|<|>|@|;).*)?$")
 _EXACT_PIN = re.compile(r"^===?\s*([A-Za-z0-9._+!-]+)\s*(?:;.*)?$")
 #: One exact version as gem and cargo write it (``1.0.4``, ``= 1.0.4``); a range is none.
 _EXACT_VERSION = re.compile(r"^=?\s*v?(\d[A-Za-z0-9._+-]*)$")
+#: gem's ``-v``, alone or after flags run together with it (``-Nv 1.0``).
+_GEM_VERSION_LETTERS = re.compile(r"^-[NfwElrbVqu]*v(.*)$")
 _NOT_A_NAME = ("http://", "https://", "/", ".", "~", "git+", "file:", "@git")
 _ARCHIVE_ENDINGS = (".whl", ".tar.gz", ".tgz", ".zip", ".gem")
 
@@ -111,9 +100,8 @@ def _version_option(word: str, ecosystem: str) -> Optional[tuple[str, bool]]:
     option, glued, value = word.partition("=")
     if len(option) >= len("--vers") and "--version".startswith(option):
         return value, not glued
-    if ecosystem == "rubygems" and word.startswith("-v"):
-        return word[2:], word == "-v"
-    return None
+    letters = _GEM_VERSION_LETTERS.match(word) if ecosystem == "rubygems" else None
+    return (letters.group(1), not letters.group(1)) if letters else None
 
 
 def _version_given(words: list[str], start: int, ecosystem: str) -> str:
@@ -162,30 +150,82 @@ def _package(token: str, ecosystem: str) -> Optional[dict[str, str]]:
     return {"name": token, "version": ""} if re.fullmatch(pattern, token) else None
 
 
-def _manager_at(words: list[str], index: int) -> tuple[str, str, int]:
-    """``(ecosystem, subcommand, where its packages start)`` for a manager word at *index*, else ("", "", -1); the
-    subcommand by its full name (:mod:`....kernel.threat_ids.manager_spellings`)."""
+class _Install(NamedTuple):
+    """One install in a command's words: the manager, the ecosystem of its packages (``npm-init``: npm's create-…), the
+    subcommand by its full name ("" for a runner), where the words before it began, and where its own words begin."""
+
+    manager: str
+    ecosystem: str
+    sub: str
+    before: int
+    start: int
+
+    @property
+    def runs(self) -> bool:
+        """It runs the first package it names; every later word is that one's own argument."""
+        return self.sub in _RUNS_FIRST
+
+
+def _manager_at(words: list[str], index: int) -> Optional[_Install]:
+    """The install a manager word at *index* begins, or None; how it may be spelled:
+    :mod:`....kernel.threat_ids.manager_spellings`."""
     name = threat_ids.manager_spellings.program(words[index])
     if _PYTHON.match(name) and words[index + 1:index + 2] == ["-m"] and index + 2 < len(words):
         index, name = index + 2, threat_ids.manager_spellings.program(words[index + 2])
     table = _MANAGERS.get(name)
     if table is None:
-        return "", "", -1
+        return None
+    before = index + 1
     if "" in table:   # a runner (``npx``, ``uvx``): its options are read with its words (``uvx --with a tool``)
-        return table[""], "", index + 1
+        return _Install(name, table[""], "", before, before)
 
-    def verb_from(start: int) -> tuple[int, str]:
-        at = threat_ids.manager_spellings.verb_at(name, words, start)
+    def verb_from(start: int, verbs: Container[str]) -> tuple[int, str]:
+        at = threat_ids.manager_spellings.verb_at(name, words, start, verbs)
         return at, threat_ids.manager_spellings.verb(name, words[at]) if at < len(words) else ""
 
-    at, sub = verb_from(index + 1)
+    at, sub = verb_from(before, {*table, *(second for first, second in (*_DEEPER, *_NAMED_SCOPE) if first == name)})
     if (name, sub) in _NAMED_SCOPE:
-        at, sub = verb_from(at + 2)
+        at, sub = verb_from(at + 2, table)
     deeper = _DEEPER.get((name, sub))
     if deeper:
-        at, third = verb_from(at + 1)
-        return ("npm" if name == "yarn" else "pypi", third, at + 1) if third in deeper else ("", "", -1)
-    return (table[sub], sub, at + 1) if sub in table else ("", "", -1)
+        at, third = verb_from(at + 1, deeper)
+        return _Install(name, "npm" if name == "yarn" else "pypi", f"tool {third}" if sub == "tool" and third == "run" else third,
+                        before, at + 1) if third in deeper else None
+    return _Install(name, table[sub], sub, before, at + 1) if sub in table else None
+
+
+def _names(words: list[str], install: _Install, end: int, redirected: set[int]) -> Iterator[str]:
+    """Each word of *install* (its words end at *end*) that names a package, options and their values told apart."""
+    spelled = threat_ids.manager_spellings
+    packaged = False   # an option named the package a runner runs: the first plain word is then its command
+    # The options before the verb name no package, but for a runner's ``--package`` (``npm --package x exec -- cmd``).
+    places = [*range(install.before, install.start - 1), *range(install.start, end)] if install.runs else range(install.start, end)
+    skip = False
+    for at, following in zip(places, [*places[1:], None]):
+        word = words[at]
+        if skip or at in redirected:
+            skip = False
+            continue
+        if not word.startswith("-"):
+            if at < install.start:   # an unknown option's value, a toolchain
+                continue
+            if install.runs and (packaged or (install.manager, install.sub) == ("uv", "run")):
+                return   # ``uv run s.py``, ``npx -p x cmd``: what it runs, never a package
+            yield word
+            if install.runs:
+                return   # ``npx pkg arg…``: the rest are its arguments
+            continue
+        option, glued, value = word.partition("=")
+        package = install.runs and spelled.names_package(install.manager, option)
+        extra = install.runs and install.ecosystem == "pypi" and option in _WITH_OPTIONS
+        if not package and not extra:
+            version = _version_option(word, install.ecosystem)
+            skip = version[1] if version else spelled.takes_value(install.manager, word)
+            continue
+        if not glued:
+            value, skip = words[following] if following is not None else "", True
+        packaged = packaged or package
+        yield from value.split(",") if extra else [value]
 
 
 def parse_dependency_installs(command: str) -> list[dict[str, str]]:
@@ -200,43 +240,20 @@ def parse_dependency_installs(command: str) -> list[dict[str, str]]:
     seen: set[str] = set()
     index = 0
     while index < len(words):
-        manager_ecosystem, sub, start = _manager_at(words, index)
-        ecosystem = "npm" if manager_ecosystem == "npm-init" else manager_ecosystem
-        if start < 0:
+        install = _manager_at(words, index)
+        if install is None:
             index += 1
             continue
-        before = [threat_ids.manager_spellings.program(word) for word in words[index:start - 1]]
-        plain_uv_run = sub == "run" and "uv" in before and "tool" not in before
-        index, given = start, _version_given(words, start, ecosystem)
-        while index < len(words) and words[index] not in shell_words.SEPARATORS:
-            word = words[index]
-            index += 1
-            if index - 1 in redirected:
-                continue
-            named: list[str] = [word]
-            if word.startswith("-"):
-                option, glued, value = word.partition("=")
-                if ecosystem != "pypi" or sub not in _RUNS_FIRST or option not in _WITH_OPTIONS:
-                    version = _version_option(word, ecosystem)
-                    if version[1] if version else word in _VALUE_OPTIONS and _ECOSYSTEM_ONLY.get(word, ecosystem) == ecosystem:
-                        index += 1
-                    continue
-                if not glued:   # ``--with a,b``: its value is the next word
-                    value = words[index] if index < len(words) and words[index] not in shell_words.SEPARATORS else ""
-                    index += 1
-                named = value.split(",")
-            elif plain_uv_run:
-                break   # ``uv run s.py``: the first plain word is what it runs, never a package
-            for parsed in filter(None, (_package(name, manager_ecosystem) for name in named)):
-                parsed["version"] = parsed["version"] or given
-                key = f"{ecosystem}:{parsed['name'].lower()}:{parsed['version']}"
-                if key not in seen:
-                    seen.add(key)
-                    out.append({"ecosystem": ecosystem, **parsed})
-            if sub in _RUNS_FIRST and not word.startswith("-"):
-                break   # ``npx pkg arg…``: only the first word is a package, the rest are its arguments
-        while index < len(words) and words[index] not in shell_words.SEPARATORS:
-            index += 1
+        end = next((at for at in range(install.start, len(words)) if words[at] in shell_words.SEPARATORS), len(words))
+        ecosystem = "npm" if install.ecosystem == "npm-init" else install.ecosystem
+        given = _version_given(words, install.start, ecosystem)
+        for parsed in filter(None, (_package(name, install.ecosystem) for name in _names(words, install, end, redirected))):
+            parsed["version"] = parsed["version"] or given
+            key = f"{ecosystem}:{parsed['name'].lower()}:{parsed['version']}"
+            if key not in seen:
+                seen.add(key)
+                out.append({"ecosystem": ecosystem, **parsed})
+        index = max(end, index + 1)
     return out
 
 
