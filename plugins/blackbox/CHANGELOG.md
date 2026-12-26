@@ -221,6 +221,9 @@ confirmed with your system password instead.
 - **The activity log keeps no tool output.** For Hermes and OpenClaw it kept what each tool printed or read, file
   contents included, cut at 2,000 characters. It now keeps only how the call ended, its exit code and how long the
   output was, as for the other agents. Entries written before this update keep their text until the log drops them.
+- **A package's worst known vulnerability counts, not the first one listed.** The vulnerability database lookup
+  took the first advisory's severity, so lodash 4.17.20, with two high advisories, read as medium and was not
+  shown by default. This holds for the agents the lookup runs for, Hermes and OpenClaw.
 - **The agent sandbox costs the dashboard far less work.** Every two seconds the dashboard built each
   agent's sandbox profile twice, and on Linux read the same files again for every file it closes. On a
   small machine that slowed the checks of the agents' actions. Each profile is now built once.
