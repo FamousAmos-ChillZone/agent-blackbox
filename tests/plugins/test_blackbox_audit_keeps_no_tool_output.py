@@ -193,13 +193,31 @@ def test_the_local_graph_shows_how_a_call_ended(tmp_path, monkeypatch, detail):
     assert '"resultStatus": "error"' in json.dumps(load_blackbox("audit").read_local_activity())
 
 
-@pytest.mark.parametrize("detail, shown", [(OLD, "exit 2"), (NEW, "exit 2"), ({"result_status": "ok", "exit_code": 0}, "exit 0"),
-                                           ({"result_status": "error"}, "error"), ({"result_status": "blocked"}, "blocked"),
-                                           ({"result_status": "ok"}, ""), ({}, "")])
-def test_the_activity_page_shows_how_a_call_ended(node, detail, shown):
+def _page_says(node, detail: dict) -> str:
+    """What the activity page's own script writes for a row's *detail*, its markup taken off."""
     page = (REPO / "plugins/blackbox/dashboard/static/index.html").read_text(encoding="utf-8")
     script = page[page.index("  function parseToolResult("):page.index("  function fmtDuration(")]
     done = subprocess.run([node, "-e", f"const esc = String;\n{script}\nconsole.log(parseToolResult({json.dumps(detail)}))"],
                           capture_output=True, text=True, timeout=30, check=False)
     assert done.returncode == 0, done.stderr[-400:]
-    assert re.sub(r"<[^>]+>", "", done.stdout).strip() == shown
+    return re.sub(r"<[^>]+>", "", done.stdout).strip()
+
+
+@pytest.mark.parametrize("detail, shown", [(OLD, "exit 2"), (NEW, "exit 2"), ({"result_status": "ok", "exit_code": 0}, "exit 0"),
+                                           ({"result_status": "error"}, "error"), ({"result_status": "blocked"}, "blocked"),
+                                           ({"result_status": "blocked", "exit_code": -1}, "blocked"),
+                                           ({"result_status": "error", "exit_code": -1}, "error"),
+                                           ({"result_status": "error", "exit_code": 0}, "error"),
+                                           ({"result_status": "ok"}, ""), ({}, "")])
+def test_the_activity_page_shows_how_a_call_ended(node, detail, shown):
+    assert _page_says(node, detail) == shown
+
+
+@pytest.mark.parametrize("code, error, shown", [(-1, "BLOCKED: the person's rule", "blocked"), (-1, "Command timed out", "error"),
+                                                (0, "the output could not be read", "error"), (3, None, "exit 3"), (0, None, "exit 0")])
+def test_hermes_own_terminal_answer_reads_the_same_on_the_page_as_before(node, hermes, tmp_path, code, error, shown):
+    """Hermes' terminal tool gives a refused or failed command BOTH an exit code and an error: the error is what counts."""
+    answer = json.dumps({"output": "", "exit_code": code, "error": error})
+    hermes["post_tool_call"](tool_name="terminal", result=answer, session_id="s", tool_call_id="c")
+    [detail] = _after(_stored(tmp_path))
+    assert _page_says(node, detail) == _page_says(node, {"result": answer}) == shown   # the new row, and an older one

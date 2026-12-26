@@ -7108,10 +7108,12 @@
 
   // How a tool call ended: from the row's own outcome, or from the result a row written before BB-318 still holds.
   function parseToolResult(detail) {
-    if (detail.result_status) {
-      if (detail.exit_code != null) return parseToolResult({ result: { exit_code: detail.exit_code } });
-      if (detail.result_status === "blocked") return parseToolResult({ result: { error: "BLOCKED" } });
-      return detail.result_status === "error" ? parseToolResult({ result: { error: "error" } }) : "";
+    var status = detail.result_status, ended = detail.exit_code;
+    if (status) {
+      if (status === "blocked") return parseToolResult({ result: { error: "BLOCKED" } });
+      // An exit code is shown only when it agrees: Hermes gives a refused or failed command one too (-1, even 0).
+      if (status === "ok" ? ended === 0 : ended > 0) return parseToolResult({ result: { exit_code: ended } });
+      return status === "error" ? parseToolResult({ result: { error: "error" } }) : "";
     }
     var result = detail.result;
     if (result == null) return "";
