@@ -348,6 +348,10 @@ confirmed with your system password instead.
   `open(".env").read()` matched a verified rule when an agent read the file, and Block mode refused to let one write it.
 - **A warning is no longer called a block.** When an agent has already seen a tool's output (Claude Code and others whose
   hook cannot hold it back), Blackbox now records and announces a match there as flagged, not stopped.
+- **A slash that only cuts or compares text is not a folder.** A script that ran `url.split('/')` and wrote
+  any file was refused as a change to Blackbox's settings, in Audit too. Code that changes the root folder,
+  the home folder or a place Blackbox guards is still refused. Nor is the word `at` in code
+  (`text.slice(at + 1)`) a scheduled job.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
 
