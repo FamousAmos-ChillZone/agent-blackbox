@@ -112,11 +112,7 @@ def attach_openclaw(workspace: Path, *, dry_run: bool = False) -> AttachReport:
         "target": str(workspace),
         "config_path": str(config_path),
         "kind": "openclaw",
-        "ok": False,
-        "protected": False,
-        "changed": False,
-        "already": False,
-        "backed_up": False,
+        "ok": False, "protected": False, "changed": False, "already": False, "backed_up": False,
         "dry_run": dry_run,
     }
     try:
