@@ -44,6 +44,11 @@ import time
 from pathlib import Path
 from typing import NamedTuple
 
+#: Blackbox's home at run time. WHY: this runner is a COPY installed at
+#: ``$BLACKBOX_HOME/agent-hooks/runner.py``, so its grandparent folder is that home — not the plugin
+#: source tree. Files below it are created at run time, never shipped as package data.
+INSTALLED_HOME = Path(__file__).resolve().parent.parent
+
 # The runner is run as a script from Blackbox's data folder (its sibling is beside it there) and
 # imported as a module by the plugin and its tests.
 if __package__:
@@ -55,7 +60,7 @@ if __package__:
 else:   # run with -I (isolated): its own folder is put first by hand, never PYTHONPATH or the user site
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     try:   # WHY (BB-226): inside the sandbox this folder is closed, so each hook's try to write Python's cache was one more refusal
-        (Path(__file__).resolve().parent.parent / "sandbox" / "canary").open("rb").close()
+        (INSTALLED_HOME / "sandbox" / "canary").open("rb").close()
     except PermissionError:   # only whether to keep a cache: the proof of being inside is :func:`_inside_sandbox`'s
         sys.dont_write_bytecode = True
     except OSError:
@@ -240,11 +245,6 @@ def _session(payload: dict) -> str:
     value = _first(payload, "session_id", "sessionId", "sessionID", "conversation_id", "trajectory_id", "taskId", "thread_id")
     return str(value or "")[:200]
 
-
-#: Blackbox's home at run time. WHY: this runner is a COPY installed at
-#: ``$BLACKBOX_HOME/agent-hooks/runner.py``, so its grandparent folder is that home — not the plugin
-#: source tree. Files below it are created at run time, never shipped as package data.
-INSTALLED_HOME = Path(__file__).resolve().parent.parent
 
 #: The person's confirmed Stop (``kernel.protection_stop.MARK_NAME``): while it is there nothing is judged (FIX-0617).
 STOPPED_MARK = INSTALLED_HOME / "protection-stopped.json"
