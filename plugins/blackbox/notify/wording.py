@@ -54,6 +54,15 @@ _LEVEL = {"critical": "critical", "high": "warning", "medium": "warning"}
 OUTSIDE_SANDBOX = "agent-outside-sandbox"
 #: The findings of Blackbox's own entry in an agent's settings: gone, or not to be read (``attach.entry_watch``).
 AGENT_ENTRY_IDS = ("self-protection:agent-entry-removed", "self-protection:agent-settings-unreadable")
+#: The findings about Blackbox's own hooks (``agent_hooks.launcher.unchecked``, ``agent_hooks.protect.hook_watch``), each
+#: with what it means. No agent is known to have done it, so the title is the finding's own fixed one (BB-188, BB-307).
+OWN_HOOK_IDS = {
+    "self-protection:agent-hook-no-python": "While Blackbox's hook finds no Python, what your AI agents do is not checked, in "
+                                            "Block mode too. Open Blackbox to see whether checking has resumed.",
+    "self-protection:agent-hook-changed": "Without its hook Blackbox does not see what the agent does. Open Blackbox to see "
+                                          "which agent, and whether the hook is back.",
+    "self-protection:hook-interpreter-changed": "What the hooks report is not believed until you protect the agent again on "
+                                                "Blackbox's dashboard. Do that only if you know why the program changed."}
 #: The finding that Blackbox's threat graph is not answering (``dashboard.sync_meter.lookup_alarm``, its kind).
 GRAPH_UNAVAILABLE = "threat-graph-unavailable"
 #: Whose rule protected a path (``detection``'s protected-path finding, ``fields["protected_by"]``): Blackbox's default.
@@ -184,6 +193,9 @@ def _about_the_agent(identifier: str, key: str, name: str, subject: str, project
     if identifier in AGENT_ENTRY_IDS:   # not something the agent is known to have done: Blackbox's own words, no "tried to"
         return Notice(id=key, kind="agent-entry", level="critical", title=str(row.get("title") or "")[:200],
                       body=str(row.get("advice") or "")[:400], **common)
+    if identifier in OWN_HOOK_IDS:
+        return Notice(id=key, kind="own-hook", level="warning", title=str(row.get("title") or "")[:200],
+                      body=OWN_HOOK_IDS[identifier], **common)
     if identifier == ROOT_ID:
         return Notice(id=key, kind="running-as-root", level="critical", title=f"{name} is running a program as root",
                       body=f"A program {name} started{_where(project)} is running with administrator (root) rights. "
@@ -253,7 +265,7 @@ def finding(row: Mapping[str, Any]) -> Optional[Notice]:
     detail = " — ".join(part for part in (str(row.get("title") or ""), str(row.get("evidence") or "")) if part)[:400]
     common = dict(ts=ts, category="security", agent=agent, agent_name=name, instance=instance, project=project, detail=detail)
     key = f"finding:{identifier}:{ts:.6f}:{row.get('tool_call_id') or ''}"
-    if identifier in (ROOT_ID, UNGUARDED_ID, ELEVATION_ID, OWNER_KEY_UNPLACED_ID, *AGENT_ENTRY_IDS):
+    if identifier in (ROOT_ID, UNGUARDED_ID, ELEVATION_ID, OWNER_KEY_UNPLACED_ID, *AGENT_ENTRY_IDS, *OWN_HOOK_IDS):
         return _about_the_agent(identifier, key, name, subject, project, row, common)
     if said := _by_the_sandbox(identifier, key, row, common):
         return said

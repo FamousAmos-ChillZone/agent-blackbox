@@ -116,9 +116,10 @@ def hashes(paths, retrust: bool = False) -> dict[str, str]:
 
 
 def changed() -> list[str]:
-    """The recorded interpreters whose binary no longer hashes as recorded (the hook watch reports them)."""
+    """The recorded interpreters whose binary no longer hashes as recorded (the hook watch reports them). One that is
+    gone has not changed: that no Python is left is a finding of its own (``agent_hooks.launcher.unchecked``)."""
     recorded = recorded_hashes()
-    return [path for path in interpreters() if recorded.get(path) and not matches(path, recorded)]
+    return [path for path in interpreters() if recorded.get(path) and os.path.lexists(path) and not matches(path, recorded)]
 
 
 def matches(path: str, recorded: dict[str, str]) -> bool:

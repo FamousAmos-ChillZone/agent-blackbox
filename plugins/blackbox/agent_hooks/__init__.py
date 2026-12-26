@@ -166,11 +166,16 @@ def _remember(host: Host) -> None:
 
 
 def _report_unchecked() -> list[dict[str, Any]]:
-    """A launcher that finds no Python (``launcher.unchecked``) and a changed interpreter (``hook_watch``), each a HIGH finding."""
+    """A launcher that finds no Python (``launcher.unchecked``) and a changed interpreter (``hook_watch``), each a HIGH
+    finding; then the launcher brought up to date."""
     changed = hook_watch.take_interpreter_changed_finding()
     if changed:
         audit.record_for("agent-hooks", event="agent_hook_interpreter_changed", findings=[changed], detail={"decision": "flag"})
     unchecked = hook_gap.look(lambda: bool(hooked_agents()))
+    if launcher.path().is_file():
+        # Every look, not only the sweep's: with automatic protection off an upgrade left the older launcher (BB-327). After
+        # the look above, which judges the launcher the agents have been running. It writes only a difference.
+        launcher.write()
     if unchecked:
         audit.record_for("agent-hooks", event="agent_hook_no_python", findings=[unchecked], detail={"decision": "flag"})
     return [{"kind": "agent-hooks", "restored": False, "lost": lost} for lost in
