@@ -406,6 +406,8 @@ confirmed with your system password instead.
 - **OpenClaw keeps its own plugin settings.** Attaching never creates a plugin allow-list in
   OpenClaw's config: Blackbox is added only to a list you already have. Detaching removes a list that
   is left empty.
+- **The notice about a sudo command says only what is known.** It said "Blackbox let it run" while the sandbox could still be
+  holding the command for your answer. It now says Blackbox recorded it.
 - **Notifications give the right reason.** Each refusal's notification gives that finding's own
   reason, never a neighbouring one, and Linux's Security page no longer offers macOS-only controls.
 - **Linux pairing on desktop sessions.** A browser started on GNOME or a default Linux desktop can
