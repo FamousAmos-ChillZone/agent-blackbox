@@ -5,6 +5,7 @@ Each start of OpenCode reads ``~/.aws/credentials`` and asks three local ports f
 all four, and each was a notice: about 45 in four minutes hid the real ones. Contract:
 
 - those four, by OpenCode's own program just after a start of OpenCode the launcher recorded: on record, no notice;
+- the same access once the start is over is told, not dropped as a repeat of the untold one;
 - anything else is told as before: another program, another place or port, later, no recorded start, another agent's start,
   a place the person protects;
 - every row is written by the product's writer and read by its reader.
@@ -70,6 +71,19 @@ def test_the_cloud_keys_opencode_looks_for_at_its_start_are_not_told(home):
 def test_anything_else_a_started_opencode_is_refused_is_told(what):
     _start()
     assert _told(**{"host": "127.0.0.1:11434", **what})
+
+
+def test_the_quiet_start_does_not_hide_the_same_access_after_it():
+    """The untold one counted as the first, so the same access by the same process was dropped as its repeat for a minute more."""
+    _start()
+    assert not _told(after=28, host="127.0.0.1:11434")
+    assert _told(after=35, host="127.0.0.1:11434")
+
+
+def test_repeats_within_the_start_are_still_recorded_once():
+    _start()
+    event = {"kind": refusals.SANDBOX_REFUSAL, "program": "opencode", "pid": 4243, "refused": "local-ports", "host": "127.0.0.1:11434"}
+    assert refusals.record([{**event, "ts": START + second} for second in (2, 2, 9)], files_mode.build(True), now=START + 10) == 1
 
 
 def test_another_secret_is_told(home):
