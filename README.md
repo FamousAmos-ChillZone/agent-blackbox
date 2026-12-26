@@ -988,14 +988,14 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,151 Python files, 172,728 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,152 Python files, 172,825 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 218 | 31,210 | `████████████████████` |
+| `shields/` | 219 | 31,288 | `████████████████████` |
 | `kernel/` | 155 | 20,924 | `█████████████` |
 | `detection/` | 90 | 15,649 | `██████████` |
-| `curate/` | 88 | 14,848 | `██████████` |
+| `curate/` | 88 | 14,848 | `█████████` |
 | `agent_hooks/` | 70 | 13,657 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,835 | `██████` |
@@ -1004,9 +1004,9 @@ plugins/blackbox/
 | `sdk/` | 70 | 8,561 | `█████` |
 | `sync/` | 43 | 7,541 | `█████` |
 | `setup/` | 23 | 3,229 | `██` |
-| `attach/` | 18 | 3,210 | `██` |
+| `attach/` | 18 | 3,213 | `██` |
 | `guard/` | 20 | 2,883 | `██` |
-| `audit/` | 15 | 2,566 | `██` |
+| `audit/` | 15 | 2,582 | `██` |
 | `approvals/` | 15 | 2,027 | `█` |
 | `notify/` | 12 | 1,890 | `█` |
 | `devtools/` | 4 | 933 | `█` |
@@ -1208,7 +1208,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 218 files · 31,210 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 219 files · 31,288 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1567,7 +1567,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 15 files · 2,566 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 15 files · 2,582 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -1669,7 +1669,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>attach/</code></b> · 18 files · 3,210 lines · Finds every local agent and wires protection into it.</summary>
+<summary><b><code>attach/</code></b> · 18 files · 3,213 lines · Finds every local agent and wires protection into it.</summary>
 
 | File | What it does |
 |---|---|
