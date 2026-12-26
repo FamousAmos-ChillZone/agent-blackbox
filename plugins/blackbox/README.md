@@ -624,7 +624,11 @@ tiers: verified-listed blocks (in block mode), community-listed flags.
 - **Named installs** — the packages written in the command: `npm install
   express`, `pip install requests==2.32.3`, `uv add`, `cargo add`, `gem
   install`, and the runners `npx`, `pnpm dlx`, `bunx`, `yarn dlx`, `pipx run`,
-  also inside `sh -c`. Checked before it runs.
+  also inside `sh -c`. Checked before it runs. When only certain versions of a
+  package are listed and the command names none (`npm install name`,
+  `name@latest`, `pip install 'name>=0.9'`), Blackbox can't tell which one would
+  be installed: it flags the install and names the listed versions, and **Block
+  mode does not stop it**. Name an exact version to have that one checked.
 - **Lockfiles and manifests** — an install that names no package
   (`npm install`, `npm ci`, `pnpm install`, `yarn`, `bun install`, `pip install
   -r`, `pip install .`, `uv sync`, `uv pip sync`, `poetry install`, `pipenv
@@ -648,6 +652,12 @@ tiers: verified-listed blocks (in block mode), community-listed flags.
 
 <details>
 <summary><b>Limits of the package checks</b></summary>
+
+**Block mode does not stop an install that names no version** (`npm install name`, `name@latest`, `pip install name`)
+when only certain versions of the package are listed: it is flagged. After an npm, pnpm, yarn or bun install Blackbox
+reads the project's lockfile and alerts you if a listed version landed. pip, `uvx`, `npx` and global installs
+(`npm install -g`) leave no lockfile, so nothing checks them afterwards.
+Name exact versions, or install from a lockfile, to have each version checked before it is installed.
 
 It recognises **known-bad** packages only, not new malware. The verified graph's package data is a
 July 2026 snapshot until Umanitek's feed resumes. The OSV.dev lookup runs in the background for

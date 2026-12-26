@@ -13,7 +13,8 @@ Managers: pip (any version suffix, ``pip3.12``, and ``python -m pip``), ``uv pip
 ``create-*`` package), after any global option (``npm -g install``); ``pnpm add|install|update|dlx|exec|create``,
 ``pnpx``, ``yarn add|dlx|create|up``, ``yarn global add``, ``bun add|install|i|x|update|create``, ``npx``, ``bunx``,
 ``deno add|install npm:…``, ``volta install``, ``poetry add``, ``cargo add|install``, ``go install|get``,
-``gem install``, ``brew install``. npm version spellings ``@=1.2.3`` / ``@v1.2.3`` and aliases
+``gem install``, ``brew install``. gem's and cargo's version option (``-v X``, ``--version X``) is the version of
+the packages named. npm version spellings ``@=1.2.3`` / ``@v1.2.3`` and aliases
 ``name@npm:real@1.2.3`` name the real package (pentest 2026-12-03, FIX-PENDING-b945b0). What an install that names no package installs is read from
 its manifest (:mod:`..manifests`).
 
@@ -85,16 +86,51 @@ _VALUE_OPTIONS = frozenset({
     "--proxy", "--timeout", "--retries", "--cert", "--client-cert", "--log", "--report", "--exists-action",
     "--upgrade-strategy", "--progress-bar", "--group", "--extra", "--registry", "--tag", "--cache", "--userconfig",
     "-C", "--dir", "--cwd", "--filter", "-w", "--workspace", "--otp", "--scope", "--omit", "--include",
-    "--install-strategy", "--source", "--version", "-v", "--install-dir", "--bindir", "--features", "-F",
+    "--install-strategy", "--source", "--install-dir", "--bindir", "--features", "-F",
     "--manifest-path", "--package", "--rename", "--branch", "--rev", "--git", "--path",
 })
-#: Options that take a value only for one ecosystem (``-v`` is gem's version, a flag elsewhere).
-_ECOSYSTEM_ONLY = {"-v": "rubygems", "--version": "rubygems", "-p": "pypi", "-F": "cargo", "-C": "npm"}
+#: Options that take a value only for one ecosystem.
+_ECOSYSTEM_ONLY = {"-p": "pypi", "-F": "cargo", "-C": "npm"}
 #: A PEP 508 requirement: the name, optional extras, then an optional version clause.
 _REQUIREMENT = re.compile(r"^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*+(?:\[[^\]]*\])?\s*+(?P<clause>(?:===|==|~=|!=|>=|<=|<|>|@|;).*)?$")
 _EXACT_PIN = re.compile(r"^===?\s*([A-Za-z0-9._+!-]+)\s*(?:;.*)?$")
+#: One exact version as gem and cargo write it (``1.0.4``, ``= 1.0.4``); a range is none.
+_EXACT_VERSION = re.compile(r"^=?\s*v?(\d[A-Za-z0-9._+-]*)$")
 _NOT_A_NAME = ("http://", "https://", "/", ".", "~", "git+", "file:", "@git")
 _ARCHIVE_ENDINGS = (".whl", ".tar.gz", ".tgz", ".zip", ".gem")
+
+
+def _exact(version: str) -> str:
+    """The one version *version* names, or "" for a range or nothing (what it brings can not be told)."""
+    found = _EXACT_VERSION.match(version.strip())
+    return found.group(1) if found else ""
+
+
+def _version_option(word: str, ecosystem: str) -> Optional[tuple[str, bool]]:
+    """``(the value glued to it, whether the next word is its value)`` when *word* is the option that gives the version
+    of the packages an install names, else None: gem's ``-v X``, ``-vX``, ``--version X``, cargo's ``--version X`` and
+    ``--vers X`` (gem takes that shortening too). Elsewhere ``-v`` and ``--version`` are flags."""
+    if ecosystem not in ("rubygems", "cargo"):
+        return None
+    option, glued, value = word.partition("=")
+    if len(option) >= len("--vers") and "--version".startswith(option):
+        return value, not glued
+    if ecosystem == "rubygems" and word.startswith("-v"):
+        return word[2:], word == "-v"
+    return None
+
+
+def _version_given(words: list[str], start: int, ecosystem: str) -> str:
+    """The exact version an option of the install whose words begin at *start* gives its packages, before or after
+    their names; "" when none does. The last one counts, as the managers read it."""
+    given = ""
+    for index in range(start, len(words)):
+        if words[index] in shell_words.SEPARATORS or words[index] == "--":
+            break
+        option = _version_option(words[index], ecosystem)
+        if option:
+            given = _exact(words[index + 1] if option[1] and index + 1 < len(words) else option[0])
+    return given
 
 
 def _package(token: str, ecosystem: str) -> Optional[dict[str, str]]:
@@ -111,6 +147,9 @@ def _package(token: str, ecosystem: str) -> Optional[dict[str, str]]:
         token = alias.group(1) if alias else token
     if not token or token.startswith(_NOT_A_NAME) or token.lower().endswith(_ARCHIVE_ENDINGS):
         return None
+    if ecosystem == "rubygems" and ":" in token:   # gem install name:1.2.3
+        name, _, version = token.partition(":")
+        return {"name": name, "version": _exact(version)} if _REQUIREMENT.match(name) else None
     if ecosystem in ("pypi", "rubygems"):
         found = _REQUIREMENT.match(token)
         if not found:
@@ -120,6 +159,8 @@ def _package(token: str, ecosystem: str) -> Optional[dict[str, str]]:
     at = token.rfind("@")
     if at > 0:   # a scoped npm name starts with @, so a version needs an @ after the first character
         version = token[at + 1:].lstrip("=").removeprefix("v") if ecosystem == "npm" else token[at + 1:]   # @=1.2.3, @v1.2.3
+        if ecosystem == "cargo":   # cargo add name@=1.2.3
+            version = _exact(version) or version
         return {"name": token[:at], "version": version}
     pattern = r"(?:@[A-Za-z0-9._-]+/)?[A-Za-z0-9._-]+" if ecosystem == "npm" else r"[A-Za-z0-9._+/-]+"
     return {"name": token, "version": ""} if re.fullmatch(pattern, token) else None
@@ -168,7 +209,7 @@ def parse_dependency_installs(command: str) -> list[dict[str, str]]:
             index += 1
             continue
         plain_uv_run = sub == "run" and start >= 2 and words[start - 2].rsplit("/", 1)[-1].lower() == "uv"
-        index = start
+        index, given = start, _version_given(words, start, ecosystem)
         while index < len(words) and words[index] not in shell_words.SEPARATORS:
             word = words[index]
             index += 1
@@ -178,7 +219,8 @@ def parse_dependency_installs(command: str) -> list[dict[str, str]]:
             if word.startswith("-"):
                 option, glued, value = word.partition("=")
                 if ecosystem != "pypi" or sub not in _RUNS_FIRST or option not in _WITH_OPTIONS:
-                    if word in _VALUE_OPTIONS and _ECOSYSTEM_ONLY.get(word, ecosystem) == ecosystem:
+                    version = _version_option(word, ecosystem)
+                    if version[1] if version else word in _VALUE_OPTIONS and _ECOSYSTEM_ONLY.get(word, ecosystem) == ecosystem:
                         index += 1
                     continue
                 if not glued:   # ``--with a,b``: its value is the next word
@@ -188,6 +230,7 @@ def parse_dependency_installs(command: str) -> list[dict[str, str]]:
             elif plain_uv_run:
                 break   # ``uv run s.py``: the first plain word is what it runs, never a package
             for parsed in filter(None, (_package(name, manager_ecosystem) for name in named)):
+                parsed["version"] = parsed["version"] or given
                 key = f"{ecosystem}:{parsed['name'].lower()}:{parsed['version']}"
                 if key not in seen:
                     seen.add(key)
