@@ -362,10 +362,16 @@ def _print_shield_warnings() -> None:
 
 
 def _print_attached_targets() -> None:
-    """Which local agents have Blackbox attached, by attach's own check, the one a sweep and the dashboard use."""
+    """List which local Hermes homes / OpenClaw workspaces load Blackbox, by attach's own check
+    (``attach.is_loaded``); one switched on with no plugin to load is said NOT protected (BB-215)."""
     for kind, found in (("hermes", attach.discover_hermes_homes()), ("openclaw", attach.discover_openclaw_workspaces())):
-        attached = [str(target) for target in found if attach.is_attached(kind, target)]
-        print(f"  attached ({kind}): {len(attached)}", *(f"      - {path}" for path in attached), sep="\n")
+        switched_on = [target for target in found if attach.is_attached(kind, target)]
+        loaded = [target for target in switched_on if attach.is_loaded(kind, target)]
+        print(f"  attached ({kind}): {len(loaded)}")
+        for path in loaded:
+            print(f"      - {path}")
+        for path in (path for path in switched_on if path not in loaded):
+            print(f"  !! NOT protected:  {path} (switched on, but there is no Blackbox plugin for it to load)")
 
 
 #: Coding-agent states where Blackbox's hooks are installed but do NOT run (said loudly).

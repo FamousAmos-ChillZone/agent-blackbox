@@ -1026,6 +1026,10 @@ def test_status_lists_attached_agents_with_attach_own_check(monkeypatch, tmp_pat
     (home / "config.yaml").write_text("plugins:\n  enabled:\n    - blackbox\n", encoding="utf-8")
     monkeypatch.setattr(attach, "discover_hermes_homes", lambda: [home])
     monkeypatch.setattr(attach, "discover_openclaw_workspaces", lambda: [commented, named_file, off])
+    bridge = Path(__file__).resolve().parents[2] / "integrations" / "openclaw"
+    for folder in (commented, tmp_path):   # where each config's OpenClaw keeps a plugin it installed itself
+        (folder / "extensions").mkdir()
+        (folder / "extensions" / "blackbox").symlink_to(bridge)
     cli._print_attached_targets()
     out = capsys.readouterr().out
     assert "attached (hermes): 1" in out and str(home) in out

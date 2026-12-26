@@ -236,10 +236,11 @@ hermes blackbox setup
 
 The one-line install does these two steps for you when it finds a Hermes it did not install
 (Hermes Desktop, or Hermes's own installer): Blackbox goes into that Hermes, and no second Hermes is
-installed. `BLACKBOX_USE_EXISTING_HERMES=0` keeps the standalone install. Until setup has run, the
-built-in rules (protected paths, secrets) already protect, and `blackbox status` says setup is still
-needed. Crypto wallets are protected only once you switch on Trader Shield or add their folders to
-File Shield.
+installed. `BLACKBOX_USE_EXISTING_HERMES=0` keeps the standalone install. **A catalog install does not
+include the OpenClaw plugin:** OpenClaw is not protected there, and `blackbox status` says so. Until
+setup has run, the built-in rules (protected paths, secrets) already protect, and `blackbox status`
+says setup is still needed. Crypto wallets are protected only once you switch on Trader Shield or add
+their folders to File Shield.
 
 **What the installer sets up**
 
