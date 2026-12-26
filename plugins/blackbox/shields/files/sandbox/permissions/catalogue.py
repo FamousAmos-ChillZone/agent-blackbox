@@ -46,9 +46,9 @@ THIS_MACHINE = machine_words()
 #: local port but the listed ones and a few dev-server ports too (``platform/macos/egress_profile``); the Linux limit leaves them open (BB-341).
 LOCAL_SERVICES_COST = ("while the agent's internet is limited (the default) it reaches only the ports you list, Blackbox's "
                        f"dashboard and the usual ports of dev servers ({dev_ports.words()}). A dev-server port that another program holds "
-                       "when the agent starts stays closed; a program that starts there later can be reached. Without that limit "
-                       "the agent can reach other programs listening on this Mac too. Listing a port lets agents reach whatever "
-                       "runs there" if MACOS else f"the agent can talk to anything listening on {THIS_MACHINE}")
+                       "when the agent starts stays closed; a program that starts there later can be reached, "
+                       "and a proxy there gets around the internet limit. Without that limit the agent can reach other programs "
+                       "listening on this Mac too. Listing a port lets agents reach whatever runs there" if MACOS else f"the agent can talk to anything listening on {THIS_MACHINE}")
 
 BLOCK_ASK_ALLOW = (Mode.BLOCK, Mode.ASK, Mode.ALLOW)
 BLOCK_ALLOW = (Mode.BLOCK, Mode.ALLOW)
