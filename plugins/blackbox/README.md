@@ -374,6 +374,15 @@ Read this before installing. Blackbox sends **no telemetry or usage data**.
 - **Network calls.**
   - Blackbox's own DKG node keeps a copy of the public verified threat graph
     current by syncing with DKG network peers.
+  - Installing and running that node also contacts two kinds of outside services, sharing on or off.
+    Neither is sent your prompts, commands, files or findings:
+    - **npm's registry** (`registry.npmjs.org`), when Blackbox is installed or updated, to download the
+      node's software. The node itself contacts it only if you turned the node's updates on: Blackbox
+      switches them off. npm sees your IP address.
+    - **Three public services for the Base blockchain** (`mainnet.base.org`, `base-rpc.publicnode.com`,
+      `base.drpc.org`), to check the threat graph against its record on chain. They see your IP address, which
+      public records the node asks about, and the node's own blockchain address. That address was made for the
+      node and holds no name, but it is also the reporter address on your reports if you turn sharing on.
   - **Community sharing is opt-in: off until you turn it on.** Turned on with
     `blackbox report --enable-sharing` or the dashboard toggle (either records
     your agreement to the reporter terms; nothing else does), Blackbox shares

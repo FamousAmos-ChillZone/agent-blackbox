@@ -2521,6 +2521,17 @@ wallet address, which every statement carries as the reporter, is unchanged.
 | locally authored skill names | local skills are reported by code hash only |
 | exact times | reports carry the day; digests carry the ISO week |
 
+Blackbox sends no telemetry or usage data. Its installer and its DKG node do contact outside services to do
+their work, whether sharing is on or off. None of them is sent your prompts, commands, files or findings.
+
+| Outside service | Why | What it sees |
+|---|---|---|
+| npm's registry (`registry.npmjs.org`) | the node's software is downloaded from it when Blackbox is installed or updated. The node itself contacts it only if you turned the node's updates on: Blackbox switches them off | your IP address |
+| Three public services for the Base blockchain: `mainnet.base.org`, `base-rpc.publicnode.com`, `base.drpc.org` | the node checks the threat graph against its record on chain | your IP address, which public records the node asks about, and the node's own blockchain address (also the reporter address on your reports, if you turn sharing on) |
+
+The other network calls (the graph's peers, package lookups, the optional AI reviewer) are listed in
+[What Blackbox does on your machine](plugins/blackbox/README.md#what-blackbox-does-on-your-machine).
+
 ---
 
 ## About Umanitek
