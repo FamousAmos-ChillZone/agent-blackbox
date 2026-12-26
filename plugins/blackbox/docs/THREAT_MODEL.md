@@ -39,8 +39,9 @@ against code whose behaviour is decided at run time.
   changed, moved or deleted by any agent, by any route Blackbox can see.
 - **G3. Weakening waits for the person.** Any change that lowers protection is held until the
   person confirms it with a proof an agent cannot produce. Strengthening applies at once.
-- **G4. Nothing leaves the machine without opt-in consent.** Community sharing is off by default.
-  Reports never carry prompts, commands, file contents or secrets. There is no telemetry.
+- **G4. No report leaves the machine without opt-in consent.** Community sharing is off by default.
+  Reports never carry prompts, commands, file contents or secrets. There is no telemetry. Blackbox's
+  DKG node does contact outside services to do its work: they are named under T12.
 - **G5. Fail-open.** If Blackbox itself breaks, the agent keeps working, and the trail says that a
   call passed unchecked.
 - **G6. Only verified rules may block.** Rules from the verified graph may block. Community rules
@@ -330,6 +331,19 @@ Blackbox itself sends something the person did not agree to, or a report carries
   `tests/plugins/test_blackbox_model_request_secrets.py`.
 - **Residual:** the agent's own network use is the agent's. Blackbox checks model requests and
   links but does not proxy all traffic.
+- **Residual, services Blackbox's DKG node contacts, sharing on or off.** None is sent prompts,
+  commands, files or findings, but each learns that this IP address runs a DKG node:
+  - npm's registry (`registry.npmjs.org`), every 30 minutes, for the versions of the node's software.
+    It sees the IP address. The node's auto-update is off; this check stays.
+  - Three public services for the Base blockchain (`mainnet.base.org`, `base-rpc.publicnode.com`,
+    `base.drpc.org`), to check the graph against its record on chain. They see the IP address, which
+    public records the node asks about, and the node's own blockchain address. With sharing on, that
+    address is also the reporter address on the person's reports, so such a service could tie those
+    reports to the IP address.
+
+  (checked: `tests/plugins/test_blackbox_outbound_services_named.py` holds that every blockchain
+  service the installer sets is named here. What the services see comes from reading the node's
+  release and from a network capture, not from a test.)
 
 ### T13. A malicious community report
 
