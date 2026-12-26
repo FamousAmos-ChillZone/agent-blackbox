@@ -549,6 +549,12 @@ confirmed with your system password instead.
   On Linux, a place the sandbox could not keep closed to an agent is said as exactly that.
 - **Blackbox's own hook no longer adds refusals to the record.** Run inside the sandbox, it tried to save
   Python's cache in a folder the sandbox keeps closed, and each try was recorded as a refusal.
+- **macOS: an agent reaches the dev server it started.** The internet limit, on by default, closes your Mac's own ports too,
+  so an agent could not open the page it was building or test against its own server. It now reaches the usual dev-server
+  ports: 3000 to 3010, 4200, 4321, 5173 to 5199, 8000, 8080 and 8081. One that another program holds when the agent starts
+  stays closed, and all of them do while Blackbox's system protection is not running. Known limits: a server on another port,
+  as many test tools pick at random, is reached only once you list that port; and a program that starts later on one of these
+  ports can be reached by agents already running. A proxy started there would let them around the internet limit.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
 - **SSH access can be raised to strict or maximum while an intruder is logged in as you.** When the change was made
