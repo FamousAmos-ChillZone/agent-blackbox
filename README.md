@@ -996,7 +996,7 @@ plugins/blackbox/
 | `kernel/` | 155 | 20,921 | `█████████████` |
 | `detection/` | 90 | 15,649 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 67 | 13,379 | `█████████` |
+| `agent_hooks/` | 70 | 13,657 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,835 | `██████` |
 | `ruleset/` | 49 | 9,240 | `██████` |
@@ -1006,7 +1006,7 @@ plugins/blackbox/
 | `setup/` | 23 | 3,229 | `██` |
 | `attach/` | 18 | 3,210 | `██` |
 | `guard/` | 20 | 2,883 | `██` |
-| `audit/` | 15 | 2,565 | `██` |
+| `audit/` | 15 | 2,566 | `██` |
 | `approvals/` | 15 | 2,027 | `█` |
 | `notify/` | 12 | 1,890 | `█` |
 | `devtools/` | 4 | 933 | `█` |
@@ -1566,7 +1566,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 15 files · 2,565 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 15 files · 2,566 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -1988,7 +1988,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 67 files · 13,379 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 70 files · 13,657 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2043,6 +2043,8 @@ Click a module to open its file list.
 | `protect/identity.py` | Which instance a hook event belongs to — the runner's sibling (standard |
 | `protect/judge_apart.py` | The runner's processes: an answer to a tool call that nothing in the call can keep back, and the judgement in a |
 | `protect/judge_here.py` | The hook runner's answer IN TIME: the dashboard first, then the installed plugin's own |
+| `protect/late_calls/__init__.py` | Calls the engine answered at or after the moment their hook stopped waiting: what is recorded is what became of the call |
+| `protect/late_calls/answered.py` | The answers given to the agents' tool calls, so one call reported twice is answered and recorded once |
 | `protect/own_files.py` | Hooks that are files of Blackbox's own: Copilot CLI's hooks file, Cline's per-event scripts, OpenCode's plugin. Nothing |
 | `protect/platform/linux.py` | Who listens on a loopback TCP port, on Linux: the hook runner's check that the dashboard it asks |
 | `protect/platform/macos.py` | macOS: who holds a loopback socket, and when a process started — read from the kernel (libproc, sysctl) |
@@ -2051,6 +2053,7 @@ Click a module to open its file list.
 | `protect/sandbox_errors.py` | The OS sandbox's refusals as an agent sees them, read from a tool's output |
 | `protect/sandbox_run.py` | What is known of the sandboxed run a tool's output came from, for judging its refusals OUTSIDE |
 | `protect/spool/__init__.py` | The hook spool: events a coding agent's hook could not hand to the dashboard, recorded once the |
+| `protect/spool/judged_again.py` | A spooled note's call judged again, in the mode it was decided in: what:mod:`..spool` records it with |
 | `protect/tool_shapes.py` | Tool calls that need more than a rename to become the guard's — the runner's sibling |
 | `protect/unverified/__init__.py` | Hook events no hook runner was proven to send: answered, never recorded, only counted |
 | `protect/unverified/unplaced.py` | A copy of an agent Blackbox can not place: the hook runner that sent the event is Blackbox's and an agent process ran it |

@@ -476,6 +476,11 @@ confirmed with your system password instead.
   version it could install, and a lockfile is no longer refused for a version such a rule does not list.
   Your settings count: with vulnerable packages on Block, or one rule switched off, any other rule that blocks
   still refuses the install, also when a lockfile holds more than ten listed packages.
+- **On a busy computer, an action that was refused is recorded as refused.** When Blackbox's answer came after an agent's hook
+  had stopped waiting and refused the action, the audit kept the late answer, often "allow". It now keeps what the agent was
+  told. Such an action can show up a few seconds later than others.
+  A note about an action counts only when the agent's own hook wrote it. One Blackbox can not check, such as a refusal while
+  its dashboard was not running, is kept and marked "not verified".
 - **An install is read in every spelling its manager accepts.** `gem i name`, `cargo +nightly install name`, a
   shortened npm or gem command (`npm upd`, `gem ins`), `npm link name`, and an option with a value in front
   (`pip --proxy URL install name`) were not read as installs, so a listed package went through in Block mode with no
