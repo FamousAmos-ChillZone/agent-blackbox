@@ -27,6 +27,7 @@ use serde::Serialize;
 
 use super::request::{read_head, Kind};
 use super::{address_verdict, decide, AgentRules, Refusal};
+use crate::platform::keep_from_children;
 
 /// Refusals kept for the next report (older ones are dropped, and counted).
 pub const MAX_EVENTS: usize = 500;
@@ -109,7 +110,7 @@ impl Proxy {
 
     /// A proxy for the module's tests: their own names, bounds, and destinations on loopback.
     #[cfg(test)]
-    pub(super) fn for_tests(rules: AgentRules, known_bad: KnownBad, resolve: Resolve, limits: Limits, reach_this_machine: bool) -> Arc<Proxy> {
+    pub(crate) fn for_tests(rules: AgentRules, known_bad: KnownBad, resolve: Resolve, limits: Limits, reach_this_machine: bool) -> Arc<Proxy> {
         Proxy::build(rules, known_bad, resolve, limits, reach_this_machine)
     }
 
@@ -170,12 +171,14 @@ impl Drop for Slot {
 /// Accepts on *listener* until it fails. A connection over the agent's limit, or one no thread can
 /// be started for, is refused right here — the listener never waits on a client and never panics.
 pub fn serve_on(proxy: Arc<Proxy>, listener: TcpListener) -> io::Result<()> {
+    keep_from_children(&listener);
     for client in listener.incoming() {
         let Ok(mut client) = client else {
             // a client that hung up while queued, or no descriptor left: pause, never spin
             thread::sleep(ACCEPT_PAUSE);
             continue;
         };
+        keep_from_children(&client);
         if !is_this_machine(&client) {
             continue;   // a listener held on every address (BB-047) answers no other machine: dropped unanswered
         }
@@ -256,6 +259,7 @@ fn connect(place: &Arc<Slot>, rules: &AgentRules, host: &str, port: u16) -> Resu
             continue;
         }
         let Ok(stream) = TcpStream::connect_timeout(&address, proxy.limits.connect) else { continue };
+        keep_from_children(&stream);
         if !proxy.reach_this_machine && is_this_machine(&stream) {
             refusal = Refusal::ThisMachine;
             continue;
@@ -283,6 +287,8 @@ fn since(start: Instant) -> u64 {
 /// sent) goes to the destination first.
 fn relay(client: TcpStream, upstream: TcpStream, first: Vec<u8>, limits: Limits) {
     let (Ok(client_back), Ok(upstream_back)) = (client.try_clone(), upstream.try_clone()) else { return };
+    keep_from_children(&client_back);
+    keep_from_children(&upstream_back);
     let tick = IDLE_TICK.min(limits.idle);
     for stream in [&client, &upstream] {
         let _ = stream.set_read_timeout(Some(tick));

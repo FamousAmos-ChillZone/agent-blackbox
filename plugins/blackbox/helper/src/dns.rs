@@ -17,6 +17,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 
+use crate::platform::keep_from_children;
+
 /// Where the resolver listens.
 pub const LISTEN: &str = "127.0.0.1:53";
 const UPSTREAM_TIMEOUT: Duration = Duration::from_secs(3);
@@ -224,8 +226,10 @@ pub fn serve_on(resolver: Arc<Resolver>, address: &str) -> std::io::Result<()> {
 }
 
 fn serve_bound(resolver: Arc<Resolver>, address: &str) -> std::io::Result<()> {
-    let udp = UdpSocket::bind(address)?;
+    let udp = Arc::new(UdpSocket::bind(address)?);
     let tcp = TcpListener::bind(address)?;
+    keep_from_children(&udp);
+    keep_from_children(&tcp);
     resolver.alive.store(true, std::sync::atomic::Ordering::SeqCst);
     let tcp_resolver = resolver.clone();
     thread::Builder::new().name("blackbox-netd-dns-tcp".into()).spawn(move || {
@@ -234,6 +238,7 @@ fn serve_bound(resolver: Arc<Resolver>, address: &str) -> std::io::Result<()> {
             match stream {
                 Ok(stream) => {
                     pace.ok();
+                    keep_from_children(&stream);
                     let resolver = tcp_resolver.clone();
                     let _ = thread::Builder::new().name("blackbox-netd-dns-conn".into()).spawn(move || serve_tcp(stream, &resolver));
                 }
@@ -251,12 +256,7 @@ fn serve_bound(resolver: Arc<Resolver>, address: &str) -> std::io::Result<()> {
                 continue;
             }
         };
-        let Ok(socket) = udp.try_clone() else {
-            // Out of descriptors: this query is dropped (its client retries) and the loop slows
-            // down; the resolver itself keeps serving — it used to stop here.
-            pace.wait_after(&std::io::Error::other("no descriptor for an answer"));
-            continue;
-        };
+        let socket = udp.clone();   // the one descriptor, shared: a duplicate for each query could run out, or reach a child
         pace.ok();
         let query = buffer[..size].to_vec();
         let resolver = resolver.clone();
@@ -341,6 +341,7 @@ fn forward_udp(query: &[u8], upstream: SocketAddr) -> Option<Vec<u8>> {
         (false, false) => "0.0.0.0:0",
     };
     let socket = UdpSocket::bind(local).ok()?;
+    keep_from_children(&socket);
     socket.set_read_timeout(Some(UPSTREAM_TIMEOUT)).ok()?;
     socket.send_to(query, upstream).ok()?;
     let mut buffer = [0u8; MAX_PACKET];
@@ -355,6 +356,7 @@ fn forward_udp(query: &[u8], upstream: SocketAddr) -> Option<Vec<u8>> {
 
 fn forward_tcp(query: &[u8], upstream: SocketAddr) -> Option<Vec<u8>> {
     let mut stream = TcpStream::connect_timeout(&upstream, UPSTREAM_TIMEOUT).ok()?;
+    keep_from_children(&stream);
     stream.set_read_timeout(Some(UPSTREAM_TIMEOUT)).ok()?;
     stream.write_all(&(query.len() as u16).to_be_bytes()).ok()?;
     stream.write_all(query).ok()?;

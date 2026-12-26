@@ -565,6 +565,9 @@ confirmed with your system password instead.
   started with an empty list and waited for the dashboard's next plan, so the site opened, for up to a minute on a slow machine.
   It now keeps your blocks from before the restart and loads them before it answers any name, and the page hears from it at once.
   On a busy machine it waits for its own name service to start instead of handing names back to the system meanwhile.
+- **macOS: an agent's internet no longer stops until the protection helper is restarted.** The port the helper gives each agent
+  could go dead while it still accepted connections, so installs and model calls hung. The helper's own DNS sockets could be
+  hit the same way. Neither is within reach of the programs the helper starts any more, which is what broke them.
 - **Linux: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your own
   machine. It now refuses new connections only, and the addresses you allow for SSH keep SSH. End an open session yourself if
   it is not yours.
