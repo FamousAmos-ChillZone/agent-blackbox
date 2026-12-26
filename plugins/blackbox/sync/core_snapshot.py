@@ -25,7 +25,7 @@ from ..kernel.store import StoreClient, current_store_url
 from ..kernel.dkg_client import DkgClient, DkgError
 from ..kernel.local_http import request
 from .. import community, ruleset
-from . import state
+from . import progress as node_log, state
 
 PATH = "/api/context-graph/snapshot-sync"
 POLL_SECONDS = 2.0
@@ -231,7 +231,7 @@ def _observe(job, payload, progress, args):
         if not progress.coverage:
             # Completion needs a fresh sample: not the in-flight observer's trailing page, nor an earlier positive.
             progress.cursor.clear()
-        progress.coverage = result
+            progress.coverage = node_log.checked_against_graph(progress.cfg.dkg_home, progress.cfg.context_graph_id, result)
     try:
         if _read_rules(progress, complete=bool(progress.coverage)) is not False:   # no re-read: keep the last
             progress.readiness_error = ""
@@ -246,15 +246,15 @@ def _observe(job, payload, progress, args):
                              f"{SLOW_REREAD_SECONDS:.0f} s ({progress.readiness_error or 'slow'})")
     if job["state"] != "complete":
         return None
-    result = progress.coverage
-    complete = result.get("current") is True
+    result, complete = progress.coverage, progress.coverage.get("current") is True
     if (complete and getattr(args, "require_rules", False) and getattr(args, "wait", False)
             and progress.readiness_state in {"unavailable", "pending"}):
         # Retry only local reads within the deadline: the owned job stays complete, never start another transfer.
         return None
-    progress.record("done" if complete else "partial", "snapshot-coverage-checked", result=result)   # the word every reader takes for finished
-    if complete:
-        state.note_snapshot_job()
+    progress.record("done" if complete else "partial", "snapshot-coverage-checked", result=result,
+                    error=result.get("short", ""))   # "done": the word every reader takes for finished
+    if complete or result.get("short"):
+        state.note_snapshot_job(result.get("short", ""))   # a short job backs off like a failed one
     print(f"Snapshot coverage: {result['committed']}/{result['assets']} assets; "
           f"current={complete}; usable rule sample={progress.usable if progress.usable is not None else 'unavailable'}.")
     return 0 if complete and (progress.readiness_state == "ready" or not getattr(args, "require_rules", False)) else 2

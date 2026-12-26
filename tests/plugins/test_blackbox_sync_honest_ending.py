@@ -40,6 +40,7 @@ snapshot_config = load_blackbox("kernel.snapshot_config")
 command = load_blackbox("sync.command")
 core = load_blackbox("sync.core_snapshot")
 managed_node = load_blackbox("sync.managed_node")
+meter = load_blackbox("sync.meter")
 person = load_blackbox("sync.background.person")
 ruleset = load_blackbox("ruleset")
 state = load_blackbox("sync.state")
@@ -201,12 +202,116 @@ def test_a_machine_that_already_carries_the_false_completion_recovers_after_the_
 
 def test_a_true_completion_that_a_test_build_wrote_needs_no_new_download(machine):
     """Same marker, but the sync's own record proves it by its counts: the meter's next beat settles it."""
+    _node_log_says(machine, head=ASSETS, pending=0)
     state.write("done", context_graph_id=GRAPH, phase="snapshot-coverage-checked", assets=ASSETS, committed=ASSETS)
     note = {"graph": GRAPH, "state": "loaded", "at": state.time.time() + 5, "held": ASSETS, "completed_by": "sync"}
     (machine.tmp / "bb" / first_load.NOTE_NAME).write_text(json.dumps(note), encoding="utf-8")
     assert first_load.still_loading(GRAPH)
-    state.note_completion(state.read_for_graph(GRAPH))
+    state.note_completion(state.read_for_graph(GRAPH), dkg_home=machine.cfg.dkg_home)
     assert not first_load.still_loading(GRAPH)
+
+
+def _node_log_says(machine, *, head: int, pending: int, watermark: str = "100 -> 140") -> None:
+    """The node's own newest reconcile pass, as DKG 10.1.2 logs it: *head* is the graph's size on chain."""
+    (machine.tmp / "node" / "daemon.log").write_text(
+        f'2026-12-25 21:28:40 system x [DKGAgent] VM reconcile pass timing for "{GRAPH}": source=live processed=10 pending={pending} continue=1\n'
+        f"2026-12-25 21:28:40 system x [DKGAgent] reconcile {GRAPH}: watermark {watermark} (head={head}, processed=10, reconciled=10, pending={pending})\n",
+        encoding="utf-8")
+
+
+def _job_covers(machine, assets: int) -> None:
+    """The node's job ends complete and current over *assets* assets, all committed."""
+    ask = machine.node.request
+
+    def request(method, path, body=None, timeout=15):
+        job = ask(method, path, body, timeout)
+        if job.get("state") == "complete":
+            job["result"].update(assets=assets, committed=assets)
+        return job
+    machine.node.request = request
+
+
+@pytest.mark.parametrize("watermark", ["100 -> 140", "held at 9"])   # both ways the node words a pass
+def test_an_automatic_sync_that_completes_far_short_of_the_graph_ends_no_first_download(machine, monkeypatch, watermark):
+    """BB-221: 810 of 2,815. Whatever a job's own counts say, the node's log states the graph's size on chain."""
+    _node_log_says(machine, head=ASSETS, pending=2_005, watermark=watermark)
+    monkeypatch.setattr(core, "_store_busy", lambda _cfg, _scope: "")
+    monkeypatch.setattr(core.sys, "stdin", SimpleNamespace(isatty=lambda: False))   # the dashboard's own sync
+    _job_covers(machine, 810)
+    assert _sync() != 0 and machine.node.asked == 1
+    record = state.read_for_graph(GRAPH)
+    assert record["status"] == "partial" and record["graph_complete"] is False, record
+    assert first_load.still_loading(GRAPH) and _lookup_outcome(monkeypatch) == ruleset.live.COULD_NOT_TELL
+    _job_covers(machine, ASSETS)
+    assert _next_sync_runs(machine) == 0 and machine.node.asked == 2, "the next sync did not go on with the download"
+    assert not first_load.still_loading(GRAPH)
+
+
+@pytest.mark.parametrize("graph_size, still_arriving", [(ASSETS, True), (810, False)])
+def test_a_saved_finished_record_ends_the_first_download_only_if_it_covers_the_graph(machine, monkeypatch, graph_size, still_arriving):
+    """BB-221 after the upgrade: the older build's own record says "done, 810 of 810", and the dashboard reads it back
+    on every beat. The node's log says how large the graph is."""
+    _node_log_says(machine, head=graph_size, pending=graph_size - 810)
+    (machine.tmp / "bb" / "authoritative-sync.json").write_text(json.dumps({
+        "status": "done", "context_graph_id": GRAPH, "phase": "snapshot-coverage-checked", "assets": 810, "committed": 810,
+        "started_at": 900.0, "updated_at": 1_000.0, "finished_at": 1_000.0, "pid": 1}), encoding="utf-8")
+    (machine.tmp / "bb" / first_load.NOTE_NAME).write_text(json.dumps(
+        {"graph": GRAPH, "state": "loaded", "at": 1_000.0, "held": 810, "completed_by": "sync"}), encoding="utf-8")
+    for _beat in range(3):   # no count of what the node holds yet: only the saved record can speak
+        meter.read_sync_meter(machine.cfg, node_reachable=False, verified_rules=0,
+                              counts=meter.DownloadCountReader(start=lambda work: work(), read=lambda _cfg: None))
+        assert first_load.still_loading(GRAPH) is still_arriving
+    if still_arriving:
+        assert _lookup_outcome(monkeypatch) == ruleset.live.COULD_NOT_TELL
+        assert _next_sync_runs(machine) == 0 and machine.node.asked == 1, "the download was not gone on with"
+        assert not first_load.still_loading(GRAPH)
+
+
+@pytest.mark.parametrize("log", ["", "2026-12-25 23:12:33 query q-1 [DKGAgent] Shared memory query denied for unauthorized or unconfirmed context graph\n"])
+def test_a_node_that_follows_nothing_is_subscribed_again_and_its_saved_881_of_881_is_no_completion(machine, monkeypatch, capsys, log):
+    """Live on macOS: 881 of 2,815 held, no subscription, "881 of 881" and "done". A node that follows nothing logs no
+    pass, so its log states no size to hold the saved record against: could not tell, never complete (LES-159)."""
+    (machine.tmp / "node" / "daemon.log").write_text(log, encoding="utf-8")
+    (machine.tmp / "bb" / "authoritative-sync.json").write_text(json.dumps({
+        "status": "done", "context_graph_id": GRAPH, "phase": "snapshot-coverage-checked", "assets": 881, "committed": 881,
+        "started_at": 900.0, "updated_at": 1_000.0, "finished_at": 1_000.0, "pid": 1}), encoding="utf-8")
+    (machine.tmp / "bb" / first_load.NOTE_NAME).write_text(json.dumps(
+        {"graph": GRAPH, "state": "loaded", "at": 1_000.0, "held": 881, "completed_by": "sync"}), encoding="utf-8")
+    machine.node.listed = []
+    meter.read_sync_meter(machine.cfg, node_reachable=False, verified_rules=0,
+                          counts=meter.DownloadCountReader(start=lambda work: work(), read=lambda _cfg: None))
+    assert first_load.still_loading(GRAPH), "a record nothing could check ended the first download"
+    assert "NOT live yet" in _status_lines(machine, capsys, monkeypatch)
+    assert _sync() != 0 and machine.node.log == [("subscribe", GRAPH, False)]   # the store is busy: no job yet
+    assert _next_sync_runs(machine) == 0 and machine.node.log[1:] == ["job"]
+    assert not first_load.still_loading(GRAPH) and state.read_for_graph(GRAPH)["committed"] == ASSETS
+
+
+def test_assets_published_since_the_job_read_the_graph_do_not_undo_its_completion(machine):
+    _node_log_says(machine, head=ASSETS + 20, pending=20)
+    assert _next_sync_runs(machine) == 0 and not first_load.still_loading(GRAPH)
+
+
+@pytest.mark.parametrize("ended", ["still running", "ended by a signal"])
+def test_two_syncs_at_once_end_no_first_download(machine, ended):
+    """BB-221: a second dashboard started its own sync twice beside the first one's, and was stopped each time."""
+    _node_log_says(machine, head=ASSETS, pending=2_005)
+    if ended == "still running":
+        with managed_node._managed_sync_lock() as acquired:
+            assert acquired
+            state.write("running", context_graph_id=GRAPH, phase="recovering-core-snapshot", assets=ASSETS, committed=810)
+            during = state.read_for_graph(GRAPH)
+            assert _sync() != 0
+            assert machine.node.log == [] and state.read_for_graph(GRAPH) == during, "the second sync wrote over the first's record"
+    else:
+        path = machine.tmp / "bb" / "authoritative-sync.json"
+        left = {**json.loads(path.read_text(encoding="utf-8")), "status": "running", "phase": "preparing-managed-sync", "pid": 2 ** 22 + 7}
+        path.write_text(json.dumps(left), encoding="utf-8")
+    assert _sync() != 0                                  # the first dashboard's next sync: the store is busy, no job
+    assert state.read_for_graph(GRAPH)["status"] != "done"
+    assert first_load.still_loading(GRAPH)
+    first_load.note(GRAPH, pending=2_005, held=810, node="node-a")
+    assert first_load.still_loading(GRAPH) and _lookup_outcome(machine.monkeypatch) == ruleset.live.COULD_NOT_TELL
 
 
 def core_fails(_why: str):

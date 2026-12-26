@@ -318,6 +318,7 @@ confirmed with your system password instead.
   complete, and `blackbox sync --wait --timeout` returns when its time is up.
   A computer restarted during the first download goes on with it, and one where an earlier 1.10.0 test
   build had recorded that download as complete too early checks again and finishes it.
+  A sync that covers far fewer assets than the graph has on chain no longer counts as the whole graph.
 - **OpenClaw keeps its own plugin settings.** Attaching never creates a plugin allow-list in
   OpenClaw's config: Blackbox is added only to a list you already have. Detaching removes a list that
   is left empty.

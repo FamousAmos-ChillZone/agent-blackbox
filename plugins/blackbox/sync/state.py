@@ -13,6 +13,7 @@ import psutil
 
 from ..kernel import constants
 from ..kernel.bounded_files import atomic_write, read_json_object
+from .progress import checked_against_graph, graph_size
 
 _STALE_RUNNING_SECONDS = 3_600
 
@@ -113,7 +114,7 @@ def write(status: str, **details: Unpack[SyncDetails]) -> dict[str, Any]:
     if finished is not None:
         state["finished_at"] = finished
     atomic_write(path, json.dumps(state, sort_keys=True))
-    note_completion(state)
+    note_completion(state, dkg_home=None)   # the route that writes ``done`` has just checked its own job
     return state
 
 
@@ -158,13 +159,18 @@ def settle(context_graph_id: str, *, before: dict[str, Any], exit_code: int) -> 
 CATCHUP_COMPLETE_PHASE = "complete"
 
 
-def note_completion(record: dict[str, Any]) -> None:
+def note_completion(record: dict[str, Any], *, dkg_home: Optional[str]) -> None:
     """Record a finished, complete download of *record*'s graph for the lookups' first-load rule
     (``ruleset.live.first_load.mark_completed``): a ``done`` record that PROVES it, by its counts (every asset
     committed, and at least one) or, with no counts, by being the catch-up route's own finished record. An absent
     count is could-not-tell, never complete (BB-190: builds up to 1.10.0's candidates wrote ``done`` for a sync that
     did nothing). :func:`write` calls it on every write; the sync meter on its beat, for a sync that finished before
-    completions were recorded (review of BB-PENDING-702925: "done" is positive, LES-159)."""
+    completions were recorded (review of BB-PENDING-702925: "done" is positive, LES-159).
+
+    *dkg_home*: the node's folder, for a record READ BACK: an older build may have written "810 of 810" for a graph of
+    2,815, so its count is held against the graph's size in the node's log as a new job's is (BB-221). A log that states
+    no size proves nothing either way: the download stays unfinished until the node logs one, a minute or two after it
+    follows the graph (again). None: a record being written now, whose route made that check."""
     assets, committed, finished = record.get("assets"), record.get("committed"), finished_at(record)
     if record.get("status") != "done" or not isinstance(finished, (int, float)) or not record.get("context_graph_id"):
         return
@@ -175,7 +181,13 @@ def note_completion(record: dict[str, Any]) -> None:
     if not proven:
         return
     from .. import ruleset   # lazy: the ruleset package imports nothing of sync's, and this module loads early
-    ruleset.live.first_load.mark_completed(str(record["context_graph_id"]), finished_at=float(finished),
+    graph = str(record["context_graph_id"])
+    if not ruleset.live.first_load.still_loading(graph):
+        return   # nothing to end: a settled machine's beat never reads the node's log for this
+    if dkg_home is not None and assets is not None and (
+            graph_size(dkg_home, graph) is None or checked_against_graph(dkg_home, graph, record).get("short")):
+        return
+    ruleset.live.first_load.mark_completed(graph, finished_at=float(finished),
                                            held=committed if isinstance(committed, int) else 0)
 
 
