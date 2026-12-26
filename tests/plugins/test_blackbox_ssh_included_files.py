@@ -96,6 +96,48 @@ def test_a_broad_include_never_closes_the_home_or_the_ssh_folder(home):
     assert not {str(home), str(home / ".ssh"), "/"} & set(ssh_files.included(str(home)).folders)
 
 
+def _chain(folder, count: int) -> None:
+    """*count* settings files in *folder*, each including the next: ``0`` … (the last one's is not there)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for at in range(count):
+        (folder / f"s{at}").write_text(f"Include {folder}/s{at + 1}\n", encoding="utf-8")
+
+
+def _limits(home) -> dict[str, str]:
+    """Each limit of the reader and a file only settings it did not read include."""
+    _chain(home / "chain", ssh_files.MAX_FILES + 20)
+    for at in range(ssh_files.MAX_MATCHES + 20):
+        (home / f"wide/{at:03}").mkdir(parents=True)
+        (home / f"wide/{at:03}/config").write_text(f"Include ~/wide/{at:03}/extra\n", encoding="utf-8")
+    (home / "large").mkdir()
+    (home / "large/config").write_text("#" * ssh_files.MAX_BYTES + "\nInclude ~/large/extra\n", encoding="utf-8")
+    return {"~/chain/s0": f"chain/s{ssh_files.MAX_FILES + 10}", "~/wide/*/config": f"wide/{ssh_files.MAX_MATCHES + 10:03}/extra",
+            "~/large/config": "large/extra"}
+
+
+@pytest.mark.parametrize("mode", ["audit", "block"])
+def test_past_a_limit_the_whole_folder_is_closed_in_every_layer(home, monkeypatch, mode):
+    """Red on 448654aebb: what a settings file past the limits, or too large, includes stayed open, with a line in the log."""
+    monkeypatch.setenv("BLACKBOX_MODE", mode)
+    for include, unread in _limits(home).items():
+        (home / ".ssh/config").write_text(f"Include {include}\n", encoding="utf-8")
+        assert _decision(home, "write_file", {"path": str(home / unread), "content": "x"}) == "block", include
+        folder = str(home / unread.split("/")[0])
+        assert folder in ssh_files.included(str(home)).folders
+        for system in ("darwin", "linux"):
+            assert folder in persistence_places.startup_places(str(home), (), system)[0], (include, system)
+        assert _decision(home, "write_file", {"path": str(home / "project/config"), "content": "x"}) != "block"
+
+
+def test_past_a_limit_in_the_ssh_folder_ssh_still_keeps_its_known_hosts(home):
+    _chain(home / ".ssh", ssh_files.MAX_FILES + 20)
+    (home / ".ssh/known_hosts").write_text("", encoding="utf-8")
+    (home / ".ssh/config").write_text("Include s0\n", encoding="utf-8")
+    found = ssh_files.included(str(home))
+    assert str(home / f".ssh/s{ssh_files.MAX_FILES + 10}") in found.files and str(home / ".ssh/known_hosts") not in found.files
+    assert not {str(home), str(home / ".ssh")} & set(found.folders)
+
+
 def test_an_alias_in_an_included_file_named_with_quotes_points_here(home):
     """One reader of ``Include`` for the places and for ``remote_hosts``: a quoted path was split at its space there."""
     (home / "own/team hosts").write_text("Host box\n  HostName 127.0.0.1\n", encoding="utf-8")

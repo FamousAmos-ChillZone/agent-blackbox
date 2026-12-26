@@ -13,6 +13,9 @@ Usage::
     holders("/Users/me")                   # the folders above them, which must not be swapped for another
 
 An ``Include`` of ``folder/*`` closes the folder; of any other wildcard, the files that match now and the pattern itself.
+A settings file that is not read (past the limits below, or too large) may include files nobody here knows of, most often
+beside it: the whole folder it stands in is closed. In ``~/.ssh``, where ssh keeps ``known_hosts``, that is each file there now;
+the home itself is never closed. What an unread file includes in another folder stays unknown, and is logged.
 """
 
 from __future__ import annotations
@@ -39,6 +42,10 @@ FILES = ("{home}/.orbstack/ssh/config", "{home}/.colima/ssh_config")
 PUBLIC_KEYS = "{home}/.ssh/*.pub"
 #: The most text read of one settings file, files read in all, and paths kept of one pattern (ssh itself nests 16 deep).
 MAX_BYTES, MAX_FILES, MAX_MATCHES = 1024 * 1024, 64, 200
+#: The most files of ``~/.ssh`` closed by name when a settings file there is not read.
+MAX_BESIDE = 1000
+#: The names in ``~/.ssh`` that ssh itself writes when it connects.
+_WRITTEN_BY_SSH = "known_hosts"
 
 _INCLUDE = re.compile(r"^\s*include(?:\s*=|\s)(.*)$", re.IGNORECASE)
 _WORD = re.compile(r'"([^"]*)"|(\S+)')
@@ -73,6 +80,30 @@ def include_patterns(text: str, home: str) -> list[str]:
     return found
 
 
+def _may_close(folder: str, root: str) -> bool:
+    """True when *folder* may be closed whole: it is neither ``~/.ssh`` nor a folder above it."""
+    return not (root + "/.ssh/").startswith(folder.rstrip("/") + "/")
+
+
+def _around(unread: list[str], root: str, seen: Consulted) -> tuple[list[str], list[str]]:
+    """``(folders, files)`` closed because the settings at *unread* (paths, or patterns with more matches than are kept)
+    were not read, so what they include is not known: the folder of each, down to its first wildcard."""
+    folders, files = [], []
+    for path in unread:
+        folder = os.path.dirname(path)
+        while _WILD.search(folder):
+            folder = os.path.dirname(folder)
+        if _may_close(folder, root):
+            folders.append(folder)
+        elif folder == root + "/.ssh" and not files:
+            files = [beside for beside in seen.glob(glob.escape(folder) + "/*", MAX_BESIDE)
+                     if os.path.isfile(beside) and not os.path.basename(beside).startswith(_WRITTEN_BY_SSH)]
+    if unread:
+        logger.warning("blackbox: %d ssh settings files or patterns were not read (too many, or too large); their folders are "
+                       "closed to agents, and what they include elsewhere is not", len(unread))
+    return folders, files
+
+
 def included(home: str, seen: Optional[Consulted] = None) -> SshPlaces:
     """What the settings of the person at *home* include now, followed through the included files too, and the public keys
     there now (each by name as well: one may be a link, and the file it leads to is closed with it)."""
@@ -81,33 +112,40 @@ def included(home: str, seen: Optional[Consulted] = None) -> SshPlaces:
     folders: list[str] = []
     files = seen.glob(PUBLIC_KEYS.replace("{home}", glob.escape(root)), MAX_MATCHES)
     globs: list[str] = []
+    unread: list[str] = []
+
+    def matching(pattern: str) -> list[str]:
+        found = seen.glob(pattern, MAX_MATCHES + 1)
+        unread.extend([pattern] if len(found) > MAX_MATCHES else [])
+        return found[:MAX_MATCHES]
+
     waiting, read = [SETTINGS.replace("{home}", root)], set()
-    waiting += seen.glob(glob.escape(FOLDERS[0].replace("{home}", root)) + "/*", MAX_MATCHES)
+    waiting += matching(glob.escape(FOLDERS[0].replace("{home}", root)) + "/*")
     files += waiting[1:]
     while waiting:
         path = waiting.pop(0)
         if path in read:
             continue
         if len(read) >= MAX_FILES:
-            logger.warning("blackbox: more than %d ssh settings files; what the rest include is not closed to agents", MAX_FILES)
+            unread += dict.fromkeys(left for left in (path, *waiting) if left not in read)
             break
         read.add(path)
         seen.file(path)
         text = read_small_text(path, MAX_BYTES)
         if text is None:
-            if os.path.isfile(path):
-                logger.warning("blackbox: an ssh settings file could not be read; what it includes is not closed to agents")
+            unread += [path] if os.path.isfile(path) else []
             continue
         for pattern in include_patterns(text, root):
             matches = [pattern]
             if _WILD.search(pattern):
-                matches = seen.glob(pattern, MAX_MATCHES)
+                matches = matching(pattern)
                 folder, last = os.path.split(pattern)
-                whole = last == "*" and not _WILD.search(folder) and not (root + "/.ssh/").startswith(folder.rstrip("/") + "/")
+                whole = last == "*" and not _WILD.search(folder) and _may_close(folder, root)
                 (folders if whole else globs).append(folder if whole else re.sub(r"\[[^\[\]/]*\]", "?", pattern))
             files += matches
             waiting += matches
-    return SshPlaces(*(tuple(dict.fromkeys(paths)) for paths in (folders, files, globs)))
+    beside = _around(unread, root, seen)
+    return SshPlaces(*(tuple(dict.fromkeys(paths)) for paths in (folders + beside[0], files + beside[1], globs)))
 
 
 def holders(home: str) -> list[str]:
