@@ -196,9 +196,12 @@ class Engine(FilePage):
 
     def threat_lookup(self, value: str) -> models.ThreatMatch:
         """What the threat graph says about one exact *value* (``ruleset.lookup_value``). A lookup that could not
-        tell raises :class:`LookupError` (the handler answers ``graph_unavailable``), never a clean answer."""
+        tell raises :class:`LookupError` (the handler answers ``graph_unavailable``), never a clean answer; its
+        ``ruleset.UnreadableValue`` when no check covers the value itself (``invalid_request``)."""
         from .. import ruleset
         found = ruleset.lookup_value(value)
+        if found.unreadable:
+            raise ruleset.UnreadableValue(found.reason)
         if found.outcome == "could-not-tell":
             raise LookupError(found.reason or "the threat graph could not be asked")
         return readings.threat_record(found)

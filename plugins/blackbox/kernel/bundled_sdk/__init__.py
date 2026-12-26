@@ -61,7 +61,13 @@ def connect() -> Any:
     for a program that answers on the port and can not be used (:func:`why_unusable` words it)."""
     from .. import constants   # imported when used: client() loads the SDK without reading any Hermes setting
 
-    return client().connect(home=constants.blackbox_home())
+    sdk = client()
+    bb = sdk.connect(home=constants.blackbox_home())
+    if not bb.running and bb.why_not_running == sdk.errors.NOT_CONNECTED_WHY[sdk.errors.OtherProgram]:
+        # WHY raised here: to a guarded agent the engine is just not there, but the person must hear that their
+        # dashboard's port is another program's (BB-201).
+        raise sdk.errors.EngineIdentityUnproven("another program answers on the dashboard's port")
+    return bb
 
 
 def why_unusable(error: Any) -> str:

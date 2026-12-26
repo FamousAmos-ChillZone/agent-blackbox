@@ -1627,17 +1627,22 @@ data["syncContextGraphPriorities"] = priorities
 # whatever the registry serves next. The node reads every entry but `enabled: false` as on, and
 # nothing says who wrote one. So one found on is turned off ONCE, and said; the mark records that
 # Blackbox did it. Found on again beside the mark, somebody turned it on since: their choice, kept.
+# WHY "monorepo": with `enabled: false` alone DKG 10.1.2 still asks the npm registry for a newer version
+# every 30 minutes; this source starts no check. Never "git": turned on later, it follows the DKG GitHub branch.
+NO_VERSION_CHECK_SOURCE = "monorepo"
 auto_update_mark = home / ".blackbox-auto-update-off"
 auto_update = data.get("autoUpdate")
 auto_update_settings = auto_update if isinstance(auto_update, dict) else {}
 auto_update_on = auto_update is not None and auto_update_settings.get("enabled") is not False
 if auto_update_on and auto_update_mark.exists():
+    if auto_update_settings.get("source") == NO_VERSION_CHECK_SOURCE:
+        del auto_update_settings["source"]   # ours: left in, updates would silently stay off
     print(f"The DKG node's auto-update stays on, as it was set in {cfg_path}.", file=sys.stderr)
 else:
-    data["autoUpdate"] = {**auto_update_settings, "enabled": False}
+    data["autoUpdate"] = {**auto_update_settings, "enabled": False, "source": NO_VERSION_CHECK_SOURCE}
     if auto_update_on:
         print("The DKG node's auto-update is now off: Blackbox installs one DKG release and checks it. "
-              f"To keep auto-update on, set autoUpdate.enabled to true in {cfg_path}; "
+              f"To keep auto-update on, set autoUpdate.enabled to true and remove autoUpdate.source in {cfg_path}; "
               "the installer will not turn it off again.", file=sys.stderr)
 data["chain"] = {
     "type": "evm",

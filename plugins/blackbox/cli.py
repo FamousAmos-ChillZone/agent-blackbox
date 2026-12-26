@@ -16,7 +16,7 @@ from typing import Any, Optional
 import time
 from . import attach, audit, community, ruleset, shields, sync
 from .approvals import add_terminal_parsers
-from .kernel import agent_hosts, health, system_helper
+from .kernel import agent_hosts, health, node_pause, system_helper
 from .kernel.config import load_blackbox_config, reads_graph_directly
 from .kernel.dkg_client import DkgClient, DkgError
 from .attach import add_attach_parsers
@@ -77,8 +77,7 @@ def setup_cli(parser: argparse.ArgumentParser) -> None:
     setup_llm.add_argument("--api-key", help="Use this key (other programs can see it; prefer BLACKBOX_LLM_API_KEY)")
     setup_llm.add_argument("--auto", action="store_true",
                            help="Reuse the key Hermes already has for its provider (asks on a terminal; else changes nothing)")
-    setup_llm.add_argument("--configure", action="store_true",
-                           help="Prompt for provider, API key, and model even when reusable config exists")
+    setup_llm.add_argument("--configure", action="store_true", help="Prompt for provider, API key, and model even when reusable config exists")
     setup_llm.add_argument("--disable", action="store_true", help="Turn the LLM reviewer off and exit")
     setup_llm.set_defaults(func=cmd_setup_llm)
 
@@ -86,21 +85,24 @@ def setup_cli(parser: argparse.ArgumentParser) -> None:
 def _add_attach_parsers(sub) -> None:
     add_attach_parsers(sub)
     sub.choices["attach"].set_defaults(func=_cmd_attach)
+    sub.choices["detach"].set_defaults(find_coding_agents=_coding_agents)
+
+
+def _coding_agents() -> attach.CodingAgents:
+    from . import agent_hooks   # late: only status, attach and detach read the agents
+    return attach.CodingAgents(agent_hooks.rows, lambda kind, on: agent_hooks.set_protection(kind, on, retrust=False))
 
 
 def _cmd_attach(args: argparse.Namespace) -> int:
-    """``blackbox attach`` (the installer runs it on install and upgrade), then File Shield's agent
-    sandbox default and its profiles rendered again — every agent found here picked unless the person took it out (gated off until
-    the system-level VM test passes — ``shields`` ``sandbox.defaults``)."""
-    from . import agent_hooks   # late: only status and attach read the agents; "every agent" covers them too (BB-171)
-    args.coding_agents = attach.CodingAgents(agent_hooks.rows, lambda kind, on: agent_hooks.set_protection(kind, on, retrust=False))
+    """``blackbox attach`` (the installer runs it on install and upgrade), then File Shield's agent sandbox default
+    (every agent found, unless the person took it out: ``shields`` ``sandbox.defaults``) and its profiles rendered again."""
+    args.coding_agents = _coding_agents()   # "every agent" covers them too (BB-171)
     code = attach.cmd_attach(args)
     try:
         agent_hosts.agent_installs.record(agent_hosts.HOSTS)   # the person-run moment each agent's install is recorded (BB-074)
     except OSError:
         logger.warning("blackbox attach: the agents' installs could not be recorded", exc_info=True)
-    added = shields.apply_sandbox_default()
-    if added:
+    if added := shields.apply_sandbox_default():
         print(f"  agent sandbox: {', '.join(added)} will start inside Blackbox's sandbox (turn off per agent in Settings)")
     try:
         shields.sync_sandbox()   # the profiles rendered again from the settings as they are now (BB-074 round)
@@ -111,8 +113,7 @@ def _cmd_attach(args: argparse.Namespace) -> int:
 
 
 def _cmd_dashboard(args: argparse.Namespace) -> int:
-    """Start the dashboard — first folding logs a Hermes profile kept in its own folder (before one
-    Blackbox served every profile, 2026-11-19) into the shared ones, so the page shows them."""
+    """Start the dashboard, first folding the logs a profile once kept (before 2026-11-19) into the shared ones."""
     audit.fold_profile_logs()
     return cmd_dashboard(args)
 
@@ -190,7 +191,7 @@ def _cmd_status(args: argparse.Namespace) -> int:
         print("  !! UNPROTECTED:    threat ruleset is EMPTY — detection has no rules.")
         print("                     Run 'hermes blackbox sync --wait' to load the threat graph.")
     _print_this_machine(cfg, engine)
-    _print_attached_targets()
+    attach.print_attached_targets()
     _print_coding_agents()
     return 0
 
@@ -238,7 +239,7 @@ def _print_engine() -> Any:
         print(f"  engine:            running, but it did not answer ({refused.message})")
         return None
     print(f"  engine:            running, version {health.engine_version} ({health.state})")
-    print("  protection:        STOPPED — `blackbox start` turns it back on" if stop.stopped else "  protection:        on")
+    print("  protection:        STOPPED — `blackbox start` turns it back on" if stop.stopped else "  protection:        on" + (", but checks against the threat graph are paused" if node_pause.reason() else ""))
     if waiting:
         print(f"  waiting for you:   {len(waiting)} change(s) that turn protection down — confirm with `blackbox approve`")
     return bb
@@ -284,10 +285,11 @@ def _findings_count(engine: Any) -> Optional[int]:
 def _verified_lookups_text(rs: Any) -> str:
     """DKG-lookup: where public rules are answered from, and whether the store answers."""
     scope = getattr(rs, "verified_scope", None)
+    if paused := node_pause.reason():
+        return f"PAUSED to protect the disk ({paused}): packages are not being checked against the threat graph"
     if scope is None or not scope.ready:
         return "not live yet (no verified scope — compiled rules only)"
-    state = ruleset.live.HEALTH.read()
-    where = f"live against {scope.store_url} ({len(scope.assertion_graphs)} verified assets)"
+    state, where = ruleset.live.HEALTH.read(), f"live against {scope.store_url} ({len(scope.assertion_graphs)} verified assets)"
     if not state.degraded and ruleset.live.first_load.still_loading(getattr(rs, "context_graph_id", "")):
         return f"NOT live yet — {ruleset.live.first_load.STATUS_TEXT}"   # BB-020
     if not state.degraded:   # that is the last lookup; whether the store answers NOW is asked (BB-249)
@@ -349,8 +351,7 @@ def _print_health(cfg: Any, rs: Any, client: DkgClient, reachable: bool) -> None
 
 
 def _print_shield_warnings() -> None:
-    """Each warning an engaged shield's card shows (a list that blocks nothing, a protection not applied): said here
-    too, so a terminal never reads a shield as working when its card does not."""
+    """Each warning an engaged shield's card shows, so a terminal never reads a shield as working when its card does not."""
     try:
         cards = shields.statuses()
     except Exception as exc:  # health: allow BLE001 -- status never crashes on a shield; the dashboard still shows it
@@ -359,12 +360,6 @@ def _print_shield_warnings() -> None:
     for card in (card for card in cards if card.mode.enabled):
         for row in (row for section in card.sections for row in section.rows if row.state == "warn"):
             print(f"  !! {shields.shield_name(card.shield_id)}: {row.text}" + (f" — {row.sub}" if row.sub else ""))
-
-
-def _print_attached_targets() -> None:
-    """Which local Hermes homes and OpenClaw workspaces load Blackbox (``attach.attached_lines``)."""
-    found = (("hermes", attach.discover_hermes_homes()), ("openclaw", attach.discover_openclaw_workspaces()))
-    print(*attach.attached_lines(found), sep="\n")
 
 
 #: Coding-agent states where Blackbox's hooks are installed but do NOT run (said loudly).

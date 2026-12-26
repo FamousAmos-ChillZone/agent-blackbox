@@ -14,6 +14,7 @@ from .. import attach, audit
 from . import platform
 from ..kernel import code_identity, constants, process_guard
 from ..kernel.bounded_files import atomic_write, file_lock, read_json_object
+from ..kernel.host_secrets import reviewer_key
 
 logger = logging.getLogger(__name__)
 
@@ -134,6 +135,7 @@ def serving(server: Any) -> None:
 def cmd_dashboard(args: argparse.Namespace) -> int:
     code_identity.remember()   # the code this process starts with, before anything else is imported (BB-112)
     from .. import engine   # after remember(): the engine is code this process starts with too
+    reviewer_key.move_out_of_config()
     cfg = engine.Wiring.settings_now()   # before any app exists: a fresh wiring's reading (I2)
     port = args.port or cfg.dashboard_port
     # Before the port is touched: where the system's service runs the dashboard, a start by hand goes through
@@ -310,15 +312,8 @@ def _listening_pids(port: int) -> set[int]:
     without it the port's holder went unnamed, so the login service's dashboard could never take
     the port over from the one setup started and failed "address already in use" for good.
     psutil ships with the engine and reads the listeners itself on every OS."""
-    import socket
-
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.settimeout(0.2)
-    try:
-        if sock.connect_ex(("127.0.0.1", int(port))) != 0:
-            return set()
-    finally:
-        sock.close()
+    if not _port_answers(port):
+        return set()
     return {pid for pid in _listeners(int(port)) if pid != os.getpid()}
 
 

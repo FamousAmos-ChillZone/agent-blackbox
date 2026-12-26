@@ -16,6 +16,9 @@ inode, ctime), and any difference sends the reader to Hermes's merge as before. 
 kept when either file holds a ``${…}`` reference (Hermes expands those from the READING process's
 environment, which differs between processes) or when Hermes answered its unreadable-file stand-in.
 
+The AI reviewer's key is never in it (a config an earlier version wrote can still hold one): no process that reads
+the snapshot runs the reviewer.
+
 Security: the snapshot lives in Blackbox's data folder, which an agent may not change (read-only
 inside the sandbox, a guarded place for every hook) — the same protection as the config itself.
 
@@ -96,6 +99,8 @@ def keep(key: Optional[list[int]], config_path: Path, entry: dict[str, Any]) -> 
     """Save *entry* — read through Hermes from *config_path* after :func:`signature` answered *key* —
     for the processes that read :func:`read`. Writes only when it changed, only into an existing
     Blackbox home, and never when Hermes expanded ``${…}`` in those files."""
+    if isinstance(entry.get("llm"), dict) and "api_key" in entry["llm"]:
+        entry = {**entry, "llm": {name: value for name, value in entry["llm"].items() if name != "api_key"}}
     if key is None or _written["key"] == (key, entry) or not constants.blackbox_home().is_dir():
         return
     try:

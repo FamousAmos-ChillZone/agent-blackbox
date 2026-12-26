@@ -104,7 +104,6 @@ def _version_tuple(text: str) -> tuple:
     return tuple(int(part) for part in text.split(".") if part.isdigit())
 
 
-
 def _trust(inputs: HealthInputs) -> list[HealthItem]:
     """R10b: the states about the curators and the trust layer (plan §12)."""
     items = []
@@ -156,9 +155,9 @@ def _node_and_ruleset(inputs: HealthInputs) -> list[HealthItem]:
     if inputs.store_damage and not inputs.node_reachable:   # it never starts by itself: not "starting", not Stop/Start
         items.append(HealthItem(_OPERATOR, HealthClass.ACTION, f"the threat graph's local store is damaged and will not open "
                                 f"({inputs.store_damage}): package checks against the graph are off", STORE_DAMAGED_HINT, key="store-damaged"))
-    elif inputs.node_starting and not inputs.node_reachable and not stale:   # LES-011: starting is not stale
+    elif inputs.node_starting and not inputs.node_reachable and not stale and not inputs.node_paused:   # LES-011: starting is not stale
         items.append(HealthItem(_OPERATOR, HealthClass.INFO, "the DKG node is starting", NODE_STARTING_HINT, key="node-starting"))
-    elif not inputs.node_reachable or stale:
+    elif (not inputs.node_reachable or stale) and not inputs.node_paused:   # BB-312: a pause has its own item, and refuses a sync
         why = "the DKG node is unreachable" if not inputs.node_reachable else "the local ruleset is old"
         items.append(HealthItem(_OPERATOR, HealthClass.ACTION, f"my node is stale: {why}", "run `blackbox sync --wait`; check the DKG node is running"))
     if inputs.rule_count == 0:
@@ -167,6 +166,7 @@ def _node_and_ruleset(inputs: HealthInputs) -> list[HealthItem]:
         partial = inputs.verified_lookup_store_answers   # BB-120: what then keeps assets missing is the last sync's failure
         items.append(HealthItem(_OPERATOR, HealthClass.ACTION, f"DEGRADED: verified {'checks can not clear packages' if partial else 'rules cannot be looked up'} — {inputs.verified_lookup_problem}" + (f"; last try failed: {inputs.graph_sync_problem}" if partial and inputs.graph_sync_problem else ""),
                                 "verified checks still run and flag what they match; the reason says what ends it" if partial else
+                                f"actions pass unchecked by the verified graph; {node_pause.HINT}" if inputs.node_paused else
                                 "actions pass unchecked by the verified graph; check the DKG node and its store, then run `blackbox sync --wait`"))
     if inputs.legacy_list_refused:
         items.append(HealthItem(_OPERATOR, HealthClass.SECURITY, f"legacy asset list refused: {inputs.legacy_list_refused}",

@@ -141,9 +141,10 @@ not been through the real-agent test rounds.
 - **OpenClaw** is parity-tested against the Python side; a live OpenClaw round is still to come.
 - **Codex needs your `/hooks` approval** once before Blackbox protects it.
 - **The first sync is heavy.** The first download of the verified graph takes about half an hour,
-  longer on a slow machine or network, at a lower priority than your own work. The built-in rules
-  protect meanwhile. If the computer restarts part-way, the download can take up to an hour to go on;
-  `blackbox sync` starts it sooner.
+  longer on a slow machine or network, at a lower priority than your own work. On a Linux machine with
+  4 GB of memory it takes hours: the graph's store reaches its memory limit from time to time and
+  restarts, and the download goes on by itself. The built-in rules protect meanwhile. If the computer
+  restarts part-way, the download can take up to an hour to go on; `blackbox sync` starts it sooner.
 
 How each protection is enforced and tested: [the threat model](docs/THREAT_MODEL.md).
 
@@ -250,7 +251,7 @@ their folders to File Shield.
 | Hermes and this plugin | the agent runtime; `blackbox` becomes a shortcut for `hermes blackbox` |
 | Blackbox's own DKG node | `@origintrail-official/dkg` **10.1.2**, checked against its published sha512 before it is installed, on DKG mainnet (`mainnet-base`), listening on `127.0.0.1:9320` in its own home. It never touches another DKG installation, and reading needs no funds |
 | The node's store | Blazegraph in Docker when Docker works; otherwise the DKG-managed **Oxigraph** store, which needs no Docker (at a terminal you are asked first, yes by default; `--store oxigraph` picks it directly). Either store runs on port 10080, or the next free one of 6566, 3659, 4045, 1720 and 1719 (on Windows: Blazegraph on 9999, Oxigraph on a free port from 7879). These are ports web browsers refuse to reach, so no web page can talk to the store; a store running elsewhere is reported |
-| The verified threat graph | Umanitek's curated graph, synced to your node. The first sync starts with the dashboard and runs in the background (about half an hour) |
+| The verified threat graph | Umanitek's curated graph, synced to your node. The first sync starts with the dashboard and runs in the background (about half an hour; hours on a Linux machine with 4 GB of memory) |
 | The community | your node asks to join the graph's shared reports once; the graph owner admits it. Sharing stays off |
 | Protection for your agents | the Hermes home it set up, and — at one prompt — every agent, now and later (below) |
 | The agent sandbox | every agent Blackbox finds starts inside it by default (macOS; Linux with the helper) |
@@ -374,6 +375,15 @@ Read this before installing. Blackbox sends **no telemetry or usage data**.
 - **Network calls.**
   - Blackbox's own DKG node keeps a copy of the public verified threat graph
     current by syncing with DKG network peers.
+  - Installing and running that node also contacts two kinds of outside services, sharing on or off.
+    Neither is sent your prompts, commands, files or findings:
+    - **npm's registry** (`registry.npmjs.org`), when Blackbox is installed or updated, to download the
+      node's software. The node itself contacts it only if you turned the node's updates on: Blackbox
+      switches them off. npm sees your IP address.
+    - **Three public services for the Base blockchain** (`mainnet.base.org`, `base-rpc.publicnode.com`,
+      `base.drpc.org`), to check the threat graph against its record on chain. They see your IP address, which
+      public records the node asks about, and the node's own blockchain address. That address was made for the
+      node and holds no name, but it is also the reporter address on your reports if you turn sharing on.
   - **Community sharing is opt-in: off until you turn it on.** Turned on with
     `blackbox report --enable-sharing` or the dashboard toggle (either records
     your agreement to the reporter terms; nothing else does), Blackbox shares
@@ -904,7 +914,7 @@ Every command is also `hermes blackbox …`.
 | `blackbox sync --wait` | pull the latest verified threat graph now |
 | `blackbox dashboard` | the live dashboard at http://127.0.0.1:9700 |
 | `blackbox attach <home>` / `--all` / `--auto` / `--no-auto` | protect the agents you name, every one found, every one added later / stop doing that |
-| `blackbox detach` | remove Blackbox from every local agent (`--dry-run` first) |
+| `blackbox detach` | switch Blackbox off in every Hermes home and OpenClaw workspace, after asking (`--dry-run`, `--yes`); coding agents keep their hooks, and `blackbox attach` undoes it |
 | `blackbox approve` | confirm a held change from your own terminal (sudo asks for your password) |
 | `blackbox notifications status` / `test` / `setup` | what shows Blackbox's notifications, send a test, install its own notifier |
 | `blackbox uninstall` | remove Blackbox (`--dry-run`, `--purge`, `--keep-logs`, `--remove-host`, `--yes`) |
@@ -1063,7 +1073,9 @@ plugins:
 prompt injection from a model you choose (OpenAI or Anthropic), reusing a key
 Hermes already has for that provider when you agree, or one you paste. It is
 off by default, only flags, and its verdicts never leave the machine.
-`blackbox setup-llm --disable` turns it off.
+A key you paste is kept in its own file in Blackbox's home, which agents may not
+read (`llm_reviewer_key.txt`; delete the file to remove the key).
+`blackbox setup-llm --disable` turns it off and keeps the key.
 
 ## Files it keeps
 
@@ -1131,7 +1143,7 @@ blackbox sync --wait
 <summary><b>"DEGRADED: verified rules cannot be looked up", or the first sync is slow</b></summary>
 
 Right after an install the node's store is still starting and the first sync is still running
-(about half an hour, longer on a slow machine). Meanwhile the built-in rules protect and verified
+(about half an hour, longer on a slow machine, hours on a Linux machine with 4 GB of memory). Meanwhile the built-in rules protect and verified
 lookups wait. Follow the progress on the dashboard's Threat graph panel. After a restart part-way the
 download can take up to an hour to go on; `blackbox sync` starts it sooner. If it does not finish, run
 `blackbox sync --wait --timeout 180` and include the peer ID and the DKG log it shows when you
