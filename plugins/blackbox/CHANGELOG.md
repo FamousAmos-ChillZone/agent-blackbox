@@ -547,6 +547,8 @@ confirmed with your system password instead.
 - **Stopping and starting protection is written down.** `blackbox stop` and `blackbox start`, and the same from the
   dashboard or an app, now add an entry to the protection log and tell you with a notification: when, and that a
   person confirmed the stop. Before, nothing showed later that Blackbox had been off.
+- **`blackbox detach` is written down.** The protection log gets an entry for each agent it switches off, and says
+  whether you were asked or `--yes` answered.
 - **Switching between Audit and Block is written down.** The protection log now gets an entry when the mode is
   switched from the dashboard, Hermes Desktop or an app: the new mode, whether a person confirmed it, and where it
   came from. A mode changed by editing the config file by hand or by the installer is not in it.
