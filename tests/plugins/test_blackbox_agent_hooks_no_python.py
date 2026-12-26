@@ -16,7 +16,9 @@ import functools
 import os
 import subprocess
 import sys
+import tempfile
 import time
+from pathlib import Path
 
 import pytest
 
@@ -32,10 +34,21 @@ REAL_PYTHON = sys.executable
 
 
 @pytest.fixture
-def no_python_left(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes-home"))
-    monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "blackbox-home"))
+def place(request, tmp_path):
+    """Where the homes are: the test's own folder, or on Linux one under the folder the test names.
+    WHY: the Linux launcher gives the agent a /tmp of its own, so a Blackbox home below /tmp is not there for it."""
+    if not hasattr(request, "param") or not sys.platform.startswith("linux"):
+        yield tmp_path
+        return
+    with tempfile.TemporaryDirectory(prefix="bb-live-", dir=request.param) as folder:
+        yield Path(os.path.realpath(folder))
+
+
+@pytest.fixture
+def no_python_left(place, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(place / "home"))
+    monkeypatch.setenv("HERMES_HOME", str(place / "hermes-home"))
+    monkeypatch.setenv("BLACKBOX_HOME", str(place / "blackbox-home"))
     monkeypatch.setattr(judge_python, "judgement_pythons", list)
     monkeypatch.setattr(sys, "executable", str(tmp_path / "replaced-engine" / "bin" / "python3"))   # gone
     recorded = []
@@ -95,9 +108,9 @@ def test_the_finding_says_how_to_put_a_python_back_while_none_is_there(no_python
 # -- BB-307: inside the sandbox, with the mark gone, and in the status ------------------------------------------------
 
 @pytest.fixture
-def hooked(no_python_left, tmp_path):
+def hooked(no_python_left, place):
     """Claude Code, with Blackbox's hooks, on a machine where the launcher finds no Python."""
-    (tmp_path / "home" / ".claude").mkdir(parents=True)
+    (place / "home" / ".claude").mkdir(parents=True)
     assert agent_hooks.set_protection("claude-code", True)["ok"]
     return no_python_left
 
@@ -138,15 +151,18 @@ def _inside_linux(launcher: str, monkeypatch) -> list[str]:
 
 
 @pytest.mark.skipif(sys.platform not in ("darwin", "linux"), reason="no agent sandbox on this system")
+@pytest.mark.parametrize("place", ["/var/tmp"], indirect=True)
 def test_the_mark_is_left_from_inside_a_real_agent_sandbox(hooked, monkeypatch):
     launcher = str(agent_hooks.launcher.write())
     inside = _inside_macos(launcher) if sys.platform == "darwin" else _inside_linux(launcher, monkeypatch)
     run = functools.partial(subprocess.run, capture_output=True, text=True, timeout=60, check=False, cwd=os.environ["HOME"])
     own = os.path.join(os.path.dirname(launcher), "probe")
-    refused = run([*inside[:-1], "/bin/sh", "-c", f"echo x > '{own}'"])
-    assert refused.returncode != 0 and not os.path.exists(own)    # the sandbox is really on: Blackbox's folder is closed
+    refused = run([*inside[:-1], "/bin/sh", "-c", f"echo started; echo x > '{own}'"])
+    assert refused.stdout == "started\n", refused.stderr          # it ran inside, and was refused there:
+    assert refused.returncode != 0 and not os.path.exists(own)    # the sandbox is really on, Blackbox's folder is closed
+    sandbox_says = run([*inside[:-1], "/bin/sh", "-c", ":"]).stderr   # e.g. that no system protection helper is there
     done = run([*inside, "runner.py", "claude-code", "pre_tool"])
-    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")   # fail-open, and quietly
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", sandbox_says)   # fail-open; the hook adds nothing
     assert _mark().read_text(encoding="utf-8").strip().endswith("Z")
     agent_hooks.keep_hooks()
     assert "let the agent go on" in _evidence(hooked)
