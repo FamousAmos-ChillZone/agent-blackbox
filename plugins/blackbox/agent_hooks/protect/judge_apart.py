@@ -382,7 +382,8 @@ def _main() -> None:
         return
     body = json.loads(sys.stdin.buffer.read().decode("utf-8", "surrogatepass"))
     try:
-        answer, judged = events.judge(body)
+        # judge_here, so the checks know nobody can be asked from here (an older plugin has only judge)
+        answer, judged = getattr(events, "judge_here", events.judge)(body)
     except Exception as broken:   # health: allow BLE001 -- it raises only when a plain call fails too (events.judge)
         _send(out, json.dumps({"answer": {}, "broken": type(broken).__name__}).encode() + b"\n")
         return

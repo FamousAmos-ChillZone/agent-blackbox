@@ -225,6 +225,9 @@ confirmed with your system password instead.
   also closed the folder with Blackbox's own `npm`, `pip`, `ps`, `open`, `osascript` and `sudo`, so each was refused.
 - **macOS: Blackbox's own checks of an agent's actions run with "Files in your home folder" blocked.** That setting closed
   files those checks need. You are now also asked when an agent needs a tool's sign-in, such as `~/.netrc`.
+- **An agent's check that runs while the dashboard is down keeps your mode, and says what to do.** With a `${...}` in
+  Hermes' `config.yaml` it could take Block for Audit where the agent's sandbox closes that file. A refused install told
+  the agent to wait for your answer, though nobody could ask you; it now says to try again once Blackbox answers.
 - **The activity log keeps no tool output.** For Hermes and OpenClaw it kept what each tool printed or read, file
   contents included, cut at 2,000 characters. It now keeps only how the call ended, its exit code and how long the
   output was, as for the other agents. Entries written before this update keep their text until the log drops them.

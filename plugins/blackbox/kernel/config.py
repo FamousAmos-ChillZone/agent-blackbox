@@ -284,7 +284,7 @@ def load_blackbox_config(*, entry: dict[str, Any] | None = None) -> BlackboxConf
     """Resolve the saved or proposed entry with the same environment precedence (in a hook call, its one read)."""
     entry = shield_entry() if entry is None else entry   # G4.2: a slow call's mid-call refreshes re-read the file
     _note_retired_community_settings(entry)
-    mode = schema.choice(schema.Mode, _env_or(entry, env="BLACKBOX_MODE", key="mode", default="")) or schema.Mode.AUDIT.value
+    mode = schema.choice(schema.Mode, _env_or(entry, env="BLACKBOX_MODE", key="mode", default="")) or saved_entry.mode_when_unset(entry)
     block_severity = schema.severity(_env_or(entry, env="BLACKBOX_BLOCK_SEVERITY", key="block_severity", default="")) or "critical"
     report_min_severity = schema.severity(_env_or(entry, env="BLACKBOX_REPORT_MIN_SEVERITY", key="report_min_severity",
                                                   default="")) or "high"

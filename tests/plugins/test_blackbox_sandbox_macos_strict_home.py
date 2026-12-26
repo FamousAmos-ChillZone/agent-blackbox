@@ -245,6 +245,15 @@ def test_a_config_with_a_reference_keeps_the_saved_mode_under_strict_home(hook, 
 
 
 @REAL
+def test_an_install_the_hook_refuses_alone_never_promises_the_persons_answer(hook, home):
+    """The installed hook's judging process did not say it judged alone: the agent was told to wait for an answer nobody was asked for."""
+    (home / ".hermes/blackbox").mkdir(parents=True, exist_ok=True)
+    (home / ".hermes/blackbox/ruleset.json").write_text("{}", encoding="utf-8")   # there, and closed to agents
+    done = hook("pre_tool", "allow", hook_event_name="PreToolUse", tool_input={"command": "npm install left-pad"})
+    assert '"deny"' in done.stdout and "run it again once Blackbox answers" in done.stdout and "asked the person" not in done.stdout, done.stdout
+
+
+@REAL
 def test_a_refused_sign_in_asks_the_person_under_strict_home(agent, hook, home, monkeypatch):
     """BB-346: the question comes from the hook, which reads the refusal in the tool's output and tells the dashboard."""
     (home / ".netrc").write_text("canary", encoding="utf-8")
