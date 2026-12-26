@@ -984,26 +984,26 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,144 Python files, 171,440 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,145 Python files, 171,752 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 217 | 30,946 | `████████████████████` |
-| `kernel/` | 154 | 20,620 | `█████████████` |
-| `detection/` | 90 | 15,631 | `██████████` |
+| `kernel/` | 155 | 20,813 | `█████████████` |
+| `detection/` | 90 | 15,649 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 67 | 13,296 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
-| `engine/` | 66 | 9,822 | `██████` |
+| `engine/` | 66 | 9,823 | `██████` |
 | `ruleset/` | 49 | 9,239 | `██████` |
-| `dashboard/` | 70 | 8,669 | `██████` |
+| `dashboard/` | 70 | 8,670 | `██████` |
 | `sdk/` | 70 | 8,557 | `██████` |
 | `sync/` | 43 | 7,541 | `█████` |
 | `setup/` | 23 | 3,229 | `██` |
 | `attach/` | 17 | 3,110 | `██` |
 | `guard/` | 20 | 2,883 | `██` |
-| `audit/` | 15 | 2,516 | `██` |
-| `approvals/` | 15 | 2,000 | `█` |
+| `audit/` | 15 | 2,540 | `██` |
+| `approvals/` | 15 | 2,027 | `█` |
 | `notify/` | 12 | 1,890 | `█` |
 | `devtools/` | 4 | 933 | `█` |
 | `desktop/` | 4 | 922 | `█` |
@@ -1049,7 +1049,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 90 files · 15,631 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 90 files · 15,649 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1818,7 +1818,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 154 files · 20,620 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 155 files · 20,813 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
