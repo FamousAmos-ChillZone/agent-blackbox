@@ -525,12 +525,17 @@ blackbox_helper() {
 #     they filled its sync slots, re-read up to 1.4 million rows into memory and timed out, while the verified
 #     download waited with nothing running: about 120 of 2,815 assets an hour (4 GB, 2026-12-25). Holding shared
 #     memory back is no way out: after a restart the node itself starts a catch-up that includes it.
+#   DKG_STORE_QUEUE_WAIT_TIMEOUT_MS - how long a request waits for its turn at the store before the node refuses it.
+#     Also read ONLY from the environment (default 10 s). On a busy 4 GB machine a turn takes longer: one refused
+#     request fails the whole download pass, and pass after pass failed for up to half an hour (BB-214, 2026-12-26).
+#     The hook's lookup does not wait here: it asks the store directly, not through the node's queue.
 blackbox_dkg_memory_cap_lines() {
     local malloc_arenas=2
     [ -n "${BLACKBOX_DKG_MEMORY_MAX_MB:-}" ] || return 0
     printf 'MemoryMax=%sM\nOOMPolicy=continue\nEnvironment=MALLOC_ARENA_MAX=%s\n' \
         "$BLACKBOX_DKG_MEMORY_MAX_MB" "$malloc_arenas"
     printf 'Environment=DKG_CATCHUP_MAX_CONCURRENT_PEERS=%s\n' "${BLACKBOX_DKG_CATCHUP_MAX_CONCURRENT_PEERS:-1}"
+    printf 'Environment=DKG_STORE_QUEUE_WAIT_TIMEOUT_MS=%s\n' "${BLACKBOX_DKG_STORE_QUEUE_WAIT_TIMEOUT_MS:-300000}"
 }
 
 blackbox_store_port_tool() {

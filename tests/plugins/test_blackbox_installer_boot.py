@@ -500,7 +500,8 @@ def test_a_4_gb_machine_without_swap_gets_a_hard_cap_and_nothing_that_stalls_the
     ran = subprocess.run(["bash", "-c", program], env=env, capture_output=True, text=True, timeout=60, check=False)
     assert ran.returncode == 0, ran.stderr
     assert ran.stdout.splitlines() == ["MemoryMax=2532M", "OOMPolicy=continue", "Environment=MALLOC_ARENA_MAX=2",
-                                       "Environment=DKG_CATCHUP_MAX_CONCURRENT_PEERS=1"], ran.stderr
+                                       "Environment=DKG_CATCHUP_MAX_CONCURRENT_PEERS=1",
+                                       "Environment=DKG_STORE_QUEUE_WAIT_TIMEOUT_MS=300000"], ran.stderr
 
 
 def test_a_capped_unit_reads_shared_memory_from_as_few_peers_as_the_installers_own_node(tmp_path):
@@ -512,8 +513,19 @@ def test_a_capped_unit_reads_shared_memory_from_as_few_peers_as_the_installers_o
     assert "Environment=DKG_CATCHUP_MAX_CONCURRENT_PEERS=1" in lines[lines.index("[Service]"):lines.index("[Install]")]
 
 
+def test_a_capped_unit_waits_for_the_store_as_long_as_the_installers_own_node(tmp_path):
+    """BB-214 (live, 4 GB): the wait reached only the node the installer runs; the service gave up after DKG's
+    default of 10 seconds, so whole download passes failed and the download paused for up to half an hour."""
+    chosen = re.search(r'^BLACKBOX_DKG_STORE_QUEUE_WAIT_TIMEOUT_MS="(\d+)"$', _src(), re.MULTILINE)
+    _register_boot_service(tmp_path, "Linux", extra=("BLACKBOX_DKG_MEMORY_MAX_MB=2532", chosen[0], _top_level_function("blackbox_dkg_memory_cap_lines")))
+    lines = _unit_lines(tmp_path)
+    service = lines[lines.index("[Service]"):lines.index("[Install]")]
+    assert f"Environment=DKG_STORE_QUEUE_WAIT_TIMEOUT_MS={chosen[1]}" in service
+
+
 def test_without_a_cap_the_node_unit_has_no_memory_lines(tmp_path):
     _register_boot_service(tmp_path, "Linux", extra=(_top_level_function("blackbox_dkg_memory_cap_lines"),))
     assert not [line for line in _unit_lines(tmp_path)
-                if line.startswith(("MemoryHigh=", "MemoryMax=", "OOMPolicy=", "Environment=MALLOC_ARENA_MAX=", "Environment=DKG_CATCHUP_"))]
+                if line.startswith(("MemoryHigh=", "MemoryMax=", "OOMPolicy=", "Environment=MALLOC_ARENA_MAX=", "Environment=DKG_CATCHUP_",
+                                    "Environment=DKG_STORE_QUEUE_WAIT_"))]
 
