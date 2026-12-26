@@ -89,9 +89,10 @@ or "hooks only", and which ways of starting an agent are covered:
 | How the agent is started | Inside the sandbox? |
 |---|---|
 | a terminal window (interactive zsh or bash) | yes |
-| zsh without a terminal (`zsh -c`, a zsh script, an SSH command, cron with zsh) | yes |
+| zsh without a terminal (`zsh -c`, a zsh script, an SSH command) | yes |
 | a program started from one of those (an IDE's terminal, a script run from a terminal) | yes |
 | `/bin/sh` or bash scripts started outside a terminal, launchd jobs, apps that start an agent with their own PATH, a full path to the agent's program | no: hooks only |
+| cron with zsh | do not rely on it: on Linux the agent starts in the sandbox but has no network, so it can not reach its model. Start it from a login session |
 
 Cursor and Windsurf can be opened inside the sandbox from File Shield's page ("Open protected"; quit
 the editor first).
