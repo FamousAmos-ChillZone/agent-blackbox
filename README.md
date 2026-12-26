@@ -1082,12 +1082,18 @@ Click a module to open its file list.
 | `detectors.py` | Pure, testable matcher over a:class:`~plugins.blackbox.ruleset.Ruleset` |
 | `elevation.py` | An AI agent ASKING for root: ``sudo`` and every other way a tool call reaches for more than |
 | `env_code/__init__.py` | Program code that opens its own ``.env`` and does nothing else with it, told from everything that only looks like it |
+| `env_code/mention.py` | A person's own prompt that names ``.env`` and asks for something else, told from one that asks for the file |
 | `finding.py` | The detection result type, shared by every detector |
 | `hidden_commands.py` | The commands a command line runs that its own words do not show — read so every check sees them |
 | `hook_switches/__init__.py` | An agent may not switch off an agent's hooks — its own or another's, user-level or in any |
 | `hook_switches/launches.py` | An agent started with its hooks off: by a run setting, or under a home that holds no Blackbox hook |
 | `injection_detection.py` | Prompt-injection detection: graph patterns, built-in heuristics, and the |
 | `ioc_detection.py` | Indicator-of-compromise detection: known-bad domains, URLs, IPs, hashes |
+| `key_names/__init__.py` | The bare NAME of a cloud credential variable (``AWS_ACCESS_KEY_ID``), told from its value and from words that go after it |
+| `key_names/code.py` | Program code in a file that reads a credential variable and only stores the value, checks that it is there or gives it to a |
+| `key_names/command.py` | Does a tool call only NAME a cloud credential variable, reading and sending no value? |
+| `key_names/options.py` | The options of the programs a command may name a credential variable with, each known to show no more than its row says |
+| `key_names/values.py` | The names of the variables that hold cloud and service credentials, and whether a value stands beside one |
 | `manifests/__init__.py` | Dependency files: what an install installs when its command names no package |
 | `manifests/cargo_gem.py` | Rust's Cargo.lock and Ruby's Gemfile.lock |
 | `manifests/checks.py` | The three dependency-file checks the guard runs — the package's Facade |

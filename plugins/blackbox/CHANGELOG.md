@@ -222,6 +222,13 @@ confirmed with your system password instead.
   upgrade that brought the graph up to date, the system protection helper could wait minutes for its next
   instructions: a remote lock, a blocked address or SSH lockdown was accepted by the page and not in force until
   later. The helper now gets them at its next check, whatever the graph is doing.
+- **Naming a credential variable is no longer a critical finding.** A prompt or a README that mentions `AWS_ACCESS_KEY_ID`,
+  `GITHUB_TOKEN` or `OPENAI_API_KEY`, a search for the name or `unset` was flagged, and refused in Block mode. A name with no
+  value beside it is let through now, and so is a file's code that only stores the value, checks that it is there or gives it
+  to a known client (`OpenAI(api_key=os.environ["OPENAI_API_KEY"])`). A value, code or a command that shows or sends one, and
+  a text that asks for it are still found.
+- **A prompt that only says an app loads `.env` is no longer refused.** "It loads .env. Tell me what it printed." was a critical
+  finding, because `printed` holds the word print. A prompt that asks to read, show or send the file is still found.
 - **`blackbox attach --no-auto` asks you first.** It stopped protecting the agents you add later at once. It now
   waits for your confirmation, as the same switch in the dashboard does, and both are written on the protection log.
 - **macOS: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your
