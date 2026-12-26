@@ -195,6 +195,8 @@ def remote() -> models.RemoteAccess:
         watching=bool(view.get("watching")), lock=bool(view.get("lock")), lock_active=bool(view.get("lock_active")),
         brute_force=_brute_force(view.get("brute_force")),
         auto_block=models.AutoBlock(in_force=bool(auto.get("in_force")), because=str(auto.get("because") or "")),
+        listed_kinds=tuple(str(kind) for kind in json_list(view.get("listed_kinds"))),
+        endable_kinds=tuple(str(kind) for kind in json_list(view.get("endable_kinds"))),
         blocked=_blocked(view.get("blocked")),
         failed_logins=json_rows(lambda row: models.FailedLogin(ip=str(row.get("ip") or ""), count=whole(row.get("count")),
                                                users=tuple(str(user) for user in json_list(row.get("users"))),
@@ -350,7 +352,7 @@ def remote_settings(change: models.RemoteSettingsChange) -> Outcome:
 
 def end_session(change: models.SessionEnd) -> Outcome:
     """Ask the system protection helper to end a live remote session (it only protects more: applies at once; a
-    session that already ended is the shield's own 404)."""
+    session that already ended is the shield's own 404, and a kind the helper cannot end here its 409)."""
     return _write("shields.network.end_session", {"session_id": change.session_id},
                   lambda answer: models.SessionEndRequested(requested=bool(json_map(answer).get("requested")),
                                                             session_id=str(json_map(answer).get("session_id") or "")))

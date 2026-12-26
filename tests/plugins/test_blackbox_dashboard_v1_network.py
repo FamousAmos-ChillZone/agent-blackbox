@@ -77,7 +77,8 @@ def test_the_reads_keep_what_the_page_shows_and_nothing_else(v1):
                       "auto_block": {"in_force": True, "because": ""},
                       "blocked": [{"ip": "203.0.113.9", "reason": "failed logins", "until": 0.0}],
                       "failed_logins": [{"ip": "203.0.113.9", "count": 6, "users": ["root"], "last": 4.0}],
-                      "sessions": [], "recent": [], "failed_timeline": [], "services": [], "apps": [], "tunnels": []}
+                      "sessions": [], "recent": [], "failed_timeline": [], "services": [], "apps": [], "tunnels": [],
+                      "listed_kinds": REMOTE["listed_kinds"], "endable_kinds": REMOTE["endable_kinds"]}
 
 
 def test_the_ssh_view_is_whole_but_carries_no_key_text(v1):

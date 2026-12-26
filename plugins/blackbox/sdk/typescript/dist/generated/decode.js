@@ -1971,6 +1971,8 @@ const REMOTEACCESS_FIELDS = [
     ["services", () => [], decodeRemoteService],
     ["apps", () => [], decodeRemoteTool],
     ["tunnels", () => [], decodeRemoteTool],
+    ["listed_kinds", () => []],
+    ["endable_kinds", () => []],
 ];
 export function decodeRemoteAccess(body) {
     return decodeWith(body, "RemoteAccess", REMOTEACCESS_FIELDS);

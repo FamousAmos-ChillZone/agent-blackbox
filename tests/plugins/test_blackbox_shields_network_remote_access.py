@@ -23,6 +23,7 @@ from plugins.blackbox.shields.network import mode as network_mode
 from plugins.blackbox.shields.shield_api import ShieldApiError
 from plugins.blackbox.shields.network import api
 from plugins.blackbox.shields.network.monitor import remote_access
+from plugins.blackbox.shields.network.monitor.platform import linux, macos, unsupported
 from plugins.blackbox.shields.network.monitor.remote_access import catalog, names, records
 from plugins.blackbox.shields.network.protect import enforcement, enforcer_status, remote_lock
 from plugins.blackbox.shields.network.respond import sessions
@@ -218,7 +219,34 @@ def test_the_remote_part_is_all_off_while_the_shield_is_off_and_the_lock_undoes(
 # ------------------------------------------------------------------ ending a session
 
 
-def test_only_a_live_session_with_its_own_process_can_be_ended_once():
+@pytest.fixture
+def ends_sessions(monkeypatch):
+    """A system whose helper ends sessions (macOS), whichever one runs the test."""
+    monkeypatch.setattr(remote_lock, "ENDABLE", macos.ENDABLE_SESSIONS)
+
+
+def test_where_the_helper_ends_no_session_the_request_is_refused_not_answered_as_done(monkeypatch):
+    """BB-237: on Linux the request was queued and answered as applied while the session went on."""
+    monkeypatch.setattr(remote_lock, "ENDABLE", linux.ENDABLE_SESSIONS)
+    with pytest.raises(ShieldApiError) as refused:
+        remote_lock.request_end(SESSION, now=NOW)
+    assert refused.value.status == 409 and "block its address" in str(refused.value).lower()
+    assert remote_lock.plan_part(True, NOW)["end"] == []
+
+
+def test_the_remote_read_says_which_sessions_this_system_lists_and_ends(monkeypatch):
+    monkeypatch.setattr(remote_lock, "ENDABLE", linux.ENDABLE_SESSIONS)
+    monkeypatch.setattr(remote_access, "LISTED", linux.LISTED_SESSIONS)
+    view = api.remote(None, {})
+    assert (view["listed_kinds"], view["endable_kinds"]) == (["ssh"], [])
+
+
+def test_every_kind_a_system_names_is_one_the_report_knows():
+    for system in (macos, linux, unsupported):
+        assert set(system.ENDABLE_SESSIONS) <= set(system.LISTED_SESSIONS) <= set(records.HOWS)
+
+
+def test_only_a_live_session_with_its_own_process_can_be_ended_once(ends_sessions):
     with pytest.raises(ShieldApiError) as gone:
         sessions.end_session({"session_id": SESSION["id"]})
     assert gone.value.status == 404
@@ -233,7 +261,7 @@ def test_only_a_live_session_with_its_own_process_can_be_ended_once():
     assert remote_lock.plan_part(True, NOW + remote_lock.END_EXPIRES_SECONDS + 1)["end"] == [], "a request expires"
 
 
-def test_a_session_named_after_launchd_is_refused_before_it_is_queued():
+def test_a_session_named_after_launchd_is_refused_before_it_is_queued(ends_sessions):
     """E2E B5 (bb-e2e-1121): an SSH session attributed to launchd (pid 1) answered "requested", and
     the helper — which never ends pid 1 — silently refused. It is refused in the window now."""
     for pid in (0, 1):

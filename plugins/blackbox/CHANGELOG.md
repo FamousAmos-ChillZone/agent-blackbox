@@ -220,6 +220,16 @@ confirmed with your system password instead.
 
 - **`blackbox attach --no-auto` asks you first.** It stopped protecting the agents you add later at once. It now
   waits for your confirmation, as the same switch in the dashboard does, and both are written on the protection log.
+- **macOS: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your
+  own Mac. It now refuses new connections only, and the addresses you allow for SSH keep SSH. If an open session
+  is not yours, stop it from Network Shield's page. Tailscale's own SSH server is not covered: its sessions may not be
+  listed, and neither the lock nor a blocked address may stop them. Turn it off in Tailscale.
+- **Network Shield's page lists every open remote session, with a button to stop it.** It showed SSH sessions only, and
+  none could be ended there. A session with no process of its own, such as file sharing, is stopped by blocking its
+  address for 24 hours. A change that is refused now stays on the page with its reason.
+- **Linux: Blackbox no longer says it ended a remote session when it did not.** Ending one is not built for Linux yet: the
+  request was accepted and nothing happened. It is now refused with the reason, and the page offers "Block this address
+  for 24 hours" instead. The page also says that only SSH sessions are listed on Linux.
 - **macOS: a connection to an address the Threat Firewall blocks fails at once.** It was blocked, but the program waited
   until its own time limit ran out. The same goes for an address you cut, and for a connection already open to one.
 - **macOS: agents work in Block mode with "System services Blackbox has not listed" blocked.** Blackbox took such an
