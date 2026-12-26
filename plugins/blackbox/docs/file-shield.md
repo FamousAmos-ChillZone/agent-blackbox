@@ -238,7 +238,7 @@ what can go wrong if you relax it.
 | AppleScript | one `osascript` script at a time, shown to you in full | Blackbox | block (ask: once only, never always) | a full escape for that run |
 | Stopping your programs | stopping a stray dev server or a port holder the agent may not signal itself — never Blackbox, macOS, another user's or another agent's process | Blackbox | ask | a wrong process would stop a program you use |
 | Docker | the container engine's socket (Docker Desktop, colima, OrbStack, Lima, Podman, Rancher's `~/.rd`) and ports 2375/2376 | profile | ask | a container runs outside and can mount any folder |
-| Services on this Mac | connecting to programs listening on this Mac; when blocked, listed ports (and Blackbox's dashboard) stay reachable | profile | allow | the agent can talk to anything on this Mac |
+| Services on this Mac | connecting to programs listening on this Mac; when blocked, listed ports (and Blackbox's dashboard) stay reachable, and listing a port lets agents reach whatever runs there | profile | allow | on a Mac, while the agent's internet is limited (the default), only the listed ports and Blackbox's dashboard; without that limit, and on Linux, other programs listening here too |
 | Clipboard | `pbpaste` and reading what you copied (blocking it also stops copy and paste in an editor opened in the sandbox) | profile | allow | what you copied may be a password |
 | Keychain | `security`, git's keychain helper | profile | allow | **not controllable yet** — not proven on a real keychain |
 | Camera and microphone | recording; while blocked no camera or audio device is visible, so no sound plays inside either | profile | block | the agent could record you |
@@ -248,7 +248,7 @@ what can go wrong if you relax it.
 | Editing your shell startup files | `~/.zshrc`, `~/.bashrc`, `~/.profile` and the like — Blackbox's own line in them stays protected; recorded and flagged while allowed; refused in every mode while blocked, and on ask until you allow it | hooks and profile | allow | what it adds runs in your next terminal, outside the sandbox |
 | sudo changes to system folders | `sudo` writes into `/etc`, `/usr`, `/boot` and the machine's other own folders (refused in Block mode while blocked) | hooks | block | the agent can change how the whole machine works |
 | Installs that name no publisher | a skill install naming no publisher while a curator kill for a whole publisher is in force | hooks | block | the killed publisher's package can come in unnamed |
-| Packages with known vulnerabilities | installing a version with a published vulnerability (always flagged; blocked in Block mode while this is blocked) | hooks | allow | the vulnerable version stays until someone upgrades it |
+| Packages with known vulnerabilities | installing a version with a published vulnerability (always flagged; in Block mode, while this is blocked, a version the threat graph lists is refused). The vulnerability database (OSV.dev) is looked up only for Hermes and OpenClaw, and only flags | hooks | allow | the vulnerable version stays until someone upgrades it |
 
 **Codex without its own sandbox** is decided again at every start. Blackbox adds
 `--sandbox danger-full-access` to that one start only when its own sandbox applies, the internet limit

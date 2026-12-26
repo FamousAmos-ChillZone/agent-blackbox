@@ -393,8 +393,9 @@ Read this before installing. Blackbox sends **no telemetry or usage data**.
     reports either way; they only ever flag and never block. Turn sharing off
     again with `blackbox report --disable-sharing`, the dashboard toggle, or
     `report: false` (`BLACKBOX_REPORT=0`).
-  - Package installs are looked up on OSV.dev (`api.osv.dev`): the package name
-    and version are sent, never your code. Turn this off with `osv_lookup: false`.
+  - Package installs by Hermes and OpenClaw are looked up on OSV.dev (`api.osv.dev`): the package name
+    and version are sent, never your code. Turn this off with `osv_lookup: false` for
+    Hermes, and `osvLookup: false` in OpenClaw's plugin settings.
   - The optional AI reviewer is off until you set it up. Once on, it sends the
     text your agent reads to the provider you chose (OpenAI or Anthropic).
   - With DNS Shield on, this machine's DNS lookups go to the helper's local
@@ -528,7 +529,7 @@ applies at once.
 | Stopping your programs | ask | stop a stray dev server or a program holding a port | a wrong process id stops a program you use |
 | Editing your shell startup files | allow | edit `~/.zshrc`, `~/.bashrc`, `~/.profile` and the like; every edit the hooks see is recorded, Blackbox's own lines in them stay protected | what it adds runs in your next terminal, outside the sandbox |
 | Docker | ask | `docker` and `colima`: the engine's socket | a container can mount any folder, protected ones too |
-| Services on this computer | allow | connect to databases and dev servers listening locally | the agent can talk to anything listening here |
+| Services on this computer | allow | connect to databases and dev servers listening locally | on a Mac, while the agent's internet is limited (the default), only the ports you list; otherwise anything listening here. Listing a port lets agents reach whatever runs there |
 | Clipboard | allow | `pbpaste`, reading what you last copied | what you copied may be a password |
 
 **An agent running without its internet limit (macOS).** `blackbox status` and File Shield's page name
@@ -650,7 +651,7 @@ tiers: verified-listed blocks (in block mode), community-listed flags.
 
 It recognises **known-bad** packages only, not new malware. The verified graph's package data is a
 July 2026 snapshot until Umanitek's feed resumes. The OSV.dev lookup runs in the background for
-named, pinned installs and never blocks. Files over 25 MB, symlinks, unparsable files, bun's binary
+named, pinned installs by Hermes and OpenClaw only, and never blocks; for other agents only the versions the threat graph lists are checked. Files over 25 MB, symlinks, unparsable files, bun's binary
 `bun.lockb`, git/URL/path sources and an unknown working folder are not checked: the install goes
 ahead (fail-open) with a `dependency_check` note on the session ("dependencies not checked: …").
 Under the per-call graph backend (`detection_backend: dkg`) lockfiles are not checked against the
