@@ -114,6 +114,8 @@ mod tests {
     }
     const OURS: (&str, &str) = ("90-blackbox-dns-shield.conf", "DNS=\nDNS=127.0.0.1\nDomains=~.");
 
+    const OURS_LAST: (&str, &str) = ("zz-blackbox-dns-shield.conf", OURS.1);
+
     fn addresses(words: &[&str]) -> Vec<SocketAddr> {
         words.iter().map(|word| word.parse().unwrap()).collect()
     }
@@ -140,9 +142,17 @@ mod tests {
         assert_eq!(OwnSettings::parse(&merged(&[("10-mine.conf", "DNS=9.9.9.9\nDNSOverTLS=opportunistic"), OURS])).refusal(), None);
         let encrypted = OwnSettings::parse(&merged(&[("10-mine.conf", "DNSOverTLS=yes")])).refusal().expect("resolved would resolve nothing");
         assert!(encrypted.contains("DNSOverTLS"), "{encrypted}");
-        for ours_there in [vec![("99-late.conf", "DNS=9.9.9.9")], vec![OURS, ("99-late.conf", "DNS=9.9.9.9")]] {
+        for ours_there in [vec![("zzz-late.conf", "DNS=9.9.9.9")], vec![OURS, OURS_LAST, ("zzz-late.conf", "DNS=9.9.9.9")]] {
             let late = OwnSettings::parse(&merged(&ours_there)).refusal().expect("that server would be asked beside Blackbox's");
-            assert!(late.contains("/etc/systemd/resolved.conf.d/99-late.conf"), "{late}");
+            assert!(late.contains("/etc/systemd/resolved.conf.d/zzz-late.conf"), "{late}");
+        }
+    }
+
+    #[test]
+    fn a_file_between_blackboxs_two_names_is_the_persons_own_and_no_reason_to_stay_off() {
+        for ours_there in [vec![("DigitalOcean.conf", "DNS=9.9.9.9")], vec![OURS, ("DigitalOcean.conf", "DNS=9.9.9.9"), OURS_LAST]] {
+            let own = OwnSettings::parse(&merged(&ours_there));
+            assert_eq!((own.refusal(), own.servers, own.only_these), (None, addresses(&["9.9.9.9:53"]), false));
         }
     }
 }

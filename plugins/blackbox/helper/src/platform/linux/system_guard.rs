@@ -43,9 +43,14 @@ struct Watchers {
     events: Vec<Value>,
 }
 
+/// Whether the tamper guard points DNS at the shield again: it is on, guarded and drifted.
+fn must_reassert(guard: bool, active: bool, view: &dns::DnsView, _refusal: impl FnOnce() -> Option<String>) -> bool {
+    guard && active && dns::drifted(view)
+}
+
 /// The tamper guard's answer: DNS Shield re-asserted (or why not) when it is on, guarded and drifted.
 pub fn guard_dns(guard: bool, active: bool, view: &dns::DnsView, at: u64) -> Option<Value> {
-    if !guard || !active || !dns::drifted(view) {
+    if !must_reassert(guard, active, view, || dns::refusal(view)) {
         return None;
     }
     let (actions, _saved) = dns::point(view, &crate::platform::SavedDns::new());   // the original servers stay the ones saved at switch-on
@@ -278,5 +283,13 @@ mod tests {
         let view = dns::DnsView::default();
         assert!(guard_dns(false, true, &view, 1).is_none(), "the guard is opt-in");
         assert!(guard_dns(true, false, &view, 1).is_none(), "DNS Shield off: nothing to guard");
+    }
+
+    /// Beside settings DNS Shield can not work with, each look restarted systemd-resolved and reported a restoration.
+    #[test]
+    fn the_dns_guard_leaves_dns_alone_where_dns_shield_can_not_work() {
+        let drifted = dns::DnsView::default();
+        assert!(must_reassert(true, true, &drifted, || None));
+        assert!(!must_reassert(true, true, &drifted, || Some("encrypted DNS only".into())), "the daemon puts DNS back and says why");
     }
 }

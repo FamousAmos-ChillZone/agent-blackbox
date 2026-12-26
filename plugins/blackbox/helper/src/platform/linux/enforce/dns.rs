@@ -35,6 +35,11 @@ pub const RESOLV_CONF: &str = "/etc/resolv.conf";
 pub const RESOLVED_DIR: &str = "/run/systemd/resolve";
 pub const RESOLVED_UPSTREAMS: &str = "/run/systemd/resolve/resolv.conf";
 pub const RESOLVED_DROP_IN: &str = "/etc/systemd/resolved.conf.d/90-blackbox-dns-shield.conf";
+/// A link to that drop-in under a name systemd sorts last, so it is read once more after every other file.
+/// WHY: a server set in a file that sorts after `90-` (`DigitalOcean.conf` on every machine of that cloud) would
+/// come back beside Blackbox's. WHY a link: a helper from before it removes only the drop-in, and a link to nothing
+/// is not read, so a rollback never leaves the machine pointed at a resolver that is gone.
+pub const RESOLVED_LAST: &str = "/etc/systemd/resolved.conf.d/zz-blackbox-dns-shield.conf";
 pub const NM_DROP_IN: &str = "/etc/NetworkManager/conf.d/90-blackbox-dns-shield.conf";
 pub const NETWORKD_LEASES: &str = "/run/systemd/netif/leases";
 pub const RESOLVECTL: &str = "resolvectl";
@@ -434,6 +439,18 @@ mod tests {
         let servers: Vec<&str> = RESOLVED_TEXT.lines().filter(|line| line.starts_with("DNS=")).collect();
         assert_eq!(servers, ["DNS=", "DNS=127.0.0.1"]);
         assert!(!RESOLVED_TEXT.lines().any(|line| line == "Domains="), "the person's search domains stay");
+    }
+
+    /// A server set in a file that sorts after `90-` came back beside Blackbox's (a cloud's own `DigitalOcean.conf`).
+    #[test]
+    fn the_resolved_drop_in_is_read_once_more_after_every_other_file_and_leaves_nothing_behind() {
+        let (actions, saved) = point(&resolved_view(), &SavedDns::new());
+        let restart = |actions: &[Action]| actions.iter().position(|a| matches!(a, Action::Run(words) if words[0] == SYSTEMCTL)).unwrap();
+        let linked = actions.iter().position(|a| *a == Action::Symlink(RESOLVED_DROP_IN.into(), RESOLVED_LAST.into())).expect("linked");
+        assert!(linked < restart(&actions), "resolved reads it when it starts");
+        let back = restore(&saved);
+        let removed = back.iter().position(|a| *a == Action::Remove(RESOLVED_LAST.into())).expect("removed");
+        assert!(removed < restart(&back));
     }
 
     fn resolved_view() -> DnsView {
