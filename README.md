@@ -83,6 +83,10 @@ the agent and everything it starts. A project's own `.env` and key files stay re
 programs an agent runs, so add the ones that matter to File Shield. An agent outside the sandbox
 (started another way, as below; OpenClaw; or any agent while File Shield is off) has the hooks only.
 
+**Crypto wallet files are not protected until you choose it.** Switch on Trader Shield: agents are then
+refused your wallets' key stores in Block mode, and flagged in Audit mode. Or add a wallet's folder
+to File Shield, which refuses agents in both modes.
+
 **Inside the sandbox when started by name.** Blackbox puts a launcher for each agent first on your
 PATH, so `claude`, `codex`, `gemini`, `cline`, `opencode`, `copilot` or `cursor-agent` typed in a
 terminal (or run by `zsh -c`, a zsh script, an SSH command, an IDE's terminal) starts inside the
@@ -275,7 +279,7 @@ Detail for each: [plugin README → The protection layers](plugins/blackbox/READ
 |---|---|---|
 | **File Shield** | the files and folders you choose, from every agent, by every route, in every mode | real-time watching |
 | **Network Shield** | Off until you switch it on in Settings → Shields. Agent network lockdown (allowed hosts only), your block list, live system and connection status; **DNS Shield** (malicious domains refused for every program that uses this machine's DNS settings; one with its own secure DNS is not covered), the **Threat Firewall** (pf on macOS, nftables on Linux), cutting malicious connections, SSH lockdown — each repairs itself within seconds with a HIGH alert | DNS Shield, the Threat Firewall, cutting connections, SSH lockdown |
-| **Trader Shield** | wallets (11 supported), seed phrases, private keys, exchange API keys, drainer approvals | — |
+| **Trader Shield** | Off until you switch it on in Settings → Shields. Wallets (11 supported), seed phrases, private keys, exchange API keys, drainer approvals | — |
 
 Detail: [plugin README → Shields](plugins/blackbox/README.md#shields).
 
