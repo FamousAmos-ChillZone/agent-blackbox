@@ -7,9 +7,9 @@
 use super::sandbox_denials::tag;
 
 /// How many DIFFERENT refusals of one kind the live stream sends a minute for one launch of an agent. WHY this many
-/// (BB-381): a plain `lsof` is refused at about 59 places at once, and the 60 a minute every refusal of a kind once
+/// (BB-381): a plain `lsof` is refused at some 300 places at once, and the 60 a minute every refusal of a kind once
 /// shared were gone when a key was read right after it. WHY a bound at all: the store they wait in ([`crate::spool`],
-/// 2,000 events) drops its oldest when full, so a flood would push out what came before it.
+/// 2,000 events) drops when full, and one launch must not fill it for the others.
 pub const MAX_DIFFERENT_PER_MINUTE: usize = 500;
 /// How many REPEATS of them it sends besides (the same program, kind and target; a retry loop starts a new process each
 /// time, so the pid does not count). WHY apart: repeats never use up the room for a refusal not seen yet.
