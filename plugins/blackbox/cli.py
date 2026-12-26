@@ -16,7 +16,7 @@ from typing import Any, Optional
 import time
 from . import attach, audit, community, ruleset, shields, sync
 from .approvals import add_terminal_parsers
-from .kernel import agent_hosts, health, system_helper
+from .kernel import agent_hosts, health, node_pause, system_helper
 from .kernel.config import load_blackbox_config, reads_graph_directly
 from .kernel.dkg_client import DkgClient, DkgError
 from .attach import add_attach_parsers
@@ -238,7 +238,7 @@ def _print_engine() -> Any:
         print(f"  engine:            running, but it did not answer ({refused.message})")
         return None
     print(f"  engine:            running, version {health.engine_version} ({health.state})")
-    print("  protection:        STOPPED — `blackbox start` turns it back on" if stop.stopped else "  protection:        on")
+    print("  protection:        STOPPED — `blackbox start` turns it back on" if stop.stopped else "  protection:        on" + (", but checks against the threat graph are paused" if node_pause.reason() else ""))
     if waiting:
         print(f"  waiting for you:   {len(waiting)} change(s) that turn protection down — confirm with `blackbox approve`")
     return bb
@@ -284,10 +284,11 @@ def _findings_count(engine: Any) -> Optional[int]:
 def _verified_lookups_text(rs: Any) -> str:
     """DKG-lookup: where public rules are answered from, and whether the store answers."""
     scope = getattr(rs, "verified_scope", None)
+    if paused := node_pause.reason():
+        return f"PAUSED to protect the disk ({paused}): packages are not being checked against the threat graph"
     if scope is None or not scope.ready:
         return "not live yet (no verified scope — compiled rules only)"
-    state = ruleset.live.HEALTH.read()
-    where = f"live against {scope.store_url} ({len(scope.assertion_graphs)} verified assets)"
+    state, where = ruleset.live.HEALTH.read(), f"live against {scope.store_url} ({len(scope.assertion_graphs)} verified assets)"
     if not state.degraded and ruleset.live.first_load.still_loading(getattr(rs, "context_graph_id", "")):
         return f"NOT live yet — {ruleset.live.first_load.STATUS_TEXT}"   # BB-020
     if not state.degraded:   # that is the last lookup; whether the store answers NOW is asked (BB-249)

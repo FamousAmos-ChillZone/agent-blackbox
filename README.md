@@ -982,12 +982,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,136 Python files, 170,058 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,136 Python files, 170,105 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 217 | 30,928 | `████████████████████` |
-| `kernel/` | 150 | 20,230 | `█████████████` |
+| `kernel/` | 150 | 20,245 | `█████████████` |
 | `detection/` | 90 | 15,485 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 64 | 12,955 | `████████` |
@@ -1002,7 +1002,7 @@ plugins/blackbox/
 | `guard/` | 20 | 2,804 | `██` |
 | `audit/` | 15 | 2,453 | `██` |
 | `approvals/` | 15 | 2,000 | `█` |
-| `notify/` | 12 | 1,844 | `█` |
+| `notify/` | 12 | 1,875 | `█` |
 | `desktop/` | 4 | 922 | `█` |
 | `devtools/` | 4 | 891 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -1815,7 +1815,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 150 files · 20,230 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 150 files · 20,245 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -2204,7 +2204,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>notify/</code></b> · 12 files · 1,844 lines</summary>
+<summary><b><code>notify/</code></b> · 12 files · 1,875 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2218,7 +2218,7 @@ Click a module to open its file list.
 | `platform/macos/session.py` | macOS: is the person at this Mac — and can they see a banner right now? |
 | `platform/unsupported.py` | An operating system without a notifier yet: nothing is shown, and that is said plainly |
 | `policy.py` | What the person wants to be told: the notification policy (``notifications.*`` in config.yaml) |
-| `sources.py` | Where notices come from: five things Blackbox already records, read and compared each tick |
+| `sources.py` | Where notices come from: six things Blackbox already records, read and compared each tick |
 | `wording.py` | How a notification is worded: WHICH agent, WHAT it did in plain words, and Blackbox's VERDICT |
 
 </details>
