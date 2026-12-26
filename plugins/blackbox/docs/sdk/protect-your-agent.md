@@ -164,8 +164,8 @@ An agent is fail-open by default: its actions run unchecked. To make it fail-clo
 
 The [guarded bot](../../sdk/example_apps/python/guarded_bot.py) ([TypeScript](../../sdk/example_apps/typescript/guarded_bot.ts)) is
 this page as a small program you can run: allowed commands run, blocked ones are refused with
-the reason, and `--fail-closed` refuses when Blackbox is not running. It uses the name `demo-bot` and does not
-register it: in your copy, first add the `--register` lines from the sample above, with that name, below the imports.
+the reason, and `--fail-closed` refuses when Blackbox is not running. Its name is `demo-bot`: start it
+once with `--register` first, as above.
 
 ## Remember
 
