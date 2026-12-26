@@ -194,7 +194,7 @@ def test_the_page_says_locked_only_while_the_lock_is_saved_and_in_force(tmp_path
     assert says in drawn, drawn
     assert ("Remote access is locked" in drawn) == locked, drawn
     if remote["lock"] and not locked:
-        assert "can still connect" in drawn, drawn
+        assert "Other machines may still" in drawn or "other machines can still connect" in drawn, drawn
 
 
 def test_the_locked_page_says_open_sessions_stay(tmp_path, monkeypatch):

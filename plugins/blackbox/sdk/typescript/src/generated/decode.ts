@@ -2317,6 +2317,7 @@ const REMOTEACCESS_FIELDS: readonly Field[] = [
   ["tunnels", () => [], decodeRemoteTool],
   ["listed_kinds", () => []],
   ["endable_kinds", () => []],
+  ["lock_error", () => ""],
 ];
 
 export function decodeRemoteAccess(body: unknown): m.RemoteAccess {

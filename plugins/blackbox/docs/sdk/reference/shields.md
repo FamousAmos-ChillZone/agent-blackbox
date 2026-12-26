@@ -1253,6 +1253,7 @@ Example answer:
   ],
   "lock": false,
   "lock_active": false,
+  "lock_error": "",
   "recent": [
     {
       "at": 0,

@@ -225,6 +225,9 @@ confirmed with your system password instead.
 - **Network Shield's page lists every open remote session, with a button to stop it.** It showed SSH sessions only, and
   none could be ended there. A session with no process of its own, such as file sharing, is stopped by blocking its
   address for 24 hours. A change that is refused now stays on the page with its reason.
+- **Network Shield says remote access is locked only while it is.** The page read the saved switch and said "locked" while
+  the rules were not in force and another machine could still connect. It now says "Locking…" until the system protection
+  helper reports the rules in force, and "Could not lock" with the reason when they can not be.
 - **Linux: Blackbox no longer says it ended a remote session when it did not.** Ending one is not built for Linux yet: the
   request was accepted and nothing happened. It is now refused with the reason, and the page offers "Block this address
   for 24 hours" instead. The page also says that only SSH sessions are listed on Linux.
