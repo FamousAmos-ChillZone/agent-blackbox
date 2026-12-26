@@ -16,6 +16,7 @@ Usage::
 from __future__ import annotations
 
 import json
+import os
 
 #: The agents whose hook after a tool REPLACES its output with the reason (:func:`post_output`). Every other agent's model
 #: sees the output all the same, so a refusal there is recorded and explained as a warning, never as a block (BB-184).
@@ -35,6 +36,18 @@ def note_signature(key: str, entry: dict) -> str:
     import hmac
     said = json.loads(json.dumps({name: value for name, value in entry.items() if name != SIGNATURE}, default=str))
     return hmac.new(key.encode("utf-8"), json.dumps(said, sort_keys=True).encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+#: Set by the hook launcher (``agent_hooks.launcher``) for the runner it starts.
+BEGUN = "BLACKBOX_HOOK_BEGUN"
+
+
+def say_begun() -> None:
+    """Tell the hook launcher that this Python runs the hook, before the call is read: until then it may try another one.
+    It names the open file it listens on in :data:`BEGUN`; nothing is written when something else started this script."""
+    if os.environ.pop(BEGUN, "") == "3":
+        os.write(3, b"1")
+        os.close(3)   # the launcher waits for its end: nothing started from here may hold it
 
 
 def deny_output(agent: str, reason: str) -> tuple[str, int]:

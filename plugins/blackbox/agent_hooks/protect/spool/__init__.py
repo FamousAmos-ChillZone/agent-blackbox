@@ -124,9 +124,9 @@ def _open_folder() -> Optional[Folder]:
     return handle
 
 
-def _take(where: Folder, name: str) -> Optional[dict[str, Any]]:
-    """The event in spool file *name* (None when it is not one the runner wrote), deleted first —
-    so a file that breaks the replay is never replayed twice."""
+def _take_bytes(where: Folder, name: str, limit: int) -> Optional[bytes]:
+    """What the person's regular file *name* holds (b"" when it is not one, or holds more than *limit*), the file
+    deleted; None when it is missing, a link, or can not be deleted (not ours to delete: not ours to record)."""
     path, dir_fd = (name, where) if isinstance(where, int) else (os.path.join(where, name), None)
     try:
         file = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0), dir_fd=dir_fd)
@@ -134,15 +134,35 @@ def _take(where: Folder, name: str) -> Optional[dict[str, Any]]:
         return None
     try:
         info = os.fstat(file)
-        raw = os.read(file, MAX_SPOOLED_BYTES + 1) if stat.S_ISREG(info.st_mode) and info.st_uid == _ME else b""
+        raw = os.read(file, limit + 1) if stat.S_ISREG(info.st_mode) and info.st_uid == _ME else b""
     finally:
         os.close(file)
     try:
         os.unlink(path, dir_fd=dir_fd)
     except OSError:
-        return None   # not ours to delete: not ours to record
+        return None
+    return raw if len(raw) <= limit else b""
+
+
+def take_note(name: str, limit: int = 64) -> Optional[str]:
+    """The short text file *name* in the spool folder, read as every spooled file is and deleted; None without one."""
+    where = _open_folder()
+    if where is None:
+        return None
     try:
-        entry = json.loads(raw.decode("utf-8")) if 0 < len(raw) <= MAX_SPOOLED_BYTES else None
+        raw = _take_bytes(where, name, limit)
+    finally:
+        if isinstance(where, int):
+            os.close(where)
+    return None if raw is None else raw.decode("utf-8", "replace").strip()
+
+
+def _take(where: Folder, name: str) -> Optional[dict[str, Any]]:
+    """The event in spool file *name* (None when it is not one the runner wrote), deleted first —
+    so a file that breaks the replay is never replayed twice."""
+    raw = _take_bytes(where, name, MAX_SPOOLED_BYTES)
+    try:
+        entry = json.loads(raw.decode("utf-8")) if raw else None
     except ValueError:
         return None
     return entry if isinstance(entry, dict) and isinstance(entry.get("body"), dict) else None
@@ -352,4 +372,4 @@ def _replay() -> int:
     return recorded
 
 
-__all__ = ["AWAY_MESSAGE", "MAX_REMOVED_FINDINGS", "NOT_READ_EVENT", "NOT_READ_ID", "REMOVED_EVENT", "REMOVED_ID", "folder", "replay"]
+__all__ = ["AWAY_MESSAGE", "MAX_REMOVED_FINDINGS", "NOT_READ_EVENT", "NOT_READ_ID", "REMOVED_EVENT", "REMOVED_ID", "folder", "replay", "take_note"]

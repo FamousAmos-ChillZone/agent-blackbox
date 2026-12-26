@@ -984,15 +984,15 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,142 Python files, 171,282 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,146 Python files, 171,668 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 217 | 30,946 | `████████████████████` |
-| `kernel/` | 153 | 20,570 | `█████████████` |
+| `kernel/` | 154 | 20,620 | `█████████████` |
 | `detection/` | 90 | 15,618 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 66 | 13,213 | `█████████` |
+| `agent_hooks/` | 69 | 13,537 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,822 | `██████` |
 | `ruleset/` | 49 | 9,239 | `██████` |
@@ -1004,7 +1004,7 @@ plugins/blackbox/
 | `guard/` | 20 | 2,883 | `██` |
 | `audit/` | 15 | 2,516 | `██` |
 | `approvals/` | 15 | 2,000 | `█` |
-| `notify/` | 12 | 1,878 | `█` |
+| `notify/` | 12 | 1,890 | `█` |
 | `desktop/` | 4 | 922 | `█` |
 | `devtools/` | 4 | 891 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -1818,7 +1818,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 153 files · 20,570 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 154 files · 20,620 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1844,6 +1844,7 @@ Click a module to open its file list.
 | `bounded_files/atomic_write.py` | Write a small file so a reader never sees a torn one — the one implementation |
 | `bounded_files/json_files.py` | Read a small JSON state file — the one reader for "an object, or nothing" |
 | `bounded_files/jsonl.py` | Line-per-record log files (JSONL) — the one append and the one read |
+| `bounded_files/kept_json.py` | A small JSON object on disk that still holds in this process when the disk refuses it |
 | `bounded_files/locking.py` | One cross-process file lock — the platform branches, written once |
 | `bounded_files/probe_stamp.py` | One shared "last probe" time across every Blackbox process on this machine |
 | `browser_boundary/__init__.py` | The browser boundary two web apps share |
@@ -1979,7 +1980,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 66 files · 13,213 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 69 files · 13,537 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1996,6 +1997,9 @@ Click a module to open its file list.
 | `instances/store.py` | Where instances live: in memory for the live view, on disk for history |
 | `instances/views.py` | What the dashboard and a companion app read: the live tree, the history and one instance |
 | `judge_python.py` | Which Pythons can run the hook runner's local judgement — the ones the hook launcher names first |
+| `launcher/__init__.py` | The hook launcher (``agent-hooks/python``): the small shell script every coding agent's hook names instead of a Python |
+| `launcher/mark.py` | The mark the hook launcher leaves when it finds no Python: the time, in the hook spool (``protect.spool.folder``) |
+| `launcher/unchecked.py` | The agents' actions went unchecked because the hook launcher found no Python: said once, and never "connected" over it |
 | `observe/__init__.py` | Which coding-agent processes run on this machine right now — whether or not Blackbox has a |
 | `observe/asker.py` | Which process is asking the dashboard, from the connection it came in on — and whether it is a real web browser |
 | `observe/hook_program.py` | Whose a hook event is when several agents run ONE agent's hook file |
@@ -2212,7 +2216,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>notify/</code></b> · 12 files · 1,878 lines</summary>
+<summary><b><code>notify/</code></b> · 12 files · 1,890 lines</summary>
 
 | File | What it does |
 |---|---|
