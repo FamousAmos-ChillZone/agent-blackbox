@@ -215,11 +215,12 @@ def version_spellings(ecosystem: str, version: str) -> list[str]:
     PyPI (PEP 440) ignores a leading ``v``, leading zeros and trailing ``.0`` segments, so
     ``1``, ``1.0`` and ``v1.0.0`` are one release; a rule written with one spelling must
     match an install written with another. Identifiers keep their own spelling (they are
-    signed and shared); only the lookup tries the equivalents. npm: the release it installs
+    signed and shared); only the lookup tries the equivalents. RubyGems the same
+    (``Gem::Version#==``: ``1.0`` is ``1.0.0``, ``1.0.pre`` is ``1.0.0.pre``). npm: the release it installs
     too (``versions.canonical``: no build metadata, ``=`` or ``v``). Other ecosystems: as given.
     """
     given = version.strip()
-    match = _PYPI_RELEASE.fullmatch(given.lower()) if ecosystem.strip().lower() == "pypi" else None
+    match = _PYPI_RELEASE.fullmatch(given.lower()) if ecosystem.strip().lower() in ("pypi", "rubygems") else None
     if not given or match is None:
         return list(dict.fromkeys([given, versions.canonical(ecosystem, given)]))
     parts = [plain_digits(part) or "0" for part in match.group(1).split(".")]   # text, never int(): any length

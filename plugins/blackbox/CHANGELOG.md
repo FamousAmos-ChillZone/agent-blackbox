@@ -414,7 +414,8 @@ confirmed with your system password instead.
   stop it, in Block mode either, also when one graph record lists several versions (that one was refused): many well-known packages have a bad version in their past, and Blackbox can not
   see which version would be installed. An exact version that is listed is refused as before, now
   also when an option or a colon gives it (`gem install name -v 1.2.3`, `gem install name:1.2.3`,
-  `cargo install name --version 1.2.3`, `cargo add name@=1.2.3`).
+  `cargo install name --version 1.2.3`, `cargo add name@=1.2.3`), and
+  in every spelling RubyGems reads as one version (`1.0` is `1.0.0`).
 - **"Not checked" stays "not checked".** When the threat graph can not answer, a rule that only flags no longer
   lets the install through in Block mode. An install from a lockfile (`npm ci`) now says that its packages were
   not checked, and the next one asks the graph again.

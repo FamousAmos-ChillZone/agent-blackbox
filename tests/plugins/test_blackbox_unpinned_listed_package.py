@@ -155,6 +155,24 @@ def test_an_exact_version_in_any_spelling_of_gem_and_cargo_is_judged(machine, ec
     assert machine(command.format("1.0.5"))["findings"] == []
 
 
+@pytest.mark.parametrize("several", [False, True], ids=["one version", "several versions"])
+@pytest.mark.parametrize("listed, written", [("1.0.0", "1"), ("1.0.0", "1.0"), ("1.0", "1.0.0"), ("1", "1.0"), ("1.0.pre", "1.0.0.pre")])
+def test_every_spelling_of_one_gem_release_is_the_listed_one(machine, listed, written, several):
+    """RubyGems reads ``1``, ``1.0`` and ``1.0.0`` as one version (``Gem::Version#==``)."""
+    machine.rules.dependency.update(_record("rubygems", "badone", [listed, "9.9.9"]) if several else
+                                    {f"rubygems:badone@{listed}": _rule(f"rubygems:badone@{listed}")})
+    assert machine(f"gem install badone -v {written}")["decision"] == "block"
+    assert machine(f"gem install badone:{written}")["decision"] == "block"
+
+
+@pytest.mark.parametrize("several", [False, True], ids=["one version", "several versions"])
+def test_a_gem_version_that_is_another_release_says_nothing(machine, several):
+    machine.rules.dependency.update(_record("rubygems", "badone", ["1.0.4", "2.0.0.pre"]) if several else
+                                    {"rubygems:badone@1.0.4": _rule("rubygems:badone@1.0.4")})
+    for written in ("1.0", "1", "1.0.40", "2.0.0"):
+        assert machine(f"gem install badone -v {written}")["findings"] == [], written
+
+
 @pytest.mark.parametrize("eco, command", [("rubygems", "gem install badone -v '~> 1.0'"), ("rubygems", "gem install 'badone:>=1'"),
                                           ("cargo", "cargo install badone --version '^1'")])
 def test_a_range_given_by_such_an_option_is_flagged(machine, eco, command):
