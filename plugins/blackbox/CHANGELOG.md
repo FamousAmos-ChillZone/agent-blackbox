@@ -430,7 +430,9 @@ confirmed with your system password instead.
   still refuses the install, also when a lockfile holds more than ten listed packages.
 - **Hermes is asked only what your answer can change.** "Allow once" for a Hermes agent did nothing: it was refused again and
   asked again. It is no longer offered where it can not work. "Allow for Hermes agent" is, and applies from its next
-  command or session. Opening a file in an app is refused for Hermes without an ask.
+  command or session. When the sandbox refuses Hermes opening a file in an app, or
+  controlling an app with AppleScript, it is no longer asked: no answer could let its next try through. The notification
+  about any agent's ask says "Open Blackbox to answer", and the answers are shown there.
 - **An install that names no version is flagged when some versions are listed.** When the threat graph lists only
   certain versions of a package, `npm install name`, `name@latest` or `pip install 'name>=0.9'` went through
   without a word. Blackbox now flags it, names the listed versions and advises naming an exact one. It does not

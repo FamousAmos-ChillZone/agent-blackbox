@@ -15,7 +15,7 @@ import pytest
 from plugins.blackbox.kernel import config as config_mod
 from plugins.blackbox.kernel import settings as kernel_settings
 from plugins.blackbox.kernel.agent_hosts import HERMES_ID
-from plugins.blackbox.shields.files import sandbox
+from plugins.blackbox.shields.files import alerts, sandbox
 from plugins.blackbox.shields.files.sandbox.permissions import RETRY_NOW, RETRY_RESTART, answers, catalogue, requests
 from plugins.blackbox.shields.files.sandbox.permissions.model import Mode, Route
 from plugins.blackbox.shields.shield_api import ShieldApiError
@@ -50,15 +50,27 @@ def test_hermes_is_not_offered_allow_once_for_what_its_profile_holds(home):
     assert requests.get(request.id) is not None
 
 
+@pytest.mark.parametrize("agent", [HERMES_ID, "claude-code"])
+def test_the_notification_names_no_answer_the_person_may_not_find(home, agent):
+    """It is the first thing the person reads, and it promised "allow it once" to a Hermes ask that has no such answer."""
+    [request] = _refused(catalogue.KIND_TOOL_FOLDER, agent, home)
+    [alert] = [each for each in alerts.alerts() if each["kind"] == "permission-request"]
+    said = alert["text"].lower()
+    assert "open blackbox to answer" in said
+    assert "once" not in said or "once" in answers.choices(request)
+    assert "always here" not in said   # no screen offers it (``answers.offered``)
+
+
 def test_the_lasting_answer_lets_hermes_through(home):
     [request] = _refused(catalogue.KIND_TOOL_FOLDER, HERMES_ID, home)
     answers.answer({"id": request.id, "choice": "agent"}, act=sandbox.act_on)
     assert "tool-folders" in sandbox.permissions.allowances(sandbox.permissions.current(), HERMES_ID, str(home / "shop")).lifted
 
 
-def test_hermes_is_not_asked_about_a_refusal_no_answer_changes(home):
-    assert _refused(catalogue.KIND_OPEN_APP, HERMES_ID, home) == []
-    assert sandbox.retry_route(catalogue.KIND_OPEN_APP, HERMES_ID, str(home / "shop")) == ""   # nor told that someone is asked
+@pytest.mark.parametrize("kind", [catalogue.KIND_OPEN_APP, catalogue.KIND_APP_DRIVER])
+def test_hermes_is_not_asked_about_a_refusal_no_answer_changes(home, kind):
+    assert _refused(kind, HERMES_ID, home) == []
+    assert sandbox.retry_route(kind, HERMES_ID, str(home / "shop")) == ""   # nor told that someone is asked
 
 
 def test_the_other_agents_keep_both(home):
