@@ -329,19 +329,30 @@ def _selected_by_lookup(command: str, ours: tuple[own_processes.OwnProcess, ...]
 
 #: Commands that only LIST who holds a port — they never talk to Blackbox's service.
 _PORT_READERS = frozenset({"lsof", "ss", "netstat"})
+#: The folders a real port-reader lives in. A program NAMED lsof elsewhere (a planted look-alike in a temp folder) is
+#: NOT one of these, so it is never exempt (BB-393 review); only the bare name or an absolute system path is.
+_SYSTEM_BINS = ("/bin", "/sbin", "/usr/bin", "/usr/sbin")
+_PORT_READER_PROGRAMS = _PORT_READERS | frozenset(f"{folder}/{name}" for folder in _SYSTEM_BINS for name in _PORT_READERS)
 
 
 def _plain_port_read(text: str) -> bool:
-    """True when *text* is a SINGLE PLAIN ``lsof`` / ``ss`` / ``netstat`` command: one simple command whose program is
-    one of those, with no shell operator, redirect, pipe, command substitution or wrapper (BB-393). Such a command only
-    lists who holds a port; it is a read. A ``sudo`` / ``env`` in front, a second command or any operator makes it not
-    plain, so the general rule judges it (``lsof -iTCP:9700``'s ``-iTCP`` looks like a curl write flag otherwise)."""
+    """True when *text* is a SINGLE PLAIN ``lsof`` / ``ss`` / ``netstat`` command: one simple command, after an optional
+    ``sudo`` / ``sudo -n``, whose program is one of those by its BARE NAME or an absolute SYSTEM PATH
+    (:data:`_PORT_READER_PROGRAMS`) — never a look-alike in another folder — with no shell operator, redirect, pipe,
+    command substitution or wrapper (BB-393). Such a command only lists who holds a port; it is a read. Anything else
+    (a second command, any operator, ``env``/other ``sudo`` flags, a planted binary) is judged by the general rule
+    (``lsof -iTCP:9700``'s ``-iTCP`` looks like a curl write flag otherwise)."""
     if _DYNAMIC.search(text):
         return False
     words = _words(text)
     if not words or any(word in SEPARATORS for word in words):
         return False
-    return words[0].rsplit("/", 1)[-1] in _PORT_READERS
+    index = 0
+    if words[index] == "sudo":   # a plain sudo, with at most -n (non-interactive); any other sudo flag is not plain
+        index += 1
+        if index < len(words) and words[index] == "-n":
+            index += 1
+    return index < len(words) and words[index] in _PORT_READER_PROGRAMS
 
 
 def uses_control_api(text: str, ports: Iterable[int]) -> bool:

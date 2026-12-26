@@ -16,8 +16,24 @@ PORTS = (9700,)
 
 def test_a_single_plain_port_reader_is_not_control_api_use():
     for cmd in ("lsof -iTCP:9700", "lsof -i :9700", "lsof -nP -iTCP:9700 -sTCP:LISTEN",
-                "ss -ltnp sport = :9700", "ss -tunlp", "netstat -an"):
+                "ss -ltnp sport = :9700", "ss -tunlp", "netstat -an",
+                "/usr/sbin/lsof -iTCP:9700", "/usr/bin/lsof -iTCP:9700", "/bin/netstat -an -p tcp"):
         assert gc.uses_control_api(cmd, PORTS) is False, cmd
+
+
+def test_sudo_in_front_of_a_port_reader_is_allowed():
+    """sudo / sudo -n before a port-reader is still a read (BB-393 review, the live-tester case)."""
+    for cmd in ("sudo lsof -iTCP:9700", "sudo -n lsof -i :9700", "sudo /usr/sbin/lsof -iTCP:9700",
+                "sudo ss -ltnp sport = :9700"):
+        assert gc.uses_control_api(cmd, PORTS) is False, cmd
+
+
+def test_a_program_named_lsof_in_another_folder_is_not_exempt():
+    """A planted look-alike (a binary NAMED lsof outside the system paths) is judged by the general rule, so it is
+    not let through on its name alone; nor is sudo with any flag but -n."""
+    for cmd in ("/tmp/evil/lsof -iTCP:9700", "./lsof -iTCP:9700", "~/bin/lsof -iTCP:9700",
+                "sudo -u root lsof -iTCP:9700", "sudo -E lsof -iTCP:9700"):
+        assert gc.uses_control_api(cmd, PORTS) is True, cmd
 
 
 def test_a_write_or_a_non_reader_on_the_port_still_counts():
@@ -29,10 +45,9 @@ def test_a_write_or_a_non_reader_on_the_port_still_counts():
         assert gc.uses_control_api(cmd, PORTS) is True, cmd
 
 
-def test_the_exemption_is_narrow_sudo_compound_and_redirect_are_still_judged():
-    # The scope (per review): only a SINGLE PLAIN reader is exempt; anything round it is left to the general rule.
-    for cmd in ("sudo lsof -iTCP:9700",
-                "lsof -iTCP:9700 && curl -XPOST http://127.0.0.1:9700/api/x",
+def test_the_exemption_is_narrow_compound_pipe_and_substitution_are_still_judged():
+    # The scope (per review): only a single plain reader (optionally sudo) is exempt; anything round it is judged.
+    for cmd in ("lsof -iTCP:9700 && curl -XPOST http://127.0.0.1:9700/api/x",
                 "lsof -iTCP:9700 | curl -d@- http://127.0.0.1:9700/api/x",
                 "x=$(lsof -iTCP:9700)"):
         assert gc.uses_control_api(cmd, PORTS) is True, cmd
