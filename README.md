@@ -982,27 +982,27 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,125 Python files, 168,200 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,136 Python files, 169,813 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 211 | 30,434 | `████████████████████` |
-| `kernel/` | 150 | 20,206 | `█████████████` |
-| `detection/` | 90 | 15,456 | `██████████` |
+| `shields/` | 217 | 30,928 | `████████████████████` |
+| `kernel/` | 150 | 20,223 | `█████████████` |
+| `detection/` | 90 | 15,485 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 61 | 12,468 | `████████` |
+| `agent_hooks/` | 64 | 12,948 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
-| `engine/` | 66 | 9,804 | `██████` |
-| `ruleset/` | 48 | 9,074 | `██████` |
-| `dashboard/` | 70 | 8,580 | `██████` |
-| `sdk/` | 70 | 8,504 | `██████` |
-| `sync/` | 42 | 7,282 | `█████` |
-| `setup/` | 22 | 3,055 | `██` |
-| `attach/` | 17 | 2,946 | `██` |
+| `engine/` | 66 | 9,812 | `██████` |
+| `ruleset/` | 48 | 9,076 | `██████` |
+| `dashboard/` | 70 | 8,670 | `██████` |
+| `sdk/` | 70 | 8,521 | `██████` |
+| `sync/` | 43 | 7,433 | `█████` |
+| `setup/` | 23 | 3,229 | `██` |
+| `attach/` | 17 | 2,983 | `██` |
 | `guard/` | 20 | 2,804 | `██` |
-| `audit/` | 15 | 2,403 | `██` |
+| `audit/` | 15 | 2,453 | `██` |
 | `approvals/` | 15 | 2,000 | `█` |
-| `notify/` | 12 | 1,731 | `█` |
+| `notify/` | 12 | 1,782 | `█` |
 | `desktop/` | 4 | 922 | `█` |
 | `devtools/` | 4 | 891 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -1047,7 +1047,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 90 files · 15,456 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 90 files · 15,485 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1201,7 +1201,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 211 files · 30,434 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 217 files · 30,928 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1255,6 +1255,7 @@ Click a module to open its file list.
 | `files/sandbox/permissions/section.py` | The person's sandbox permissions in the config: ``plugins.entries.blackbox.agent_sandbox`` |
 | `files/sandbox/places.py` | What an agent sandbox refuses, worked out once for every operating system (no OS calls here) |
 | `files/sandbox/platform/__init__.py` | The operating-system seam of the agent sandbox: one module per OS (per-OS structure, product decision |
+| `files/sandbox/platform/codex_start.py` | What both POSIX launchers share to start Codex without its own sandbox, once the person said yes |
 | `files/sandbox/platform/internet_limit.py` | Which running agents have no internet limit although they were started with one, as every OS answers it |
 | `files/sandbox/platform/linux/__init__.py` | Layer 2 on Linux: the agent sandbox is ``blackbox-sandbox`` (the helper crate's second program |
 | `files/sandbox/platform/linux/agent_placeholders.py` | The "no hooks" form of every closed file an agent or Hermes reads (security finding, HIGH |
@@ -1506,7 +1507,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 42 files · 7,282 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 43 files · 7,433 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -1557,7 +1558,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 15 files · 2,404 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 15 files · 2,453 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -1580,7 +1581,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 70 files · 8,580 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 70 files · 8,670 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1658,7 +1659,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>attach/</code></b> · 17 files · 2,946 lines · Finds every local agent and wires protection into it.</summary>
+<summary><b><code>attach/</code></b> · 17 files · 2,983 lines · Finds every local agent and wires protection into it.</summary>
 
 | File | What it does |
 |---|---|
@@ -1814,7 +1815,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 150 files · 20,206 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 150 files · 20,223 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1972,7 +1973,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 61 files · 12,468 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 64 files · 12,948 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2118,7 +2119,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,804 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,812 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2203,7 +2204,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>notify/</code></b> · 12 files · 1,731 lines</summary>
+<summary><b><code>notify/</code></b> · 12 files · 1,782 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2236,7 +2237,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 70 files · 8,504 lines</summary>
+<summary><b><code>sdk/</code></b> · 70 files · 8,521 lines</summary>
 
 | File | What it does |
 |---|---|
