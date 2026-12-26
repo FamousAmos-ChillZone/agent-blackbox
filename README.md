@@ -1005,8 +1005,8 @@ plugins/blackbox/
 | `audit/` | 15 | 2,516 | `██` |
 | `approvals/` | 15 | 2,000 | `█` |
 | `notify/` | 12 | 1,890 | `█` |
+| `devtools/` | 4 | 933 | `█` |
 | `desktop/` | 4 | 922 | `█` |
-| `devtools/` | 4 | 891 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
 | `chat/` | 3 | 497 | `█` |
@@ -2091,7 +2091,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>devtools/</code></b> · 4 files · 891 lines</summary>
+<summary><b><code>devtools/</code></b> · 4 files · 933 lines</summary>
 
 | File | What it does |
 |---|---|
