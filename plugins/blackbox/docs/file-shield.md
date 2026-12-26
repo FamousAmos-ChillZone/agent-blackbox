@@ -40,7 +40,12 @@ does not run anything. Within that, it judges:
 - any script file a command runs (`python3 r.py`, `node x.js`, `bash x.sh`, `./x`), read from disk
   when it is run (up to 256 KiB) with the arguments the command hands it (`sys.argv`,
   `process.argv`, `ARGV`, `$1`), in the folder the agent works in — also when it is handed to
-  another shell (`bash -lc '…'`, `/bin/zsh -lc '…'`);
+  another shell (`bash -lc '…'`, `/bin/zsh -lc '…'`). It is judged for the items on File Shield's own
+  list, the startup places and Blackbox's own files, not for your folder rules or Blackbox's built-in
+  list of secrets (SSH keys, AWS credentials, `.env` files, key files), which the hooks check only in
+  what the tool call itself says. The sandbox (Layer 2) closes your SSH keys and AWS credentials to
+  everything the agent starts; a project's own `.env` and key files stay readable to the programs it
+  runs, so add the ones that matter to File Shield's list;
 - a script written AND run in the same command (`cat > r.py <<EOF … EOF && python3 r.py`,
   `printf … > x.sh; sh x.sh`, `… | tee x.py; python3 x.py`): the text it writes is the text judged,
   because the file does not exist yet when the hook looks (security round 6);
@@ -78,8 +83,8 @@ What only the sandbox (Layer 2, below) stops, because no text says which file wi
 
 **Hooks only can never be a guarantee.** Layer 1 judges what a call SAYS; a script can always be
 written so that what it does is decided only when it runs. For an agent on hooks only — one you
-took out of the sandbox, one started another way, an IDE that starts its own agent — Blackbox
-refuses everything it can read and flags what it cannot, and that is all. The sandbox (Layer 2) is
+took out of the sandbox, one started another way, an IDE that starts its own agent, OpenClaw, or any
+agent while File Shield is off — what the hooks can read, as listed above, is all there is. The sandbox (Layer 2) is
 the guarantee: the kernel refuses the open, the write or the job whatever the script computes.
 - Hermes's `execute_code` tool beyond what its code text says. When the Hermes agent is picked for
   the sandbox, Blackbox sets Hermes's interpreter-launcher hook point
@@ -94,8 +99,8 @@ read, File Shield flags it and says why, rather than showing a plain "allowed".
 Only the operating system can see every file a process opens. That is **Layer 2**, the agent
 sandbox, for the coding agents you pick (macOS today):
 
-> Agents run inside Blackbox's sandbox: they can't use sudo, change their own hook settings or
-> your shell startup files, or reach protected items. Turn off per agent if a tool you need
+> Agents run inside Blackbox's sandbox: they can't use sudo, change their own hook settings, or
+> reach protected items. Turn off per agent if a tool you need
 > doesn't work.
 
 **On by default.** Until the operating system's own file checks (Layer 3) exist, every agent
@@ -110,10 +115,12 @@ sandbox with real agents).
   `copilot`, `cline`, `opencode`) and puts its folder first on your PATH (one marked block at the
   end of `~/.zshrc`, and `~/.bashrc` / `~/.bash_profile` when you have them). Starting the agent
   from a terminal then starts it inside macOS's own sandbox, built from your protected list.
-- That block can not be undone by an agent: inside the sandbox no shell startup file (`~/.zshrc`,
-  `~/.zprofile`, `~/.zlogin`, `~/.bashrc` …) can be written at all, and outside it Blackbox's guard
-  refuses any agent edit of the block (your own lines stay editable). If something removes or
-  changes the block anyway, File Shield puts it back within seconds and tells you.
+- Blackbox keeps that block in place: its hooks refuse an agent's edit of the block (your own lines
+  stay editable), and if something removes or changes the block anyway, File Shield puts it back
+  within seconds and tells you. The shell startup files themselves (`~/.zshrc`, `~/.zprofile`,
+  `~/.zlogin`, `~/.bashrc` …) are open to agents by default, inside the sandbox too, because
+  installers write them. Set the permission "Editing your shell startup files" to ask or block and
+  the sandbox closes them to writes.
 - Inside it, nothing the agent starts — a script, a program it compiled, Python, a shell — can
   open, copy, list, change, move, link or delete a protected item, or rename a folder above one,
   or change Blackbox itself. The kernel refuses it; no hook is needed and none can be skipped.
@@ -121,8 +128,10 @@ sandbox with real agents).
 - **Nothing is left to start by itself later — for every agent, sandboxed or not.** The places
   something starts from on its own or that you run later — launchd jobs (`~/Library/LaunchAgents`
   and the system's), login and background items, cron and `at`, OpenSSH's login files
-  (`~/.ssh/authorized_keys`, `authorized_keys2`, `rc`, `environment`), your shell startup files and
-  Homebrew's own folders — are ONE list (`kernel/persistence_places`). The sandbox's profile closes
+  (`~/.ssh/authorized_keys`, `authorized_keys2`, `rc`, `environment`) and Homebrew's own folders — are
+  ONE list (`kernel/persistence_places`). Your shell startup files are on it too, but open by default:
+  an agent's edit the hooks see is recorded and flagged in both modes, and refused once you set their
+  permission to block, or to ask (until you allow it). The rest of this point is about the other places. The sandbox's profile closes
   them to writes, and Blackbox's hooks refuse an agent's write to them in every mode, by any route
   (`>>`, `tee`, `cp`, a script it writes or runs, Python, a file tool, Codex's `apply_patch`), plus
   the commands that schedule a job without naming a file (`crontab -`, `at`, `launchctl
@@ -223,7 +232,7 @@ what can go wrong if you relax it.
 |---|---|---|---|---|
 | Homebrew installs | `brew install/upgrade/reinstall/uninstall` | Blackbox | allow | install scripts run outside, with your rights |
 | Global installs | `npm i -g`, `pipx install`, `pip install --user`, `cargo install`, `gem install`, `uv tool install` — names only, threat-checked; run with YOUR package manager (the one your shell finds in Homebrew's `bin`, `/usr/local/bin`, Volta, `~/.cargo/bin`, `~/.local/bin`; never a Homebrew keg's), and npm with Homebrew's prefix unless your `~/.npmrc` sets one | Blackbox | allow | install scripts run outside; the program lands on your PATH |
-| Writing to your tool folders | direct writes to `~/.local/bin` and the other folders above | profile | block | a program left there runs outside the sandbox later |
+| Writing to your tool folders | direct writes to `~/.local/bin` and the other folders above | profile | ask | a program left there runs outside the sandbox later |
 | Opening web links | `open https://…` (sign-ins) — threat-checked, http/https only | Blackbox | allow | the page loads outside; a link can carry data out |
 | Opening files in apps | `open -a App file`, a folder in Finder — never Terminal or another app that runs commands, never a protected file | Blackbox | ask | the app works on the file outside |
 | AppleScript | one `osascript` script at a time, shown to you in full | Blackbox | block (ask: once only, never always) | a full escape for that run |
@@ -233,9 +242,9 @@ what can go wrong if you relax it.
 | Clipboard | `pbpaste` and reading what you copied (blocking it also stops copy and paste in an editor opened in the sandbox) | profile | allow | what you copied may be a password |
 | Keychain | `security`, git's keychain helper | profile | allow | **not controllable yet** — not proven on a real keychain |
 | Camera and microphone | recording; while blocked no camera or audio device is visible, so no sound plays inside either | profile | block | the agent could record you |
-| Opening apps you installed | `open -a` for an app you put in `/Applications` or `~/Applications` yourself (owned by you, writable by nobody else, never an app driver); also needs *Opening files in apps* | Blackbox | block | any program running as you can replace such an app |
+| Opening apps you installed | `open -a` for an app you put in `/Applications` or `~/Applications` yourself (owned by you, writable by nobody else, never an app driver); also needs *Opening files in apps* | Blackbox | ask | any program running as you can replace such an app |
 | Adding things that start by themselves | launchd jobs, login items, cron and `at`, systemd units, SSH login files, git's settings — for an agent outside the sandbox; refused in every mode while blocked | hooks | block | it runs later by itself, outside Blackbox's checks |
-| Editing your shell startup files | `~/.zshrc`, `~/.bashrc`, `~/.profile` and the like — Blackbox's own line in them stays protected; refused in every mode while blocked | hooks | block | what it adds runs in your next terminal, outside the sandbox |
+| Editing your shell startup files | `~/.zshrc`, `~/.bashrc`, `~/.profile` and the like — Blackbox's own line in them stays protected; recorded and flagged while allowed; refused in every mode while blocked, and on ask until you allow it | hooks and profile | allow | what it adds runs in your next terminal, outside the sandbox |
 | sudo changes to system folders | `sudo` writes into `/etc`, `/usr`, `/boot` and the machine's other own folders (refused in Block mode while blocked) | hooks | block | the agent can change how the whole machine works |
 | Installs that name no publisher | a skill install naming no publisher while a curator kill for a whole publisher is in force | hooks | block | the killed publisher's package can come in unnamed |
 | Packages with known vulnerabilities | installing a version with a published vulnerability (always flagged; blocked in Block mode while this is blocked) | hooks | allow | the vulnerable version stays until someone upgrades it |
@@ -244,12 +253,12 @@ what can go wrong if you relax it.
 every agent, one agent or one project — they only ever tighten. Mounting a protected item (or a
 folder holding one) into a container is refused by the hooks too (`docker run -v …`).
 
-A hooks permission never opens the sandbox: inside it, startup places and shell startup files stay
-closed whatever you set.
+A hooks permission does not open the sandbox: inside it, the startup places stay closed whatever you
+set. The one exception is the shell startup files, which are open inside it while their permission is
+on allow (the default).
 
 **Never unlocked**, whatever you set: Blackbox's own files, Hermes' `config.yaml` and `.env`, every
-agent's hook settings, your shell startup files and the places something starts from by itself
-from inside the sandbox, your protected items, ssh into this Mac (Seatbelt's `localhost` covers every address of this Mac),
+agent's hook settings, the places something starts from by itself from inside the sandbox, your protected items, ssh into this Mac (Seatbelt's `localhost` covers every address of this Mac),
 signals to programs outside the sandbox, sudo / setuid programs, blocking Blackbox's dashboard, and
 writing a repository's git hooks (`.git/hooks`, a submodule's `.git/modules/…/hooks`) on macOS: a hook
 runs at your next `git`, outside the sandbox. The cost: tools that install hooks — `pre-commit
@@ -272,13 +281,16 @@ plugins:
           - {path: "~/work/shop/secrets", access: read, agent: codex}
 ```
 
-Agents on hooks only (not in the sandbox) get the folder rules, the startup places and the hooks
+Agents on hooks only (not in the sandbox) get the folder rules (in what a tool call itself says, not
+inside a script file it runs: see the end of this paragraph), the startup places and the hooks
 permissions through their hooks; the other permissions need the sandbox. The hook reads the same folder rules the profile is
 built from, for the agent and the folder it works in: a folder kept out refuses any touch (reading,
 listing, a `cd`, writing, a whole-tree command on a folder above it); a read-only folder refuses
 writes, redirects, deletes, moves, new files and permission changes there, and stays readable. Like
 every hook check, it judges what a call names: a program that builds a path while it runs is stopped
-only by the sandbox.
+only by the sandbox. The hooks do not check a script file the agent runs for folder rules. They do
+check it for the items on File Shield's own list, so for an agent on hooks only, add a folder that must
+stay closed to that list too.
 
 ## Setting
 

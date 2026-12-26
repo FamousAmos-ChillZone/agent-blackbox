@@ -37,6 +37,7 @@ log gives a calm answer, never an exception into the hook or the Hermes Desktop 
 from __future__ import annotations
 
 import logging
+import sys
 import threading
 import time
 from typing import Any, Optional, TypedDict
@@ -95,8 +96,16 @@ def _alert(findings: Sequence[Mapping[str, Any]], detail: Mapping[str, Any], whe
     )
 
 
+#: Hermes's window server: the process that holds the Hermes Desktop windows' connections has it loaded.
+_WINDOW_SERVER = "tui_gateway.server"
+
+
 def _broadcast() -> Any:
-    """Hermes's ``broadcast_plugin_event``, or None on a Hermes that has no plugin events."""
+    """Hermes's ``broadcast_plugin_event``, or None where no window can be connected: a process without the window
+    server, or a Hermes that has no plugin events. WHY never load it here (BB-177): the broadcast imports it, and it
+    makes ``sys.stdout`` the error stream for the whole process, so ``hermes chat -Q`` lost its answer."""
+    if _WINDOW_SERVER not in sys.modules:
+        return None
     try:
         from hermes_cli.plugin_events import broadcast_plugin_event
     except ImportError:

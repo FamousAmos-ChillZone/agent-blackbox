@@ -367,6 +367,7 @@ def _main() -> None:
     """The judgement's process: load the plugin and say so, then read the event, judge it, answer in one line, record."""
     _ends_by(float(sys.argv[1]) if len(sys.argv) > 1 else time.time())
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    sys.dont_write_bytecode = not os.access(sys.path[0], os.W_OK)   # as in runner.py; the sandbox closes the plugin's folder with it
     import judge_here
     out = os.dup(1)   # ours alone: what the plugin prints never mixes with the answer
     os.dup2(os.open(os.devnull, os.O_RDWR), 1)

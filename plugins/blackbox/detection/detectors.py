@@ -29,6 +29,7 @@ from .command_line.unread import PLAIN_LOOKUP, run_call_check
 from .finding import ANSWERED_BY_FALLBACK, FALLBACK_REASON, Finding, _rule_source, mark_answered_by, rule_subject
 from .injection_detection import detect_injection, discover_injection, injection_scan_text
 from .ioc_detection import detect_ioc, ioc_context
+from .script_files import FILE_TOOLS
 from .skill_detection import detect_skill
 from .transactions.approvals import detect_token_approvals
 from .paths.keychain import detect_keychain_access
@@ -328,7 +329,8 @@ def _injection_findings(tool_name: str, args: Any, ruleset: Any, discover: bool)
     args_text = injection_scan_text(args)
     # Text in a skill being installed is "in-skill"; other arguments have no context (stays local).
     context = "in-skill" if action_parsing.skill_install_arg(tool_name, args) else None
-    findings = detect_injection(args_text, ruleset, context)
+    written = context is None and tool_name.strip().lower() in FILE_TOOLS   # a file's text, which this call does not run
+    findings = detect_injection(args_text, ruleset, context, written=written)
     if discover:
         findings += discover_injection(args_text, ruleset, context)
     return findings

@@ -273,8 +273,7 @@ BY_ID: dict[str, Permission] = {permission.id: permission for permission in PERM
 NEVER: tuple[Never, ...] = (
     Never("blackbox", "Blackbox's own files", "its settings, keys, canary, rendered profiles and project index"),
     Never("settings", "Hermes' config.yaml and .env", "they hold every Blackbox setting"),
-    Never("hooks", "Every agent's hook settings, and your shell startup files from inside the sandbox",
-          "they keep later agents inside the sandbox (outside it, see Editing your shell startup files)"),
+    Never("hooks", "Every agent's hook settings", "they are how every tool call reaches Blackbox"),
     Never("persistence", "Places something starts from by itself, from inside the sandbox",
           ("systemd units, autostart entries, cron and at, ~/.ssh login files, Homebrew's folders" if LINUX else
            "launchd jobs, login items, cron and at, ~/.ssh login files, Homebrew's folders") + ": a job left there runs outside the sandbox"),

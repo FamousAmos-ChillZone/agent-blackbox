@@ -43,6 +43,7 @@ from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, session_key   # sess
 from ..observe import Sender, acting_event, why_not_sent_by_runner
 from ..observe import session_start
 from . import recorder, sandbox_errors, unverified
+from .answers import REPLACES_OUTPUT
 from .event_fields import validate
 from .tool_shapes import patch_sections
 
@@ -157,7 +158,8 @@ def _verdict(event: Mapping[str, Any]) -> dict[str, Any]:
         return _merge([guard.text_verdict([("in-user-prompt", text)])])
     if kind == "post_tool" and text:
         fetched = event["tool_name"].lower().startswith(_FETCH_TOOLS)
-        return _merge([guard.text_verdict([("in-fetched-page" if fetched else "in-tool-output", text)])])
+        return _merge([guard.text_verdict([("in-fetched-page" if fetched else "in-tool-output", text)],
+                                          held_back=event["agent"] in REPLACES_OUTPUT)])
     return dict(_EMPTY)
 
 
@@ -284,7 +286,9 @@ def _judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], 
     from .. import tracking   # late: tracking imports this package's editors
     process = tracking.capture(event, session)
     decision = str(verdict.get("decision") or "")
-    if blocked and event["answer_by"] and time.time() > event["answer_by"] - LATE_MARGIN_SECONDS:
+    if blocked and event["event"] == "post_tool" and event["agent"] not in REPLACES_OUTPUT:
+        decision = "flag"   # the agent was shown the output, with the warning beside it (BB-184)
+    elif blocked and event["answer_by"] and time.time() > event["answer_by"] - LATE_MARGIN_SECONDS:
         decision = DECISION_TOO_LATE   # the hook had stopped waiting: the action ran
     notes = tuple(dict.fromkeys([*(verdict.get("notes") or []), *(landed.get("notes") or [])]))
     landed_findings = tuple({**finding, "tool_name": event["tool_name"]} for finding in landed.get("findings") or [])

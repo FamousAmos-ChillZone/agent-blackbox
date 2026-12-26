@@ -193,14 +193,14 @@ def _patch_tampers(patch: guard_patch.Patch) -> bool:
 
 def _tampers_read(text: str, left: list[int]) -> bool:
     """True when command text *text* would change Blackbox, switch it off or go round it; asked as ``_text_tampers``, once a text, sharing *left*."""
-    text, patches = guard_patch.split(text)
+    text, patches = guard_patch.split(quoted.whole_shell(text, os.path.expanduser("~")) or text)
     if any(_patch_tampers(patch) for patch in patches):
         return True
     ports = _ports()
     folder = guard_paths.start_folder()
     code_written: list[tuple[str, str]] = []
     for line in _lines(text, code_written):
-        if not line.strip() or (guard_places.scope() == guard_places.OWN and guard_startup.plain_startup_append(line)):
+        if not (line := guard_startup.without_plain_appends(line) if guard_places.scope() == guard_places.OWN else line).strip():
             continue
         if _says_it(line, ports):
             return True

@@ -188,6 +188,11 @@ person's PATH.
   `plugins/blackbox/shields/files/sandbox/places.py` (Layer 2, closed to writes).
 - **Refusal:** the write, or the command that schedules a job, is blocked. Inside the sandbox the
   kernel refuses it. The person can still add the item in their own terminal.
+- **Open by default:** the shell startup files (`~/.zshrc`, `~/.bashrc` …), inside the sandbox too,
+  because installers write them. An edit the hooks see is recorded and flagged in both modes, and
+  Blackbox's own lines in them are protected and put back. Setting the permission "Editing your shell
+  startup files" to block refuses the edit, and so does ask until the person allows it. The sandbox
+  closes the files on both.
 - **Counted by:** tamper counts: startup-item. Network Shield's persistence watch also raises a
   finding (critical when an agent wrote it) in the findings log.
 - **Tests:** `tests/plugins/test_blackbox_persistence_hooks.py`,
