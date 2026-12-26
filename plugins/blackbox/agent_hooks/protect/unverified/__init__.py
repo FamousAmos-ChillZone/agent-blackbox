@@ -7,7 +7,7 @@ refusal still refuses, and answering stays fail-open — but nothing of it is ke
 activity: no state, session, sandboxed mark, audit row, instance or remembered answer, so such an
 event does not make an agent read connected, sandboxed or done (LES-142). The limit of the proof
 (a process the real agent started can still run the installed runner) is in ``observe/sender.py``.
-One kind is recorded all the same, as outside the sandbox: a copy of the agent Blackbox can not place (:mod:`.unplaced`).
+One kind is recorded all the same, never as the proven agent: a copy of the agent Blackbox can not place (:mod:`.unplaced`).
 It is counted per agent in
 :data:`FILE`, and logged, so a program posting in an agent's name is seen (LES-226).
 

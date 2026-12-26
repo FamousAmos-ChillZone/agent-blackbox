@@ -149,7 +149,7 @@ def _verdict(event: Mapping[str, Any]) -> dict[str, Any]:
             verdicts = _tool_verdicts(event["tool_name"], event["args"], event["cwd"], event["agent"])
         if text:   # a file a pre-read hook is about to let the agent read
             verdicts.append(guard.text_verdict([("in-tool-output", text)], before_tool=event["tool_name"] or "read_file"))
-        if (outside := session_start.refusal(event["agent"], event["session"], unplaced.FIELD in event)):
+        if (outside := session_start.refusal(event["agent"], event["session"], event.get(unplaced.FIELD))):
             # A session the OS did not show inside the sandbox, in Block mode (DEC-265's session-start check)
             verdicts.append({"findings": [outside], "blocked": [outside["identifier"]], "decision": "block",
                              "message": str(outside.get("advice") or "")})
@@ -247,11 +247,11 @@ def judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], O
 
 def _from_sender(event: dict[str, Any], sender: Optional[Sender]) -> tuple[dict[str, Any], str]:
     """*event* as its *sender* lets it count, and why it was not sent by that agent's runner ("": it may be recorded). One from
-    a copy of the agent Blackbox can not place is recorded as outside the sandbox, never dropped (BB-057, :mod:`.unverified.unplaced`)."""
+    a copy of the agent Blackbox can not place is recorded in a session of its own, never dropped (BB-057, :mod:`.unverified.unplaced`)."""
     if sender is None:
         return event, ""
     origin = origin_of(sender, event["runner_pid"], event["pid"], event["agent"])
-    return (unplaced.outside(event), "") if origin.unplaced_copy else (event, origin.why_not)
+    return (unplaced.apart(event, origin.unplaced_copy), "") if origin.unplaced_copy else (event, origin.why_not)
 
 
 def _judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], Optional[Judged]]:

@@ -40,8 +40,8 @@ class SessionStart:
 #: Called with a :class:`SessionStart` after an agent session starts, on the recorder thread: off the answer.
 SessionStartListener = Callable[[SessionStart], None]
 _listeners: list[SessionStartListener] = []
-#: ``(agent, session, unplaced copy)`` → the finding that refuses the session's tool calls, or None.
-SessionRefusal = Callable[[str, str, bool], Optional[dict[str, Any]]]
+#: ``(agent, session, an unplaced copy's process)`` → the finding that refuses the session's tool calls, or None.
+SessionRefusal = Callable[[str, str, Optional[tuple[int, float]]], Optional[dict[str, Any]]]
 #: What gives it, set by the composer.
 _refusal: Optional[SessionRefusal] = None
 
@@ -70,9 +70,10 @@ def started(agent: str, session: str, sender: Any) -> None:
         recorder.submit(lambda each=listener: each(begun))
 
 
-def refusal(agent: str, session: str, unplaced_copy: bool = False) -> Optional[dict[str, Any]]:
-    """The finding that refuses *agent*'s session *session*'s tool calls now, or None. *unplaced_copy*: its program is
-    not the install Blackbox recorded, so it is outside the sandbox whatever a session start found (BB-057)."""
+def refusal(agent: str, session: str, unplaced_copy: Optional[tuple[int, float]] = None) -> Optional[dict[str, Any]]:
+    """The finding that refuses *agent*'s session *session*'s tool calls now, or None. *unplaced_copy*: its
+    process ``(pid, started)`` when its program is not the install Blackbox recorded: refused unless the OS showed THAT
+    process inside the sandbox (BB-057)."""
     return _refusal(agent, session, unplaced_copy) if _refusal is not None else None
 
 

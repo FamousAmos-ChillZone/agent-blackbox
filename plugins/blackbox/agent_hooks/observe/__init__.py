@@ -332,10 +332,11 @@ def agent_of(table: Mapping[int, Proc], pid: int, agent: str) -> int:
 @dataclass(frozen=True)
 class Origin:
     """*why_not*: why an event was not sent by the agent's own runner, "" when it was. *unplaced_copy*: the runner is
-    Blackbox's and a process run as that agent started it, but its program is not the install Blackbox recorded (BB-057)."""
+    Blackbox's and a process run as that agent started it, but its program is not the install Blackbox recorded (BB-057):
+    that process, as ``(pid, started)`` read from the system; None otherwise."""
 
     why_not: str = ""
-    unplaced_copy: bool = False
+    unplaced_copy: Optional[tuple[int, float]] = None
 
 
 def sent_by_runner(sender: Sender, runner_pid: int, parent_pid: int, agent: str) -> bool:
@@ -362,7 +363,7 @@ def origin_of(sender: Sender, runner_pid: int, parent_pid: int, agent: str) -> O
     executable = next(exe for pid, *_rest, exe in chain if pid == found)
     script, _args = _split(_words(table[found].command))
     program = script if _RUNTIME.match(PurePath(executable).name) else executable   # node cli.js: the script
-    return Origin() if is_agents_program(program, Path.home(), agent) else Origin(f"{agent}'s program {program} is not its own install", True)
+    return Origin() if is_agents_program(program, Path.home(), agent) else Origin(f"{agent}'s program {program} is not its own install", (found, table[found].started))
 
 
 MAX_DESCENDANTS = 2000
