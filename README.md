@@ -967,7 +967,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,121 Python files, 167,373 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,122 Python files, 167,506 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -982,7 +982,7 @@ plugins/blackbox/
 | `dashboard/` | 69 | 8,526 | `██████` |
 | `sdk/` | 70 | 8,498 | `██████` |
 | `sync/` | 42 | 7,279 | `█████` |
-| `setup/` | 22 | 3,055 | `██` |
+| `setup/` | 23 | 3,188 | `██` |
 | `guard/` | 20 | 2,802 | `██` |
 | `attach/` | 15 | 2,656 | `██` |
 | `audit/` | 15 | 2,403 | `██` |
@@ -2298,7 +2298,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>setup/</code></b> · 22 files · 3,055 lines</summary>
+<summary><b><code>setup/</code></b> · 23 files · 3,188 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2312,6 +2312,7 @@ Click a module to open its file list.
 | `elevate/__main__.py` | ``python -m plugins.blackbox.setup.elevate install\|uninstall``: the installer's root step through the system's |
 | `host_removal.py` | Which parts of the Hermes host an install set up may go, and which stay because the person has |
 | `install_manifest.py` | What Blackbox's installer put on this machine besides Blackbox itself — the install manifest — and |
+| `installed_node.py` | The DKG node this machine already has, so ``blackbox setup`` uses it and never starts a second one |
 | `notifier.py` | ``blackbox notifications`` — the plugin's own native notifier, from the command line |
 | `platform/__init__.py` | The operating-system seam of ``blackbox uninstall``: what only the system's own tools can remove |
 | `platform/contract.py` | What every ``setup/platform/<os>`` module is given: the runner it reaches the system through |

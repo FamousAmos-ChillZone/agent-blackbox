@@ -217,6 +217,10 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **`blackbox setup` keeps the threat-graph node you have.** On a machine set up with the one-line
+  installer, running `blackbox setup` did not find the installed node and set up a second one on another
+  port. It now finds the node from Blackbox's settings, keeps it on its port and says so. When it can not
+  tell where the node is, it stops and changes nothing.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but
