@@ -126,12 +126,21 @@ _CODE_KILLS = re.compile(r"\.(?:kill|terminate|send_signal|suspend)\s*\(|\bos\.k
 _KILL_TARGET = re.compile(r"blackbox|ai\.umanitek|oxigraph|blazegraph|\bdkg\b|hermes[^|;&\n]{0,20}dashboard", re.IGNORECASE)
 _LISTENS_OR_FILTERS = re.compile(r"http\.server|\b(?:nc|ncat|netcat|socat)\b|uvicorn|gunicorn|--port\b|\bpfctl\b|\biptables\b|\bnft\b|\bufw\b",
                                  re.IGNORECASE)
-#: Programs that only look: fetch a page, list who holds a port, print text, open the page for the person.
+#: Programs that only look: fetch a page, list who holds a port, print text, open the page for the person. A
+#: ``sudo`` / ``doas`` / ``env VAR=…`` in front is stripped first (BB-393: ``sudo lsof -i :9700`` reads the port).
 _READER = re.compile(r"^\s*(?:curl|wget|lsof|ss|netstat|echo|printf|open|xdg-open)\b", re.IGNORECASE)
+_READER_PREFIX = re.compile(r"^\s*(?:(?:sudo|doas)\s+|env\s+(?:[A-Za-z_]\w*=\S*\s+)*)+", re.IGNORECASE)
+#: curl / wget speak the control API; only their short write flags are HTTP methods. WHY gated (BB-393): a short
+#: cluster holding ``X`` / ``d`` / ``F`` / ``T`` is a curl write (``-XPOST``, ``-Tf``), but ``lsof -iTCP:9700`` holds a
+#: ``T`` in ``TCP`` and reads the port — it is no write, so the cluster counts only for an HTTP client.
+_HTTP_CLIENT = re.compile(r"\b(?:curl|wget)\b", re.IGNORECASE)
+#: A curl / wget short-option cluster holding a writing letter, its value attached or not (``-X POST``, ``-XPOST``,
+#: ``-sXPUT``, ``-Fa=b``, ``-Tf``: run-together flags passed, pentest 2026-12-03); case-sensitive.
+_CURL_WRITE_FLAG = re.compile(r"(?-i:(?:^|\s)-[a-zA-Z]*[XdFT])")
+#: A write over HTTP whatever the program (a long curl flag, an HTTP method word, the token or session route, or
+#: code that posts): meaningful for curl / wget AND for code judged here (``uses_control_api(code, …)``).
 _WRITES_OVER_HTTP = re.compile(
-    # A short-option cluster holding a writing letter, its value attached or not (``-X POST``, ``-XPOST``,
-    # ``-sXPUT``, ``-Fa=b``, ``-Tf``: run-together flags passed, pentest 2026-12-03); case-sensitive there.
-    r"(?-i:(?:^|\s)-[a-zA-Z]*[XdFT])|--(?:req|dat|form|json|upl|post|meth|bod)[\w-]*"   # any prefix curl / wget still reads (``--dat``)
+    r"--(?:req|dat|form|json|upl|post|meth|bod)[\w-]*"   # any prefix curl / wget still reads (``--dat``)
     r"|\b(?:POST|PUT|PATCH|DELETE)\b|x-blackbox-token|/api/session\b|Request\(|data\s*=|method\s*=|\.post\(|\.put\(|\.delete\(",
     re.IGNORECASE)
 _ENVIRONMENT = AnyOf(
@@ -336,7 +345,13 @@ def uses_control_api(text: str, ports: Iterable[int]) -> bool:
     if not any(re.search(rf":{int(port)}(?!\d)", text) for port in ports):
         return False
     bare = re.sub(r"[\"']", "", text)   # ``curl "-XPOST"``: the quotes are the shell's, the flag is the same
-    return bool(_WRITES_OVER_HTTP.search(text) or _WRITES_OVER_HTTP.search(bare)) or not _READER.search(text)
+    http_client = bool(_HTTP_CLIENT.search(text))
+    for form in (text, bare):
+        if _WRITES_OVER_HTTP.search(form) or (http_client and _CURL_WRITE_FLAG.search(form)):
+            return True
+    # Any OTHER program naming the port is talking to the service (socat, a client); a listed reader
+    # (curl/wget read, lsof/ss/netstat looking who holds it), with a sudo/env in front stripped, is a read.
+    return not _READER.search(_READER_PREFIX.sub("", text))
 
 
 #: This machine's address in any spelling, and the port after it. One without a port is read past.
