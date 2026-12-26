@@ -1,4 +1,5 @@
-"""The protection log: a hash-chained, append-only record of what Blackbox's protection refused.
+"""The protection log: a hash-chained, append-only record of what Blackbox's protection refused, and of each time
+the person switched it off or on.
 
 Each entry carries the hash of the one before it, so an entry edited, removed or put in between
 breaks the chain; a head kept beside the log (the sequence and hash of the newest entry, written on
@@ -9,6 +10,8 @@ someone who rewrote both the log and the head.
 
 Entries hold no prompt, command, path or file content: a kind (``tamper``), a category, the agent's
 catalogue id and a time (the details stay in the audit log, which is redacted and size-capped).
+A switch is ``{"kind": "protection", "what": "stopped" | "started", "agent": <who: "person" for a
+confirmed Stop, else where the start came from>}``.
 
 File shape (``$BLACKBOX_HOME/protection-log.jsonl``, one JSON object per line)::
 
@@ -24,18 +27,22 @@ Usage::
     protection_log.append("tamper", "self-protection", agent="codex")
     protection_log.head()     # LogHead(seq=7, hash="…", state="ok", first_bad=0)
     protection_log.verify()   # the same: the head of the log as it is, and the result of the check
+    protection_log.stop_protection()               # the person's CONFIRMED Stop, written down
+    protection_log.start_protection("terminal")    # protection on again, written down
+    protection_log.switches(since)                 # those entries, oldest first
 """
 
 from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..kernel import constants
+from ..kernel import constants, protection_stop
 from ..kernel.bounded_files import (
     atomic_write,
     file_lock,
@@ -43,6 +50,8 @@ from ..kernel.bounded_files import (
     read_small_text,
     write_json_object,
 )
+
+logger = logging.getLogger(__name__)
 
 GENESIS = "0" * 64
 #: Entries kept; an older one is dropped from the front, its link kept as the base.
@@ -54,6 +63,8 @@ LOCK_TIMEOUT_S = 2.0
 #: How often an unlocked check reads the log and its head again before it believes a mismatch.
 _READS = 3
 OK, BROKEN, REWOUND, DRIFT, EMPTY = "ok", "broken", "rewound", "drift", "empty"
+#: Protection switched off or on: the entry's kind, its two words, and who a confirmed Stop is by.
+SWITCH_KIND, STOPPED, STARTED, PERSON = "protection", "stopped", "started", "person"
 
 
 @dataclass(frozen=True)
@@ -178,3 +189,41 @@ def append(kind: str, what: str, *, agent: str = "") -> LogHead:
                           what="Blackbox's protection log head")
     return LogHead(seq=entry["seq"], hash=entry["hash"], state=OK if last.state in (OK, EMPTY) else last.state,
                    first_bad=last.first_bad)
+
+
+def stop_protection() -> None:
+    """The person's Stop, and its entry. Only after they confirmed it (every caller is behind the approval gate).
+    A second Stop changes nothing, so the first one's time stands."""
+    if not protection_stop.stopped():
+        protection_stop.stop()
+        _write_switch(STOPPED, PERSON)
+
+
+def start_protection(by: str) -> None:
+    """Protection on again, and its entry; *by*: where it came from (``dashboard``, ``engine``, ``terminal``)."""
+    if protection_stop.start():
+        _write_switch(STARTED, by)
+
+
+def _write_switch(what: str, by: str) -> None:
+    """WHY after the switch and never raising (BB-246): a log that can not be written must not keep
+    protection off, nor refuse the person's own Stop."""
+    try:
+        append(SWITCH_KIND, what, agent=by)
+    except OSError as exc:
+        logger.warning("blackbox: protection was %s, but that could not enter the protection log: %s", what, exc)
+
+
+def switches(since: float = 0.0) -> list[dict[str, Any]]:
+    """The entries of protection switched off or on from *since* on, oldest first."""
+    return [entry for entry in _entries() or () if isinstance(entry, dict) and entry.get("kind") == SWITCH_KIND
+            and isinstance(entry.get("at"), (int, float)) and entry["at"] >= since]
+
+
+def stamp() -> tuple[int, int]:
+    """Changes with every entry: a poll reads the log again only when this did."""
+    try:
+        found = _log().stat()
+    except OSError:
+        return (0, 0)
+    return (found.st_mtime_ns, found.st_size)

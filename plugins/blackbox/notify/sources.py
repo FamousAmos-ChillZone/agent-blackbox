@@ -1,4 +1,4 @@
-"""Where notices come from: four things Blackbox already records, read and compared each tick.
+"""Where notices come from: five things Blackbox already records, read and compared each tick.
 
 * every engaged shield's alerts (``shields.alerts`` — File Shield's hits and changes, Network
   Shield's system events), in the shield's own lock-screen-safe words;
@@ -9,10 +9,12 @@
   waits for the person; a session's one-line digest; an agent running without Blackbox; a
   setting that switches Blackbox's hooks off;
 * the open asks (``shields.front.open_asks``): an agent waits for the person's answer to a
-  permission it asked for (BB-LINUX-PENDING-4527cf: without this source an ask was never told).
+  permission it asked for (BB-LINUX-PENDING-4527cf: without this source an ask was never told);
+* protection switched off or on by the person (``audit.protection_log.switches``, BB-246).
 
 Pattern: **Observer by polling** — a :class:`Collector` remembers what it has seen and answers
-only what is NEW. Its first reading only learns (a dashboard start is not news); a source that
+only what is NEW. Its first reading only learns (a dashboard start is not news), except a recent switch of
+protection: it can be made while no dashboard runs, and the feed drops one it already told. A source that
 fails costs only its own notices that tick.
 """
 
@@ -34,6 +36,8 @@ logger = logging.getLogger(__name__)
 
 FINDINGS_READ = 200
 MAX_REMEMBERED = 5000
+#: How long protection switched off or on is still news to a dashboard that starts.
+SWITCH_NEWS_SECONDS = 24 * 3600
 _LEVELS = {"critical": "critical", "high": "warning", "medium": "warning"}
 
 
@@ -67,7 +71,7 @@ def _named(notice: Notice, owner: Optional[owners.Owner]) -> Notice:
 
 
 class Collector:
-    """Reads the four sources and answers the notices not seen before.
+    """Reads the sources and answers the notices not seen before.
 
     *read_alerts*, *read_findings*, *read_live* and *read_asks* are injected (the defaults are the
     real sources), so tests drive it without a node, an agent or a shield."""
@@ -82,6 +86,7 @@ class Collector:
         self._read_live = read_live or tracking.live
         self._read_owners = read_owners or owners.finding_owners
         self._read_asks = read_asks or shields.front.open_asks
+        self._log_stamp: Optional[tuple[int, int]] = None    # the protection log as last read
         self._primed = False
         self._seen: dict[str, float] = {}                    # notice id → when first seen
         self._covered: set[str] = set()                      # finding identifiers a shield alert speaks for
@@ -133,6 +138,17 @@ class Collector:
     def _from_asks(self, now: float) -> list[Notice]:
         return self._new(wording.ask(waiting, now) for waiting in self._read_asks())
 
+    def _from_protection(self, now: float) -> list[Notice]:
+        stamp = audit.protection_log.stamp()
+        if stamp == self._log_stamp:
+            return []
+        notices, stopped_at = [], 0.0
+        for entry in audit.protection_log.switches(now - SWITCH_NEWS_SECONDS):
+            notices.append(wording.switched(entry, stopped_at))
+            stopped_at = float(entry["at"]) if entry.get("what") == audit.protection_log.STOPPED else 0.0
+        self._log_stamp = stamp   # only once read: a failed look is tried again
+        return self._new(notices)
+
     def _from_instances(self, now: float, digest_minutes: int) -> list[Notice]:
         tree = self._read_live()
         notices: list[Notice] = []
@@ -173,17 +189,18 @@ class Collector:
         return out
 
     def collect(self, now: Optional[float] = None, digest_minutes: int = 0) -> list[Notice]:
-        """The notices that are new since the last call, oldest first ([] on the first call)."""
+        """The notices that are new since the last call, oldest first (on the first call, only protection switched)."""
         now = time.time() if now is None else now
         found: list[Notice] = []
         for name, read in (("shields", self._from_shields), ("findings", self._from_findings),
                            ("instances", lambda: self._from_instances(now, digest_minutes)),
-                           ("asks", lambda: self._from_asks(now))):
+                           ("asks", lambda: self._from_asks(now)),
+                           ("protection", lambda: self._from_protection(now))):
             try:
                 found += read()
             except Exception:   # health: allow BLE001 -- one source's fault costs only its notices this tick
                 logger.debug("blackbox notify: reading %s failed", name, exc_info=True)
         if not self._primed:
             self._primed = True
-            return []
+            found = [notice for notice in found if notice.kind in wording.SWITCH_KINDS]
         return sorted(found, key=lambda notice: notice.ts)

@@ -364,6 +364,9 @@ confirmed with your system password instead.
   any file was refused as a change to Blackbox's settings, in Audit too. Code that changes the root folder,
   the home folder or a place Blackbox guards is still refused. Nor is the word `at` in code
   (`text.slice(at + 1)`) a scheduled job.
+- **Stopping and starting protection is written down.** `blackbox stop` and `blackbox start`, and the same from the
+  dashboard or an app, now add an entry to the protection log and tell you with a notification: when, and that a
+  person confirmed the stop. Before, nothing showed later that Blackbox had been off.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
 

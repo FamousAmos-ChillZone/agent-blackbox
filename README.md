@@ -1568,7 +1568,7 @@ Click a module to open its file list.
 | `log_store.py` | The local JSONL log files under ``$BLACKBOX_HOME`` and their size cap |
 | `private_ka.py` | The private working-memory audit record kept in the local DKG node |
 | `profile_logs.py` | Fold the logs a Hermes profile kept in its own Blackbox folder into the shared ones |
-| `protection_log.py` | The protection log: a hash-chained, append-only record of what Blackbox's protection refused |
+| `protection_log.py` | The protection log: a hash-chained, append-only record of what Blackbox's protection refused, and of each time |
 | `redaction.py` | Redaction for anything written to the local audit logs |
 | `share_ledger.py` | Outbound-report bookkeeping: the share ledger, per-threat cooldown, daily cap |
 | `tamper.py` | Tamper counts: how often something tried to switch Blackbox off or get around it, and was refused |
@@ -2210,7 +2210,7 @@ Click a module to open its file list.
 | `platform/macos/session.py` | macOS: is the person at this Mac — and can they see a banner right now? |
 | `platform/unsupported.py` | An operating system without a notifier yet: nothing is shown, and that is said plainly |
 | `policy.py` | What the person wants to be told: the notification policy (``notifications.*`` in config.yaml) |
-| `sources.py` | Where notices come from: four things Blackbox already records, read and compared each tick |
+| `sources.py` | Where notices come from: five things Blackbox already records, read and compared each tick |
 | `wording.py` | How a notification is worded: WHICH agent, WHAT it did in plain words, and Blackbox's VERDICT |
 
 </details>
