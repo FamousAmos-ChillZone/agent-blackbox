@@ -8,7 +8,8 @@ Shield's own data faked (``_v1_network``). Contracts:
 * each button sends its v1 change with the body the SDK sends: Freeze this machine (the owner's, at the trusted
   level), Unfreeze, Approve, Unblock;
 * every open remote session is listed with what stops it: End session where it has a process of its own, else Block this
-  address. The lock leaves open sessions open, so the page never says it closed them.
+  address. The lock leaves open sessions open, so the page never says it closed them;
+* on Linux, where the helper lists SSH sessions only and ends none (BB-237), the page says so and offers the block.
 """
 
 from __future__ import annotations
@@ -120,16 +121,45 @@ def _remote_page(tmp_path, monkeypatch, remote: dict, **fixture) -> dict:
 
 def test_every_kind_of_open_session_has_the_button_that_stops_it(tmp_path, monkeypatch):
     """A session the helper can end has End session; any other has Block this address, never a button that is refused."""
-    from plugins.blackbox.shields.network.monitor.remote_access import records
-    from plugins.blackbox.shields.network.protect import remote_lock
+    from plugins.blackbox.shields.network.monitor.platform import linux, macos
 
-    for number, how in enumerate(records.LABELS):
-        home = tmp_path / str(number)
+    for system in (macos, linux):
+        sessions = [_session(how) for how in system.LISTED_SESSIONS]
+        home = tmp_path / system.__name__.rsplit(".", 1)[-1]
         home.mkdir()
-        drawn = _text(_remote_page(home, monkeypatch, {"sessions": [_session(how)]}), "remote-sessions")
-        assert how in drawn and "192.0.2.4" in drawn, drawn
-        assert ("button End session" in drawn) == (how in remote_lock.ENDABLE), (how, drawn)
-        assert ("button Block this address" in drawn) == (how not in remote_lock.ENDABLE), (how, drawn)
+        drawn = _remote_page(home, monkeypatch, {"sessions": sessions, "listed_kinds": list(system.LISTED_SESSIONS),
+                                                 "endable_kinds": list(system.ENDABLE_SESSIONS)})
+        text = _text(drawn, "remote-sessions")
+        assert all(how in text for how in system.LISTED_SESSIONS) and "192.0.2.4" in text, text
+        assert text.count("button End session") == len(system.ENDABLE_SESSIONS), text
+        assert text.count("button Block this address") == len(sessions) - len(system.ENDABLE_SESSIONS), text
+
+
+#: Remote access as Linux answers it: SSH sessions are the only ones listed, and none can be ended.
+LINUX = {"listed_kinds": ["ssh"], "endable_kinds": []}
+
+
+def test_on_linux_an_open_session_is_stopped_by_blocking_its_address(tmp_path, monkeypatch):
+    """BB-237: End session was offered, answered "closes within seconds", and nothing was ended."""
+    drawn = _remote_page(tmp_path, monkeypatch, {**LINUX, "sessions": [_session("ssh")]},
+                         clicks=[["remote-sessions", "Block this address for 24 hours"]])
+    assert drawn["posts"] == [[BASE + "/remote/block", {"ip": "192.0.2.4", "minutes": 1440}]]
+    assert "End session" not in _text(drawn, "remote-sessions")
+    note = _text(drawn, "remote-note")
+    assert "nothing more from this address gets in" in note and "closes" not in note, note
+
+
+def test_on_linux_the_page_says_only_ssh_sessions_are_listed(tmp_path, monkeypatch):
+    """An open VNC or RDP session is not listed there, and the lock leaves it open: "none is open" would be untrue."""
+    text = _text(_remote_page(tmp_path, monkeypatch, {**LINUX, "lock": True}), "remote-sessions")
+    assert "No remote session is open" not in text
+    assert "Only SSH sessions are listed here" in text and "VNC" in text, text
+
+
+def test_the_page_says_tailscale_ssh_is_not_covered():
+    page = " ".join(PAGE.read_text(encoding="utf-8").split())
+    assert ("Tailscale's own SSH server is not covered: its sessions may not be listed, and neither the lock nor a blocked "
+            "address may stop them. Turn it off in Tailscale.") in page
 
 
 @pytest.mark.parametrize(("how", "text", "path", "body"), [

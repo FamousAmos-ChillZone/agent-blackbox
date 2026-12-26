@@ -44,6 +44,8 @@ REMOTE = {"watching": True, "sessions": [], "lock": False, "brute_force": {"enab
                                                                             "window_minutes": 10, "block_minutes": 60},
           "blocked": [{"ip": "203.0.113.9", "reason": "failed logins", "until": 0, "at": 2.0}],
           "auto_block": {"in_force": True, "because": ""},
+          "listed_kinds": ["ssh", "tailscale-ssh", "screen-sharing", "remote-desktop", "smb", "remote-apple-events"],
+          "endable_kinds": ["ssh", "screen-sharing", "remote-desktop"],
           "failed_logins": [{"ip": "203.0.113.9", "count": 6, "users": ["root"], "last": 4.0}]}
 LOCK_ANSWER = {"lock": True, "brute_force": REMOTE["brute_force"], "blocked": []}
 
