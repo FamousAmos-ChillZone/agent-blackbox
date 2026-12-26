@@ -1979,7 +1979,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 64 files · 12,972 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 67 files · 13,234 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1996,6 +1996,9 @@ Click a module to open its file list.
 | `instances/store.py` | Where instances live: in memory for the live view, on disk for history |
 | `instances/views.py` | What the dashboard and a companion app read: the live tree, the history and one instance |
 | `judge_python.py` | Which Pythons can run the hook runner's local judgement — the ones the hook launcher names first |
+| `launcher/__init__.py` | The hook launcher (``agent-hooks/python``): the small shell script every coding agent's hook names instead of a Python |
+| `launcher/mark.py` | The mark the hook launcher leaves when it finds no Python: the time, in the hook spool (``protect.spool.folder``) |
+| `launcher/unchecked.py` | The agents' actions went unchecked because the hook launcher found no Python: said once, and never "connected" over it |
 | `observe/__init__.py` | Which coding-agent processes run on this machine right now — whether or not Blackbox has a |
 | `observe/asker.py` | Which process is asking the dashboard, from the connection it came in on — and whether it is a real web browser |
 | `observe/hook_program.py` | Whose a hook event is when several agents run ONE agent's hook file |

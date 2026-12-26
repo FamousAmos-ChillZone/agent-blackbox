@@ -5147,7 +5147,8 @@ rollback_leftovers() {
         [ -n "$path" ] && install_path_removable "$path" && rollback_left "$path" && printf '%s\n' "$path"
     done <"$INSTALL_RECORD_DIR/absent"
     while IFS="$(printf '\t')" read -r path copy; do
-        if [ -n "$path" ] && install_path_removable "$path" && ! diff -rq "$copy" "$path" >/dev/null 2>&1; then
+        # Not Python's caches: what runs from the restored folder writes them there at once (BB-328).
+        if [ -n "$path" ] && install_path_removable "$path" && ! diff -rq -x __pycache__ "$copy" "$path" >/dev/null 2>&1; then
             printf '%s (not restored)\n' "$path"
         fi
     done <"$INSTALL_RECORD_DIR/saved"
