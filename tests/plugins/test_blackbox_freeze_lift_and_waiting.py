@@ -36,13 +36,15 @@ def home(tmp_path, monkeypatch):
     return tmp_path
 
 
-def _report(fid: str, *, level: str = "trusted", by: str = "auto", frozen: bool = True, at: float | None = None) -> None:
-    """Record a helper report that holds (or no longer holds) freeze *fid*, dated *at* (default now)."""
+def _report(fid: str, *, level: str = "trusted", by: str = "auto", frozen: bool = True, at: float | None = None,
+            answered: tuple[str, ...] = ()) -> None:
+    """Record a helper report that holds (or no longer holds) freeze *fid*, dated *at* (default now); *answered*: the
+    unfreeze request ids the helper acted on."""
     at = time.time() if at is None else at
     freeze = {"supported": True, "applied": frozen, "in_effect": frozen, "error": None, "frozen": frozen,
               "freeze_id": fid, "level": level, "by": by, "reason": "r", "trigger": "", "since": 1000.0,
               "auto_release_at": 0, "organisation": ""}
-    part = report_part.validate({"level": "strict" if frozen else "flag",
+    part = report_part.validate({"level": "strict" if frozen else "flag", "answered": list(answered),
                                  "control": {"supported": True, "applied": True, "in_effect": True, "error": None},
                                  "freeze": freeze}, at)
     report_part.record(part, at)
@@ -100,6 +102,30 @@ def test_a_freeze_lifted_here_is_lifted_again_when_the_helper_comes_back_holding
     assert _unfreeze_sent_for(FID_A), "the unfreeze is sent to the returned helper automatically"
     _report(FID_A, frozen=False)                                # the helper acts on it and reports no freeze
     assert requests.remembered_lift(FID_A) is None              # the remembered lift is done
+
+
+def test_a_lift_is_not_re_sent_when_an_order_raised_the_freeze_to_full():
+    """The review's CHANGES: the helper took a trusted freeze and went away; the person lifts it here; an organisation's
+    order raises the held freeze to FULL keeping its id and the helper returns with it. A local lift can not lift a
+    full freeze, so it is NOT sent again (it would be refused every report), and the remembered lift is forgotten."""
+    _report(FID_A, level="trusted", at=time.time() - 10_000)   # stale: the helper is away
+    freezing.unfreeze(by="local")
+    assert requests.remembered_lift(FID_A) is not None
+    _report(FID_A, level="full")                               # the helper returns, the freeze now full (raised by an order)
+    assert (requests.plan_requests()["unfreeze"] or {}).get("freeze_id") != FID_A, "no local lift is re-sent for the full freeze"
+    assert requests.remembered_lift(FID_A) is None, "the stale local lift is forgotten"
+
+
+def test_an_answered_lift_is_not_sent_again():
+    """The review's CHANGES: once the helper has answered the lift (acted on its request) and still holds the freeze, it is
+    not sent again — so a refused lift does not loop, report after report."""
+    _report(FID_A, level="trusted", at=time.time() - 10_000)
+    freezing.unfreeze(by="local")
+    request_id = requests.remembered_lift(FID_A)["request_id"]
+    _report(FID_A, level="trusted")                            # helper back holding it: the lift is (re-)sent
+    assert _unfreeze_sent_for(FID_A)
+    _report(FID_A, level="trusted", answered=(request_id,))    # the helper answered that request, still holds the freeze
+    assert requests.remembered_lift(FID_A) is None and not _unfreeze_sent_for(FID_A), "it is not sent again"
 
 
 def test_the_pause_is_not_left_off_while_a_full_freeze_still_stands():

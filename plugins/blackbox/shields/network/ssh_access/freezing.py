@@ -275,8 +275,9 @@ def unfreeze(*, by: str, signature_hex: str = "", release_code: str = "", comman
         raise ShieldApiError(403, "That release does not lift this freeze.")
     requests.clear(state.freeze_id)
     report_part.lifted_here(state.freeze_id)
-    # Remember the lift: if the helper comes back still holding this freeze, send it the unfreeze again (BB-412).
-    requests.remember_lift(state.freeze_id, by, signature_hex, release_code, release)
+    # Remember the lift: if the helper comes back still holding this freeze AT THIS LEVEL, send it the unfreeze again
+    # (BB-412); an order that raised it to another level keeps the id but no longer takes a local lift.
+    requests.remember_lift(state.freeze_id, state.level, by, signature_hex, release_code, release)
     # The agents' pause follows what still waits — never off while a freeze remains, so the page is never "frozen"
     # with the pause off (BB-412).
     frozen_mark.sync(requests.pending_freeze(now))
