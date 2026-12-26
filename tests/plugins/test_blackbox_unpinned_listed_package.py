@@ -145,6 +145,7 @@ def test_a_record_that_lists_several_versions_is_judged_the_same_way(machine, co
     ("rubygems", "gem install badone -v {}"), ("rubygems", "gem install -v {} badone"), ("rubygems", "gem install badone -v{}"),
     ("rubygems", "gem install badone --version {}"), ("rubygems", "gem install badone --version={}"),
     ("rubygems", "gem install badone -v '= {}'"), ("rubygems", "gem install badone:{}"),
+    ("rubygems", "gem i badone -v {}"), ("rubygems", "gem ins badone:{}"), ("cargo", "cargo +nightly install badone --version {}"),
     ("cargo", "cargo install badone --version {}"), ("cargo", "cargo install badone --version={}"),
     ("cargo", "cargo install badone --vers {}"), ("cargo", "cargo install badone@{}"), ("cargo", "cargo add badone@={}")])
 def test_an_exact_version_in_any_spelling_of_gem_and_cargo_is_judged(machine, eco, command, several):
@@ -163,6 +164,7 @@ def test_every_spelling_of_one_gem_release_is_the_listed_one(machine, listed, wr
                                     {f"rubygems:badone@{listed}": _rule(f"rubygems:badone@{listed}")})
     assert machine(f"gem install badone -v {written}")["decision"] == "block"
     assert machine(f"gem install badone:{written}")["decision"] == "block"
+    assert machine(f"gem i badone -v {written}")["decision"] == "block"
 
 
 @pytest.mark.parametrize("several", [False, True], ids=["one version", "several versions"])
@@ -173,7 +175,8 @@ def test_a_gem_version_that_is_another_release_says_nothing(machine, several):
         assert machine(f"gem install badone -v {written}")["findings"] == [], written
 
 
-@pytest.mark.parametrize("eco, command", [("rubygems", "gem install badone -v '~> 1.0'"), ("rubygems", "gem install 'badone:>=1'"),
+@pytest.mark.parametrize("eco, command", [("rubygems", "gem install badone -v '~> 1.0'"), ("rubygems", "gem i badone -v '~> 1.0'"),
+                                          ("cargo", "cargo +nightly install badone --version '^1.0'"), ("rubygems", "gem install 'badone:>=1'"),
                                           ("cargo", "cargo install badone --version '^1'")])
 def test_a_range_given_by_such_an_option_is_flagged(machine, eco, command):
     machine.rules.dependency.update(_record(eco, "badone", ["1.0.3", "1.0.4"]))

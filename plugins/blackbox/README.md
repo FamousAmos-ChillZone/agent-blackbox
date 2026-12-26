@@ -663,6 +663,10 @@ reads the project's lockfile and alerts you if a listed version landed. pip, `uv
 (`npm install -g`) leave no lockfile, so nothing checks them afterwards.
 Name exact versions, or install from a lockfile, to have each version checked before it is installed.
 
+Some ways to install are not read, so a listed package is not stopped there: `bundle add`, `brew reinstall|upgrade`,
+`pipx inject|upgrade`, `uv tool upgrade`, `poetry self add`, `pip download|wheel`, `cargo binstall`, `corepack pnpm@9 add`,
+`npx npm i`, `deno run npm:…`, `go run name@version`, `bun c`, `pnpm link`.
+
 It recognises **known-bad** packages only, not new malware. The verified graph's package data is a
 July 2026 snapshot until Umanitek's feed resumes. The OSV.dev lookup runs in the background for
 named, pinned installs and never blocks. Files over 25 MB, symlinks, unparsable files, bun's binary
