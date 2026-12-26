@@ -230,6 +230,10 @@ confirmed with your system password instead.
   could lift it: a local unfreeze never drops an organisation's full freeze. A freeze lifted while the helper was
   away is remembered, so if the helper comes back still holding it the unfreeze is sent again until it lifts; and the
   agents' pause is never left off while any freeze still stands.
+- **A freeze now tells you when it starts and ends.** Freezing this computer cut the network and paused AI agents
+  as it should, but you were told only on Network Shield's page — no notification when it began, ended, or when
+  something tampered with it. These now reach the notifier like the shield's other alerts, with a lock-screen-safe
+  message (the trigger, the released-by and the changed rule stay inside Blackbox).
 - **Locking remote access works while the threat graph is still downloading.** On a new install, or after an
   upgrade that brought the graph up to date, the system protection helper could wait minutes for its next
   instructions: a remote lock, a blocked address or SSH lockdown was accepted by the page and not in force until
