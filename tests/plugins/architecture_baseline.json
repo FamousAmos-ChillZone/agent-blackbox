@@ -21,7 +21,7 @@
     "dashboard/agents_routes/__init__.py::agents_payload": 166,
     "dashboard/graph_routes/__init__.py::graph_payload": 38,
     "sync/meter/graph_health.py::graph_progress": 116,
-    "detection/detectors.py::detect_dependency": 27,
+    "detection/detectors.py::detect_dependency": 21,
     "detection/detectors.py::discover_dependency_candidates": 50,
     "detection/reviewer_setup/__init__.py::cmd_setup_llm": 76,
     "guard/hooks.py::on_pre_tool_call": 38,

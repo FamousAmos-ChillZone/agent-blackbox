@@ -286,6 +286,11 @@ confirmed with your system password instead.
 - **The strongest rule judges a package.** When several rules cover one install, the one that protects most
   now decides, for an install command and for a lockfile. An npm range is also refused by a rule that lists a
   version it could install, and a lockfile is no longer refused for a version such a rule does not list.
+  Your settings count: with vulnerable packages on Block, or one rule switched off, any other rule that blocks
+  still refuses the install, also when a lockfile holds more than ten listed packages.
+- **"Not checked" stays "not checked".** When the threat graph can not answer, a rule that only flags no longer
+  lets the install through in Block mode. An install from a lockfile (`npm ci`) now says that its packages were
+  not checked, and the next one asks the graph again.
 - **A lookup with a version sees every rule that covers it.** `blackbox lookup npm:name@1.0.0`, and the
   same in both SDKs, said "not listed" for a package whose every version is listed; the install itself was
   refused. Another spelling of a listed version, an npm range that could install one, and a tag such as

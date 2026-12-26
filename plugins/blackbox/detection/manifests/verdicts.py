@@ -8,11 +8,12 @@
 ``dependency`` category, so the tiers are today's: a verified match is confirmed (blockable), a
 community one flags. Each names the package, its version, the file and the chain the lockfile
 gives ("express → body-parser → bad-pkg@1.2.3"). Past :data:`MAX_LISTED` matches the rest are
-summarised on the last row, never listed by the thousand.
+summarised on the last row, never listed by the thousand; they go along on that row (``Finding.others``),
+so one of them that blocks still refuses the call.
 
 The answer for one parsed file and one ruleset generation is kept :data:`VERDICT_TTL_SECONDS`
 (the parsed graph object changes whenever the file's content does), so an agent repeating an
-install pays a dictionary lookup, not a store query.
+install pays a dictionary lookup, not a store query. An answer the graph could not give in full is never kept.
 """
 
 from __future__ import annotations
@@ -20,12 +21,12 @@ from __future__ import annotations
 import threading
 import time
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Optional
 
 from ...kernel import threat_ids
 from .. import osv
-from ..detectors import dependency_rules
+from ..detectors import dependency_answer
 from ..finding import Finding, _rule_source, rule_subject
 from .model import CHAIN_ARROW, DependencyGraph, Package
 
@@ -42,11 +43,13 @@ _SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 @dataclass(frozen=True)
 class Hit:
-    """One package of a file that a rule lists: the graph node, the matched rule key and the rule."""
+    """One package of a file that a rule lists: the graph node, the matched rule key and the rule; *others*: the other
+    rules that cover it."""
 
     node: str
     key: str
     rule: dict[str, Any]
+    others: list[Hit] = field(default_factory=list)
 
 
 def _named(package: Package) -> tuple[str, str, str]:
@@ -54,21 +57,23 @@ def _named(package: Package) -> tuple[str, str, str]:
     return package.ecosystem.lower(), package.name, package.version if package.exact else ""
 
 
-def _ask(ruleset: Any, graph: DependencyGraph) -> list[Hit]:
+def _ask(ruleset: Any, graph: DependencyGraph) -> tuple[list[Hit], str]:
+    """``(the listed packages, why the graph could not tell)``; the reason is "" when it answered every question."""
     named = {node: _named(package) for node, package in graph.nodes.items()}
     candidates = list(dict.fromkeys(c for one in named.values() for c in threat_ids.package_rules.candidates(*one)))
     rules: dict[str, dict[str, Any]] = {}
+    unanswered = ""
     for start in range(0, len(candidates), LOOKUP_CHUNK):
-        rules.update(dependency_rules(ruleset, candidates[start:start + LOOKUP_CHUNK]))
-    hits: list[Hit] = []
-    seen: set[str] = set()
-    for node, one in named.items():
-        key = next(iter(threat_ids.package_rules.covering(rules, *one)), None)   # the strongest rule judges
-        if key is not None and key not in seen:
-            seen.add(key)
-            hits.append(Hit(node, key, rules[key]))
+        answered, reason = dependency_answer(ruleset, candidates[start:start + LOOKUP_CHUNK])
+        rules.update(answered)
+        unanswered = unanswered or reason
+    nodes, hits = list(named), []
+    for keys in threat_ids.package_rules.judged(rules, list(named.values())):
+        first, *others = [Hit(nodes[index], key, rules[key]) for key, index in keys.items()]
+        first.others.extend(others)
+        hits.append(first)
     return sorted(hits, key=lambda hit: (_rule_source(hit.rule) != "public",
-                                         _SEVERITY_ORDER.get(str(hit.rule.get("severity", "high")), 4)))
+                                         _SEVERITY_ORDER.get(str(hit.rule.get("severity", "high")), 4))), unanswered
 
 
 class _Verdicts:
@@ -99,18 +104,20 @@ class _Verdicts:
 VERDICTS = _Verdicts()
 
 
-def listed_packages(ruleset: Any, graph: DependencyGraph, only: Optional[set[str]] = None) -> list[Hit]:
-    """The packages of *graph* a rule lists, verified first then by severity. *only*: judge just
-    these nodes (the after-install and write checks judge what was added); not cached then."""
+def listed_packages(ruleset: Any, graph: DependencyGraph, only: Optional[set[str]] = None) -> tuple[list[Hit], str]:
+    """``(the packages of *graph* a rule lists, why the graph could not tell)``: verified first then by severity; the
+    reason is "" when it answered. *only*: judge just these nodes (the after-install and write checks judge what was
+    added); not cached then."""
     if only is not None:
         subset = DependencyGraph(source=graph.source, nodes={n: graph.nodes[n] for n in only if n in graph.nodes})
         return _ask(ruleset, subset)
     cached = VERDICTS.get(graph, ruleset)
     if cached is not None:
-        return cached
-    hits = _ask(ruleset, graph)
-    VERDICTS.put(graph, ruleset, hits)
-    return hits
+        return cached, ""
+    hits, could_not_tell = _ask(ruleset, graph)
+    if not could_not_tell:   # an answer nobody gave is asked for again (LES-159)
+        VERDICTS.put(graph, ruleset, hits)
+    return hits, could_not_tell
 
 
 def findings_for(tool_name: str, graph: DependencyGraph, hits: list[Hit], *, title_prefix: str = "",
@@ -119,18 +126,27 @@ def findings_for(tool_name: str, graph: DependencyGraph, hits: list[Hit], *, tit
 
     *landed*: the package is already installed (the after-install check) — a verified one is
     raised to ``critical`` so the person's alert says so, and *advice* names the removal."""
-    listed = hits[:MAX_LISTED]
-    chains = graph.chains(hit.node for hit in listed)
+    rows = [[hit, *hit.others] for hit in hits]
+    rows[MAX_LISTED - 1:] = [[hit for row in rows[MAX_LISTED - 1:] for hit in row]] if rows[MAX_LISTED - 1:] else []
+    more = max(0, len(hits) - MAX_LISTED)
+    chains = graph.chains(hit.node for row in rows for hit in row)
     out: list[Finding] = []
-    for index, hit in enumerate(listed):
-        package = graph.nodes[hit.node]
-        chain = chains.get(hit.node, package.label)
-        more = len(hits) - len(listed) if index == len(listed) - 1 else 0
-        top = graph.nodes[hit.node].name if CHAIN_ARROW not in chain else chain.split(CHAIN_ARROW)[0]
-        through = f" (it came in through {top})" if top != package.name else ""
-        out.append(_finding(tool_name, graph.source, package, chain, hit, title_prefix, more, landed,
-                            advice.replace("{top}", top).replace("{through}", through)))
+    for index, row in enumerate(rows):
+        first, *others = [_row(tool_name, graph, hit, chains, title_prefix, more if index == MAX_LISTED - 1 else 0, landed, advice)
+                          for hit in row]
+        first.others = others
+        out.append(first)
     return out
+
+
+def _row(tool_name: str, graph: DependencyGraph, hit: Hit, chains: dict[str, str], title_prefix: str, more: int, landed: bool,
+         advice: str) -> Finding:
+    package = graph.nodes[hit.node]
+    chain = chains.get(hit.node, package.label)
+    top = package.name if CHAIN_ARROW not in chain else chain.split(CHAIN_ARROW)[0]
+    through = f" (it came in through {top})" if top != package.name else ""
+    return _finding(tool_name, graph.source, package, chain, hit, title_prefix, more, landed,
+                    advice.replace("{top}", top).replace("{through}", through))
 
 
 def _finding(tool_name: str, source_file: str, package: Package, chain: str, hit: Hit, title_prefix: str,

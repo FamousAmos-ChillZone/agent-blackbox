@@ -159,22 +159,16 @@ def detect_dependency(tool_name: str, args: Any, ruleset: Any) -> list[Finding]:
     if not command:
         return []
     installs = action_parsing.parse_dependency_installs(command)
+    named = [(dep["ecosystem"].lower(), dep["name"], dep.get("version") or "") for dep in installs]
     # One round trip asks for every candidate of every install at once.
-    rules, could_not_tell = dependency_answer(ruleset, [
-        c for dep in installs for c in threat_ids.package_rules.candidates(dep["ecosystem"].lower(), dep["name"], dep.get("version") or "")])
+    rules, could_not_tell = dependency_answer(ruleset, [c for one in named for c in threat_ids.package_rules.candidates(*one)])
     out: list[Finding] = []
-    unchecked: list[dict[str, str]] = []   # installs with no hit while the lookup could not tell
-    seen: set = set()
-    for dep in installs:
-        # The strongest rule judges, never merely the closest: a flag-only one must not hide one that blocks.
-        key = next(iter(threat_ids.package_rules.covering(rules, dep["ecosystem"].lower(), dep["name"], dep.get("version") or "")), None)
-        if key is None:
-            unchecked.append(dep)
-        if key is None or key in seen:
-            continue
-        seen.add(key)
-        out.append(_dependency_finding(tool_name, dep, key, rules[key]))
-    return out + ([_unchecked(tool_name, unchecked, could_not_tell, command)] if could_not_tell and unchecked else [])
+    for keys in threat_ids.package_rules.judged(rules, named):
+        first, *others = [_dependency_finding(tool_name, installs[index], key, rules[key]) for key, index in keys.items()]
+        first.others = others
+        out.append(first)
+    # Every install, a listed one too: whether its rule blocks is the guard's to say, and only that lifts the hold.
+    return out + ([_unchecked(tool_name, installs, could_not_tell, command)] if could_not_tell and installs else [])
 
 
 def detect_fileaccess(tool_name: str, args: Any, ruleset: Any) -> list[Finding]:

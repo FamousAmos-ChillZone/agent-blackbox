@@ -78,6 +78,9 @@ class Finding:
     #: What the agent can do instead, shown under the finding in a refusal (``""``: nothing to add).
     #: Written by Blackbox for its own built-in rules; never holds a path, prompt or secret.
     advice: str = ""
+    #: The other rules that cover the same install, as findings of their own, the strongest first: the guard keeps the
+    #: one that blocks under the person's settings (:func:`with_others`, :func:`one_each`). Never recorded or shared.
+    others: list[Finding] = field(default_factory=list, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -96,6 +99,30 @@ class Finding:
             "rule_subject": self.rule_subject,
             "advice": self.advice,
         }
+
+
+Findings = list[Finding]
+
+
+def with_others(raw: Findings) -> Findings:
+    """*raw* with the other rules of each finding (``Finding.others``) right after it, for the guard to judge them all:
+    which one blocks depends on the person's settings (the ``vulnerable-packages`` permission, the block severity, the
+    detection policy, the rules they switched off), and the detectors know none of these."""
+    return [each for finding in raw for each in (finding, *finding.others)]
+
+
+def one_each(raw: Findings, worthy: Findings, blocking: Findings, overridden: Findings) -> tuple[Findings, Findings, Findings]:
+    """``(worthy, blocking, overridden)`` with one finding for each of *raw*'s: a rule that blocks, else one a local
+    override stopped from blocking, else the first worth flagging. One of *worthy* that is not in *raw* stands for
+    itself. ``findings, blocking, overridden = one_each(raw, worthy, *_split(cfg, worthy))``"""
+    first = {id(other): id(finding) for finding in raw for other in finding.others}
+    kept: dict[int, Finding] = {}
+    for finding in (*blocking, *overridden, *worthy):
+        kept.setdefault(first.get(id(finding), id(finding)), finding)
+
+    def only_kept(findings: Findings) -> Findings:
+        return [finding for finding in findings if kept[first.get(id(finding), id(finding))] is finding]
+    return only_kept(worthy), only_kept(blocking), only_kept(overridden)
 
 
 def rule_subject(rule: Optional[dict[str, Any]]) -> str:

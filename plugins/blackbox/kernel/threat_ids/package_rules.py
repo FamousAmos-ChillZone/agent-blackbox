@@ -2,8 +2,9 @@
 install check, its lockfile check and the threat lookup read (LES-137).
 
 Several rules can cover one install: the version's own (in any spelling), the whole package's (``@*``), and each
-listed version an npm range could install. One finding is made of them, so the rule picked decides whether the call is
-blocked: it is the strongest one, never merely the closest. A rule that only flags must not hide one that blocks.
+listed version an npm range could install. One finding is made of them, the strongest rule first, never merely the
+closest. Which of them blocks depends on the person's settings, so the hook is handed every one of them (:func:`judged`)
+and lets one that blocks stand for the install: a rule that only flags must not hide it.
 
 Usage::
 
@@ -13,7 +14,7 @@ Usage::
 
 from __future__ import annotations
 
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from .. import threat_ids   # its own package, still loading here: read at call time only
 from ..constants import KIND_VULNERABILITY
@@ -62,4 +63,15 @@ def covering(rules: Mapping[str, Mapping[str, Any]], ecosystem: str, name: str, 
                   key=lambda key: precedence(key, rules[key]))
 
 
-__all__ = ["FLAGGING_KINDS", "affects", "candidates", "covering", "is_verified", "precedence"]
+def judged(rules: Mapping[str, Mapping[str, Any]], packages: Sequence[tuple[str, str, str]]) -> list[dict[str, int]]:
+    """What to make a finding of: for each rule that comes first for one of *packages* ``(ecosystem, name, version)``,
+    that key and then every other key covering those packages, each with the index of the first package it covers."""
+    out: dict[str, dict[str, int]] = {}
+    for index, package in enumerate(packages):
+        keys = covering(rules, *package)
+        for key in keys:
+            out.setdefault(keys[0], {}).setdefault(key, index)
+    return list(out.values())
+
+
+__all__ = ["FLAGGING_KINDS", "affects", "candidates", "covering", "is_verified", "judged", "precedence"]
