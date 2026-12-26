@@ -44,7 +44,7 @@ from __future__ import annotations
 from typing import Any, Mapping
 
 from .coverage import agent_label, attached_lines, coverage, is_loaded, protect_all, protect_automatically
-from .command import CodingAgents, add_attach_parsers, cmd_attach, cmd_detach, print_hermes_attach_row, print_openclaw_attach_row
+from .command import CodingAgents, add_attach_parsers, cmd_attach, cmd_detach, print_detached_homes, print_hermes_attach_row, print_openclaw_attach_row
 from .hermes_homes import (
     attach_hermes,
     detach_hermes,
@@ -107,6 +107,7 @@ __all__ = [
     "is_managed_blackbox_chat_profile",
     "is_protected",
     "one_discovery",
+    "print_detached_homes",
     "print_hermes_attach_row",
     "print_openclaw_attach_row",
     "protect_all",

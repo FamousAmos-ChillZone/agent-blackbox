@@ -180,19 +180,40 @@ def test_an_agent_switched_off_on_blackboxs_page_stays_off_and_nothing_is_said(m
 
 @pytest.mark.parametrize("kind", KINDS)
 def test_the_choice_is_on_record_before_the_entry_goes(machine, kind, monkeypatch):
-    """``blackbox detach`` runs beside the dashboard: a look between its two writes must not undo it."""
+    """``blackbox detach`` runs beside the dashboard: a look between its two writes must not undo it. Hermes keeps its
+    entry (it is the ``blackbox`` command's, BB-244), so there the second write is the record of the detached home."""
     seen = []
-    module = load_blackbox("attach.hermes_homes" if kind == "hermes" else "attach.openclaw_bridge")
-    writer = "dump_yaml" if kind == "hermes" else "atomic_write"
-    real = getattr(module.yaml_files, writer)
+    if kind == "hermes":
+        module, writer = load_blackbox("kernel.protection_stop.command_only"), "keep"
+        written = machine.homes[kind]
+    else:
+        module, writer = load_blackbox("attach.openclaw_bridge").yaml_files, "atomic_write"
+        written = machine.files[kind]
+    real = getattr(module, writer)
 
     def write(path, *args, **kwargs):
         real(path, *args, **kwargs)
-        if path == machine.files[kind]:
+        if path == written:
             seen.append(declined.is_declined(kind, machine.homes[kind]))
-    monkeypatch.setattr(module.yaml_files, writer, write)
+    monkeypatch.setattr(module, writer, write)
     assert sweep.set_protection(kind, str(machine.homes[kind]), False)["ok"]
     assert seen == [True]
+
+
+def test_a_look_after_a_detach_puts_nothing_back_and_reports_nothing(machine):
+    """A detached Hermes keeps Blackbox's entry for its command: the watch neither takes it as protected nor as lost,
+    also from a new process, and also when the entry goes later."""
+    assert attach.detach_hermes(machine.homes["hermes"])["ok"]
+    before = machine.files["hermes"].read_text(encoding="utf-8")
+    assert "blackbox" in machine.load("hermes")["plugins"]["enabled"]
+    machine.sweep.once(force=True)
+    machine.restart_dashboard()
+    machine.sweep.once(force=True)
+    assert not machine.on("hermes") and not machine.said()
+    assert machine.files["hermes"].read_text(encoding="utf-8") == before
+    machine.take_out("hermes")
+    machine.sweep.once(force=True)
+    assert not machine.on("hermes") and not machine.said()
 
 
 def test_a_switch_off_that_failed_is_not_kept_as_the_persons_choice(machine):

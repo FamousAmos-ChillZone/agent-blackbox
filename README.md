@@ -984,12 +984,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,139 Python files, 170,556 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,140 Python files, 170,740 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 217 | 30,929 | `████████████████████` |
-| `kernel/` | 152 | 20,473 | `█████████████` |
+| `kernel/` | 153 | 20,548 | `█████████████` |
 | `detection/` | 90 | 15,571 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 64 | 12,955 | `████████` |
@@ -1000,7 +1000,7 @@ plugins/blackbox/
 | `sdk/` | 70 | 8,521 | `██████` |
 | `sync/` | 43 | 7,541 | `█████` |
 | `setup/` | 23 | 3,229 | `██` |
-| `attach/` | 17 | 2,996 | `██` |
+| `attach/` | 17 | 3,101 | `██` |
 | `guard/` | 20 | 2,810 | `██` |
 | `audit/` | 15 | 2,465 | `██` |
 | `approvals/` | 15 | 2,000 | `█` |
@@ -1662,7 +1662,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>attach/</code></b> · 17 files · 2,996 lines · Finds every local agent and wires protection into it.</summary>
+<summary><b><code>attach/</code></b> · 17 files · 3,101 lines · Finds every local agent and wires protection into it.</summary>
 
 | File | What it does |
 |---|---|
@@ -1818,7 +1818,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 152 files · 20,473 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 153 files · 20,548 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1926,6 +1926,7 @@ Click a module to open its file list.
 | `process_guard/platform/unsupported.py` | Every OS without its own module: nothing done, and said |
 | `protected_defaults.py` | The protected paths Blackbox starts with: high-signal credential stores and Blackbox's own files |
 | `protection_stop/__init__.py` | The person's Stop: while the stopped mark is in Blackbox's home, protection is OFF — the coding |
+| `protection_stop/command_only.py` | The Hermes homes the person detached: Hermes loads Blackbox there for its ``blackbox`` command only, with no hook |
 | `public_suffix/__init__.py` | The Public Suffix List — registrable domains and shared-hosting suffixes |
 | `query_values/__init__.py` | Reading the values a caller wrote in a request's query (``?cursor=40``): never trusted, so a value that is not |
 | `rdf_terms.py` | N-Triples terms and quads, with the DKG's literal-size limits enforced |
@@ -2521,6 +2522,17 @@ wallet address, which every statement carries as the reporter, is unchanged.
 | vulnerability findings | dependency reports leave only as malware |
 | locally authored skill names | local skills are reported by code hash only |
 | exact times | reports carry the day; digests carry the ISO week |
+
+Blackbox sends no telemetry or usage data. Its installer and its DKG node do contact outside services to do
+their work, whether sharing is on or off. None of them is sent your prompts, commands, files or findings.
+
+| Outside service | Why | What it sees |
+|---|---|---|
+| npm's registry (`registry.npmjs.org`) | the node's software is downloaded from it when Blackbox is installed or updated. The node itself contacts it only if you turned the node's updates on: Blackbox switches them off | your IP address |
+| Three public services for the Base blockchain: `mainnet.base.org`, `base-rpc.publicnode.com`, `base.drpc.org` | the node checks the threat graph against its record on chain | your IP address, which public records the node asks about, and the node's own blockchain address (also the reporter address on your reports, if you turn sharing on) |
+
+The other network calls (the graph's peers, package lookups, the optional AI reviewer) are listed in
+[What Blackbox does on your machine](plugins/blackbox/README.md#what-blackbox-does-on-your-machine).
 
 ---
 

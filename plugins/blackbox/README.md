@@ -374,6 +374,15 @@ Read this before installing. Blackbox sends **no telemetry or usage data**.
 - **Network calls.**
   - Blackbox's own DKG node keeps a copy of the public verified threat graph
     current by syncing with DKG network peers.
+  - Installing and running that node also contacts two kinds of outside services, sharing on or off.
+    Neither is sent your prompts, commands, files or findings:
+    - **npm's registry** (`registry.npmjs.org`), when Blackbox is installed or updated, to download the
+      node's software. The node itself contacts it only if you turned the node's updates on: Blackbox
+      switches them off. npm sees your IP address.
+    - **Three public services for the Base blockchain** (`mainnet.base.org`, `base-rpc.publicnode.com`,
+      `base.drpc.org`), to check the threat graph against its record on chain. They see your IP address, which
+      public records the node asks about, and the node's own blockchain address. That address was made for the
+      node and holds no name, but it is also the reporter address on your reports if you turn sharing on.
   - **Community sharing is opt-in: off until you turn it on.** Turned on with
     `blackbox report --enable-sharing` or the dashboard toggle (either records
     your agreement to the reporter terms; nothing else does), Blackbox shares
@@ -914,7 +923,7 @@ Every command is also `hermes blackbox …`.
 | `blackbox sync --wait` | pull the latest verified threat graph now |
 | `blackbox dashboard` | the live dashboard at http://127.0.0.1:9700 |
 | `blackbox attach <home>` / `--all` / `--auto` / `--no-auto` | protect the agents you name, every one found, every one added later / stop doing that |
-| `blackbox detach` | remove Blackbox from every local agent (`--dry-run` first) |
+| `blackbox detach` | switch Blackbox off in every Hermes home and OpenClaw workspace, after asking (`--dry-run`, `--yes`); coding agents keep their hooks, and `blackbox attach` undoes it |
 | `blackbox approve` | confirm a held change from your own terminal (sudo asks for your password) |
 | `blackbox notifications status` / `test` / `setup` | what shows Blackbox's notifications, send a test, install its own notifier |
 | `blackbox uninstall` | remove Blackbox (`--dry-run`, `--purge`, `--keep-logs`, `--remove-host`, `--yes`) |
