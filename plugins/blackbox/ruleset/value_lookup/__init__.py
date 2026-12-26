@@ -55,6 +55,13 @@ class ValueLookup:
     matches: tuple[str, ...] = ()
     #: :data:`EXACT_HINT` when the check was not an exact ``ecosystem:name@version``, else "".
     hint: str = ""
+    #: Nothing was asked because of the VALUE itself (no check covers it): the asker's to correct, no fault of the graph.
+    unreadable: bool = False
+
+
+class UnreadableValue(LookupError):
+    """A lookup that could not tell because of the value itself, for a caller that raises (``engine.threat_lookup``):
+    a graph that could not be asked is a plain :class:`LookupError`."""
 
 
 def lookup_value(value: str, *, config: Any = None) -> ValueLookup:
@@ -62,10 +69,10 @@ def lookup_value(value: str, *, config: Any = None) -> ValueLookup:
     from ... import ruleset   # the package entry's ruleset (compiled once, shared); read at call time
     text = str(value or "").strip()
     if len(text) > MAX_VALUE_CHARS:   # an unread value has not been checked (LES-PENDING-d0a9dd)
-        return ValueLookup(text[:MAX_VALUE_CHARS], outcome=COULD_NOT_TELL, reason=TOO_LONG)
+        return ValueLookup(text[:MAX_VALUE_CHARS], outcome=COULD_NOT_TELL, reason=TOO_LONG, unreadable=True)
     read = reading.read(text)
     if not read.packages and not read.identifiers:
-        return ValueLookup(text, outcome=COULD_NOT_TELL, reason=NO_KIND)
+        return ValueLookup(text, outcome=COULD_NOT_TELL, reason=NO_KIND, unreadable=True)
     rules = ruleset.get(config)
     versioned = [package for package in read.packages if package.version]
     named = [(package.ecosystem, package.name) for package in read.packages if not package.version]
@@ -108,4 +115,4 @@ def _checked(read: reading.Reading) -> tuple[str, ...]:
     return tuple(dict.fromkeys(kinds + [ident.split(":", 2)[1] for ident in read.identifiers]))
 
 
-__all__ = ["EXACT_HINT", "MAX_VALUE_CHARS", "NO_KIND", "TOO_LONG", "ValueLookup", "lookup_value"]
+__all__ = ["EXACT_HINT", "MAX_VALUE_CHARS", "NO_KIND", "TOO_LONG", "UnreadableValue", "ValueLookup", "lookup_value"]

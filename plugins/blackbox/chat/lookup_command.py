@@ -78,10 +78,10 @@ def _lookup(value: str) -> int:
     except sdk.errors.RateLimited as busy:
         print(f"{value}: could not tell yet — too many lookups; try again {_when(busy.retry_after)}")
         return TOO_MANY
+    except sdk.errors.InvalidRequest:   # an answer about the value, said in this program's own words
+        print(f"{value}: could not tell — {threat_ids.NOTHING_CHECKED}")
+        return COULD_NOT_TELL
     except sdk.errors.BlackboxError as failed:
-        if threat_ids.NOTHING_CHECKED in failed.message:   # an answer, said in this program's own words
-            print(f"{value}: could not tell — {threat_ids.NOTHING_CHECKED}")
-            return COULD_NOT_TELL
         print(f"{value}: could not tell — the engine did not answer it ({type(failed).__name__})" + _progress(engine))
         return COULD_NOT_TELL
     checked, hint = _plain(getattr(match, "checked", ())), term_safe(getattr(match, "hint", ""))

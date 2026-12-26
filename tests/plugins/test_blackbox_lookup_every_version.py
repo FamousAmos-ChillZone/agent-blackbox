@@ -34,7 +34,8 @@ from _v1_app import REPO, as_plain_program, build_v1
 from test_blackbox_live_lookup import BP, CG, PART_A, TYPE, _dep
 from test_blackbox_live_lookup_store_tamper import STORE_URL, _RealStore
 
-from blackbox.errors import BlackboxError
+from _blackbox_every_call import ODD
+from blackbox.errors import InvalidRequest
 from blackbox.testing import FakeEngine
 from blackbox.testing.serving import Refused
 
@@ -43,6 +44,7 @@ command = load_blackbox("chat.lookup_command")
 detection = load_blackbox("detection")
 health = load_blackbox("ruleset.live.health")
 live_lookup = load_blackbox("ruleset.live.lookup")
+reading = load_blackbox("ruleset.value_lookup.reading")
 ruleset = load_blackbox("ruleset")
 live = ruleset.live
 
@@ -109,7 +111,9 @@ HINTED = {"npm:noblox.js-proxy", "npm:noblox.js-proxy@latest", "npm:event-stream
           "pypi:foo-bar[extra]", *(value for value in CASES if not value.lower().startswith(("npm:", "pypi:", "go:")))}
 #: Nothing is checked for these: could not tell.
 UNREAD = ("bob@mail.example", "john.doe@163.com", "admin@1password.com", "root@10.0.0.1", "deploy@build-host", "event-stream@latest",
-          "not a value of any kind", "pypi:foo-bar==1.0", "npm:bar@npm:event-stream@3.3.6", "npm:bar@github:someone/event-stream")
+          "not a value of any kind", "pypi:foo-bar==1.0", "npm:bar@npm:event-stream@3.3.6", "npm:bar@github:someone/event-stream",
+          "npm:event-stream@3.3.6;", "npm:event-stream@3.3.6\u200b", "npm:event\u200b-stream@3.3.6", "event-stream@3.3.6\u200b",
+          "npm:event-stream@\uff13.3.6", "npm:event-\u017ftream@3.3.6", "pypi:foo-bar[extra\u200b]@1.0")
 
 
 @pytest.fixture
@@ -132,7 +136,7 @@ def answers(rules, tmp_path, monkeypatch):
     as_plain_program(v1)
     replies = {value: v1.client.get("/api/v1/threats/lookup", params={"value": value},
                                     headers={"X-Blackbox-Token": v1.bearer}) for value in (*CASES, *UNREAD)}
-    assert {value: reply.status_code for value, reply in replies.items()} == {**dict.fromkeys(CASES, 200), **dict.fromkeys(UNREAD, 503)}
+    assert {value: reply.status_code for value, reply in replies.items()} == {**dict.fromkeys(CASES, 200), **dict.fromkeys(UNREAD, 400)}
     return {value: reply.json() for value, reply in replies.items()}
 
 
@@ -147,7 +151,7 @@ def engine(answers):
                 return served(route, ident, query, body)
             answer = answers[query["value"]]
             if error := answer.get("error"):
-                raise Refused(503, error["code"], error["message"])
+                raise Refused(400, error["code"], error["message"])
             return answer
         fake._serve = serve
         yield fake
@@ -166,13 +170,47 @@ def test_a_value_nothing_was_checked_for_is_could_not_tell_and_never_a_package(r
     assert (answer.found, answer.outcome, answer.checked) == (False, live.COULD_NOT_TELL, ()) and answer.reason
 
 
+@pytest.mark.parametrize("value, package", [
+    ("go:example.org/~user/bad@v1.2.0+incompatible", ("example.org/~user/bad", "v1.2.0+incompatible")),
+    ("pypi:foo@1!2.0", ("foo", "1!2.0")), ("pypi:foo@1.0+local.1", ("foo", "1.0+local.1")), ("npm:@scope/x@1.0.0-rc.1", ("@scope/x", "1.0.0-rc.1")),
+    ("maven:org.example:thing@1.0.Final", ("org.example:thing", "1.0.Final")), ("composer:some/thing@v2.0.0", ("some/thing", "v2.0.0")),
+    ("homebrew:gtk+@3.24", ("gtk+", "3.24")), ("cargo:foo_bar@1.0.0", ("foo_bar", "1.0.0")), ("rubygems:foo@1.0.0.pre", ("foo", "1.0.0.pre")),
+    ("nuget:Some.Thing@1.0.0.0", ("Some.Thing", "1.0.0.0")), ("maven:org.example:thing@[1.0,2.0)", ("org.example:thing", ""))])
+def test_the_signs_an_ecosystem_uses_are_still_read(value, package):
+    [read] = reading.read(value).packages
+    assert (read.name, read.version) == package
+
+
+def test_a_graph_that_can_not_answer_is_the_engines_error_not_the_values(rules, tmp_path, monkeypatch):
+    monkeypatch.setattr(ruleset.Ruleset, "dependency_rules", lambda self, candidates: live.LookupAnswer(
+        {}, live.COULD_NOT_TELL, "the graph store did not answer in time"))
+    v1 = build_v1(tmp_path, monkeypatch)
+    as_plain_program(v1)
+    codes = {}
+    for value in ("npm:left-pad@1.3.0", "bob@mail.example"):
+        reply = v1.client.get("/api/v1/threats/lookup", params={"value": value}, headers={"X-Blackbox-Token": v1.bearer})
+        error = reply.json()["error"]
+        codes[value] = (reply.status_code, error["code"], error.get("param") or "")
+    assert codes == {"npm:left-pad@1.3.0": (503, "graph_unavailable", ""), "bob@mail.example": (400, "invalid_request", "value")}
+
+
+def test_no_odd_value_is_the_engines_failure(rules, tmp_path, monkeypatch):
+    """The values the real-engine SDK suite sends to every call: bad input never gives a 5xx."""
+    v1 = build_v1(tmp_path, monkeypatch)
+    as_plain_program(v1)
+    monkeypatch.setattr(load_blackbox("dashboard.v1_routes.limits"), "lookup_wait", lambda agent: 0)
+    codes = {repr(value)[:40]: v1.client.get("/api/v1/threats/lookup", params={"value": value},
+                                            headers={"X-Blackbox-Token": v1.bearer}).status_code for value in ODD}
+    assert set(codes.values()) <= {200, 400}, codes
+
+
 def test_the_route_and_the_python_client_give_the_same_answers(answers, engine):
     bb = engine.connect()
     assert {value: answers[value]["found"] for value in CASES} == {value: bool(rule) for value, rule in CASES.items()}
     assert {value: bb.threats.lookup(value).found for value in CASES} == {value: bool(rule) for value, rule in CASES.items()}
     assert bb.threats.lookup("npm:noblox.js-proxy@1.0.0").tier == "verified"
     for value in UNREAD:
-        with pytest.raises(BlackboxError, match="could not tell: .+"):
+        with pytest.raises(InvalidRequest, match="could not tell: .+"):
             bb.threats.lookup(value)
 
 
@@ -195,14 +233,14 @@ import {{ connect }} from "{(REPO / 'plugins/blackbox/sdk/typescript/src/index.t
 const bb = await connect({{ home: {json.dumps(str(engine.home))}, readRetries: 0 }});
 const out = {{}};
 for (const value of {json.dumps(list(CASES))}) out[value] = (await bb.threats.lookup(value)).found;
-for (const value of {json.dumps(list(UNREAD))}) out[value] = await bb.threats.lookup(value).then((m) => m.found, (e) => e.message);
+for (const value of {json.dumps(list(UNREAD))}) out[value] = await bb.threats.lookup(value).then((m) => m.found, (e) => e.name + ": " + e.message);
 process.stdout.write(JSON.stringify(out));
 """, encoding="utf-8")
     done = subprocess.run([TSX, str(script)], capture_output=True, text=True, timeout=120, check=False)
     assert done.returncode == 0, done.stderr[-3000:]
     out = json.loads(done.stdout)
     assert {value: out[value] for value in CASES} == {value: bool(rule) for value, rule in CASES.items()}
-    assert all("could not tell" in str(out[value]) for value in UNREAD), out
+    assert all("InvalidRequest: " in str(out[value]) and "could not tell" in str(out[value]) for value in UNREAD), out
 
 
 def test_the_lookup_never_says_not_listed_where_the_hook_finds_the_install(rules):

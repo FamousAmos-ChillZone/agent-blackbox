@@ -106,6 +106,21 @@ def test_a_lockfile_the_graph_did_not_answer_for_is_not_checked_and_asked_again(
     assert again["blocked"] == [EXACT] and not again["notes"], again
 
 
+def test_one_unanswered_part_of_a_large_lockfile_is_said_and_nothing_is_kept(verdict_on, monkeypatch, tmp_path):
+    ask = verdict_on(_verified("1.0.0", kind="vulnerability") + _dep("urn:t:evil", "evil-pkg", "1.0.0", kind="malware", severity="critical"))
+    ask("1.0.0", lockfile=True)
+    lock = {"lockfileVersion": 3, "packages": {"": {"dependencies": {"bad-pkg": "1.0.0", "evil-pkg": "1.0.0"}},
+                                               "node_modules/bad-pkg": {"version": "1.0.0"}, "node_modules/evil-pkg": {"version": "1.0.0"}}}
+    (tmp_path / "project" / "package-lock.json").write_text(json.dumps(lock), encoding="utf-8")
+    monkeypatch.setattr(rule_first.verdicts, "LOOKUP_CHUNK", 2)   # one package a question: its version, and the whole package
+    _silent(monkeypatch, [False, True, False], empty=True)
+    install = ("terminal", {"command": "npm ci", "workdir": str(tmp_path / "project")})
+    first = rule_first.guard.tool_call_verdict(*install)
+    assert [found["identifier"] for found in first["findings"]] == [EXACT]
+    assert any("partly checked" in note and "did not answer in time" in note for note in first["notes"]), first["notes"]
+    assert rule_first.guard.tool_call_verdict(*install)["blocked"] == ["dep:npm:evil-pkg@1.0.0"]
+
+
 def test_the_eleventh_listed_package_is_refused_like_the_first(verdict_on, tmp_path):
     names = [f"weak-{number}" for number in range(12)]
     ask = verdict_on([triple for name in names for triple in _dep(f"urn:t:{name}", name, "*", kind="vulnerability", severity="critical")]

@@ -18,6 +18,9 @@ Both packages are not yet published to PyPI or npm.
 Needs Blackbox 1.10.0 or newer (API v1): the version of the Blackbox tree it ships in, raised with it at
 each release.
 
+- **`threats.lookup` refuses a value no check covers** (an email address, a package form it does not read, a stray
+  character): 400 `invalid_request` on `value`, `InvalidRequest` in both clients, with the reason. It answered
+  `found: false`. A graph that can not answer is still 503 `graph_unavailable`, an `EngineError`.
 - **Breaking: the namespaces' layout for 1.10** (one subject per place, up to about 15 calls a place, every shield under
   `bb.shields`; both clients alike, the TypeScript names camel-cased). The v1 routes and operation ids do not change;
   no old name is kept. `plugins/blackbox/sdk/placement.json` holds every call's place and the operation it reaches.
