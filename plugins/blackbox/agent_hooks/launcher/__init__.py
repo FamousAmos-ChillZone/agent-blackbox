@@ -25,7 +25,7 @@ from ...kernel import constants, engine_link
 from ...kernel.agent_hosts import runner_record
 from ...kernel.bounded_files import atomic_write, narrow_mode
 from .. import judge_python
-from ..protect.answers import BEGUN
+from ..protect.answers import BEGUN, say_begun
 from . import mark
 
 NAME = "python"
@@ -52,7 +52,11 @@ def write() -> Path:
     library or standard library, an empty file). ``exec`` ended the script on it, unsaid, before a good one named after it.
     An exit code can not tell (measured: a half-removed Python ends 1 as a crashed hook does, an empty file 0), so the
     runner says it began (``answers.say_begun``) before it reads the call; one that did not begin has read nothing, and
-    the next Python gets the whole call. A call whose first Python runs still starts one Python."""
+    the next Python gets the whole call. A call whose first Python runs still starts one Python.
+
+    WHY the runner's own text is asked before the next Python: after a rollback an older runner, which never says it
+    began, can stand beside this launcher. It has read the call and answered, and a second Python on an empty call would
+    put "allowed" over its refusal."""
     target = path()
     hermes_envs = shlex.quote(str(constants.hermes_root())) + "/installs/*/environments/*/venv/bin/python3"
     first = " ".join(shlex.quote(python) for python in pythons())
@@ -64,6 +68,7 @@ def write() -> Path:
         '    [ -f "$py" ] && [ -x "$py" ] || continue\n'
         f'    begun=$({BEGUN}=3 "$py" -I -S "$@" 3>&1 >&4 4>&-); code=$?\n'
         '    [ -n "$begun" ] && exit "$code"\n'
+        f'    [ -f "$1" ] && ! grep -q {say_begun.__name__} "$1" && exit "$code"   # an older runner: never says it\n'
         "done\n"
         f"{mark.shell_lines()}"
         "exit 0   # no Python left: the agent goes on (fail-open), and the next hook watch says so\n"

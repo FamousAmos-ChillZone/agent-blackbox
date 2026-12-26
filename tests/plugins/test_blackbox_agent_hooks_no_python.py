@@ -228,7 +228,7 @@ def _broken(folder, kind: str) -> str:
 
 BROKEN = ("half-removed", "cut short", "no interpreter", "empty")
 #: A hook in the runner's place: it says it began, reads the whole call, and refuses it.
-REFUSES = ("import os, sys\nassert os.environ.pop('BLACKBOX_HOOK_BEGUN') == '3'\nos.write(3, b'1'); os.close(3)\n"
+REFUSES = ("# say_begun\nimport os, sys\nassert os.environ.pop('BLACKBOX_HOOK_BEGUN') == '3'\nos.write(3, b'1'); os.close(3)\n"
            "call = sys.stdin.read()\nprint('refused', len(call)); print('why', file=sys.stderr); sys.exit(2)\n")
 
 
@@ -273,7 +273,7 @@ def test_a_hook_that_fails_after_it_began_is_not_run_again(no_python_left, tmp_p
     monkeypatch.setattr(agent_hooks.launcher, "pythons", lambda: [REAL_PYTHON, REAL_PYTHON])
     agent_hooks.launcher.write()
     hook, ran = tmp_path / "hook.py", tmp_path / "ran"
-    hook.write_text(f"import os\nos.write(3, b'1'); os.close(3)\nopen({str(ran)!r}, 'a').write('x')\nos.abort()\n", encoding="utf-8")
+    hook.write_text(f"# say_begun\nimport os\nos.write(3, b'1'); os.close(3)\nopen({str(ran)!r}, 'a').write('x')\nos.abort()\n", encoding="utf-8")
     assert _launch(str(hook)).returncode > 2
     assert ran.read_text(encoding="utf-8") == "x" and not _mark().exists()
 
@@ -298,3 +298,28 @@ def test_a_damaged_record_never_breaks_the_status_or_the_watch(hooked, monkeypat
     assert _state()[0] == "connected"
     agent_hooks.keep_hooks()
     assert _state()[0] == "connected"
+
+
+def test_an_older_runner_that_never_says_it_began_answers_once(no_python_left, tmp_path, monkeypatch):
+    """After a rollback this launcher can stand beside an older runner: a second Python, on a call already read, put
+    "allowed" over its refusal (an agent that refuses by exit code ran the action)."""
+    monkeypatch.setattr(agent_hooks.launcher, "pythons", lambda: [REAL_PYTHON, REAL_PYTHON])
+    agent_hooks.launcher.write()
+    hook, ran = tmp_path / "hook.py", tmp_path / "ran"
+    hook.write_text(f"import sys\nopen({str(ran)!r}, 'a').write('x')\ncall = sys.stdin.read()\n"
+                    "print('refused' if call else 'allowed')\nsys.exit(2 if call else 0)\n", encoding="utf-8")
+    done = _launch(str(hook), call="a call")
+    assert (done.returncode, done.stdout) == (2, "refused\n")
+    assert ran.read_text(encoding="utf-8") == "x" and not _mark().exists()
+
+
+def test_the_installed_runner_is_known_to_say_it_began(no_python_left):
+    """What the launcher looks for in it: a rename would send every broken Python back to ending the hook."""
+    from plugins.blackbox.agent_hooks.protect.answers import say_begun
+    assert say_begun.__name__ in agent_hooks.install_runner().read_text(encoding="utf-8")
+
+
+def test_a_runner_that_is_gone_lets_the_agent_go_on(no_python_left, tmp_path, monkeypatch):
+    monkeypatch.setattr(agent_hooks.launcher, "pythons", lambda: [REAL_PYTHON])
+    agent_hooks.launcher.write()
+    assert _launch(str(tmp_path / "gone.py")).returncode == 0 and _mark().exists()
