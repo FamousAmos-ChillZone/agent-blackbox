@@ -207,13 +207,15 @@ def test_a_strict_agent_carries_its_own_smart_ports_id(agents):
     assert stamp(agents(BLOCKED)) == default
 
 
-def test_the_mach_allow_list_is_the_reviewed_three_and_the_profile_allows_no_other():
+def test_the_mach_allow_list_is_the_reviewed_four_and_the_profile_allows_no_other():
     """Drift (LES-137): a new name is a reviewed change here, and no other line opens Mach."""
     assert strict.STRICT_MACH == ("com.apple.system.opendirectoryd.libinfo", "com.apple.TrustEvaluationAgent",
-                                  "com.apple.bsd.dirhelper")
+                                  "com.apple.trustd.agent", "com.apple.bsd.dirhelper")
     text = macos_profile.render(build([], [], [], "/x/canary"), "", STRICT)
     allows = [line for line in text.splitlines() if line.startswith("(allow") and "mach" in line]
-    assert allows == ['(allow mach-lookup (global-name ' + " ".join(f'"{name}"' for name in strict.STRICT_MACH) + "))"]
+    assert allows == ['(allow mach-lookup (global-name ' + " ".join(f'"{name}"' for name in strict.STRICT_MACH) + "))",
+                      '(allow mach-lookup (global-name-prefix "ai.umanitek.blackbox.launch.") '
+                      '(global-name-prefix "com.blackbox.sandbox.agent"))']   # made-up names: no service answers them
     assert "(allow default)" not in text and text.splitlines()[2].startswith("(deny default")
 
 
