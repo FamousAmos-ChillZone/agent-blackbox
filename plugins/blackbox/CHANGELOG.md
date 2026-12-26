@@ -260,7 +260,8 @@ confirmed with your system password instead.
   encrypted DNS (`DNSOverTLS=yes`), or a file read after Blackbox's sets a server again, DNS Shield stays off and says why;
   changed so while it is on, your own DNS comes back.
 - **Every time Blackbox's entry is taken out of Hermes' or OpenClaw's settings, you are told.** An entry removed at the
-  moment of Blackbox's once-a-minute refresh of your agents was put back without a finding or a notice.
+  moment of Blackbox's once-a-minute refresh of your agents was put back without a finding or a notice. One found gone as the
+  dashboard started had a finding and no notice; so had an agent's hook found changed then. Both now send one.
 - **The dashboard and the `blackbox` command start even when Blackbox was taken out of Hermes's settings** while the dashboard
   was stopped (macOS and Linux). Hermes then had no `blackbox` command: the dashboard failed at every start, `blackbox status` failed
   too, and nothing put Blackbox back. It is now put back before the start, and the dashboard reports the removal.

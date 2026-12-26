@@ -168,6 +168,8 @@ SWITCH_KINDS = ("protection-stopped", "protection-started")
 PAUSE_KINDS = ("graph-checks-paused", "graph-checks-resumed")
 #: What a dashboard that starts tells although it began before: each can happen while none runs.
 TOLD_AT_START = SWITCH_KINDS + PAUSE_KINDS
+#: The findings Blackbox makes about itself as it starts, before the notifier's first look (BB-398): told when recent.
+FOUND_AT_START = ("agent-entry", "own-hook")
 #: Where a start came from (``audit.protection_log.start_protection``), in the person's words.
 _STARTED_FROM = {"dashboard": "from the dashboard", "engine": "through Blackbox's engine", "terminal": "from a terminal"}
 
@@ -214,10 +216,10 @@ def _about_the_agent(identifier: str, key: str, name: str, subject: str, project
     does not see, a request for root, Blackbox's own entry gone from its settings, the owner key from a program no one
     could place."""
     if identifier in AGENT_ENTRY_IDS:   # not something the agent is known to have done: Blackbox's own words, no "tried to"
-        return Notice(id=key, kind="agent-entry", level="critical", title=str(row.get("title") or "")[:200],
+        return Notice(id=key, kind=FOUND_AT_START[0], level="critical", title=str(row.get("title") or "")[:200],
                       body=str(row.get("advice") or "")[:400], **common)
     if identifier in OWN_HOOK_IDS:
-        return Notice(id=key, kind="own-hook", level="warning", title=str(row.get("title") or "")[:200],
+        return Notice(id=key, kind=FOUND_AT_START[1], level="warning", title=str(row.get("title") or "")[:200],
                       body=OWN_HOOK_IDS[identifier], **common)
     if identifier == ROOT_ID:
         return Notice(id=key, kind="running-as-root", level="critical", title=f"{name} is running a program as root",
