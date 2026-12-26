@@ -982,12 +982,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,140 Python files, 170,896 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,141 Python files, 170,988 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 217 | 30,928 | `████████████████████` |
-| `kernel/` | 153 | 20,516 | `█████████████` |
+| `kernel/` | 154 | 20,608 | `█████████████` |
 | `detection/` | 90 | 15,552 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 64 | 12,972 | `████████` |
@@ -1816,7 +1816,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 153 files · 20,516 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 154 files · 20,608 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1968,6 +1968,7 @@ Click a module to open its file list.
 | `threat_ids/__init__.py` | Deterministic threat identifiers and URIs — the shared naming vocabulary |
 | `threat_ids/address_spellings.py` | An address written another way: a number, hex, short dotted form, a bracketed or IPv4-mapped IPv6 |
 | `threat_ids/ioc.py` | IOC identifiers: the network and crypto indicator types, their canonical spellings and the |
+| `threat_ids/manager_spellings.py` | How a package manager may be spelled in a command: its program, what stands before its verb, and the verb. The ONE |
 | `threat_ids/package_rules.py` | Which of the graph's rules cover a package at a version, and which of them judges it: the ONE definition the hook's |
 | `threat_ids/private_hosts.py` | Names and addresses that belong to a person's own network: never sent in a community report |
 | `threat_ids/versions.py` | Version ranges an install names, and whether a listed version is one the range could install |

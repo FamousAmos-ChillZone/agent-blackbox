@@ -3786,6 +3786,175 @@
       ]
     },
     {
+      "command": "gem i rails; gem inst rack; gem in puma; gem up rake; gem3.1 exec rubocop -a",
+      "packages": [
+        {
+          "ecosystem": "rubygems",
+          "name": "rails",
+          "version": ""
+        },
+        {
+          "ecosystem": "rubygems",
+          "name": "rack",
+          "version": ""
+        },
+        {
+          "ecosystem": "rubygems",
+          "name": "rake",
+          "version": ""
+        },
+        {
+          "ecosystem": "rubygems",
+          "name": "rubocop",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "cargo +nightly install ripgrep && cargo +stable -q add serde && cargo --color never install fd-find",
+      "packages": [
+        {
+          "ecosystem": "cargo",
+          "name": "ripgrep",
+          "version": ""
+        },
+        {
+          "ecosystem": "cargo",
+          "name": "serde",
+          "version": ""
+        },
+        {
+          "ecosystem": "cargo",
+          "name": "fd-find",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm ins a && npm upd b && npm exe c d && npm ln e && npm un f && npm it g",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "a",
+          "version": ""
+        },
+        {
+          "ecosystem": "npm",
+          "name": "b",
+          "version": ""
+        },
+        {
+          "ecosystem": "npm",
+          "name": "c",
+          "version": ""
+        },
+        {
+          "ecosystem": "npm",
+          "name": "e",
+          "version": ""
+        },
+        {
+          "ecosystem": "npm",
+          "name": "g",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm --loglevel error i a && npm --color i b && npm --global true i c && pnpm --reporter silent add d",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "a",
+          "version": ""
+        },
+        {
+          "ecosystem": "npm",
+          "name": "b",
+          "version": ""
+        },
+        {
+          "ecosystem": "npm",
+          "name": "c",
+          "version": ""
+        },
+        {
+          "ecosystem": "npm",
+          "name": "d",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "pip --proxy http://p.test install six && pip3.12 --retries 2 install rich && uv --color never add black",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "six",
+          "version": ""
+        },
+        {
+          "ecosystem": "pypi",
+          "name": "rich",
+          "version": ""
+        },
+        {
+          "ecosystem": "pypi",
+          "name": "black",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "uv pip --python p install a && uv tool -q install ruff && uv tool -q run black x.py",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "a",
+          "version": ""
+        },
+        {
+          "ecosystem": "pypi",
+          "name": "ruff",
+          "version": ""
+        },
+        {
+          "ecosystem": "pypi",
+          "name": "black",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm --prefix exec install a && bun --cwd x add b && pnpm -w add c && npm -P i d",
+      "packages": [
+        {
+          "ecosystem": "npm",
+          "name": "a",
+          "version": ""
+        },
+        {
+          "ecosystem": "npm",
+          "name": "b",
+          "version": ""
+        },
+        {
+          "ecosystem": "npm",
+          "name": "c",
+          "version": ""
+        },
+        {
+          "ecosystem": "npm",
+          "name": "d",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "npm run install evil && cargo +nightly run evil && gem update --system 3.5.0",
+      "packages": []
+    },
+    {
       "command": "brew install wget && pip3.12 install rich===13.0",
       "packages": [
         {

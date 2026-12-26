@@ -9,11 +9,12 @@ package. An option's value (``-r req.txt``, ``--index-url URL``, ``--registry UR
 
 Managers: pip (any version suffix, ``pip3.12``, and ``python -m pip``), ``uv pip install``, ``uv add``,
 ``uv tool install|run``, ``uvx``, ``pipx install|run``, npm ``install`` with every alias npm accepts (``i``,
-``add``, ``in``, ``isntall``, ``it`` …), ``update``, ``exec`` / ``x`` and ``init`` / ``create`` (which run a
+``add``, ``in``, ``isntall``, ``it`` …), ``update``, ``link``, ``exec`` / ``x`` and ``init`` / ``create`` (which run a
 ``create-*`` package), after any global option (``npm -g install``); ``pnpm add|install|update|dlx|exec|create``,
 ``pnpx``, ``yarn add|dlx|create|up``, ``yarn global add``, ``bun add|install|i|x|update|create``, ``npx``, ``bunx``,
-``deno add|install npm:…``, ``volta install``, ``poetry add``, ``cargo add|install``, ``go install|get``,
-``gem install``, ``brew install``. npm version spellings ``@=1.2.3`` / ``@v1.2.3`` and aliases
+``deno add|install npm:…``, ``volta install``, ``poetry add``, ``cargo add|install`` (after a
+``+toolchain`` too), ``go install|get``, ``gem install|update|exec`` in any shortening, ``brew install``. How a manager, its
+options and its verb may be spelled: :mod:`....kernel.threat_ids.manager_spellings`. npm version spellings ``@=1.2.3`` / ``@v1.2.3`` and aliases
 ``name@npm:real@1.2.3`` name the real package (pentest 2026-12-03, FIX-PENDING-b945b0). What an install that names no package installs is read from
 its manifest (:mod:`..manifests`).
 
@@ -31,11 +32,11 @@ from __future__ import annotations
 import re
 from typing import Optional
 
+from ...kernel import threat_ids
 from ..paths import shell_words
 
 #: The cheap gate, read with quotes and backslashes taken out: no manager word, no parse.
 _MANAGER_WORD = re.compile(r"\b(?:pip|pipenv|pdm|rye|uv|uvx|pipx|npm|pnpm|pnpx|yarn|bun|bunx|npx|cargo|gem|brew|deno|volta|poetry|go)", re.IGNORECASE)
-_PIP = re.compile(r"^pip(?:\d+(?:\.\d+)*)?$")
 _PYTHON = re.compile(r"^python(?:\d+(?:\.\d+)*)?$")
 #: manager → {subcommand (or "" for none): (ecosystem, how many more words before the packages)}.
 _MANAGERS: dict[str, dict[str, str]] = {
@@ -47,22 +48,21 @@ _MANAGERS: dict[str, dict[str, str]] = {
     "uv": {"add": "pypi", "run": "pypi"},
     "uvx": {"": "pypi"},
     "pipx": {"install": "pypi", "run": "pypi"},
-    # npm accepts every abbreviation and common misspelling of install (npm's own alias table).
-    "npm": {**{verb: "npm" for verb in ("install", "i", "add", "in", "ins", "inst", "insta", "instal", "isnt", "isnta", "isntal",
-                                        "isntall", "it", "install-test", "install-ci-test", "update", "up", "upgrade", "udpate")},
-            "exec": "npm", "x": "npm", "init": "npm-init", "create": "npm-init"},
-    "pnpm": {"add": "npm", "install": "npm", "i": "npm", "update": "npm", "up": "npm", "dlx": "npm", "exec": "npm", "create": "npm-init"},
+    # npm and gem by their full names: every shortening and misspelling they take is ``manager_spellings.verb``'s.
+    # ``npm link x`` installs x when this machine has none.
+    "npm": {**dict.fromkeys(("install", "install-test", "install-ci-test", "update", "link", "exec"), "npm"), "init": "npm-init"},
+    "pnpm": {"add": "npm", "install": "npm", "i": "npm", "update": "npm", "up": "npm", "upgrade": "npm", "dlx": "npm", "exec": "npm", "create": "npm-init"},
     "yarn": {"add": "npm", "dlx": "npm", "create": "npm-init", "up": "npm", "upgrade": "npm"},
     "bun": {"add": "npm", "a": "npm", "install": "npm", "i": "npm", "x": "npm", "update": "npm", "create": "npm-init"},
     "npx": {"": "npm"},
     "pnpx": {"": "npm"},
     "bunx": {"": "npm"},
-    "deno": {"add": "npm", "install": "npm"},
+    "deno": {"add": "npm", "install": "npm", "i": "npm"},
     "volta": {"install": "npm"},
     "poetry": {"add": "pypi"},
     "cargo": {"add": "cargo", "install": "cargo"},
     "go": {"install": "go", "get": "go"},
-    "gem": {"install": "rubygems"},
+    "gem": {"install": "rubygems", "update": "rubygems", "exec": "rubygems"},
     "brew": {"install": "homebrew"},
 }
 #: Two-word subcommands: ``uv pip install``, ``uv tool install|run``, ``yarn global add``.
@@ -73,10 +73,6 @@ _NAMED_SCOPE = {("yarn", "workspace")}
 _RUNS_FIRST = frozenset({"", "run", "dlx", "exec", "x", "init", "create"})
 #: Options that name extra packages to install for the run (``uvx --with a,b tool``, ``uv run --with a s.py``).
 _WITH_OPTIONS = frozenset({"--with", "--with-editable", "-w"})
-#: Options a manager takes BEFORE its subcommand whose next word is their value (``npm --prefix . install``).
-_GLOBAL_VALUE_OPTIONS = frozenset({"--prefix", "-C", "--dir", "--cwd", "--loglevel", "--registry", "--userconfig", "--cache",
-                                   "--workspace", "-w", "--filter", "-F", "--tag", "--omit", "--include", "--location",
-                                   "--install-strategy", "--otp", "--scope", "--before", "--node-options", "--config"})
 #: Options whose next word is their value (a file, an address, a folder), never a package.
 _VALUE_OPTIONS = frozenset({
     "-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-i", "--index-url", "--extra-index-url",
@@ -86,10 +82,10 @@ _VALUE_OPTIONS = frozenset({
     "--upgrade-strategy", "--progress-bar", "--group", "--extra", "--registry", "--tag", "--cache", "--userconfig",
     "-C", "--dir", "--cwd", "--filter", "-w", "--workspace", "--otp", "--scope", "--omit", "--include",
     "--install-strategy", "--source", "--version", "-v", "--install-dir", "--bindir", "--features", "-F",
-    "--manifest-path", "--package", "--rename", "--branch", "--rev", "--git", "--path",
+    "--manifest-path", "--package", "--rename", "--branch", "--rev", "--git", "--path", "--system",
 })
 #: Options that take a value only for one ecosystem (``-v`` is gem's version, a flag elsewhere).
-_ECOSYSTEM_ONLY = {"-v": "rubygems", "--version": "rubygems", "-p": "pypi", "-F": "cargo", "-C": "npm"}
+_ECOSYSTEM_ONLY = {"--system": "rubygems", "-v": "rubygems", "--version": "rubygems", "-p": "pypi", "-F": "cargo", "-C": "npm"}
 #: A PEP 508 requirement: the name, optional extras, then an optional version clause.
 _REQUIREMENT = re.compile(r"^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*+(?:\[[^\]]*\])?\s*+(?P<clause>(?:===|==|~=|!=|>=|<=|<|>|@|;).*)?$")
 _EXACT_PIN = re.compile(r"^===?\s*([A-Za-z0-9._+!-]+)\s*(?:;.*)?$")
@@ -126,28 +122,29 @@ def _package(token: str, ecosystem: str) -> Optional[dict[str, str]]:
 
 
 def _manager_at(words: list[str], index: int) -> tuple[str, str, int]:
-    """``(ecosystem, subcommand, where its packages start)`` for a manager word at *index*, else ("", "", -1)."""
-    name = words[index].rsplit("/", 1)[-1].lower()
+    """``(ecosystem, subcommand, where its packages start)`` for a manager word at *index*, else ("", "", -1); the
+    subcommand by its full name (:mod:`....kernel.threat_ids.manager_spellings`)."""
+    name = threat_ids.manager_spellings.program(words[index])
     if _PYTHON.match(name) and words[index + 1:index + 2] == ["-m"] and index + 2 < len(words):
-        index, name = index + 2, words[index + 2].lower()
-    name = "pip" if _PIP.match(name) else name
+        index, name = index + 2, threat_ids.manager_spellings.program(words[index + 2])
     table = _MANAGERS.get(name)
     if table is None:
         return "", "", -1
     if "" in table:   # a runner (``npx``, ``uvx``): its options are read with its words (``uvx --with a tool``)
         return table[""], "", index + 1
-    at = index + 1   # past the options a manager takes before its subcommand (``npm -g install``, ``npm --prefix . i``)
-    while at < len(words) and words[at].startswith("-") and words[at] not in shell_words.SEPARATORS:
-        at += 2 if words[at] in _GLOBAL_VALUE_OPTIONS else 1
-    index = at - 1
-    sub = words[index + 1].lower() if index + 1 < len(words) else ""
-    if (name, sub) in _NAMED_SCOPE and index + 3 < len(words):
-        index, sub = index + 2, words[index + 3].lower()
+
+    def verb_from(start: int) -> tuple[int, str]:
+        at = threat_ids.manager_spellings.verb_at(name, words, start)
+        return at, threat_ids.manager_spellings.verb(name, words[at]) if at < len(words) else ""
+
+    at, sub = verb_from(index + 1)
+    if (name, sub) in _NAMED_SCOPE:
+        at, sub = verb_from(at + 2)
     deeper = _DEEPER.get((name, sub))
     if deeper:
-        third = words[index + 2].lower() if index + 2 < len(words) else ""
-        return ("npm" if name == "yarn" else "pypi", "run" if third == "run" else third, index + 3) if third in deeper else ("", "", -1)
-    return (table[sub], sub, index + 2) if sub in table else ("", "", -1)
+        at, third = verb_from(at + 1)
+        return ("npm" if name == "yarn" else "pypi", third, at + 1) if third in deeper else ("", "", -1)
+    return (table[sub], sub, at + 1) if sub in table else ("", "", -1)
 
 
 def parse_dependency_installs(command: str) -> list[dict[str, str]]:
@@ -167,7 +164,8 @@ def parse_dependency_installs(command: str) -> list[dict[str, str]]:
         if start < 0:
             index += 1
             continue
-        plain_uv_run = sub == "run" and start >= 2 and words[start - 2].rsplit("/", 1)[-1].lower() == "uv"
+        before = [threat_ids.manager_spellings.program(word) for word in words[index:start - 1]]
+        plain_uv_run = sub == "run" and "uv" in before and "tool" not in before
         index = start
         while index < len(words) and words[index] not in shell_words.SEPARATORS:
             word = words[index]

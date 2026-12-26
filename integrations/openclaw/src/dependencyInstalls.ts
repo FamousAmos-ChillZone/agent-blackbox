@@ -16,6 +16,7 @@
  *   parseDependencyInstalls('pip install "evil[x]>=1" requests==2.31.0')
  *   // [{ ecosystem: "pypi", name: "evil", version: "" }, { ecosystem: "pypi", name: "requests", version: "2.31.0" }]
  */
+import { program, verb, verbAt } from "./managerSpellings.js";
 import { SEPARATORS, splitWords } from "./shellFiles.js";
 
 export interface ParsedPackage {
@@ -27,7 +28,6 @@ export interface ParsedPackage {
 /** The cheap gate, read with quotes and backslashes taken out: no manager word, no parse. */
 const MANAGER_WORD = /(?<![\p{L}\p{N}_])(?:pip|uv|uvx|pipx|npm|pnpm|yarn|bun|bunx|npx|cargo|gem|brew)/iu;
 // Python's `$` (no MULTILINE) also matches just before a final newline: `(?=\n?$)` is that in JS.
-const PIP = /^pip(?:\d+(?:\.\d+)*)?(?=\n?$)/;
 const PYTHON = /^python(?:\d+(?:\.\d+)*)?(?=\n?$)/;
 /** manager → {subcommand (or "" for none): ecosystem}. */
 const MANAGERS: Record<string, Record<string, string>> = {
@@ -35,20 +35,21 @@ const MANAGERS: Record<string, Record<string, string>> = {
   uv: { add: "pypi" },
   uvx: { "": "pypi" },
   pipx: { install: "pypi", run: "pypi" },
-  npm: { install: "npm", i: "npm", add: "npm" },
-  pnpm: { add: "npm", dlx: "npm" },
+  // npm and gem by their full names: every shortening and misspelling they take is `verb`'s.
+  npm: { install: "npm", "install-test": "npm", "install-ci-test": "npm", update: "npm", link: "npm", exec: "npm" },
+  pnpm: { add: "npm", install: "npm", i: "npm", update: "npm", up: "npm", upgrade: "npm", dlx: "npm" },
   yarn: { add: "npm", dlx: "npm" },
   bun: { add: "npm", install: "npm", i: "npm" },
   npx: { "": "npm" },
   bunx: { "": "npm" },
-  cargo: { add: "cargo" },
-  gem: { install: "rubygems" },
+  cargo: { add: "cargo", install: "cargo" },
+  gem: { install: "rubygems", update: "rubygems", exec: "rubygems" },
   brew: { install: "homebrew" },
 };
 /** Two-word subcommands: `uv pip install`, `uv tool install|run`, `yarn global add`. */
 const DEEPER: Record<string, readonly string[]> = { "uv pip": ["install"], "uv tool": ["install", "run"], "yarn global": ["add"] };
 /** Subcommands that run the first package they name; every later word is its own argument. */
-const RUNS_FIRST = new Set(["", "run", "dlx"]);
+const RUNS_FIRST = new Set(["", "run", "dlx", "exec"]);
 /** Options whose next word is their value (a file, an address, a folder), never a package. */
 const VALUE_OPTIONS = new Set([
   "-r", "--requirement", "-c", "--constraint", "-e", "--editable", "-i", "--index-url", "--extra-index-url",
@@ -58,10 +59,10 @@ const VALUE_OPTIONS = new Set([
   "--upgrade-strategy", "--progress-bar", "--group", "--extra", "--registry", "--tag", "--cache", "--userconfig",
   "-C", "--dir", "--cwd", "--filter", "-w", "--workspace", "--otp", "--scope", "--omit", "--include",
   "--install-strategy", "--source", "--version", "-v", "--install-dir", "--bindir", "--features", "-F",
-  "--manifest-path", "--package", "--rename", "--branch", "--rev", "--git", "--path",
+  "--manifest-path", "--package", "--rename", "--branch", "--rev", "--git", "--path", "--system",
 ]);
 /** Options that take a value only for one ecosystem (`-v` is gem's version, a flag elsewhere). */
-const ECOSYSTEM_ONLY: Record<string, string> = { "-v": "rubygems", "--version": "rubygems", "-p": "pypi", "-F": "cargo", "-C": "npm" };
+const ECOSYSTEM_ONLY: Record<string, string> = { "--system": "rubygems", "-v": "rubygems", "--version": "rubygems", "-p": "pypi", "-F": "cargo", "-C": "npm" };
 /** A PEP 508 requirement: the name, optional extras, then an optional version clause. */
 const REQUIREMENT = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*(?:\[[^\]]*\])?\s*((?:===|==|~=|!=|>=|<=|<|>|@|;).*)?(?=\n?$)/;
 const EXACT_PIN = /^===?\s*([A-Za-z0-9._+!-]+)\s*(?:;.*)?(?=\n?$)/;
@@ -87,26 +88,27 @@ function packageOf(raw: string, ecosystem: string): { name: string; version: str
   return (ecosystem === "npm" ? NPM_NAME : OTHER_NAME).test(token) ? { name: token, version: "" } : null;
 }
 
-/** `[ecosystem, subcommand, where its packages start]` for a manager word at `index`, else `["", "", -1]`. */
+/** `[ecosystem, subcommand by its full name, where its packages start]` for a manager word at `index`, else `["", "", -1]`. */
 function managerAt(words: string[], index: number): [string, string, number] {
-  const word = words[index]!;
-  let name = word.slice(word.lastIndexOf("/") + 1).toLowerCase();
+  let name = program(words[index]!);
   if (PYTHON.test(name) && words[index + 1] === "-m" && index + 2 < words.length) {
     index += 2;
-    name = words[index]!.toLowerCase();
+    name = program(words[index]!);
   }
-  if (PIP.test(name)) name = "pip";
   const table = Object.hasOwn(MANAGERS, name) ? MANAGERS[name]! : null;
   if (!table) return ["", "", -1];
-  const sub = index + 1 < words.length ? words[index + 1]!.toLowerCase() : "";
+  if (Object.hasOwn(table, "")) return [table[""]!, "", index + 1];
+  const verbFrom = (start: number): [number, string] => {
+    const found = verbAt(name, words, start);
+    return [found, found < words.length ? verb(name, words[found]!) : ""];
+  };
+  const [at, sub] = verbFrom(index + 1);
   const deeper = Object.hasOwn(DEEPER, `${name} ${sub}`) ? DEEPER[`${name} ${sub}`]! : null;
   if (deeper) {
-    const third = index + 2 < words.length ? words[index + 2]!.toLowerCase() : "";
-    if (!deeper.includes(third)) return ["", "", -1];
-    return [name === "uv" ? "pypi" : "npm", third === "run" ? "run" : third, index + 3];
+    const [then, third] = verbFrom(at + 1);
+    return deeper.includes(third) ? [name === "uv" ? "pypi" : "npm", third, then + 1] : ["", "", -1];
   }
-  if (Object.hasOwn(table, "")) return [table[""]!, "", index + 1];
-  return Object.hasOwn(table, sub) ? [table[sub]!, sub, index + 2] : ["", "", -1];
+  return Object.hasOwn(table, sub) ? [table[sub]!, sub, at + 1] : ["", "", -1];
 }
 
 /**

@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:8d2c2aacbc5407513e8e26411e1dcb6e72bff3081b59ae84aced34249c712c1e */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:618d3c520727909f62eac09aef5557eeb3e657ad316ca43f960ec045fac391fb */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -1645,28 +1645,119 @@ function shapesOf(command) {
   return SHAPE_ORDER.filter((shape) => found.has(shape));
 }
 
+// src/managerSpellings.ts
+var VERSIONED = /^(pip|gem)\d+(?:\.\d+)*$/;
+var NPM_WORDS = {
+  "install": "ad add i in ins inst insta instal isnt isnta isntal isntall",
+  "install-test": "install-t install-te install-tes it",
+  "install-ci-test": "cit sit si install-ci install-ci- install-ci-t install-ci-te install-ci-tes clean-install- clean-install-t clean-install-te clean-install-tes clean-install-test",
+  "ci": "clean-install install-clean isntall-clean ic",
+  "update": "u ud udp udpa udpat udpate up upd upda updat upg upgr upgra upgrad upgrade",
+  "exec": "exe x",
+  "init": "cr cre crea creat create ini inn inni innit",
+  "link": "lin ln"
+};
+var NPM_VERBS = new Map(Object.entries(NPM_WORDS).flatMap(([name, words2]) => words2.split(" ").map((word) => [word, name])));
+var GEM_VERBS = [["install", "ins"], ["update", "up"], ["exec", "ex"]];
+var VALUE_OPTIONS = /* @__PURE__ */ new Set([
+  // npm, pnpm, yarn, bun
+  "--prefix",
+  "-C",
+  "--dir",
+  "--cwd",
+  "--loglevel",
+  "--registry",
+  "--userconfig",
+  "--globalconfig",
+  "--cache",
+  "--workspace",
+  "-w",
+  "--filter",
+  "-F",
+  "--tag",
+  "--omit",
+  "--include",
+  "--location",
+  "--install-strategy",
+  "--otp",
+  "--scope",
+  "--before",
+  "--node-options",
+  "--config",
+  "--color",
+  "--reporter",
+  "--cache-folder",
+  "--modules-folder",
+  "--global-folder",
+  "--mutex",
+  // pip
+  "--log",
+  "--proxy",
+  "--retries",
+  "--timeout",
+  "--exists-action",
+  "--trusted-host",
+  "--cert",
+  "--client-cert",
+  "--cache-dir",
+  "--use-feature",
+  "--use-deprecated",
+  "--python",
+  "--keyring-provider",
+  // cargo, uv, poetry, pdm, gem
+  "-Z",
+  "--directory",
+  "--project",
+  "--config-file",
+  "--allow-insecure-host",
+  "-P",
+  "-p"
+]);
+var FLAGS = /* @__PURE__ */ new Map([["npm", ["-p", "-P", "--color"]], ["pnpm", ["-p", "-P", "-w", "--color"]], ["yarn", ["-p", "-P"]], ["bun", ["-p"]]]);
+var FLAG_VALUES = /* @__PURE__ */ new Set(["true", "false", "always"]);
+function program2(word) {
+  const name = word.slice(word.lastIndexOf("/") + 1).toLowerCase();
+  return VERSIONED.exec(name)?.[1] ?? name;
+}
+function verb(manager, word) {
+  const said = word.toLowerCase();
+  if (manager === "npm") return NPM_VERBS.get(said) ?? said;
+  if (manager !== "gem") return said;
+  if (said === "i") return "install";
+  return GEM_VERBS.find(([name, shortest]) => said.startsWith(shortest) && name.startsWith(said))?.[0] ?? said;
+}
+function verbAt(manager, words2, start) {
+  let at = start;
+  if (manager === "cargo" && /^\+./s.test(words2[at] ?? "")) at += 1;
+  while (at < words2.length && words2[at].startsWith("-")) {
+    const valued = VALUE_OPTIONS.has(words2[at]) && !FLAGS.get(manager)?.includes(words2[at]);
+    at += valued || (manager === "npm" || manager === "pnpm") && FLAG_VALUES.has(words2[at + 1] ?? "") ? 2 : 1;
+  }
+  return Math.min(at, words2.length);
+}
+
 // src/dependencyInstalls.ts
 var MANAGER_WORD = /(?<![\p{L}\p{N}_])(?:pip|uv|uvx|pipx|npm|pnpm|yarn|bun|bunx|npx|cargo|gem|brew)/iu;
-var PIP = /^pip(?:\d+(?:\.\d+)*)?(?=\n?$)/;
 var PYTHON = /^python(?:\d+(?:\.\d+)*)?(?=\n?$)/;
 var MANAGERS = {
   pip: { install: "pypi" },
   uv: { add: "pypi" },
   uvx: { "": "pypi" },
   pipx: { install: "pypi", run: "pypi" },
-  npm: { install: "npm", i: "npm", add: "npm" },
-  pnpm: { add: "npm", dlx: "npm" },
+  // npm and gem by their full names: every shortening and misspelling they take is `verb`'s.
+  npm: { install: "npm", "install-test": "npm", "install-ci-test": "npm", update: "npm", link: "npm", exec: "npm" },
+  pnpm: { add: "npm", install: "npm", i: "npm", update: "npm", up: "npm", upgrade: "npm", dlx: "npm" },
   yarn: { add: "npm", dlx: "npm" },
   bun: { add: "npm", install: "npm", i: "npm" },
   npx: { "": "npm" },
   bunx: { "": "npm" },
-  cargo: { add: "cargo" },
-  gem: { install: "rubygems" },
+  cargo: { add: "cargo", install: "cargo" },
+  gem: { install: "rubygems", update: "rubygems", exec: "rubygems" },
   brew: { install: "homebrew" }
 };
 var DEEPER = { "uv pip": ["install"], "uv tool": ["install", "run"], "yarn global": ["add"] };
-var RUNS_FIRST = /* @__PURE__ */ new Set(["", "run", "dlx"]);
-var VALUE_OPTIONS = /* @__PURE__ */ new Set([
+var RUNS_FIRST = /* @__PURE__ */ new Set(["", "run", "dlx", "exec"]);
+var VALUE_OPTIONS2 = /* @__PURE__ */ new Set([
   "-r",
   "--requirement",
   "-c",
@@ -1733,9 +1824,10 @@ var VALUE_OPTIONS = /* @__PURE__ */ new Set([
   "--branch",
   "--rev",
   "--git",
-  "--path"
+  "--path",
+  "--system"
 ]);
-var ECOSYSTEM_ONLY = { "-v": "rubygems", "--version": "rubygems", "-p": "pypi", "-F": "cargo", "-C": "npm" };
+var ECOSYSTEM_ONLY = { "--system": "rubygems", "-v": "rubygems", "--version": "rubygems", "-p": "pypi", "-F": "cargo", "-C": "npm" };
 var REQUIREMENT = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*(?:\[[^\]]*\])?\s*((?:===|==|~=|!=|>=|<=|<|>|@|;).*)?(?=\n?$)/;
 var EXACT_PIN = /^===?\s*([A-Za-z0-9._+!-]+)\s*(?:;.*)?(?=\n?$)/;
 var NOT_A_NAME = ["http://", "https://", "/", ".", "~", "git+", "file:", "@git"];
@@ -1758,24 +1850,25 @@ function packageOf(raw, ecosystem) {
   return (ecosystem === "npm" ? NPM_NAME : OTHER_NAME).test(token2) ? { name: token2, version: "" } : null;
 }
 function managerAt(words2, index) {
-  const word = words2[index];
-  let name = word.slice(word.lastIndexOf("/") + 1).toLowerCase();
+  let name = program2(words2[index]);
   if (PYTHON.test(name) && words2[index + 1] === "-m" && index + 2 < words2.length) {
     index += 2;
-    name = words2[index].toLowerCase();
+    name = program2(words2[index]);
   }
-  if (PIP.test(name)) name = "pip";
   const table = Object.hasOwn(MANAGERS, name) ? MANAGERS[name] : null;
   if (!table) return ["", "", -1];
-  const sub = index + 1 < words2.length ? words2[index + 1].toLowerCase() : "";
+  if (Object.hasOwn(table, "")) return [table[""], "", index + 1];
+  const verbFrom = (start) => {
+    const found = verbAt(name, words2, start);
+    return [found, found < words2.length ? verb(name, words2[found]) : ""];
+  };
+  const [at, sub] = verbFrom(index + 1);
   const deeper = Object.hasOwn(DEEPER, `${name} ${sub}`) ? DEEPER[`${name} ${sub}`] : null;
   if (deeper) {
-    const third = index + 2 < words2.length ? words2[index + 2].toLowerCase() : "";
-    if (!deeper.includes(third)) return ["", "", -1];
-    return [name === "uv" ? "pypi" : "npm", third === "run" ? "run" : third, index + 3];
+    const [then, third] = verbFrom(at + 1);
+    return deeper.includes(third) ? [name === "uv" ? "pypi" : "npm", third, then + 1] : ["", "", -1];
   }
-  if (Object.hasOwn(table, "")) return [table[""], "", index + 1];
-  return Object.hasOwn(table, sub) ? [table[sub], sub, index + 2] : ["", "", -1];
+  return Object.hasOwn(table, sub) ? [table[sub], sub, at + 1] : ["", "", -1];
 }
 function parseDependencyInstalls(command) {
   if (!command || !MANAGER_WORD.test(command.replace(/["'\\]/g, ""))) return [];
@@ -1794,7 +1887,7 @@ function parseDependencyInstalls(command) {
       const word = words2[index];
       index += 1;
       if (word.startsWith("-")) {
-        if (VALUE_OPTIONS.has(word) && (ECOSYSTEM_ONLY[word] ?? ecosystem) === ecosystem) index += 1;
+        if (VALUE_OPTIONS2.has(word) && (ECOSYSTEM_ONLY[word] ?? ecosystem) === ecosystem) index += 1;
         continue;
       }
       const parsed2 = packageOf(word, ecosystem);

@@ -24,10 +24,10 @@ import shlex
 from dataclasses import dataclass
 from typing import Iterator, Optional
 
-from ...kernel import path_spelling
+from ...kernel import path_spelling, threat_ids
 
 #: The cheap gate: no manager word, no parse.
-_MANAGERS = re.compile(r"\b(?:npm|pnpm|yarn|bun|pip3?|uv|poetry|pipenv|cargo|bundle)\b")
+_MANAGERS = re.compile(r"\b(?:npm|pnpm|yarn|bun|pip[\d.]*|uv|poetry|pipenv|cargo|bundle)\b")
 _SEPARATORS = frozenset({";", "&&", "||", "|", "&", "(", ")"})
 _PREFIX_WORDS = frozenset({"sudo", "env", "time", "nohup", "exec", "command", "builtin"})
 _ASSIGNMENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*=")
@@ -143,7 +143,7 @@ def _folder(manager: str, folder: str, options: dict[str, str]) -> str:
 
 
 _SUBCOMMANDS = {
-    "npm": {"install": "any", "i": "any", "add": "named", "ci": "files", "isntall": "any", "in": "any"},
+    "npm": {"install": "any", "install-test": "any", "ci": "files", "install-ci-test": "files"},   # by their full names
     "pnpm": {"install": "any", "i": "any", "add": "named"},
     "yarn": {"": "files", "install": "files", "add": "named"},
     "bun": {"install": "any", "i": "any", "add": "named"},
@@ -156,9 +156,11 @@ _SUBCOMMANDS = {
 
 
 def _site(words: list[str], folder: str) -> Optional[InstallSite]:
-    manager = "pip" if words[0] == "pip3" else words[0]
-    positional, options = _scan(words[1:])
-    sub = positional[0] if positional else ""
+    manager = threat_ids.manager_spellings.program(words[0])
+    at = threat_ids.manager_spellings.verb_at(manager, words, 1)
+    positional, options = _scan(words[at:])
+    options = {**_scan(words[1:at])[1], **options}   # a folder option may stand before the verb
+    sub = threat_ids.manager_spellings.verb(manager, positional[0]) if positional else ""
     if manager == "pip":
         return _pip_site("pip", positional[1:], options, folder) if sub == "install" else None
     if manager == "uv" and sub == "pip":
@@ -173,7 +175,7 @@ def _site(words: list[str], folder: str) -> Optional[InstallSite]:
     if kind == "path":   # cargo install --path X builds X with its lock; cargo install NAME is not a project install
         return InstallSite(manager, _within(folder, options["--path"])) if options.get("--path") else None
     if kind == "files" or (kind == "any" and not names):
-        return InstallSite(manager, where, strict=sub == "ci")
+        return InstallSite(manager, where, strict=sub in ("ci", "install-ci-test"))
     return InstallSite(manager, where, names)
 
 
@@ -206,7 +208,7 @@ def install_sites(command: str, folder: str = "") -> list[InstallSite]:
             target = words[1] if len(words) > 1 else "~"
             current = _within(current, target) if target != "-" else current
             continue
-        site = _site(words, current) if words[0] in _SUBCOMMANDS or words[0] in ("pip", "pip3") else None
+        site = _site(words, current) if threat_ids.manager_spellings.program(words[0]) in (*_SUBCOMMANDS, "pip") else None
         if site is not None:
             sites.append(site)
     return sites
