@@ -279,7 +279,8 @@ confirmed with your system password instead.
   the agent sandbox the hook could leave no trace of that: nothing was recorded, and the status said "connected". It is
   now a HIGH finding, said even when the agent removes the trace, and the status says the agent is not checked.
   Once Python is back, refusals are recorded again at once, and an upgrade brings the new launcher with automatic protection
-  off too. The notice says that actions are not checked, and the one for a removed hook says that.
+  off too. The notice says that actions are not checked, and the one for a removed hook says that. A Python the hooks ran with
+  that was changed while it could not be used is reported, and not trusted until you protect the agent again yourself.
 - **Codex can run commands inside Blackbox's sandbox, once you allow it (macOS and Linux).** Codex's own
   sandbox can not start inside Blackbox's, so Codex started by name could run no command. The terminal
   now says why and how to allow it: the sandbox permission *Codex without its own sandbox*, off by default, which says

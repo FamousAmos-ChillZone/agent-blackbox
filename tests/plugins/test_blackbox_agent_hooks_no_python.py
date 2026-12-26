@@ -168,16 +168,19 @@ def test_the_mark_is_left_from_inside_a_real_agent_sandbox(hooked, monkeypatch):
     assert "let the agent go on" in _evidence(hooked)
 
 
-def test_the_watch_says_it_without_any_mark_once_until_a_python_is_back(hooked, monkeypatch):
+def test_the_watch_says_it_without_any_mark_once_until_a_python_is_back(hooked, tmp_path, monkeypatch):
     """An agent can delete the mark: the sandbox leaves its folder writable."""
     for _look in range(3):
         agent_hooks.keep_hooks()
     assert "not checked" in _evidence(hooked)
-    _a_python_is_back(monkeypatch)
+    python = tmp_path / "engine" / "bin" / "python3"
+    python.parent.mkdir(parents=True)
+    python.write_text(f'#!/bin/sh\nexec "{REAL_PYTHON}" "$@"\n', encoding="utf-8")
+    python.chmod(0o755)
+    monkeypatch.setattr(judge_python, "judgement_pythons", lambda: [str(python)])
     agent_hooks.keep_hooks()
     assert len(hooked) == 1
-    monkeypatch.setattr(judge_python, "judgement_pythons", list)
-    agent_hooks.launcher.write()
+    python.unlink()
     agent_hooks.keep_hooks()
     assert len(hooked) == 2                                       # gone again: said again
 

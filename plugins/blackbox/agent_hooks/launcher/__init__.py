@@ -87,12 +87,13 @@ def pythons() -> list[str]:
 
 
 def believed_pythons() -> list[str]:
-    """The base interpreters the hook sender check believes (FIX-0935 review); while none is there, the recorded ones
-    that are gone. WHY (BB-326): a look during such a gap wrote the launcher and the record without them, and once they
-    were back no hook was believed. Kept with their hashes, one swapped meanwhile is not trusted either. A recorded one
-    that is there and was refused stays out."""
+    """The base interpreters the hook sender check believes (FIX-0935 review); while none can run, the recorded ones.
+    WHY (BB-326): a look during such a gap wrote the launcher and the record without them, and once they were back no hook
+    was believed. The launcher passes over one that can not run, and its kept hash refuses one swapped meanwhile. Not one
+    with an environment beside it or a link in its place: its bytes can be right and its library another's."""
     there = judge_python.resolved(judge_python.judgement_pythons() or [sys.executable])
-    return there or [python for python in runner_record.interpreters() if not os.path.lexists(python)]
+    return there or [python for python in runner_record.interpreters()
+                     if not os.path.islink(python) and not judge_python.in_an_environment(python)]
 
 
 def python_now() -> str:
