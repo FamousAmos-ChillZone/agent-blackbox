@@ -22,7 +22,8 @@ does meanwhile), and the CLI's modules load when Hermes builds the ``blackbox`` 
 from __future__ import annotations
 
 from .guard import host_process as _host_process, startup as _startup
-from .kernel.constants import __version__
+from .kernel.constants import __version__, hermes_home
+from .kernel.protection_stop import command_only
 
 __all__ = ["__version__", "register"]
 
@@ -42,10 +43,12 @@ def _refusals_in(tool_name: str, output: str) -> list[dict[str, str]]:
 
 
 def register(ctx) -> None:
-    """Wire Blackbox's hooks and CLI into the hermes plugin context."""
-    _host_process.read_refusals_with(_refusals_in)
-    for name, gate in _startup.HERMES_HOOKS.items():
-        ctx.register_hook(name, gate)
+    """Wire Blackbox's hooks and CLI into the hermes plugin context: the CLI alone in a Hermes the person detached,
+    so ``blackbox attach`` and ``blackbox uninstall`` still work there (BB-244)."""
+    if not command_only.holds(hermes_home()):
+        _host_process.read_refusals_with(_refusals_in)
+        for name, gate in _startup.HERMES_HOOKS.items():
+            ctx.register_hook(name, gate)
     ctx.register_cli_command(
         "blackbox",
         "Agent Blackbox — threat-graph-driven agent security",
