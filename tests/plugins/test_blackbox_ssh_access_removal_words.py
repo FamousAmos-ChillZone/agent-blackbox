@@ -29,6 +29,14 @@ def test_a_failed_removal_says_the_key_is_still_there_and_to_delete_the_line_by_
     assert "other than Blackbox" not in told["text"] and told["severity"] == "high"
 
 
+@pytest.mark.parametrize("what", ["could not be removed: no line holding it was found in the account's own keys files",
+                                  "removed 0 line(s) at the person's request"])   # the second: a helper from before BB-235
+def test_a_removal_that_found_no_line_never_says_the_key_is_there_nor_that_it_worked(what):
+    told = _told(what, user="ops", fingerprint=KEY)
+    assert "could not remove" in told["text"] and "no line" in told["text"] and told["severity"] == "high"
+    assert "is still there:" not in told["text"] and "Check that file" in told["text"] and "you asked" not in told["text"]
+
+
 def test_a_removal_that_worked_is_said_as_the_person_s_own():
     told = _told("removed 1 line(s) at the person's request", user="ops", fingerprint=KEY)
     assert KEY in told["text"] and "you asked" in told["text"] and "other than Blackbox" not in told["text"]

@@ -320,8 +320,8 @@ fn control(enforcer: &impl AccessControl, access: &mut Access, state: &mut State
 }
 
 /// What a removal's event says. The dashboard tells a failed one by its first words
-/// (`ssh_access/events.py` REMOVAL_FAILED): change both together. No line found is a failure: the key is
-/// still wherever the person saw it.
+/// (`ssh_access/events.py` REMOVAL_FAILED, NO_LINE_FOUND): change both together. No line found is a failure:
+/// nothing was taken out, and the key may be in a file Blackbox does not read.
 fn removal_said(result: Result<usize, String>) -> String {
     match result {
         Ok(0) => "could not be removed: no line holding it was found in the account's own keys files".into(),

@@ -539,7 +539,7 @@ confirmed with your system password instead.
   its story, so it no longer reads as a real agent's action.
 - **Linux: removing an SSH key takes it out of the account's `authorized_keys`.** The system protection helper could not write
   to home folders, so the key stayed. It now opens that one home for that one write. When a key can't be removed, Blackbox
-  says why, that the key is still there, and to delete its line by hand; before, it said something else had changed SSH.
+  says why and what to do by hand, and never that it worked when it found no key; before, it said something else had changed SSH.
 - **Linux: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your own
   machine. It now refuses new connections only, and the addresses you allow for SSH keep SSH. End an open session yourself if
   it is not yours.

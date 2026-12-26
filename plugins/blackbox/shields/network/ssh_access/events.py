@@ -40,6 +40,8 @@ SEVERITY = {"ssh_unapproved_session": "high", "ssh_unapproved_key": "high", "ssh
 BLOCKED_KINDS = ("ssh_session_ended", "freeze_release_refused", "organisation_statement_refused")
 #: How the helper's words for a removal that took no key out begin (its ``daemon/access.rs`` ``removal_said``): change both.
 REMOVAL_FAILED = "could not be removed: "
+#: How its words for a removal that found no line begin. A helper from before BB-235 says the second, as if it had worked.
+NO_LINE_FOUND = (REMOVAL_FAILED + "no line", "removed 0 line")
 MAX_EVENTS = 300
 _lock = threading.Lock()
 
@@ -69,17 +71,26 @@ def _removal(event: Mapping[str, Any]) -> bool:
     return event.get("kind") == "ssh_config_changed" and bool(event.get("user")) and bool(event.get("fingerprint"))
 
 
+def _removal_failed(what: str) -> bool:
+    """Whether the helper's words for a removal (*what*) say that it took no key out."""
+    return what.startswith((REMOVAL_FAILED, *NO_LINE_FOUND))
+
+
 def _removal_text(event: Mapping[str, Any]) -> str:
     what, key = str(event.get("what") or ""), f"the key {event['fingerprint']}"
-    if not what.startswith(REMOVAL_FAILED):
+    if not _removal_failed(what):
         return f"Blackbox took {key} out of {event['user']}'s authorized_keys, as you asked."
-    return (f"Blackbox could not remove {key} from {event['user']}'s authorized_keys ({what[len(REMOVAL_FAILED):]}). The key is "
-            "still there: delete its line from that file by hand. At the Flag level a key that is not approved can still log in.")
+    if what.startswith(NO_LINE_FOUND):   # it may be gone already, or be in a file Blackbox does not read
+        why, then = "no line holding it was found", "Check that file, and delete the key's line by hand if it is there."
+    else:
+        why, then = what[len(REMOVAL_FAILED):], "The key is still there: delete its line from that file by hand."
+    return (f"Blackbox could not remove {key} from {event['user']}'s authorized_keys ({why}). {then} "
+            "At the Flag level a key that is not approved can still log in.")
 
 
 def severity_of(event: Mapping[str, Any]) -> str:
     """One event's severity: its kind's, but a removal that did what the person asked is no alarm."""
-    if _removal(event) and not str(event.get("what") or "").startswith(REMOVAL_FAILED):
+    if _removal(event) and not _removal_failed(str(event.get("what") or "")):
         return "info"
     return SEVERITY.get(str(event.get("kind")), "info")
 
