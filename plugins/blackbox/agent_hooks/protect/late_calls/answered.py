@@ -46,4 +46,9 @@ def note_answer(session: str, call: tuple[str, str], answer: Mapping[str, Any]) 
             _answered.popitem(last=False)
 
 
-__all__ = ["MAX_ANSWERED_PER_SESSION", "MAX_ANSWERED_SESSIONS", "answered_before", "note_answer"]
+def forget_answer(session: str, call: tuple[str, str]) -> None:
+    with _lock:
+        _answered.get(session, {}).pop(call, None)
+
+
+__all__ = ["MAX_ANSWERED_PER_SESSION", "MAX_ANSWERED_SESSIONS", "answered_before", "forget_answer", "note_answer"]

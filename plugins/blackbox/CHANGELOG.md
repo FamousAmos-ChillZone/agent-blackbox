@@ -417,6 +417,7 @@ confirmed with your system password instead.
 - **On a busy computer, an action that was refused is recorded as refused.** When Blackbox's answer came after an agent's hook
   had stopped waiting and refused the action, the audit kept the late answer, often "allow". It now keeps what the agent was
   told. Such an action can show up a few seconds later than others.
+  A note about an action counts only when the agent's own hook wrote it, so another program can not change the record.
 - **"Not checked" stays "not checked".** When the threat graph can not answer, a rule that only flags no longer
   lets the install through in Block mode. An install from a lockfile (`npm ci`) now says that its packages were
   not checked, and the next one asks the graph again.

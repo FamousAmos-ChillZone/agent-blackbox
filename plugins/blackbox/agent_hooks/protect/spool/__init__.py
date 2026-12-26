@@ -13,7 +13,8 @@ dashboard's observer look every few seconds, records them.
 Security, said plainly: the spool folder is one the sandbox leaves writable, so the agent can
 write, change or delete files in it. Therefore:
 
-* nothing in a spooled file is trusted: each event is judged again here by the same checks
+* a note about a call the dashboard was asked about counts only when that call's own hook signed it (:mod:`..late_calls`);
+* nothing in any other spooled file is trusted: each event is judged again here by the same checks
   (``events.judge``) and only the decision the agent was TOLD is kept from the file — a refusal
   stays a refusal ("allowed then, refused now" is recorded as too late: the action ran). A forged
   file can at most make Blackbox record a judgement of a call the agent could have made anyway;
@@ -42,6 +43,7 @@ import re
 import stat
 import threading
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
@@ -49,6 +51,7 @@ from ....kernel import constants
 from ....kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
 from ....kernel.bounded_files import read_json_object, write_json_object
 from .. import late_calls
+from ..late_calls.answered import forget_answer
 from ..judge_here import JOURNAL_TAG, MAX_SPOOLED, MAX_SPOOLED_BYTES, NOT_CHECKED_IN_TIME, UNSPOOLED
 
 if TYPE_CHECKING:
@@ -145,37 +148,51 @@ def _take(where: Folder, name: str) -> Optional[dict[str, Any]]:
     return entry if isinstance(entry, dict) and isinstance(entry.get("body"), dict) else None
 
 
-def _judged(body: dict[str, Any], refused: bool) -> Optional[events.Judged]:
-    """The judgement to record a spooled event with: the engine's own, held since it came too late (:mod:`..late_calls`),
-    else a new one; None when the call is recorded already. A *refused* one recorded as anything but a refusal is judged
-    all the same: the engine's answer never reached the hook, and what the agent was told is recorded after it."""
+def _judged(entry: dict[str, Any], refused: bool) -> Optional[events.Judged]:
+    """The judgement to record a spooled note with; None when there is nothing to record.
+
+    The engine was asked about the call: only the hook's own note counts (``late_calls.signed``). It settles the answer held
+    for it, and a *refused* one recorded as anything but a refusal is judged again and recorded after it: the engine's answer
+    never reached the hook. The engine was never asked (it was away): the note is judged, once per call, and that judgement
+    is no answer to the call itself, should its hook still ask: another program could have left the note under its id."""
     from .. import events   # late: events imports the guard
+    body = entry["body"]
     event, _reported = events.acting_event(events.validate(body))
-    if late_calls.settled(event):
+    own = late_calls.signed(event, entry)
+    if own is False:
+        logger.warning("blackbox: a spooled note about a call of %s was dropped: its hook did not write it", event["agent"])
+        return None
+    if late_calls.settled(event, own=own is True):
         return None   # one call, reported through two hook forms
-    held = late_calls.settle(event)
+    held = late_calls.settle(event, own=own is True)
     if held is not None:
         return held
     answer, judged = events.judge(body)
-    if judged is None and refused and event["tool_call_id"] and answer.get("decision") != "block":
+    if judged is not None and not own:
+        forget_answer(judged.session, (event["tool_call_id"], event["event"]))
+    if judged is None and own and refused and answer.get("decision") != "block":
         _answer, judged = events.judge({**body, "tool_call_id": ""})   # no id: not taken for the answered call
         judged = judged and replace(judged, event={**judged.event, "tool_call_id": event["tool_call_id"]})
     return judged
 
 
 def _record_due() -> None:
-    """The engine's late answers no hook record came for, but one a hook wrote into the audit itself (outside the sandbox)."""
-    from .. import events   # late: events imports the guard
+    """The engine's late answers no hook record came for, but one a hook wrote into the audit itself (outside the sandbox).
+    Each is a job of its own, so one that fails loses no other; while the audit can not be read they all stay held."""
     waited = late_calls.due()
     if not waited:
         return
+    from .. import events, recorder   # late: events imports the guard
     from .... import audit   # late: only when something waited
     rows = audit.read_audit(limit=ROWS_LOOKED_AT)
     written = {(row.get("framework"), row.get("event"), (row.get("detail") or {}).get("tool_call_id")) for row in rows}
     for judged in waited:
         event = judged.event
-        if (event["agent"], events.AUDIT_EVENT[event["event"]], event["tool_call_id"]) not in written:
-            events.bookkeep(judged)
+        # A row of an unsigned note is no record of this call: another program could have left it to hide this one.
+        unsigned = late_calls.settled(event, own=False) and not late_calls.settled(event, own=True)
+        if unsigned or (event["agent"], events.AUDIT_EVENT[event["event"]], event["tool_call_id"]) not in written:
+            recorder.submit(partial(events.bookkeep, judged))
+        late_calls.done(judged)
 
 
 def _record(entry: dict[str, Any]) -> bool:
@@ -187,7 +204,7 @@ def _record(entry: dict[str, Any]) -> bool:
         return False
     refused = entry.get("late") is True or entry.get("decided") == "block"   # what the agent was told
     try:
-        judged = _judged(entry["body"], refused)
+        judged = _judged(entry, refused)
     except ValueError:
         return False   # not an event: nothing to record
     if judged is None:
@@ -292,14 +309,17 @@ def replay() -> int:
     many events were recorded. Fail-open: 0 on any error. Nothing without a Blackbox home."""
     if not constants.blackbox_home().is_dir():
         return 0
-    try:
-        with _lock:
+    recorded = 0
+    with _lock:
+        try:
             recorded = _replay()
+        except Exception:   # health: allow BLE001 -- fail open: the observer's look goes on without the spool
+            logger.warning("blackbox: the hook spool could not be replayed", exc_info=True)
+        try:   # its own step: a spool that can not be read never keeps a held call waiting
             _record_due()
-            return recorded
-    except Exception:   # health: allow BLE001 -- fail open: the observer's look goes on without the spool
-        logger.warning("blackbox: the hook spool could not be replayed", exc_info=True)
-        return 0
+        except Exception:   # health: allow BLE001 -- fail open: they stay held for the next look
+            logger.warning("blackbox: the calls answered too late could not be recorded yet", exc_info=True)
+    return recorded
 
 
 def _replay() -> int:

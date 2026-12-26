@@ -42,7 +42,7 @@ from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, session_key   # sess
 from ..observe import Sender, acting_event, origin_of
 from ..observe import session_start
 from . import late_calls, recorder, sandbox_errors, unverified
-from .answers import REPLACES_OUTPUT
+from .answers import NOTE_KEY, REPLACES_OUTPUT
 from .late_calls.answered import MAX_ANSWERED_PER_SESSION, MAX_ANSWERED_SESSIONS, _answered, answered_before, note_answer   # the first two and the store: moved, still named here
 from .unverified import unplaced
 from .event_fields import validate
@@ -252,6 +252,8 @@ def _judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], 
         return {"decision": "allow", "message": "", "recorded": True}, None
     if reported:   # judged here as well, recorded once: by the agent's own hook
         return {**unverified.told(_verdict(event)), "recorded": False}, None
+    if sender is not None:   # its hook's connection: a note about this call must be signed with this key from now on
+        late_calls.asked(event, body.get(NOTE_KEY))
     session = session_key(event["agent"], event["session"], event["cwd"])
     call_key = (event["tool_call_id"], event["event"])
     if event["tool_call_id"] and event["event"] in ("pre_tool", "post_tool"):

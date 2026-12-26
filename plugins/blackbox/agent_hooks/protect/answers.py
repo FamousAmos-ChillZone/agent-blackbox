@@ -22,6 +22,21 @@ import json
 REPLACES_OUTPUT = frozenset({"codex", "gemini-cli", "opencode"})
 
 
+#: The field a hook's one-time key travels in, beside its question to the dashboard: never in its spooled note.
+NOTE_KEY = "note_key"
+#: The spooled note's own field for :func:`note_signature`, and the most bytes that field adds to the note.
+SIGNATURE, SIGNATURE_BYTES = "signature", 100
+
+
+def note_signature(key: str, entry: dict) -> str:
+    """What proves that the hook which sent *key* with its question wrote the spooled note *entry*, whole and unchanged: any
+    program of the person's can write into the spool, but only that hook and the dashboard know the key."""
+    import hashlib   # late: only a hook the dashboard did not answer in time signs one
+    import hmac
+    said = json.loads(json.dumps({name: value for name, value in entry.items() if name != SIGNATURE}, default=str))
+    return hmac.new(key.encode("utf-8"), json.dumps(said, sort_keys=True).encode("utf-8"), hashlib.sha256).hexdigest()
+
+
 def deny_output(agent: str, reason: str) -> tuple[str, int]:
     """(stdout, exit code) that make *agent* refuse the tool call, in its documented format."""
     if agent in ("claude-code", "codex", "devin"):
