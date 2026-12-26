@@ -537,6 +537,9 @@ confirmed with your system password instead.
   Python's cache in a folder the sandbox keeps closed, and each try was recorded as a refusal.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
+- **macOS: a burst of sandbox refusals no longer hides the next one.** One plain `lsof` used up a limit it shared with every
+  other refusal of its kind, so a refused read of an SSH key right after it left no record. The read itself was always refused.
+  Now only the same refusal, repeated, is held back and counted.
 - **Linux: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your own
   machine. It now refuses new connections only, and the addresses you allow for SSH keep SSH. End an open session yourself if
   it is not yours.
