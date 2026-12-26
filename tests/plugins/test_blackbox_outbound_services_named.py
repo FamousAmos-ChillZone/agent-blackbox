@@ -1,8 +1,8 @@
-"""The person is told which outside services Blackbox's DKG node contacts (BB-303: a network capture found npm's registry
-and three Base blockchain services that no page named).
+"""The person is told which outside services installing and running Blackbox's DKG node contacts (BB-303: a
+network capture found npm's registry and three Base blockchain services that no page named).
 
 Contract: every blockchain service (``rpcUrl``, ``rpcUrls``) an installer writes into the node's settings, and npm's
-registry, which the node asks for its versions by itself, is named by host on each page that says what leaves the
+registry, which the installers download the node from, is named by host on each page that says what leaves the
 machine. So a service added to or changed in an installer fails here until those pages say so.
 """
 
@@ -16,8 +16,9 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT / "plugins" / "blackbox"
 INSTALLERS = [PLUGIN / "setup" / "blackbox-install.sh", PLUGIN / "setup" / "blackbox-install.ps1"]
-PAGES = [ROOT / "README.md", PLUGIN / "README.md", PLUGIN / "docs" / "THREAT_MODEL.md", PLUGIN / "docs" / "sdk" / "security.md"]
-#: The node's own: no installer sets it, and the node asks it with auto-update off too.
+PAGES = [ROOT / "README.md", PLUGIN / "README.md", PLUGIN / "docs" / "THREAT_MODEL.md",
+         PLUGIN / "docs" / "DPIA.md", PLUGIN / "docs" / "sdk" / "security.md"]
+#: Contacted when Blackbox is installed or updated, and by the node only if the person turned its updates on.
 NPM_REGISTRY = "registry.npmjs.org"
 RPC_SETTING = re.compile(r'"rpcUrls?":\s*(\[[^\]]*\]|"[^"]*")')
 

@@ -52,10 +52,11 @@ They describe the SDK as it ships with Blackbox.
   person's own programs, only when the person allows it, never cached, and every read is
   audited before it is answered ([Conversation text](settings.md#conversation-text)).
 - **No telemetry.** The SDK sends nothing anywhere but to Blackbox on this machine. Blackbox itself
-  sends no usage data either, but its DKG node contacts outside services to do its work. None is sent
+  sends no usage data either, but its installer and its DKG node contact outside services to do their work. None is sent
   prompts, commands, files, findings or anything your program passes to the SDK:
-  - npm's registry (`registry.npmjs.org`), every 30 minutes, to check the versions of the node's
-    software. It sees the machine's IP address.
+  - npm's registry (`registry.npmjs.org`), when Blackbox is installed or updated, to download the
+    node's software. The node itself contacts it only if the person turned the node's updates on:
+    Blackbox switches them off. It sees the machine's IP address.
   - Three public services for the Base blockchain (`mainnet.base.org`, `base-rpc.publicnode.com`,
     `base.drpc.org`), to check the threat graph against its record on chain. They see the machine's IP
     address, which public records the node asks about, and the node's own blockchain address.
