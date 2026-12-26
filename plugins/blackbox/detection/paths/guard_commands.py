@@ -38,7 +38,7 @@ from ..command_line import globs
 from ..finding import KIND_FLAG_ONLY, Finding
 from ...kernel.linear_search import AnyOf, Chain, foreign
 from . import firewall
-from .shell_words import _segment_end, _words
+from .shell_words import SEPARATORS, _segment_end, _words
 
 _DYNAMIC = re.compile(r"\$\(|`")
 #: A later word of the same simple command.
@@ -327,12 +327,32 @@ def _selected_by_lookup(command: str, ours: tuple[own_processes.OwnProcess, ...]
     return False
 
 
+#: Commands that only LIST who holds a port — they never talk to Blackbox's service.
+_PORT_READERS = frozenset({"lsof", "ss", "netstat"})
+
+
+def _plain_port_read(text: str) -> bool:
+    """True when *text* is a SINGLE PLAIN ``lsof`` / ``ss`` / ``netstat`` command: one simple command whose program is
+    one of those, with no shell operator, redirect, pipe, command substitution or wrapper (BB-393). Such a command only
+    lists who holds a port; it is a read. A ``sudo`` / ``env`` in front, a second command or any operator makes it not
+    plain, so the general rule judges it (``lsof -iTCP:9700``'s ``-iTCP`` looks like a curl write flag otherwise)."""
+    if _DYNAMIC.search(text):
+        return False
+    words = _words(text)
+    if not words or any(word in SEPARATORS for word in words):
+        return False
+    return words[0].rsplit("/", 1)[-1] in _PORT_READERS
+
+
 def uses_control_api(text: str, ports: Iterable[int]) -> bool:
     """True when *text* (a command or code) talks to Blackbox's local service other than by a
     plain read: it names the dashboard's port and writes, asks for the session token, or is not
-    ``curl`` / ``wget`` at all."""
+    ``curl`` / ``wget`` at all. A single plain port-reader (``lsof`` / ``ss`` / ``netstat``) that only lists who holds
+    the port is left alone (:func:`_plain_port_read`, BB-393)."""
     if _DESKTOP_ROUTE.search(text):
         return True
+    if _plain_port_read(text):
+        return False
     if not any(re.search(rf":{int(port)}(?!\d)", text) for port in ports):
         return False
     bare = re.sub(r"[\"']", "", text)   # ``curl "-XPOST"``: the quotes are the shell's, the flag is the same
