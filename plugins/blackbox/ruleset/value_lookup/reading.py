@@ -1,0 +1,141 @@
+"""What a looked-up value could be: the packages and the indicators to ask the graph for.
+
+Usage::
+
+    read = reading.read("npm:left-pad@1.3.0")   # .packages == (Package("npm", "left-pad", "1.3.0"),), .exact
+    read = reading.read("bob@mail.example")     # nothing: no check covers it, so its answer is could-not-tell
+
+The forms (each is held by ``tests/plugins/test_blackbox_lookup_every_version.py``):
+
+* ``ecosystem:name@version``: that package at that version. A tag (``@latest``) or a range not read here: any version.
+* ``ecosystem:name``: that package, any version.
+* ``name@version``: in every ecosystem, only when what follows the ``@`` is a version: ``bob@163.com`` and
+  ``root@10.0.0.1`` are not packages.
+* a bare name shaped like a package: in every ecosystem, any version, and as a domain too when it is a plausible one.
+* anything else: the indicators it is well-formed as (an address, a URL, a hash, a wallet).
+
+A PyPI name is read without its ``[extras]``, which only PyPI has. A package form that is not read here (``pypi:x==1.0``,
+an npm alias, a git address) gives nothing to ask for: never another package's answer.
+"""
+
+from __future__ import annotations
+
+import ipaddress
+import re
+from dataclasses import dataclass
+
+from ...kernel import public_suffix, threat_ids
+
+_ECOSYSTEM = re.compile(r"(" + "|".join(map(re.escape, threat_ids.PACKAGE_ECOSYSTEMS)) + r"):(.+)", re.IGNORECASE)
+#: ``name@version``; a scoped npm name keeps its ``@scope/``. The version may hold spaces (``>=1 <2``).
+_AT_VERSION = re.compile(r"(@?[^@\s]+)@(\S(?:.*\S)?)")
+_NAME = re.compile(r"@?[^@\s]+")
+_EXTRAS = re.compile(r"([a-z0-9][a-z0-9._-]*+)\s*+\[[^\[\]]*+\](.*)", re.IGNORECASE)
+#: What no registry has in a name: the text is a requirement or a shell word, not a name.
+_NOT_IN_A_NAME = re.compile(r"[\[\]()<>=!^*;,|\"']")
+#: A version part that names another source (an npm alias, a git or file address), not a version of the package.
+_ANOTHER_SOURCE = re.compile(r"[:/@]")
+#: One exact version, as every ecosystem writes it. Anything else after the ``@`` is a range or a tag: which version it
+#: installs is known here only for an npm range (``threat_ids.versions``).
+EXACT_VERSION = re.compile(r"=*v?\d[^\s@*<>=~^|,]*", re.IGNORECASE)
+#: An exact version where no ecosystem says that it is one: a whole number, or numbers with dots and what follows them.
+_SURELY_A_VERSION = re.compile(r"=*v?\d++(?:(?:\.\d++)++[^\s@*<>=~^|,]*)?", re.IGNORECASE)
+#: A bare name a package registry could hold (npm's ``@scope/name``, PyPI's dots and dashes): letters, digits,
+#: ``.``, ``-``, ``_``, starting with a letter or digit. An address, a URL or a hash is read as an indicator.
+PACKAGE_NAME = re.compile(r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*", re.IGNORECASE)
+#: Names reserved for documentation and private networks (RFC 2606, 6761, 6762): domains, though no public suffix lists them.
+RESERVED_SUFFIXES = frozenset({"example", "test", "invalid", "localhost", "local", "onion", "internal", "arpa"})
+
+
+@dataclass(frozen=True)
+class Package:
+    """One package to ask for; *version* "" = any version."""
+
+    ecosystem: str
+    name: str
+    version: str = ""
+
+
+@dataclass(frozen=True)
+class Reading:
+    """What to ask the graph for; *exact*: one package at one version, or indicators only."""
+
+    packages: tuple[Package, ...] = ()
+    identifiers: tuple[str, ...] = ()
+    exact: bool = False
+
+
+def read(text: str) -> Reading:
+    """What *text* could be (module doc); an empty reading when no check covers it."""
+    named = _ECOSYSTEM.fullmatch(text)
+    if named:
+        return _in_ecosystem(named[1].lower(), named[2])
+    identifiers = _ioc_identifiers(text)
+    domains = tuple(ident for ident in identifiers if ident.startswith("ioc:domain:"))
+    if len(domains) < len(identifiers):   # an address, a URL, a hash: an indicator
+        return Reading(identifiers=identifiers, exact=True)
+    name, ecosystems = _without_extras(text)
+    at = _AT_VERSION.fullmatch(name)
+    if at and PACKAGE_NAME.fullmatch(at[1]):
+        return Reading(_each(ecosystems, at[1], at[2])) if _is_a_version(at[2]) else Reading()
+    if not PACKAGE_NAME.fullmatch(name):
+        return Reading(identifiers=identifiers, exact=True)
+    return Reading(_each(ecosystems, name, ""), domains if _plausible_domain(name) else ())
+
+
+def _in_ecosystem(ecosystem: str, rest: str) -> Reading:
+    if ecosystem == "pypi":
+        rest, _ = _without_extras(rest)
+    at = _AT_VERSION.fullmatch(rest)
+    name, version = (at[1], at[2]) if at else (rest, "")
+    if not _NAME.fullmatch(name) or _NOT_IN_A_NAME.search(name) or _ANOTHER_SOURCE.search(version):
+        return Reading()
+    packages = _each((ecosystem,), name, version)
+    return Reading(packages, exact=bool(packages[0].version))
+
+
+def _each(ecosystems: tuple[str, ...], name: str, version: str) -> tuple[Package, ...]:
+    """*name* in each of *ecosystems*, at *version* where that is an exact one or a range read there, else any version."""
+    exact = EXACT_VERSION.fullmatch(version)
+    return tuple(Package(ecosystem, name, version if exact or threat_ids.versions.is_range(ecosystem, version) else "")
+                 for ecosystem in ecosystems)
+
+
+def _without_extras(text: str) -> tuple[str, tuple[str, ...]]:
+    """``(text without a PyPI name's [extras], the ecosystems it may be in)``: only PyPI has extras."""
+    extras = _EXTRAS.fullmatch(text)
+    return (extras[1] + extras[2], ("pypi",)) if extras else (text, tuple(threat_ids.PACKAGE_ECOSYSTEMS))
+
+
+def _is_a_version(text: str) -> bool:
+    """Whether what follows a bare name's ``@`` is a version or a range, not the host of an address."""
+    try:
+        ipaddress.ip_address(text)
+        return False
+    except ValueError:
+        pass
+    if _SURELY_A_VERSION.fullmatch(text) or threat_ids.versions.is_range("npm", text):
+        return not _plausible_domain(text)
+    return False
+
+
+def _ioc_identifiers(value: str) -> tuple[str, ...]:
+    found = []
+    for ioc_type in threat_ids.IOC_TYPES:
+        canonical = threat_ids.normalize_ioc_value(ioc_type, value)
+        if threat_ids.ioc_value_is_well_formed(ioc_type, canonical):
+            found.append(threat_ids.ioc_identifier(ioc_type, value))
+    return tuple(found)
+
+
+def _plausible_domain(name: str) -> bool:
+    """Whether *name* could be a domain someone means: a dot, and a last label that is a public suffix or a reserved
+    name. An unreadable suffix list answers yes (both are then checked: never a check left out)."""
+    if "." not in name:
+        return False
+    suffixes = public_suffix.load().rules
+    last = name.lower().rstrip(".").rpartition(".")[2]
+    return not suffixes or last in suffixes or last in RESERVED_SUFFIXES
+
+
+__all__ = ["EXACT_VERSION", "Package", "Reading", "read"]

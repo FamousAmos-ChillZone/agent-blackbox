@@ -11,6 +11,9 @@ route, and the same in each client a person or an app uses (the command, the Pyt
 - an npm range is covered by every listed version it could install; a tag, or a range not read here, is checked as any
   version, and says so with the hint;
 - another version of a package listed for some versions only is not listed;
+- `name@version` with no ecosystem is checked in every ecosystem, and a PyPI name without its `[extras]`;
+- a value nothing was checked for (an email address, `user@host`, a form not read here) is "could not tell", with the
+  reason, from the route, both clients and the command (exit 3): never "not listed";
 - the lookup never says "not listed" where the hook finds the install, and a verified rule is named before a community one.
 Red on 098f2ddaea.
 """
@@ -31,7 +34,9 @@ from _v1_app import REPO, as_plain_program, build_v1
 from test_blackbox_live_lookup import BP, CG, PART_A, TYPE, _dep
 from test_blackbox_live_lookup_store_tamper import STORE_URL, _RealStore
 
+from blackbox.errors import BlackboxError
 from blackbox.testing import FakeEngine
+from blackbox.testing.serving import Refused
 
 bundled_sdk = load_blackbox("kernel.bundled_sdk")
 command = load_blackbox("chat.lookup_command")
@@ -55,7 +60,7 @@ def _listing(subject: str, name: str, versions: list[str]) -> list[tuple]:
 
 GRAPHS = {PART_A: _dep("urn:t:1", "noblox.js-proxy", "*") + _dep("urn:t:2", "event-stream", "3.3.6")
           + _dep("urn:t:3", "foo-bar", "1.0", eco="pypi") + _dep("urn:t:5", "example.org/bad", "v1.2.0", eco="go")
-          + _listing("urn:t:4", "bb-versioned", ["1.0.3", "1.0.4"])}
+          + _dep("urn:t:6", "@scope/x", "*") + _listing("urn:t:4", "bb-versioned", ["1.0.3", "1.0.4"])}
 #: What is asked → the rule that covers it (None: not listed).
 CASES = {
     "npm:noblox.js-proxy": "npm:noblox.js-proxy@*",
@@ -86,8 +91,25 @@ CASES = {
     "pypi:Foo_Bar@2.0": None,
     "pypi:foo-bar@>=0.9": "pypi:foo-bar@1.0",
     "npm:left-pad@1.3.0": None,
+    "npm:@scope/x@1.0.0": "npm:@scope/x@*",
+    "pypi:foo-bar[extra]@1.0": "pypi:foo-bar@1.0",
+    "pypi:foo-bar[a,b]@2.0": None,
+    "pypi:foo-bar[extra]": "pypi:foo-bar@1.0",
+    "foo-bar[extra]@1.0": "pypi:foo-bar@1.0",
+    "foo-bar@1.0": "pypi:foo-bar@1.0",
+    "noblox.js-proxy@1.0.0": "npm:noblox.js-proxy@*",
+    "event-stream@3.3.6": "npm:event-stream@3.3.6",
+    "event-stream@v3.3.6+b1": "npm:event-stream@3.3.6",
+    "event-stream@^3.3.0": "npm:event-stream@3.3.6",
+    "event-stream@3.3.5": None,
+    "@scope/x@1.0.0": "npm:@scope/x@*",
 }
-HINTED = {"npm:noblox.js-proxy", "npm:noblox.js-proxy@latest", "npm:event-stream@latest", "npm:event-stream@*", "pypi:foo-bar@>=0.9"}
+#: Checked, but not as one exact ecosystem:name@version: the answer asks for it.
+HINTED = {"npm:noblox.js-proxy", "npm:noblox.js-proxy@latest", "npm:event-stream@latest", "npm:event-stream@*", "pypi:foo-bar@>=0.9",
+          "pypi:foo-bar[extra]", *(value for value in CASES if not value.lower().startswith(("npm:", "pypi:", "go:")))}
+#: Nothing is checked for these: could not tell.
+UNREAD = ("bob@mail.example", "john.doe@163.com", "admin@1password.com", "root@10.0.0.1", "deploy@build-host", "event-stream@latest",
+          "not a value of any kind", "pypi:foo-bar==1.0", "npm:bar@npm:event-stream@3.3.6", "npm:bar@github:someone/event-stream")
 
 
 @pytest.fixture
@@ -109,8 +131,8 @@ def answers(rules, tmp_path, monkeypatch):
     v1 = build_v1(tmp_path, monkeypatch)
     as_plain_program(v1)
     replies = {value: v1.client.get("/api/v1/threats/lookup", params={"value": value},
-                                    headers={"X-Blackbox-Token": v1.bearer}) for value in CASES}
-    assert {reply.status_code for reply in replies.values()} == {200}
+                                    headers={"X-Blackbox-Token": v1.bearer}) for value in (*CASES, *UNREAD)}
+    assert {value: reply.status_code for value, reply in replies.items()} == {**dict.fromkeys(CASES, 200), **dict.fromkeys(UNREAD, 503)}
     return {value: reply.json() for value, reply in replies.items()}
 
 
@@ -119,8 +141,15 @@ def engine(answers):
     """An engine that gives those answers to a real client."""
     with FakeEngine() as fake:
         served = fake._serve
-        fake._serve = lambda route, ident, query, body: (
-            answers[query["value"]] if route.operation == "threats.lookup" else served(route, ident, query, body))
+
+        def serve(route, ident, query, body):
+            if route.operation != "threats.lookup":
+                return served(route, ident, query, body)
+            answer = answers[query["value"]]
+            if error := answer.get("error"):
+                raise Refused(503, error["code"], error["message"])
+            return answer
+        fake._serve = serve
         yield fake
 
 
@@ -131,11 +160,20 @@ def test_a_version_is_checked_against_every_rule_that_covers_it(rules, value):
     assert answer.matches == ((rule,) if rule else ()) and bool(answer.hint) is (value in HINTED), answer
 
 
+@pytest.mark.parametrize("value", UNREAD)
+def test_a_value_nothing_was_checked_for_is_could_not_tell_and_never_a_package(rules, value):
+    answer = ruleset.lookup_value(value)
+    assert (answer.found, answer.outcome, answer.checked) == (False, live.COULD_NOT_TELL, ()) and answer.reason
+
+
 def test_the_route_and_the_python_client_give_the_same_answers(answers, engine):
     bb = engine.connect()
-    assert {value: answer["found"] for value, answer in answers.items()} == {value: bool(rule) for value, rule in CASES.items()}
+    assert {value: answers[value]["found"] for value in CASES} == {value: bool(rule) for value, rule in CASES.items()}
     assert {value: bb.threats.lookup(value).found for value in CASES} == {value: bool(rule) for value, rule in CASES.items()}
     assert bb.threats.lookup("npm:noblox.js-proxy@1.0.0").tier == "verified"
+    for value in UNREAD:
+        with pytest.raises(BlackboxError, match="could not tell: .+"):
+            bb.threats.lookup(value)
 
 
 def test_the_command_says_listed_and_exits_1(engine, monkeypatch, capsys):
@@ -144,6 +182,9 @@ def test_the_command_says_listed_and_exits_1(engine, monkeypatch, capsys):
     for value, rule in CASES.items():
         code, said = command.cmd_lookup(SimpleNamespace(value=value)), capsys.readouterr().out
         assert (code, "LISTED in the verified graph" in said, "not listed" in said) == ((1, True, False) if rule else (0, False, True)), said
+    for value in UNREAD:
+        code, said = command.cmd_lookup(SimpleNamespace(value=value)), capsys.readouterr().out
+        assert (code, "could not tell" in said, "not listed" in said) == (3, True, False), said
 
 
 @pytest.mark.skipif(TSX is None, reason="tsx runs the SDK's TypeScript (npm install in the main checkout)")
@@ -154,11 +195,14 @@ import {{ connect }} from "{(REPO / 'plugins/blackbox/sdk/typescript/src/index.t
 const bb = await connect({{ home: {json.dumps(str(engine.home))}, readRetries: 0 }});
 const out = {{}};
 for (const value of {json.dumps(list(CASES))}) out[value] = (await bb.threats.lookup(value)).found;
+for (const value of {json.dumps(list(UNREAD))}) out[value] = await bb.threats.lookup(value).then((m) => m.found, (e) => e.message);
 process.stdout.write(JSON.stringify(out));
 """, encoding="utf-8")
     done = subprocess.run([TSX, str(script)], capture_output=True, text=True, timeout=120, check=False)
     assert done.returncode == 0, done.stderr[-3000:]
-    assert json.loads(done.stdout) == {value: bool(rule) for value, rule in CASES.items()}
+    out = json.loads(done.stdout)
+    assert {value: out[value] for value in CASES} == {value: bool(rule) for value, rule in CASES.items()}
+    assert all("could not tell" in str(out[value]) for value in UNREAD), out
 
 
 def test_the_lookup_never_says_not_listed_where_the_hook_finds_the_install(rules):
@@ -167,8 +211,8 @@ def test_the_lookup_never_says_not_listed_where_the_hook_finds_the_install(rules
     missed = []
     for value in CASES:
         ecosystem, _, rest = value.partition(":")
-        name, _, version = rest.partition("@")
-        if not version or ecosystem.lower() not in install or (ecosystem == "pypi" and not version[0].isdigit()):
+        name, _, version = rest.rpartition("@")
+        if not name or ecosystem.lower() not in install or (ecosystem == "pypi" and not version[0].isdigit()):
             continue
         asked = {"command": install[ecosystem.lower()][0].format(name, version)}
         if detection.detect_dependency("terminal", asked, rules) and not ruleset.lookup_value(value).found:

@@ -10,8 +10,8 @@ Usage::
     blackbox lookup evil.example     # "evil.example: LISTED in the verified graph — ioc, high: C2 server"
 
 Exit codes, for a script to branch on: 0 not listed, 1 LISTED, 3 could not tell (no engine, a graph it could not ask,
-or any other error — never "not listed", and never Python's own exit 1 for an uncaught error, which would read as
-LISTED), 4 too many lookups for now (the engine's limit for an agent). ``--help`` lists them.
+a value nothing was checked for, or any other error — never "not listed", and never Python's own exit 1 for an
+uncaught error, which would read as LISTED), 4 too many lookups for now (the engine's limit for an agent). ``--help`` lists them.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ EXIT_CODES_HELP = (f"exit codes: {NOT_LISTED} not listed, {LISTED} LISTED, {COUL
 def add_lookup_parser(sub: Any) -> None:
     parser = sub.add_parser("lookup", help="What the threat graph says about one value (a package, domain or address)",
                             epilog=EXIT_CODES_HELP)
-    parser.add_argument("value", help="One exact value: a package name, a domain, an IP address")
+    parser.add_argument("value", help="One exact value: a package (npm:name@1.0.0, name@1.0.0 or name), a domain, an IP address")
     parser.set_defaults(func=cmd_lookup)
 
 

@@ -967,7 +967,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,122 Python files, 167,447 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,123 Python files, 167,537 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -978,7 +978,7 @@ plugins/blackbox/
 | `agent_hooks/` | 61 | 12,427 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
 | `engine/` | 66 | 9,794 | `██████` |
-| `ruleset/` | 48 | 9,090 | `██████` |
+| `ruleset/` | 49 | 9,180 | `██████` |
 | `dashboard/` | 69 | 8,526 | `██████` |
 | `sdk/` | 70 | 8,498 | `██████` |
 | `sync/` | 42 | 7,279 | `█████` |
@@ -1129,7 +1129,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 48 files · 9,090 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 49 files · 9,180 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1181,6 +1181,7 @@ Click a module to open its file list.
 | `row_adapters.py` | Row adapters: one verified-graph result row -> one rule / graph entry |
 | `safe_regex.py` | Compile a scanning regex only if it cannot blow up |
 | `value_lookup/__init__.py` | ``lookup_value(value)``: what the threat graph says about one exact value (the engine's ``threats.lookup`` |
+| `value_lookup/reading.py` | What a looked-up value could be: the packages and the indicators to ask the graph for |
 
 </details>
 
