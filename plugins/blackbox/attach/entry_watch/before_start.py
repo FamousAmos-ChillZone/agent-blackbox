@@ -50,13 +50,13 @@ def run(work: Callable[[], object] = check, within: float = WITHIN_SECONDS) -> i
         try:
             work()
         except Exception as exc:  # health: allow BLE001 -- the start goes on whatever happened here
-            print(f"blackbox: could not check Blackbox's entry in Hermes's settings: {exc}", file=sys.stderr)
+            print(f"blackbox: could not check Blackbox's entry in Hermes's settings, so a missing one was NOT put back: {exc}", file=sys.stderr)
     # A daemon thread: one stuck on a lock is left behind when this process ends, never waited for.
     worker = threading.Thread(target=guarded, name="blackbox-before-start", daemon=True)
     worker.start()
     worker.join(within)
     if worker.is_alive():
-        print("blackbox: checking Blackbox's entry in Hermes's settings took too long; starting without it.", file=sys.stderr)
+        print("blackbox: checking Blackbox's entry in Hermes's settings took too long; a missing one was NOT put back.", file=sys.stderr)
     return 0
 
 

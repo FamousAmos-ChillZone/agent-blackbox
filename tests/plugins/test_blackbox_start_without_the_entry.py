@@ -190,13 +190,14 @@ def test_settings_that_can_not_be_read_or_a_check_that_is_gone_do_not_stop_the_s
         assert "reached blackbox dashboard" in home.run(str(home.folder / ".local/bin/blackbox"), "dashboard").stdout
 
 
-def test_a_check_that_hangs_is_left_behind(home):
+@pytest.mark.parametrize("work", ["threading.Event().wait", "lambda: 1 / 0"], ids=["hangs", "fails"])
+def test_a_check_that_hangs_or_fails_is_left_behind_and_says_nothing_was_put_back(home, work):
     began = time.monotonic()
     done = home.run(sys.executable, "-P", "-c", f"""
 import runpy, threading
 check = runpy.run_path({str(CHECK)!r})
-raise SystemExit(check["run"](threading.Event().wait, within=0.2))""")
-    assert done.returncode == 0, done.stderr
+raise SystemExit(check["run"]({work}, within=0.2 if "Event" in {work!r} else 20))""")
+    assert done.returncode == 0 and "NOT put back" in done.stderr, done.stderr
     assert time.monotonic() - began < 30
 
 
