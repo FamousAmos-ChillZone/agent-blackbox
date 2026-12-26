@@ -152,11 +152,13 @@ def _package(token: str, ecosystem: str) -> Optional[dict[str, str]]:
 
 class _Install(NamedTuple):
     """One install in a command's words: the manager, the ecosystem of its packages (``npm-init``: npm's create-…), the
-    subcommand by its full name ("" for a runner), where the words before it began, and where its own words begin."""
+    subcommand by its full name ("" for a runner), the manager's first verb (``pip`` of ``uv pip install``), where the words
+    before it began, and where its own words begin."""
 
     manager: str
     ecosystem: str
     sub: str
+    command: str
     before: int
     start: int
 
@@ -177,7 +179,7 @@ def _manager_at(words: list[str], index: int) -> Optional[_Install]:
         return None
     before = index + 1
     if "" in table:   # a runner (``npx``, ``uvx``): its options are read with its words (``uvx --with a tool``)
-        return _Install(name, table[""], "", before, before)
+        return _Install(name, table[""], "", "", before, before)
 
     def verb_from(start: int, verbs: Container[str]) -> tuple[int, str]:
         at = threat_ids.manager_spellings.verb_at(name, words, start, verbs)
@@ -190,8 +192,8 @@ def _manager_at(words: list[str], index: int) -> Optional[_Install]:
     if deeper:
         at, third = verb_from(at + 1, deeper)
         return _Install(name, "npm" if name == "yarn" else "pypi", f"tool {third}" if sub == "tool" and third == "run" else third,
-                        before, at + 1) if third in deeper else None
-    return _Install(name, table[sub], sub, before, at + 1) if sub in table else None
+                        sub, before, at + 1) if third in deeper else None
+    return _Install(name, table[sub], sub, sub, before, at + 1) if sub in table else None
 
 
 def _names(words: list[str], install: _Install, end: int, redirected: set[int]) -> Iterator[str]:
@@ -220,7 +222,7 @@ def _names(words: list[str], install: _Install, end: int, redirected: set[int]) 
         extra = install.runs and install.ecosystem == "pypi" and option in _WITH_OPTIONS
         if not package and not extra:
             version = _version_option(word, install.ecosystem)
-            skip = version[1] if version else spelled.takes_value(install.manager, word)
+            skip = version[1] if version else spelled.takes_value(install.manager, word, install.command)
             continue
         if not glued:
             value, skip = words[following] if following is not None else "", True

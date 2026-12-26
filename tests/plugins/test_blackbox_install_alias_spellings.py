@@ -63,7 +63,10 @@ BESIDE_OPTIONS = {
     "homebrew": ["brew install -f evil", "brew install -s evil", "brew install -v evil", "brew install --cask evil"],
     "go": ["go get -t evil", "go get -u evil", "go install -v evil", "go install -ldflags -s evil", "go install -tags x evil"],
     "pypi": ["pip install -t d evil", "pip install -qr r.txt evil", "pip install -v evil", "pip install -C k=v evil", "pip install --report r evil",
-             "uv add -p 3.12 evil", "uvx --from evil cmd", "uv tool run --from evil cmd", "uvx -p 3.12 evil", "pipx run --spec evil cmd",
+             "uv add -p 3.12 evil", "uv add --no-binary evil", "uv tool install --no-binary evil", "uvx --no-binary evil",
+             "uv tool run --no-binary evil", "uv pip install --no-binary numpy evil", "uv pip install --only-binary numpy evil",
+             "uv run --script --with evil s.py", "uv run -m --with evil json", "uv run --no-binary --with evil s.py",
+             "uv add --script s.py evil", "uv add -m x evil", "uvx --from evil cmd", "uv tool run --from evil cmd", "uvx -p 3.12 evil", "pipx run --spec evil cmd",
              "pipx install --python 3.12 evil", "poetry add -G dev evil", "pdm add -G dev evil", "pdm add -d evil", "pipenv install -d evil"],
 }
 

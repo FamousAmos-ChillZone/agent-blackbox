@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:8ae8754a991cd09200d7eb8ea280b82800b0131f8f94de367b6a303747327a0a */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:c381e6b97ed2615a18ee7209b0bc36e6a20915edef870a0f58dc53c0a62f8f4b */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -1683,6 +1683,12 @@ var VALUE_OPTIONS = new Map(Object.entries({
   brew: "--cc --env --appdir --fontdir --language --bottle-arch --only-json",
   bundle: "--gemfile --path --with --without -j --jobs --retry -g --group -s --source -v --version --git --branch --ref --glob"
 }).map(([manager, options2]) => [manager, wordSet(options2)]));
+var VALUE_ONLY_UNDER = /* @__PURE__ */ new Map([["uv", /* @__PURE__ */ new Map([
+  ["--no-binary", wordSet("pip")],
+  ["--only-binary", wordSet("pip")],
+  ["-m", wordSet("add")],
+  ["--script", wordSet("add remove sync lock export tree")]
+])]]);
 var COMMON_FLAGS = wordSet("-q --quiet -s --silent -v -vv --verbose -V --version -h --help -g --global -y --yes -n --offline --locked --frozen --debug");
 var RUNNERS = /* @__PURE__ */ new Map([["npx", "npm"], ["pnpx", "pnpm"], ["bunx", "bun"], ["uvx", "uv"]]);
 var PACKAGE_OPTIONS = new Map(Object.entries({
@@ -1713,12 +1719,12 @@ function npmTakesValue(word) {
   for (const letter of name) pending = !pending && NPM_SHORT_VALUES.has(letter);
   return pending;
 }
-function takesValue(manager, word) {
+function takesValue(manager, word, command = "") {
   const owner = RUNNERS.get(manager) ?? manager;
   if (word.includes("=") || !word.startsWith("-")) return false;
   if (owner === "npm") return npmTakesValue(word);
-  const options2 = VALUE_OPTIONS.get(owner);
-  if (!options2) return false;
+  const only = VALUE_ONLY_UNDER.get(owner);
+  const options2 = new Set([...VALUE_OPTIONS.get(owner) ?? []].filter((option) => only?.get(option)?.has(command) ?? true));
   if (owner === "go") return options2.has(word) || options2.has(word.replace("--", "-"));
   return options2.has(word) || new RegExp("^-\\p{L}{2,}$", "u").test(word) && options2.has(`-${word.at(-1)}`) && ![...word.slice(1, -1)].some((letter) => options2.has(`-${letter}`));
 }
@@ -1820,7 +1826,7 @@ function managerAt(words2, index) {
   const table = Object.hasOwn(MANAGERS, name) ? MANAGERS[name] : null;
   if (!table) return null;
   const before = index + 1;
-  if (Object.hasOwn(table, "")) return { manager: name, ecosystem: table[""], sub: "", before, start: before };
+  if (Object.hasOwn(table, "")) return { manager: name, ecosystem: table[""], sub: "", command: "", before, start: before };
   const verbFrom = (start, verbs) => {
     const found = verbAt(name, words2, start, new Set(verbs));
     return [found, found < words2.length ? verb(name, words2[found]) : ""];
@@ -1830,12 +1836,12 @@ function managerAt(words2, index) {
   const deeper = Object.hasOwn(DEEPER, `${name} ${sub}`) ? DEEPER[`${name} ${sub}`] : null;
   if (deeper) {
     const [then, third] = verbFrom(at + 1, deeper);
-    return deeper.includes(third) ? { manager: name, ecosystem: name === "uv" ? "pypi" : "npm", sub: third, before, start: then + 1 } : null;
+    return deeper.includes(third) ? { manager: name, ecosystem: name === "uv" ? "pypi" : "npm", sub: third, command: sub, before, start: then + 1 } : null;
   }
-  return Object.hasOwn(table, sub) ? { manager: name, ecosystem: table[sub], sub, before, start: at + 1 } : null;
+  return Object.hasOwn(table, sub) ? { manager: name, ecosystem: table[sub], sub, command: sub, before, start: at + 1 } : null;
 }
 function readOption(word, next, install) {
-  const { manager, ecosystem, sub } = install;
+  const { manager, ecosystem, sub, command } = install;
   const equals = word.indexOf("=");
   const option = equals < 0 ? word : word.slice(0, equals);
   const value = equals < 0 ? next : word.slice(equals + 1);
@@ -1843,7 +1849,7 @@ function readOption(word, next, install) {
     if (ecosystem === "pypi" && WITH_OPTIONS.has(option)) return { names: value.split(","), packaged: false, valued: equals < 0 };
     if (namesPackage(manager, option)) return { names: [value], packaged: true, valued: equals < 0 };
   }
-  return { names: [], packaged: false, valued: versionOption(word, ecosystem)?.next ?? takesValue(manager, word) };
+  return { names: [], packaged: false, valued: versionOption(word, ecosystem)?.next ?? takesValue(manager, word, command) };
 }
 function* namesOf(words2, install, end) {
   const { before, start } = install;

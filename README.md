@@ -984,13 +984,13 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,141 Python files, 171,244 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,141 Python files, 171,252 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 217 | 30,946 | `████████████████████` |
-| `kernel/` | 154 | 20,757 | `█████████████` |
-| `detection/` | 90 | 15,634 | `██████████` |
+| `kernel/` | 154 | 20,763 | `█████████████` |
+| `detection/` | 90 | 15,636 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 64 | 12,972 | `████████` |
 | `community/` | 73 | 11,032 | `███████` |
@@ -1049,7 +1049,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 90 files · 15,634 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 90 files · 15,636 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1818,7 +1818,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 154 files · 20,757 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 154 files · 20,763 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|

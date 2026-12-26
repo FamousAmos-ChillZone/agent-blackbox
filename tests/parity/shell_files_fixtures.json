@@ -4864,6 +4864,71 @@
       "packages": []
     },
     {
+      "command": "uv add --no-binary evil && uv tool install --no-binary b",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        },
+        {
+          "ecosystem": "pypi",
+          "name": "b",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "uvx --no-binary evil",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "uv tool run --no-binary evil",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "uv pip install --no-binary numpy evil",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "uv add --script s.py evil",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
+      "command": "uv tool -q install --no-binary evil",
+      "packages": [
+        {
+          "ecosystem": "pypi",
+          "name": "evil",
+          "version": ""
+        }
+      ]
+    },
+    {
       "command": "npm --allow-directory install evil",
       "packages": [
         {

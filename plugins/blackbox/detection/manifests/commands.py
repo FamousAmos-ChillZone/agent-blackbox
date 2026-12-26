@@ -103,8 +103,8 @@ def _strip_prefix(words: list[str]) -> list[str]:
     return rest
 
 
-def _scan(manager: str, words: list[str]) -> tuple[list[str], dict[str, str]]:
-    """``(positional words, {option: value})`` of *manager*'s words after its name."""
+def _scan(manager: str, words: list[str], command: str = "") -> tuple[list[str], dict[str, str]]:
+    """``(positional words, {option: value})`` of *manager*'s words after its name, *command* its verb."""
     positional: list[str] = []
     options: dict[str, str] = {}
     index = 0
@@ -114,7 +114,7 @@ def _scan(manager: str, words: list[str]) -> tuple[list[str], dict[str, str]]:
         if manager in _REQUIREMENT_MANAGERS and re.fullmatch(r"-[A-Za-z]+[rc]", name):
             name = f"-{name[-1]}"   # run together with flags: ``pip install -qr FILE``
         requirement = name in _REQUIREMENT_OPTIONS and manager in _REQUIREMENT_MANAGERS
-        if word not in ("-e", "--editable") and (requirement or threat_ids.manager_spellings.takes_value(manager, name)):
+        if word not in ("-e", "--editable") and (requirement or threat_ids.manager_spellings.takes_value(manager, name, command)):
             value = inline or (words[index + 1] if index + 1 < len(words) and not inline else "")
             options.setdefault(name, value)
             if requirement:
@@ -157,7 +157,7 @@ _SUBCOMMANDS = {
 def _site(words: list[str], folder: str) -> Optional[InstallSite]:
     manager = threat_ids.manager_spellings.program(words[0])
     at = threat_ids.manager_spellings.verb_at(manager, words, 1, {"pip", "install", *_SUBCOMMANDS.get(manager, ())})
-    positional, options = _scan(manager, words[at:])
+    positional, options = _scan(manager, words[at:], words[at] if at < len(words) else "")
     options = {**_scan(manager, words[1:at])[1], **options}   # a folder option may stand before the verb
     sub = threat_ids.manager_spellings.verb(manager, positional[0]) if positional else ""
     if manager == "pip":

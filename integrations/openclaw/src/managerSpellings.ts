@@ -102,6 +102,11 @@ const VALUE_OPTIONS = new Map(Object.entries({
     "--gemfile --path --with --without -j --jobs --retry -g --group -s --source -v --version --git --branch --ref " +
     "--glob",
 }).map(([manager, options]) => [manager, wordSet(options)] as const));
+/** Options of one manager that take a value only under these of its commands: a flag elsewhere (`uv add --no-binary x`). */
+const VALUE_ONLY_UNDER = new Map([["uv", new Map([
+  ["--no-binary", wordSet("pip")], ["--only-binary", wordSet("pip")], ["-m", wordSet("add")],
+  ["--script", wordSet("add remove sync lock export tree")],
+])]]);
 /** Flags every manager may have before its verb: the next word is never their value. */
 const COMMON_FLAGS = wordSet("-q --quiet -s --silent -v -vv --verbose -V --version -h --help -g --global -y --yes -n --offline --locked --frozen --debug");
 /** The managers' programs that only run a package → the manager whose options they take. */
@@ -138,14 +143,15 @@ function npmTakesValue(word: string): boolean {
 
 /**
  * Whether the option `word` of `manager` (a runner's: `npx` too) has its value in the next word. An option not known is
- * a flag: read as taking a value, it would hide the package after it. A plain word is no option.
+ * a flag: read as taking a value, it would hide the package after it. A plain word is no option. `command` is the
+ * manager's own first verb (`pip` of `uv pip install`; "" before it and for a runner).
  */
-export function takesValue(manager: string, word: string): boolean {
+export function takesValue(manager: string, word: string, command = ""): boolean {
   const owner = RUNNERS.get(manager) ?? manager;
   if (word.includes("=") || !word.startsWith("-")) return false;
   if (owner === "npm") return npmTakesValue(word);
-  const options = VALUE_OPTIONS.get(owner);
-  if (!options) return false;
+  const only = VALUE_ONLY_UNDER.get(owner);
+  const options = new Set([...VALUE_OPTIONS.get(owner) ?? []].filter((option) => only?.get(option)?.has(command) ?? true));
   if (owner === "go") return options.has(word) || options.has(word.replace("--", "-"));
   // short letters run together (`-qr FILE`): the last one's value, unless one before it takes the rest as its own
   return options.has(word) || (/^-\p{L}{2,}$/u.test(word) && options.has(`-${word.at(-1)}`)

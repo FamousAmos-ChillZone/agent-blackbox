@@ -124,6 +124,8 @@ interface Install {
   ecosystem: string;
   /** The subcommand by its full name, "" for a runner (`npx`). */
   sub: string;
+  /** The manager's first verb (`pip` of `uv pip install`), "" for a runner. */
+  command: string;
   before: number;
   start: number;
 }
@@ -138,7 +140,7 @@ function managerAt(words: string[], index: number): Install | null {
   const table = Object.hasOwn(MANAGERS, name) ? MANAGERS[name]! : null;
   if (!table) return null;
   const before = index + 1;
-  if (Object.hasOwn(table, "")) return { manager: name, ecosystem: table[""]!, sub: "", before, start: before };
+  if (Object.hasOwn(table, "")) return { manager: name, ecosystem: table[""]!, sub: "", command: "", before, start: before };
   const verbFrom = (start: number, verbs: Iterable<string>): [number, string] => {
     const found = verbAt(name, words, start, new Set(verbs));
     return [found, found < words.length ? verb(name, words[found]!) : ""];
@@ -148,9 +150,9 @@ function managerAt(words: string[], index: number): Install | null {
   const deeper = Object.hasOwn(DEEPER, `${name} ${sub}`) ? DEEPER[`${name} ${sub}`]! : null;
   if (deeper) {
     const [then, third] = verbFrom(at + 1, deeper);
-    return deeper.includes(third) ? { manager: name, ecosystem: name === "uv" ? "pypi" : "npm", sub: third, before, start: then + 1 } : null;
+    return deeper.includes(third) ? { manager: name, ecosystem: name === "uv" ? "pypi" : "npm", sub: third, command: sub, before, start: then + 1 } : null;
   }
-  return Object.hasOwn(table, sub) ? { manager: name, ecosystem: table[sub]!, sub, before, start: at + 1 } : null;
+  return Object.hasOwn(table, sub) ? { manager: name, ecosystem: table[sub]!, sub, command: sub, before, start: at + 1 } : null;
 }
 
 /**
@@ -158,7 +160,7 @@ function managerAt(words: string[], index: number): Install | null {
  * package a runner runs (`npx --package x cmd`), and whether `next` is its value.
  */
 function readOption(word: string, next: string, install: Install): { names: string[]; packaged: boolean; valued: boolean } {
-  const { manager, ecosystem, sub } = install;
+  const { manager, ecosystem, sub, command } = install;
   const equals = word.indexOf("=");
   const option = equals < 0 ? word : word.slice(0, equals);
   const value = equals < 0 ? next : word.slice(equals + 1);
@@ -166,7 +168,7 @@ function readOption(word: string, next: string, install: Install): { names: stri
     if (ecosystem === "pypi" && WITH_OPTIONS.has(option)) return { names: value.split(","), packaged: false, valued: equals < 0 };
     if (namesPackage(manager, option)) return { names: [value], packaged: true, valued: equals < 0 };
   }
-  return { names: [], packaged: false, valued: versionOption(word, ecosystem)?.next ?? takesValue(manager, word) };
+  return { names: [], packaged: false, valued: versionOption(word, ecosystem)?.next ?? takesValue(manager, word, command) };
 }
 
 /** Each word of `install` (its words end at `end`) that names a package, options and their values told apart. */

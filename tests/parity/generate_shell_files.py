@@ -378,7 +378,10 @@ INSTALLS = [
     "pip install -v evil", "pip install -C k=v evil", "pip install --report r evil", "uv add -p 3.12 evil",
     "uvx --from evil cmd", "uv tool run --from evil cmd", "uvx -p 3.12 evil", "pipx run --spec evil cmd",
     "pipx install --python 3.12 evil", "gem i -Nv 1.2.0 evil", "npx -p a --package=b --package c cmd arg", "npx cmd --package a",
-    "npm --registry i evil", "npm i -Cg d evil", "uvx --with a,b==1 tool x", "uvx -w a tool", "npm -desc i evil", "npm install-cl evil", "npm --allow-directory install evil",
+    "npm --registry i evil", "npm i -Cg d evil", "uvx --with a,b==1 tool x", "uvx -w a tool", "npm -desc i evil", "npm install-cl evil",
+    # one uv option is a flag for one command and takes a value for another
+    "uv add --no-binary evil && uv tool install --no-binary b", "uvx --no-binary evil", "uv tool run --no-binary evil",
+    "uv pip install --no-binary numpy evil", "uv add --script s.py evil", "uv tool -q install --no-binary evil", "npm --allow-directory install evil",
     "npm --no-ca zzz install evil",
     "npm run install evil && cargo +nightly run evil && gem update --system 3.5.0",
     "brew install wget && pip3.12 install rich===13.0",

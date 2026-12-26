@@ -100,6 +100,10 @@ _VALUE_OPTIONS = {manager: frozenset(options.split()) for manager, options in {
     "brew": "--cc --env --appdir --fontdir --language --bottle-arch --only-json",
     "bundle": "--gemfile --path --with --without -j --jobs --retry -g --group -s --source -v --version --git --branch --ref --glob",
 }.items()}
+#: Options of one manager that take a value only under these of its commands, by ``uv <command> --help``: a flag elsewhere
+#: (``uv pip install --no-binary numpy x``, but ``uv add --no-binary x``).
+_VALUE_ONLY_UNDER = {"uv": {"--no-binary": {"pip"}, "--only-binary": {"pip"}, "-m": {"add"},
+                            "--script": {"add", "remove", "sync", "lock", "export", "tree"}}}
 #: Flags every manager may have before its verb: the next word is never their value.
 _COMMON_FLAGS = frozenset("-q --quiet -s --silent -v -vv --verbose -V --version -h --help -g --global -y --yes -n --offline --locked --frozen --debug".split())
 #: The managers' programs that only run a package → the manager whose options they take.
@@ -140,15 +144,17 @@ def _npm_takes_value(word: str) -> bool:
     return pending
 
 
-def takes_value(manager: str, word: str) -> bool:
-    """Whether the option *word* of *manager* (a runner's: ``npx`` too) has its value in the next word. An option not known
+def takes_value(manager: str, word: str, command: str = "") -> bool:
+    """Whether the option *word* of *manager* (a runner's: ``npx`` too) has its value in the next word, under *command*, the
+    manager's own first verb (``pip`` of ``uv pip install``; "" before it and for a runner). An option not known
     is a flag: read as taking a value, it would hide the package after it. A plain word is no option."""
     manager = _RUNNERS.get(manager, manager)
     if "=" in word or not word.startswith("-"):
         return False
     if manager == "npm":
         return _npm_takes_value(word)
-    options = _VALUE_OPTIONS.get(manager, frozenset())
+    only = _VALUE_ONLY_UNDER.get(manager, {})
+    options = _VALUE_OPTIONS.get(manager, frozenset()) - {option for option, under in only.items() if command not in under}
     if manager == "go":
         return word in options or word.replace("--", "-", 1) in options
     # short letters run together (``-qr FILE``): the last one's value, unless one before it takes the rest as its own
