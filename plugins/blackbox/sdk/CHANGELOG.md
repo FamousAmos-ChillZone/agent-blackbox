@@ -22,6 +22,8 @@ each release.
   kinds of remote session the helper lists here and those `end_session` can end. On Linux it ends none yet, so
   `end_session` is refused there (409) with the reason; it answered `requested: true` and nothing ended. Block the
   address instead (`remote.block`).
+- **`bb.shields.network.remote.get()` says why a saved lock is not in force:** `lock_error` ("" when nothing failed).
+  `lock_active` is now false when the helper stopped reporting; it kept the last answer.
 - **`threats.lookup` refuses a value no check covers** (an email address, a package form it does not read, a stray
   character): 400 `invalid_request` on `value`, `InvalidRequest` in both clients, with the reason. It answered
   `found: false`. A graph that can not answer is still 503 `graph_unavailable`, an `EngineError`.

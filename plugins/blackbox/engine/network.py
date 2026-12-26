@@ -193,6 +193,7 @@ def remote() -> models.RemoteAccess:
     auto = json_map(view.get("auto_block"))
     return models.RemoteAccess(
         watching=bool(view.get("watching")), lock=bool(view.get("lock")), lock_active=bool(view.get("lock_active")),
+        lock_error=str(view.get("lock_error") or ""),
         brute_force=_brute_force(view.get("brute_force")),
         auto_block=models.AutoBlock(in_force=bool(auto.get("in_force")), because=str(auto.get("because") or "")),
         listed_kinds=tuple(str(kind) for kind in json_list(view.get("listed_kinds"))),
