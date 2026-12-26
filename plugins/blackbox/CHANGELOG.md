@@ -281,6 +281,8 @@ confirmed with your system password instead.
   covers the same install when the agent tries it again with harmless shell around it (an `echo` of the
   exit status, output sent to `/dev/null`). Another package, registry, folder or variable still asks
   again.
+- **The main page says what was blocked, and counts every critical finding.** The activity list called a
+  refused call "Threat flagged", and "critical" counted only the findings loaded so far.
 - **Words in a script are not read as commands.** A script that prints "at least one file changed", or
   a JavaScript template such as `${size / 1024} KB`, was refused as a scheduled job or as a change to
   Blackbox's settings. Real commands inside a script are still caught.
