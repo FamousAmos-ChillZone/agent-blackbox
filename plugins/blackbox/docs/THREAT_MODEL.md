@@ -433,6 +433,8 @@ These are known limits, stated plainly. They are not secret; they are why Layer 
   and the kernel checks only that both run as the same user), and environments can hold keys and
   tokens. The sandbox's own `ps` will not show environments, but a program can make the call
   itself. Only running each agent as its own user id closes it (decision pending, DEC-172).
+  A running agent can be without its internet limit. `blackbox status` and File Shield's page name
+  each such agent; quit it and start it again. Tests: `tests/plugins/test_blackbox_sandbox_internet_limit_shown.py`.
 - **U3. Linux.** The sandbox's Linux port (`blackbox-sandbox`: namespaces, seccomp, Landlock) is
   newer than macOS's and less proven on real machines. It needs kernel support (Landlock at a
   recent ABI) and falls back to hooks only where that is missing. Some network rules depend on
@@ -456,7 +458,8 @@ Blackbox works best when the person does their part.
 - Keep the sandbox on where it is available. Take an agent out only when a tool you need fails,
   and put it back after.
 - Start agents through Blackbox's launchers, so they run inside the sandbox.
-- Restart running agents after you change the protected list or a permission.
+- Restart running agents after you change the protected list or a permission, and any agent
+  `blackbox status` names as running without its internet limit.
 - Keep the dashboard on loopback. Do not expose it to a network.
 - Install the system protection helper if you want real-time watching and network enforcement.
 - Leave community sharing off unless you have read the reporter terms and want to share.

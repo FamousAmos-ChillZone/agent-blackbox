@@ -1255,6 +1255,7 @@ Click a module to open its file list.
 | `files/sandbox/permissions/section.py` | The person's sandbox permissions in the config: ``plugins.entries.blackbox.agent_sandbox`` |
 | `files/sandbox/places.py` | What an agent sandbox refuses, worked out once for every operating system (no OS calls here) |
 | `files/sandbox/platform/__init__.py` | The operating-system seam of the agent sandbox: one module per OS (per-OS structure, product decision |
+| `files/sandbox/platform/internet_limit.py` | Which running agents have no internet limit although they were started with one, as every OS answers it |
 | `files/sandbox/platform/linux/__init__.py` | Layer 2 on Linux: the agent sandbox is ``blackbox-sandbox`` (the helper crate's second program |
 | `files/sandbox/platform/linux/agent_placeholders.py` | The "no hooks" form of every closed file an agent or Hermes reads (security finding, HIGH |
 | `files/sandbox/platform/linux/apps.py` | GUI editors (Cursor, Windsurf) relaunched inside the sandbox on Linux. An Electron |
@@ -1301,6 +1302,7 @@ Click a module to open its file list.
 | `files/sandbox/platform/macos/launch/keychains.py` | The launcher refreshes which keychains the person has, at each start |
 | `files/sandbox/platform/macos/launch/smart_ports.py` | Smart local ports: an agent reaches the |
 | `files/sandbox/platform/macos/launch/strict_home.py` | Strict home's started-in folder: the launcher |
+| `files/sandbox/platform/macos/launch/unlimited.py` | Which running agents the launcher started without their internet limit (``launchers.EGRESS_OFF``), asked of macOS |
 | `files/sandbox/platform/macos/launchers.py` | The shell launchers that start a program inside the profile: one per command-line agent (first on |
 | `files/sandbox/platform/macos/on_request_agents.py` | Per-user launch agents that start work on request: refused to every sandboxed agent |
 | `files/sandbox/platform/macos/opener.py` | Opening a web link or a file in an app FOR a sandboxed agent, outside the sandbox (sandbox |

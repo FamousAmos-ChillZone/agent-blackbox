@@ -227,6 +227,8 @@ confirmed with your system password instead.
   it did not prove it is Blackbox and is not trusted, and `status` goes on with the rest of its checks.
   Nothing that program wrote in an error is printed, and `blackbox lookup` shows an answer as plain
   characters, so it cannot send control codes to your terminal.
+- **An agent running without its internet limit is named (macOS).** `blackbox status` and File Shield's page now name
+  each such running agent and say to quit it and start it again.
 - **A freeze on a Mac can be lifted.** A Mac can not close its network for a freeze yet, but a freeze still pauses every
   AI agent. Once the system protection helper held it, nothing could lift it: not the person's yes, not its timer. It
   now lifts, and removing the helper clears it too. This needs the new helper.
