@@ -218,6 +218,10 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **A freeze now tells you when it starts and ends.** Freezing this computer cut the network and paused AI agents
+  as it should, but you were told only on Network Shield's page — no notification when it began, ended, or when
+  something tampered with it. These now reach the notifier like the shield's other alerts, with a lock-screen-safe
+  message (the trigger, the released-by and the changed rule stay inside Blackbox).
 - **Locking remote access works while the threat graph is still downloading.** On a new install, or after an
   upgrade that brought the graph up to date, the system protection helper could wait minutes for its next
   instructions: a remote lock, a blocked address or SSH lockdown was accepted by the page and not in force until

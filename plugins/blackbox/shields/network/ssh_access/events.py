@@ -140,6 +140,24 @@ def recent(limit: int = 20) -> list[dict[str, Any]]:
             for event in list(state.get("events", []))[:max(0, limit)]]
 
 
+#: The freeze events the person is told about as a NOTICE, not only on the shield's page (BB-411): the freeze
+#: starting, ending and any tampering with it. Each maps to the alert kind whose lock-screen-safe words live in
+#: :mod:`..alert_words`; the end is a notice in its own right (never "lifecycle", unlike a session ending).
+FREEZE_ALERT_KINDS = {"freeze_started": "freeze-started", "freeze_ended": "freeze-ended",
+                      "freeze_tampered": "freeze-tampered", "freeze_release_refused": "freeze-release-refused",
+                      "freeze_upgraded": "freeze-upgraded"}
+
+
+def freeze_alerts(limit: int = MAX_EVENTS) -> list[dict[str, Any]]:
+    """The freeze events as Network Shield alert rows (newest first), so the notifier tells the person the freeze
+    started, ended or was tampered with — not only the shield's page (BB-411). Each row's ``kind`` is the alert kind
+    (:mod:`..alert_words`) and its ``text`` the event's own sentence, which the notice carries as its detail; the
+    lock-screen-safe title and text come from the alert words, never from the event's fields."""
+    return [{"kind": FREEZE_ALERT_KINDS[str(event["kind"])], "ts": float(event.get("ts") or 0),
+             "severity": event["severity"], "text": event["text"]}
+            for event in recent(limit) if str(event.get("kind")) in FREEZE_ALERT_KINDS]
+
+
 def shield_events(limit: int = 100) -> list[ShieldEvent]:
     """The events as Network Shield's events window shows them."""
     out = []
