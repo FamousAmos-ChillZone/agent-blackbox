@@ -83,9 +83,19 @@ def test_a_run_that_can_not_have_loaded_the_plugin_is_still_reported(machine):
     _install(home)
     assert run("opencode --pure") == ["opencode"]                      # runs without plugins
     assert run(XDG_CONFIG_HOME=str(home / "elsewhere")) == ["opencode"]   # reads another config folder
-    assert run(XDG_CONFIG_HOME=str(home / ".config")) == []
+    assert run(XDG_CONFIG_HOME=str(home / ".config"), HOME=str(home)) == []
     (home / OPENCODE.config).unlink()
     assert run() == ["opencode"]                                       # one of its two files gone
+
+
+@pytest.mark.parametrize("name, value", [("OPENCODE_PURE", "1"), ("OPENCODE_PURE", "TRUE"), ("OPENCODE_PURE", "yes"),
+                                         ("OPENCODE_CONFIG_DIR", "/elsewhere"), ("HOME", "/elsewhere")])
+def test_a_variable_that_keeps_the_plugin_away_is_still_reported(machine, name, value):
+    """``OPENCODE_PURE=1 opencode`` loads no plugin and shows nothing on the command line (what ``--pure`` itself sets)."""
+    run, home = machine
+    _install(home)
+    assert run(**{name: value}) == ["opencode"]
+    assert run(OPENCODE_PURE="0") == []
 
 
 def test_an_agent_that_reports_its_start_is_still_reported_when_silent(machine):

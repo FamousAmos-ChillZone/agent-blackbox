@@ -46,8 +46,17 @@ _lock = threading.Lock()
 _reported: set[str] = set()
 
 
-#: A variable that moves the config folder OpenCode loads its plugins from, and where that is by default (under home).
-CONFIG_HOME, DEFAULT_CONFIG_HOME = "XDG_CONFIG_HOME", ".config"
+#: What keeps OpenCode from Blackbox's plugin without a word on its command line (read in OpenCode 1.19.6's own program):
+#: ``OPENCODE_PURE`` is what ``--pure`` sets, on for any value but these; the others move the folder it loads plugins from.
+PURE, PURE_OFF = "OPENCODE_PURE", ("", "0", "false", "no", "off", "n")
+MOVED = (("HOME", ""), ("XDG_CONFIG_HOME", ".config"), ("OPENCODE_CONFIG_DIR", ".config/opencode"))
+
+
+def _plugins_reached(pid: int, home: Path) -> bool:
+    """True when no variable of process *pid* switches its plugins off or moves them away from *home*."""
+    if platform.process_variable(pid, PURE).strip().lower() not in PURE_OFF:
+        return False
+    return all(Path(platform.process_variable(pid, name) or home / usual) == home / usual for name, usual in MOVED)
 
 
 def awaits_first_action(proc: Running, home: Path) -> bool:
@@ -57,7 +66,7 @@ def awaits_first_action(proc: Running, home: Path) -> bool:
     host = BY_ID.get(proc.agent)
     if host is None or host.style != "plugin" or "session_start" in host.events.values() or proc.hooks_skipped:
         return False
-    if Path(platform.process_variable(proc.pid, CONFIG_HOME) or home / DEFAULT_CONFIG_HOME) != home / DEFAULT_CONFIG_HOME:
+    if not _plugins_reached(proc.pid, home):
         return False
     placed = own_files.installed_commands(host, home)
     try:
