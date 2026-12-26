@@ -72,5 +72,5 @@ def view(now: Optional[float] = None, failures_window_minutes: int = 10) -> dict
         "service_labels": records.SERVICE_LABELS,
         "apps": found["apps"],
         "tunnels": found["tunnels"],
-        "lock_active": bool(snapshot.get("lock_active")),
+        "lock_active": lock_active(now),   # never a quiet helper's last answer (BB-375)
     }

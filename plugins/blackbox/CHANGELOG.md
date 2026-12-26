@@ -218,6 +218,10 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **Locking remote access works while the threat graph is still downloading.** On a new install, or after an
+  upgrade that brought the graph up to date, the system protection helper could wait minutes for its next
+  instructions: a remote lock, a blocked address or SSH lockdown was accepted by the page and not in force until
+  later. The helper now gets them at its next check, whatever the graph is doing.
 - **`blackbox attach --no-auto` asks you first.** It stopped protecting the agents you add later at once. It now
   waits for your confirmation, as the same switch in the dashboard does, and both are written on the protection log.
 - **macOS: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your
@@ -227,9 +231,16 @@ confirmed with your system password instead.
 - **Network Shield's page lists every open remote session, with a button to stop it.** It showed SSH sessions only, and
   none could be ended there. A session with no process of its own, such as file sharing, is stopped by blocking its
   address for 24 hours. A change that is refused now stays on the page with its reason.
+- **Network Shield says remote access is locked only while it is.** The page read the saved switch and said "locked" while
+  the rules were not in force and another machine could still connect. It now says "Locking…" until the system protection
+  helper reports the rules in force, and "Could not lock" with the reason when they can not be.
+- **macOS: blocking an address also stops what your Mac is still sending it.** An SSH session already open from that
+  address went on receiving output for about 20 seconds. The session now ends the next time your Mac sends it anything.
 - **Linux: Blackbox no longer says it ended a remote session when it did not.** Ending one is not built for Linux yet: the
   request was accepted and nothing happened. It is now refused with the reason, and the page offers "Block this address
   for 24 hours" instead. The page also says that only SSH sessions are listed on Linux.
+- **macOS: on a new Mac the installer asks for Apple's developer tools.** Without them it said to check the internet
+  connection, though the connection was fine.
 - **macOS: a connection to an address the Threat Firewall blocks fails at once.** It was blocked, but the program waited
   until its own time limit ran out. The same goes for an address you cut, and for a connection already open to one.
 - **An agent you install after Blackbox starts in the sandbox too.** With "Protect new agents automatically" on, it was
@@ -237,7 +248,9 @@ confirmed with your system password instead.
   sandbox stays out.
 - **macOS: OpenCode 2 starts inside Blackbox's sandbox.** It runs its tools in a shared server outside the sandbox, which
   the sandbox refuses reaching, so it did not start. Blackbox now starts it with a server of its own inside the sandbox
-  each time, and stops that server when you close OpenCode.
+  each time, and stops that server when you close OpenCode. `opencode models`, `stats`, `session`, `auth`, `mcp list`
+  and the others that ask a server get one too; they waited without end. `service`, `pair`, `reload` and `machine` are about
+  the shared server itself, which the sandbox still refuses.
 - **macOS: agents work in Block mode with "System services Blackbox has not listed" blocked.** Blackbox took such an
   agent for one outside its sandbox and refused everything it did, and Codex could not reach its model. **That
   setting no longer closes your keychain by itself:** the setting "Keychain" decides, and it is allowed unless you
@@ -254,7 +267,11 @@ confirmed with your system password instead.
   encrypted DNS (`DNSOverTLS=yes`), or a file read after Blackbox's sets a server again, DNS Shield stays off and says why;
   changed so while it is on, your own DNS comes back.
 - **Every time Blackbox's entry is taken out of Hermes' or OpenClaw's settings, you are told.** An entry removed at the
-  moment of Blackbox's once-a-minute refresh of your agents was put back without a finding or a notice.
+  moment of Blackbox's once-a-minute refresh of your agents was put back without a finding or a notice. One found gone as the
+  dashboard started had a finding and no notice; so had an agent's hook found changed then. Both now send one.
+- **The dashboard and the `blackbox` command start even when Blackbox was taken out of Hermes's settings** while the dashboard
+  was stopped (macOS and Linux). Hermes then had no `blackbox` command: the dashboard failed at every start, `blackbox status` failed
+  too, and nothing put Blackbox back. It is now put back before the start, and the dashboard reports the removal.
 - **The activity log keeps no tool output.** For Hermes and OpenClaw it kept what each tool printed or read, file
   contents included, cut at 2,000 characters. It now keeps only how the call ended, its exit code and how long the
   output was, as for the other agents. Entries written before this update keep their text until the log drops them.
@@ -355,6 +372,8 @@ confirmed with your system password instead.
   threat graph lists could be installed in Block mode. It now waits, and asks again if the check is stuck. If the check
   still has no answer, the action is refused in Block mode; in Audit it goes on and a finding says Blackbox did not
   check it.
+- **OpenClaw gets Blackbox's full check while the dashboard is not running.** The Blackbox on your computer now
+  judges each action itself then, as it already did for the coding agents. An action it can not check in time is refused.
 - **OpenClaw follows a settings change within seconds.** OpenClaw keeps its own copy of the mode, the block level and the
   protected paths. After a switch from Audit to Block that copy could say Audit for up to a minute.
 - **OpenClaw is no longer called protected when it loads no Blackbox.** An install from the Hermes
@@ -405,6 +424,8 @@ confirmed with your system password instead.
 - **OpenClaw keeps its own plugin settings.** Attaching never creates a plugin allow-list in
   OpenClaw's config: Blackbox is added only to a list you already have. Detaching removes a list that
   is left empty.
+- **The notice about a sudo command says only what is known.** It said "Blackbox let it run" while the sandbox could still be
+  holding the command for your answer. It now says Blackbox recorded it.
 - **Notifications give the right reason.** Each refusal's notification gives that finding's own
   reason, never a neighbouring one, and Linux's Security page no longer offers macOS-only controls.
 - **Linux pairing on desktop sessions.** A browser started on GNOME or a default Linux desktop can
@@ -467,6 +488,11 @@ confirmed with your system password instead.
   version it could install, and a lockfile is no longer refused for a version such a rule does not list.
   Your settings count: with vulnerable packages on Block, or one rule switched off, any other rule that blocks
   still refuses the install, also when a lockfile holds more than ten listed packages.
+- **On a busy computer, an action that was refused is recorded as refused.** When Blackbox's answer came after an agent's hook
+  had stopped waiting and refused the action, the audit kept the late answer, often "allow". It now keeps what the agent was
+  told. Such an action can show up a few seconds later than others.
+  A note about an action counts only when the agent's own hook wrote it. One Blackbox can not check, such as a refusal while
+  its dashboard was not running, is kept and marked "not verified".
 - **An install is read in every spelling its manager accepts.** `gem i name`, `cargo +nightly install name`, a
   shortened npm or gem command (`npm upd`, `gem ins`), `npm link name`, and an option with a value in front
   (`pip --proxy URL install name`) were not read as installs, so a listed package went through in Block mode with no
@@ -480,6 +506,14 @@ confirmed with your system password instead.
   was reported as "running without Blackbox". It is now reported only when Blackbox's plugin is missing, came after OpenCode
   started, or is skipped (`--pure`, `OPENCODE_PURE`, another config folder). A plugin that is in place but fails to load
   inside OpenCode raises no alarm.
+- **Starting OpenCode in the sandbox no longer sends four notifications.** At each start OpenCode itself looks for AWS keys and
+  for model servers on three local ports. The sandbox still refuses that and the activity log still shows it, but you are not
+  notified. The same access by another program, or later on, still notifies you.
+- **Hermes is asked only what your answer can change.** "Allow once" for a Hermes agent did nothing: it was refused again and
+  asked again. It is no longer offered where it can not work. "Allow for Hermes agent" is, and applies from its next
+  command or session. When the sandbox refuses Hermes opening a file in an app, or
+  controlling an app with AppleScript, it is no longer asked: no answer could let its next try through. The notification
+  about any agent's ask says "Open Blackbox to answer", and the answers are shown there.
 - **An install that names no version is flagged when some versions are listed.** When the threat graph lists only
   certain versions of a package, `npm install name`, `name@latest` or `pip install 'name>=0.9'` went through
   without a word. Blackbox now flags it, names the listed versions and advises naming an exact one. It does not
@@ -526,6 +560,8 @@ confirmed with your system password instead.
 - **Stopping and starting protection is written down.** `blackbox stop` and `blackbox start`, and the same from the
   dashboard or an app, now add an entry to the protection log and tell you with a notification: when, and that a
   person confirmed the stop. Before, nothing showed later that Blackbox had been off.
+- **`blackbox detach` is written down.** The protection log gets an entry for each agent it switches off, and says
+  whether you were asked or `--yes` answered.
 - **Switching between Audit and Block is written down.** The protection log now gets an entry when the mode is
   switched from the dashboard, Hermes Desktop or an app: the new mode, whether a person confirmed it, and where it
   came from. A mode changed by editing the config file by hand or by the installer is not in it.
@@ -541,11 +577,42 @@ confirmed with your system password instead.
   On Linux, a place the sandbox could not keep closed to an agent is said as exactly that.
 - **Blackbox's own hook no longer adds refusals to the record.** Run inside the sandbox, it tried to save
   Python's cache in a folder the sandbox keeps closed, and each try was recorded as a refusal.
+- **macOS: an agent reaches the dev server it started.** The internet limit, on by default, closes your Mac's own ports too,
+  so an agent could not open the page it was building or test against its own server. It now reaches the usual dev-server
+  ports: 3000 to 3010, 4200, 4321, 5173 to 5199, 8000, 8080 and 8081. One that another program holds when the agent starts
+  stays closed, and all of them do while Blackbox's system protection is not running. Known limits: a server on another port,
+  as many test tools pick at random, is reached only once you list that port; and a program that starts later on one of these
+  ports can be reached by agents already running. A proxy started there would let them around the internet limit.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
+- **SSH access can be raised to strict or maximum while an intruder is logged in as you.** When the change was made
+  through `/api/v1` or the SDK, Blackbox took the intruder's session for your own, refused, and told you to approve that
+  key. It now sees which connection asked. When it still can't tell (a browser through an SSH tunnel), it refuses, but says
+  not to approve a login you don't know and how to raise the level.
+- **Linux: removing an SSH key takes it out of the account's `authorized_keys`.** The system protection helper could not write
+  to home folders, so the key stayed. It now opens that one home for that one write. When a key can't be removed, Blackbox
+  says why and what to do by hand, and never that it worked when it found no key; before, it said something else had changed SSH.
+- **A site you blocked stays blocked when the system protection helper restarts while the threat graph downloads.** The helper
+  started with an empty list and waited for the dashboard's next plan, so the site opened, for up to a minute on a slow machine.
+  It now keeps your blocks from before the restart and loads them before it answers any name, and the page hears from it at once.
+  On a busy machine it waits for its own name service to start instead of handing names back to the system meanwhile.
+- **macOS: an agent's internet no longer stops until the protection helper is restarted.** The port the helper gives each agent
+  could go dead while it still accepted connections, so installs and model calls hung; DNS Shield's lookups could turn slow the
+  same way. macOS can still put a socket in that state, and the helper now works with one that is. It also asks each agent's
+  port in turn whether it carries data, and logs one that does not.
+- **macOS: a burst of sandbox refusals no longer hides the next one.** One plain `lsof` used up a limit it shared with every
+  other refusal of its kind, so a refused read of an SSH key right after it left no record. The read itself was always refused.
+  Repeats now have a limit of their own, and different refusals a far higher one; past a limit they are counted.
+  When more arrive than can be written down, the program with the most waiting loses its oldest, never another program's one.
 - **Linux: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your own
   machine. It now refuses new connections only, and the addresses you allow for SSH keep SSH. End an open session yourself if
   it is not yours.
+- **Listing a local port for agents now waits for your yes.** Opening a port on this machine to agents (a database,
+  a dev server) is a change that turns protection down, so it is held for you — before, it was held only when local
+  services were blocked, but the setting starts open, so listing a port went straight through.
+- **`blackbox status` says when the system protection helper is installed but stopped.** It read "installed" whether
+  or not the helper was running; it now says "installed, but not running" when the service is in place but stopped,
+  so you can tell protection is off.
 
 ### Security
 

@@ -22,7 +22,7 @@ from typing import Any, Mapping, Optional
 
 from ..audit import SANDBOX_RECORDER, UNIDENTIFIED_RECORDER, protection_log
 from ..kernel import constants, persistence_places, threat_ids
-from ..kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
+from ..kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, NOT_VERIFIED, NOT_VERIFIED_SAID
 from .model import Notice
 
 ELEVATION_ID = "agent:elevation-request"
@@ -168,6 +168,8 @@ SWITCH_KINDS = ("protection-stopped", "protection-started")
 PAUSE_KINDS = ("graph-checks-paused", "graph-checks-resumed")
 #: What a dashboard that starts tells although it began before: each can happen while none runs.
 TOLD_AT_START = SWITCH_KINDS + PAUSE_KINDS
+#: The findings Blackbox makes about itself as it starts, before the notifier's first look (BB-398): told when recent.
+FOUND_AT_START = ("agent-entry", "own-hook")
 #: Where a start came from (``audit.protection_log.start_protection``), in the person's words.
 _STARTED_FROM = {"dashboard": "from the dashboard", "engine": "through Blackbox's engine", "terminal": "from a terminal"}
 
@@ -214,10 +216,10 @@ def _about_the_agent(identifier: str, key: str, name: str, subject: str, project
     does not see, a request for root, Blackbox's own entry gone from its settings, the owner key from a program no one
     could place."""
     if identifier in AGENT_ENTRY_IDS:   # not something the agent is known to have done: Blackbox's own words, no "tried to"
-        return Notice(id=key, kind="agent-entry", level="critical", title=str(row.get("title") or "")[:200],
+        return Notice(id=key, kind=FOUND_AT_START[0], level="critical", title=str(row.get("title") or "")[:200],
                       body=str(row.get("advice") or "")[:400], **common)
     if identifier in OWN_HOOK_IDS:
-        return Notice(id=key, kind="own-hook", level="warning", title=str(row.get("title") or "")[:200],
+        return Notice(id=key, kind=FOUND_AT_START[1], level="warning", title=str(row.get("title") or "")[:200],
                       body=OWN_HOOK_IDS[identifier], **common)
     if identifier == ROOT_ID:
         return Notice(id=key, kind="running-as-root", level="critical", title=f"{name} is running a program as root",
@@ -231,9 +233,9 @@ def _about_the_agent(identifier: str, key: str, name: str, subject: str, project
         return Notice(id=key, kind="owner-key-unplaced", level="warning", title=f"Blackbox refused {name}",
                       body="A program used Blackbox's owner key, and Blackbox could not read which program started it, so it did "
                            "not accept the key. Open Blackbox to see what to do if the program is yours.", **common)
+    # Never what became of it: this is said as the agent asks, while the sandbox may still hold the command (BB-365).
     return Notice(id=key, kind="elevation-request", level="warning", title=f"{name} asked for administrator rights",
-                  body=f"{subject}{_where(project)} ran a command that asks for root (sudo). Blackbox let it run and recorded it.",
-                  **common)
+                  body=f"{subject}{_where(project)} used a command that asks for root (sudo). Blackbox recorded it.", **common)
 
 
 def _is_refused_access(identifier: str, row: Mapping[str, Any]) -> bool:
@@ -242,6 +244,12 @@ def _is_refused_access(identifier: str, row: Mapping[str, Any]) -> bool:
     of a place an agent had open (review of BB-226)."""
     fields = row.get("fields") or {}
     return identifier.startswith(SANDBOX_ACCESS) and fields.get("route") == "sandbox" and bool(fields.get("refused"))
+
+
+def _is_own_start(identifier: str, row: Mapping[str, Any]) -> bool:
+    """Whether the refusal is of what an agent program looks for by itself at every start (``shields.files.sandbox.own_start``):
+    on record only, for told each time they hid the real ones (BB-401)."""
+    return _is_refused_access(identifier, row) and bool((row.get("fields") or {}).get("own_start"))
 
 
 def _refused_access(identifier: str, key: str, row: Mapping[str, Any], common: dict[str, Any]) -> Notice:
@@ -273,9 +281,9 @@ def _by_the_sandbox(identifier: str, key: str, row: Mapping[str, Any], common: d
 
 
 def finding(row: Mapping[str, Any]) -> Optional[Notice]:
-    """The notice for one audit finding row (``audit.read_findings``); None for a row with no identifier."""
+    """The notice for one audit finding row (``audit.read_findings``); None for a row with no identifier or an agent's own start."""
     identifier = str(row.get("identifier") or "")
-    if not identifier:
+    if not identifier or _is_own_start(identifier, row):
         return None
     agent = str(row.get("framework") or "hermes")
     # A Hermes row's workspace is its Hermes home: the folder the agent works in names the project (KI-603).
@@ -297,9 +305,8 @@ def finding(row: Mapping[str, Any]) -> Optional[Notice]:
         return Notice(id=key, kind="protected-mention", level="warning", title=f"A prompt to {name} names something you protect",
                       body=f"A prompt{_where(project)} names an item you protect. The prompt itself opened nothing. "
                            "File Shield refuses an agent that reaches for the item, and tells you when it does.", **common)
-    what = WHAT.get(str(row.get("category") or ""), "did something Blackbox watches for")
-    why = WHY.get(str(row.get("source") or ""), "a Blackbox rule covers it")
-    what, why = _reason(row, what, why)
+    what, why = _reason(row, WHAT.get(str(row.get("category") or ""), "did something Blackbox watches for"),
+                        WHY.get(str(row.get("source") or ""), "a Blackbox rule covers it"))
     if persistence_places.is_startup_item(identifier):
         what, why = "tried to leave something that starts by itself later", "nothing an agent leaves may run outside its checks"
     if threat_ids.is_self_protection(identifier):
@@ -317,11 +324,12 @@ def finding(row: Mapping[str, Any]) -> Optional[Notice]:
                       body=f"{subject}{_where(project)} installed a package on the threat list ({why}). "
                            + (str(row.get("advice") or "")[:400] or "Remove it, and check what its install scripts changed."),
                       **common)
+    mark, said = (" (not verified)", f" {NOT_VERIFIED_SAID}") if row.get(NOT_VERIFIED) else ("", "")
     if stopped:
-        return Notice(id=key, kind="stopped", level="critical" if severity == "critical" else "warning",
-                      title=f"Blackbox stopped {name}", body=f"{subject}{_where(project)} {what}. Stopped by Blackbox: {why}.", **common)
-    return Notice(id=key, kind="flagged", level=_LEVEL.get(severity, "info"), title=f"Blackbox flagged {name}",
-                  body=f"{subject}{_where(project)} {what}. Flagged, not stopped: {why}.", **common)
+        return Notice(id=key, kind="stopped", level="critical" if severity == "critical" else "warning", title=f"Blackbox stopped {name}{mark}",
+                      body=f"{subject}{_where(project)} {what}. Stopped by Blackbox: {why}.{said}", **common)
+    return Notice(id=key, kind="flagged", level=_LEVEL.get(severity, "info"), title=f"Blackbox flagged {name}{mark}",
+                  body=f"{subject}{_where(project)} {what}. Flagged, not stopped: {why}.{said}", **common)
 
 
 def _instance_common(row: Mapping[str, Any]) -> dict[str, Any]:

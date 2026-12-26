@@ -2116,13 +2116,27 @@ resolve_repo() {
 }
 
 # ── Prerequisite checks (guidance, not silent failure) ──────────────────────
+# Whether git runs, not only whether there is one: every Mac has /usr/bin/git, and without Apple's developer
+# tools it only asks to install them (BB-416).
+git_runs() {
+    command -v git >/dev/null 2>&1 && git --version >/dev/null 2>&1
+}
+
 check_git() {
-    if command -v git >/dev/null 2>&1 && git --version >/dev/null 2>&1; then
+    if git_runs; then
         ok "git $(git --version | awk '{print $3}')"
     else
-        err "git not found."
+        if ! command -v git >/dev/null 2>&1; then
+            err "git not found."
+        elif [ "$OS" = macos ] && ! xcode-select -p >/dev/null 2>&1; then
+            err "git can not run without Apple's developer tools, and this Mac does not have them yet."
+        else
+            err "git does not run: $(git --version 2>&1 | head -n 1)"
+            step "Fix that, then run the installer again."
+            exit 1
+        fi
         case "$OS" in
-            macos) step "Install: xcode-select --install   (or: brew install git)" ;;
+            macos) step "Install: xcode-select --install   (or: brew install git), then run the installer again." ;;
             linux) step "Install: sudo apt install git   (or your distro's package manager)" ;;
         esac
         exit 1
@@ -2548,9 +2562,36 @@ minimal_python_env() {
     ok "Blackbox installed (editable, with dashboard extras)"
 }
 
+# ── Blackbox's entry in Hermes's settings, checked before a start (BB-379) ───
+# $1 as one word of a POSIX shell script.
+shell_quoted() {
+    printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"
+}
+
+# The command that puts a lost entry back before `hermes blackbox …` runs (attach/entry_watch/before_start.py),
+# with Hermes's own Python and its bytecode in Blackbox's home. Prints nothing when it can not run here.
+#   entry_check_command shell   a line for a shell script, which goes on whatever the check does
+#   entry_check_command unit    the bare command, only when a systemd unit reads its paths as plain
+entry_check_command() {
+    local python script cache="$BLACKBOX_HOME/pycache"   # blackbox_pycache's folder
+    python="$(through_engine_link "${VENV_DIR:-}/bin")/python"
+    script="$(through_engine_link "${BLACKBOX_PLUGIN_DIR:-${REPO_DIR:-}/plugins/blackbox}")/attach/entry_watch/before_start.py"
+    [ -x "$python" ] && [ -f "$script" ] || return 0
+    if [ "$1" = unit ]; then
+        blackbox_unit_values_plain "$python" "$cache" "$script" >/dev/null || return 0
+        printf '%s -X pycache_prefix=%s -P %s\n' "$python" "$cache" "$script"
+    else
+        # Both are looked for again at each run: a rolled-back upgrade leaves this line and takes the check away.
+        printf '[ ! -x %s ] || [ ! -f %s ] || %s -X pycache_prefix=%s -P %s </dev/null || :\n' "$(shell_quoted "$python")" \
+            "$(shell_quoted "$script")" "$(shell_quoted "$python")" "$(shell_quoted "$cache")" "$(shell_quoted "$script")"
+    fi
+}
+
 # ── hermes + blackbox commands on PATH (~/.local/bin) ────────────────────────
 # The `blackbox` command: a small script beside `hermes` that runs `hermes blackbox`.
 # An existing `blackbox` that this installer did not write is left alone.
+# WHY the check first (BB-379): with Blackbox's entry gone from Hermes's settings, Hermes has no
+# `blackbox` command, so `blackbox status` failed too. The check puts the entry back.
 install_blackbox_shim() {
     local link_dir="$1"
     local blackbox_bin="$link_dir/blackbox"
@@ -2558,12 +2599,14 @@ install_blackbox_shim() {
        ! grep -q 'managed-by: agent-blackbox-installer' "$blackbox_bin" 2>/dev/null; then
         warn "Not replacing existing command at $blackbox_bin; remove or rename it, then re-run the installer."
     else
-        cat > "$blackbox_bin" <<'SH'
-#!/bin/sh
-# managed-by: agent-blackbox-installer
+        {
+            printf '#!/bin/sh\n# managed-by: agent-blackbox-installer\n'
+            entry_check_command shell
+            cat <<'SH'
 bin_dir=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 exec "$bin_dir/hermes" blackbox "$@"
 SH
+        } > "$blackbox_bin"
         chmod 755 "$blackbox_bin"
         ok "Installed blackbox → hermes blackbox ($blackbox_bin)"
     fi
@@ -4527,9 +4570,9 @@ install_uses_local_checkout() {
 
 preflight_network() {
     if [ "$BLACKBOX_SETUP_ONLY" != true ] && ! install_uses_local_checkout; then
-        # No git at all (a fresh Ubuntu install has none): say so, with how to install it. `git ls-remote`
+        # No git that runs (a fresh Ubuntu install has none): say so, with how to install it. `git ls-remote`
         # failing for want of git read as "check the internet connection" (FIX-0573).
-        command -v git >/dev/null 2>&1 || check_git
+        git_runs || check_git
         if ! GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code --heads "$REPO_URL" "$REPO_BRANCH" >/dev/null 2>&1; then
             err "Cannot reach branch $REPO_BRANCH of $REPO_URL."
             step "Check the internet connection (and BLACKBOX_REPO_URL / BLACKBOX_REPO_BRANCH), then run the installer again."
@@ -5837,8 +5880,11 @@ write_service_launcher() {
     launcher="$dir/$name"
     {
         printf '#!/bin/sh\n# %s: started by launchd for Agent Blackbox. Rewritten by the installer.\n' "$name"
-        printf 'for program in'
-        for program in "$@"; do printf " '%s'" "$(printf '%s' "$program" | sed "s/'/'\\\\''/g")"; done
+        # Hermes has the `blackbox` command only while its settings name Blackbox: checked first (BB-379).
+        printf 'if [ "$1" = blackbox ]; then\n    :\n'
+        entry_check_command shell
+        printf 'fi\nfor program in'
+        for program in "$@"; do printf ' %s' "$(shell_quoted "$program")"; done
         printf '; do\n    [ -x "$program" ] && exec "$program" "$@"\ndone\n'
         printf 'echo "%s: no program to start was found" >&2\nexit 1\n' "$name"
     } > "$launcher.tmp"
@@ -5899,6 +5945,11 @@ register_dashboard_service() {
                 mkdir -p "$(dirname "$unit")"
                 private_umask="UMask=0077"
             fi
+            # Before the dashboard, a lost entry goes back into Hermes's settings (BB-379): without it
+            # Hermes has no `blackbox` command and the unit failed every 10 s for good. "-": its
+            # failure never stops the start.
+            local entry_check
+            entry_check="$(entry_check_command unit)"
             [ -f "$unit" ] && before="$(cat "$unit")"
             cat > "$unit" <<DASHUNIT
 [Unit]
@@ -5912,6 +5963,7 @@ Environment=HOME=$HOME
 Environment=HERMES_HOME=$HERMES_HOME
 Environment=PYTHONPYCACHEPREFIX=$(blackbox_pycache)
 Environment=PATH=$dashboard_path
+${entry_check:+ExecStartPre=-$entry_check}
 ExecStart=$HERMES_BIN blackbox dashboard
 $private_umask
 # always, not on-failure: a SIGTERM (kill's default) is a clean exit for systemd, and Linux round

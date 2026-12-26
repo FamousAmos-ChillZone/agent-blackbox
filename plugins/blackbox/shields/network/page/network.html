@@ -319,17 +319,27 @@
       host.appendChild(line);
     });
   }
+  // "Locked" only while the lock is saved AND the helper reports its rules in force (LES-166, BB-375): the saved switch
+  // alone said so while another machine could still connect.
+  function lockWords(r) {
+    if (r.lock && r.lock_active) return "Remote access is locked: new connections from other machines are refused, except SSH from the addresses you allow in SSH lockdown. Sessions already open stay open: stop them below.";
+    if (r.lock && r.lock_error) return "Could not lock remote access: " + String(r.lock_error) + ". Other machines may still be able to connect.";
+    if (r.lock) return "Locking remote access… It is not in force yet: other machines can still connect.";
+    if (r.lock_active) return "Unlocking remote access… New connections are still refused.";
+    return "Remote access is not locked.";
+  }
   function renderRemote(r) {
     var bf = r.brute_force || {}, auto = r.auto_block || {}, status = [];
-    status.push(r.lock ? "Remote access is locked: new connections from other machines are refused, except SSH from the addresses you allow in SSH lockdown. Sessions already open stay open: stop them below." : "Remote access is not locked.");
+    status.push(lockWords(r));
     status.push(auto.in_force
       ? "Auto-block is ON" + (auto.because === "ssh-access" ? " (SSH access is strict or maximum)" : "") + ": " + bf.failures + " failed logins within " + bf.window_minutes + " min block the address for " + bf.block_minutes + " min."
       : "Auto-block is off: failed logins are only recorded.");
     if (!r.watching) status.push("The helper is not reporting: logins are not being watched now.");
-    document.getElementById("remote-status").textContent = status.join(" ");
+    var line = document.getElementById("remote-status");
+    line.textContent = status.join(" "); line.className = r.lock && !r.lock_active ? "alert note" : "muted note";
     renderRemoteSessions(r);
     var controls = document.getElementById("remote-controls"); controls.textContent = "";
-    controls.appendChild(button(r.lock ? "Unlock remote access" : "Lock remote access", function () { remoteChange(function (bb) { return bb.shields.network.remote.set({ lock: !r.lock }); }); }, r.lock));
+    controls.appendChild(button(r.lock ? "Unlock remote access" : "Lock remote access", function () { remoteChange(function (bb) { return bb.shields.network.remote.set({ lock: !r.lock }); }); }, r.lock && r.lock_active));
     if (auto.because !== "ssh-access") controls.appendChild(button(bf.enabled ? "Switch auto-block off" : "Switch auto-block on", function () { remoteChange(function (bb) { return bb.shields.network.remote.set({ autoBlock: !bf.enabled }); }); }, bf.enabled));
     var blocked = document.getElementById("remote-blocked"); blocked.textContent = "";
     if (!(r.blocked || []).length) blocked.textContent = "No address is blocked.";
