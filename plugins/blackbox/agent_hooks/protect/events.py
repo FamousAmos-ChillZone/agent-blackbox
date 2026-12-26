@@ -30,7 +30,6 @@ from __future__ import annotations
 import hashlib
 import threading
 import time
-from collections import OrderedDict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Mapping, Optional
 
@@ -44,6 +43,7 @@ from ..observe import Sender, acting_event, origin_of
 from ..observe import session_start
 from . import late_calls, recorder, sandbox_errors, unverified
 from .answers import REPLACES_OUTPUT
+from .late_calls.answered import MAX_ANSWERED_PER_SESSION, MAX_ANSWERED_SESSIONS, _answered, answered_before, note_answer   # the first two and the store: moved, still named here
 from .unverified import unplaced
 from .event_fields import validate
 from .tool_shapes import patch_sections
@@ -72,36 +72,6 @@ AUDIT_EVENT = {"session_start": "session_start", "prompt": "user_prompt", "pre_t
                "attention": "agent_attention"}
 
 _lock = threading.Lock()
-
-#: How many sessions' answered calls are remembered (the least recently active go first), and
-#: how many calls per session.
-MAX_ANSWERED_SESSIONS = 256
-MAX_ANSWERED_PER_SESSION = 256
-#: ``session`` → ``(the agent's tool-call id, event)`` → the answer. WHY: an agent can report ONE
-#: call through two hook forms (Cline's hook script and its SDK plugin; OpenCode's two plugin
-#: files) or send the same event twice; the repeat gets the first answer and is not recorded or
-#: counted again (KI-551). Keyed per session on the agent's OWN call id, with no time limit — the
-#: same id is the same call however late it comes — and bounded per session and in sessions, so
-#: a busy session cannot push another session's calls out.
-_answered: OrderedDict[str, OrderedDict[tuple[str, str], dict[str, Any]]] = OrderedDict()
-
-
-def _answered_before(session: str, call: tuple[str, str]) -> dict[str, Any] | None:
-    with _lock:
-        calls = _answered.get(session)
-        return dict(calls[call]) if calls is not None and call in calls else None
-
-
-def _note_answer(session: str, call: tuple[str, str], answer: Mapping[str, Any]) -> None:
-    with _lock:
-        calls = _answered.setdefault(session, OrderedDict())
-        _answered.move_to_end(session)
-        calls[call] = dict(answer)
-        while len(calls) > MAX_ANSWERED_PER_SESSION:
-            calls.popitem(last=False)
-        while len(_answered) > MAX_ANSWERED_SESSIONS:
-            _answered.popitem(last=False)
-
 
 def state_path():
     return constants.blackbox_home() / "agent-hooks" / "state.json"
@@ -285,7 +255,7 @@ def _judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], 
     session = session_key(event["agent"], event["session"], event["cwd"])
     call_key = (event["tool_call_id"], event["event"])
     if event["tool_call_id"] and event["event"] in ("pre_tool", "post_tool"):
-        again = _answered_before(session, call_key)
+        again = answered_before(session, call_key)
         if again is not None:
             return {**again, "recorded": False}, None   # the same call, reported through a second hook form
     verdict = _verdict(event)
@@ -305,7 +275,7 @@ def _judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], 
             verdict = {**verdict, "decision": "block", "message": sandbox_errors.reason(refused, event["agent"], event["cwd"])}
         recorder.submit(lambda: sandbox_errors.emit(refused, event["agent"], session, event["cwd"], event["pid"]))
     if event["tool_call_id"] and event["event"] in ("pre_tool", "post_tool"):
-        _note_answer(session, call_key, answer)
+        note_answer(session, call_key, answer)
     from .. import tracking   # late: tracking imports this package's editors
     process = tracking.capture(event, session)
     decision = _recorded_decision(event, verdict, blocked)
