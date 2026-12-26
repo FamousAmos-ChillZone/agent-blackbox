@@ -72,11 +72,19 @@ def own_folders(agent: str, home: str) -> tuple[str, ...]:
 
 
 def _engine_folders() -> tuple[str, ...]:
-    """What Blackbox's own hooks read inside the sandbox: the engine's interpreter, the plugin and
-    Hermes' plugin folder (read only; Hermes' home itself stays closed to other agents)."""
+    """What of Blackbox's own the agent reads inside the sandbox (read only; the rest of Hermes' home stays closed to
+    other agents):
+    - for its hooks: the engine's interpreter, the plugin and Hermes' plugin folder;
+    - the commands Blackbox puts first on its PATH (the launchers and ``sandbox-tools``: ps, npm, open, sudo …). Closed,
+      each ended with "Operation not permitted", and nothing the person is asked about could be asked (BB-347). They are
+      generated scripts that hold no secret;
+    - the empty folder git takes as its template."""
+    from ....layout import home as sandbox_home, launcher_dir   # lazy, both: they import this platform
+    from ..launchers import GIT_TEMPLATE_FOLDER
     plugin = Path(__file__).resolve().parents[6]   # plugins/blackbox
-    return tuple(dict.fromkeys(os.path.realpath(path) for path in (sys.prefix, sys.base_prefix, str(plugin),
-                                                                    str(constants.hermes_home() / "plugins"))))
+    return tuple(dict.fromkeys(os.path.realpath(path) for path in (
+        sys.prefix, sys.base_prefix, str(plugin), str(constants.hermes_home() / "plugins"), str(launcher_dir()),
+        str(sandbox_home() / GIT_TEMPLATE_FOLDER))))
 
 
 def _regex_body(text: str) -> str:

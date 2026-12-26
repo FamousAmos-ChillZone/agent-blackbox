@@ -218,6 +218,8 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **macOS: agents can install, list processes and ask you with "Files in your home folder" blocked.** That setting
+  also closed the folder with Blackbox's own `npm`, `pip`, `ps`, `open`, `osascript` and `sudo`, so each was refused.
 - **The activity log keeps no tool output.** For Hermes and OpenClaw it kept what each tool printed or read, file
   contents included, cut at 2,000 characters. It now keeps only how the call ended, its exit code and how long the
   output was, as for the other agents. Entries written before this update keep their text until the log drops them.
