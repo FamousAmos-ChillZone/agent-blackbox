@@ -1,0 +1,179 @@
+"""A package asked about WITH a version is checked against every rule that covers that version (BB-290).
+
+Live on two Macs: `blackbox lookup npm:noblox.js-proxy` said LISTED, and `npm:noblox.js-proxy@1.0.0` "not listed", for a
+package whose every version is listed. The hook refused the install, so only the answer to a person, a script or an app
+was wrong: an all-clear for malware. The lookup asked for the exact version's rule only.
+
+Contracts, on records in a real SPARQL store (rdflib) read by the lookup's own query (LES-182), through the real v1
+route, and the same in each client a person or an app uses (the command, the Python SDK, the TypeScript SDK):
+- a version is covered by its own rule, in every spelling of the release, by the whole-package rule, and by a record
+  that lists the versions it affects when that version is among them;
+- an npm range is covered by every listed version it could install; a tag, or a range not read here, is checked as any
+  version, and says so with the hint;
+- another version of a package listed for some versions only is not listed;
+- the lookup never says "not listed" where the hook finds the install, and a verified rule is named before a community one.
+Red on 098f2ddaea.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from types import SimpleNamespace
+
+import pytest
+
+pytest.importorskip("rdflib", reason="rdflib answers the real store query; CI installs it (blackbox-ci.yml)")
+
+from _blackbox_loader import load_blackbox
+from _v1_app import REPO, as_plain_program, build_v1
+from test_blackbox_live_lookup import BP, CG, PART_A, TYPE, _dep
+from test_blackbox_live_lookup_store_tamper import STORE_URL, _RealStore
+
+from blackbox.testing import FakeEngine
+
+bundled_sdk = load_blackbox("kernel.bundled_sdk")
+command = load_blackbox("chat.lookup_command")
+detection = load_blackbox("detection")
+health = load_blackbox("ruleset.live.health")
+live_lookup = load_blackbox("ruleset.live.lookup")
+ruleset = load_blackbox("ruleset")
+live = ruleset.live
+
+TSX = str(REPO / "node_modules/.bin/tsx") if (REPO / "node_modules/.bin/tsx").exists() else shutil.which("tsx")
+
+
+def _listing(subject: str, name: str, versions: list[str]) -> list[tuple]:
+    """A bb package record that lists the versions it affects."""
+    return [(subject, TYPE, "urn:blackbox:SourceObservation"), (subject, f"{BP}canonicalType", '"package"'),
+            (subject, f"{BP}normalizedValue", f'"npm:{name}"'), (subject, f"{BP}ecosystem", '"npm"'),
+            (subject, f"{BP}packageName", f'"{name}"'), (subject, f"{BP}kind", '"malware"'),
+            (subject, f"{BP}lifecycleStatus", '"active"'),
+            (subject, f"{BP}affectedJson", json.dumps(json.dumps([{"versions": versions}])))]
+
+
+GRAPHS = {PART_A: _dep("urn:t:1", "noblox.js-proxy", "*") + _dep("urn:t:2", "event-stream", "3.3.6")
+          + _dep("urn:t:3", "foo-bar", "1.0", eco="pypi") + _dep("urn:t:5", "example.org/bad", "v1.2.0", eco="go")
+          + _listing("urn:t:4", "bb-versioned", ["1.0.3", "1.0.4"])}
+#: What is asked → the rule that covers it (None: not listed).
+CASES = {
+    "npm:noblox.js-proxy": "npm:noblox.js-proxy@*",
+    "npm:noblox.js-proxy@1.0.0": "npm:noblox.js-proxy@*",
+    "NPM:Noblox.js-Proxy@1.0.0": "npm:noblox.js-proxy@*",
+    "npm:noblox.js-proxy@^1.0.0": "npm:noblox.js-proxy@*",
+    "npm:noblox.js-proxy@latest": "npm:noblox.js-proxy@*",
+    "npm:event-stream@3.3.6": "npm:event-stream@3.3.6",
+    "npm:event-stream@v3.3.6": "npm:event-stream@3.3.6",
+    "npm:event-stream@=3.3.6": "npm:event-stream@3.3.6",
+    "go:example.org/bad@1.2.0": "go:example.org/bad@v1.2.0",
+    "npm:event-stream@3.3.5": None,
+    "npm:event-stream@~3.3.0": "npm:event-stream@3.3.6",
+    "npm:event-stream@>=3.0.0 <4.0.0": "npm:event-stream@3.3.6",
+    "npm:event-stream@^4.0.0": None,
+    "npm:event-stream@latest": "npm:event-stream@3.3.6",
+    "npm:event-stream@*": "npm:event-stream@3.3.6",
+    "npm:bb-versioned@1.0.4": "npm:bb-versioned@*",
+    "npm:bb-versioned@2.0.0": None,
+    "npm:bb-versioned@^1.0.0": "npm:bb-versioned@*",
+    "npm:bb-versioned@^2.0.0": None,
+    "pypi:foo-bar@1.0.0": "pypi:foo-bar@1.0",
+    "pypi:Foo_Bar@2.0": None,
+    "pypi:foo-bar@>=0.9": "pypi:foo-bar@1.0",
+    "npm:left-pad@1.3.0": None,
+}
+HINTED = {"npm:noblox.js-proxy", "npm:noblox.js-proxy@latest", "npm:event-stream@latest", "npm:event-stream@*", "pypi:foo-bar@>=0.9"}
+
+
+@pytest.fixture
+def rules(tmp_path, monkeypatch):
+    """A verified graph in a real SPARQL store, read by the live lookup alone (nothing compiled)."""
+    monkeypatch.setattr(live_lookup, "HEALTH", health.LookupHealth(tmp_path / "lookup-state.json"))
+    scope = live.VerifiedScope(context_graph_id=CG, store_url=STORE_URL, assertion_graphs=frozenset({PART_A}),
+                               suppressed_subjects=frozenset(), revoked_identifiers=frozenset(), package_aliases={}, built_at=1.0)
+    compiled = ruleset.Ruleset(context_graph_id=CG)
+    compiled.verified_scope = scope
+    monkeypatch.setattr(ruleset.Ruleset, "live_lookup", lambda self: live.VerifiedLookup(scope, _RealStore(GRAPHS)))
+    monkeypatch.setattr(ruleset, "get", lambda config=None: compiled)
+    return compiled
+
+
+@pytest.fixture
+def answers(rules, tmp_path, monkeypatch):
+    """The real v1 route's answer to each case, as sent."""
+    v1 = build_v1(tmp_path, monkeypatch)
+    as_plain_program(v1)
+    replies = {value: v1.client.get("/api/v1/threats/lookup", params={"value": value},
+                                    headers={"X-Blackbox-Token": v1.bearer}) for value in CASES}
+    assert {reply.status_code for reply in replies.values()} == {200}
+    return {value: reply.json() for value, reply in replies.items()}
+
+
+@pytest.fixture
+def engine(answers):
+    """An engine that gives those answers to a real client."""
+    with FakeEngine() as fake:
+        served = fake._serve
+        fake._serve = lambda route, ident, query, body: (
+            answers[query["value"]] if route.operation == "threats.lookup" else served(route, ident, query, body))
+        yield fake
+
+
+@pytest.mark.parametrize("value", CASES)
+def test_a_version_is_checked_against_every_rule_that_covers_it(rules, value):
+    answer, rule = ruleset.lookup_value(value), CASES[value]
+    assert (answer.found, answer.outcome) == ((True, live.HIT) if rule else (False, live.CLEAN)), answer
+    assert answer.matches == ((rule,) if rule else ()) and bool(answer.hint) is (value in HINTED), answer
+
+
+def test_the_route_and_the_python_client_give_the_same_answers(answers, engine):
+    bb = engine.connect()
+    assert {value: answer["found"] for value, answer in answers.items()} == {value: bool(rule) for value, rule in CASES.items()}
+    assert {value: bb.threats.lookup(value).found for value in CASES} == {value: bool(rule) for value, rule in CASES.items()}
+    assert bb.threats.lookup("npm:noblox.js-proxy@1.0.0").tier == "verified"
+
+
+def test_the_command_says_listed_and_exits_1(engine, monkeypatch, capsys):
+    sdk = bundled_sdk.client()
+    monkeypatch.setattr(bundled_sdk, "client", lambda: SimpleNamespace(connect=lambda: sdk.connect(home=engine.home), errors=sdk.errors))
+    for value, rule in CASES.items():
+        code, said = command.cmd_lookup(SimpleNamespace(value=value)), capsys.readouterr().out
+        assert (code, "LISTED in the verified graph" in said, "not listed" in said) == ((1, True, False) if rule else (0, False, True)), said
+
+
+@pytest.mark.skipif(TSX is None, reason="tsx runs the SDK's TypeScript (npm install in the main checkout)")
+def test_the_typescript_client_gives_the_same_answers(engine, tmp_path):
+    script = tmp_path / "lookup.mts"
+    script.write_text(f"""
+import {{ connect }} from "{(REPO / 'plugins/blackbox/sdk/typescript/src/index.ts').as_uri()}";
+const bb = await connect({{ home: {json.dumps(str(engine.home))}, readRetries: 0 }});
+const out = {{}};
+for (const value of {json.dumps(list(CASES))}) out[value] = (await bb.threats.lookup(value)).found;
+process.stdout.write(JSON.stringify(out));
+""", encoding="utf-8")
+    done = subprocess.run([TSX, str(script)], capture_output=True, text=True, timeout=120, check=False)
+    assert done.returncode == 0, done.stderr[-3000:]
+    assert json.loads(done.stdout) == {value: bool(rule) for value, rule in CASES.items()}
+
+
+def test_the_lookup_never_says_not_listed_where_the_hook_finds_the_install(rules):
+    """The drift guard: the hook's own detector on the same rules (a tag, or a range the hook passes, the lookup may name)."""
+    install = {"npm": ("npm install '{}@{}'", "@"), "pypi": ("pip install '{}=={}'", "==")}
+    missed = []
+    for value in CASES:
+        ecosystem, _, rest = value.partition(":")
+        name, _, version = rest.partition("@")
+        if not version or ecosystem.lower() not in install or (ecosystem == "pypi" and not version[0].isdigit()):
+            continue
+        asked = {"command": install[ecosystem.lower()][0].format(name, version)}
+        if detection.detect_dependency("terminal", asked, rules) and not ruleset.lookup_value(value).found:
+            missed.append(value)
+    assert missed == []
+
+
+def test_a_verified_rule_is_named_before_a_community_one(rules):
+    rules.dependency["npm:noblox.js-proxy@1.0.0"] = {"identifier": "dep:npm:noblox.js-proxy@1.0.0", "source": "community",
+                                                     "severity": "low", "title": "a report"}
+    answer = ruleset.lookup_value("npm:noblox.js-proxy@1.0.0")
+    assert answer.identifier == "npm:noblox.js-proxy@*" and answer.rule["source"] == "public"
+    assert set(answer.matches) == {"npm:noblox.js-proxy@*", "npm:noblox.js-proxy@1.0.0"}

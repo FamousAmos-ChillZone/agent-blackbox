@@ -281,6 +281,10 @@ confirmed with your system password instead.
   covers the same install when the agent tries it again with harmless shell around it (an `echo` of the
   exit status, output sent to `/dev/null`). Another package, registry, folder or variable still asks
   again.
+- **A lookup with a version sees every rule that covers it.** `blackbox lookup npm:name@1.0.0`, and the
+  same in both SDKs, said "not listed" for a package whose every version is listed; the install itself was
+  refused. Another spelling of a listed version, an npm range that could install one, and a tag such as
+  `@latest` are now checked too.
 - **Words in a script are not read as commands.** A script that prints "at least one file changed", or
   a JavaScript template such as `${size / 1024} KB`, was refused as a scheduled job or as a change to
   Blackbox's settings. Real commands inside a script are still caught.

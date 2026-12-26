@@ -13,8 +13,9 @@ compiled rules after). ``outcome`` is ``hit``, ``clean`` or ``could-not-tell``: 
 so, never read as clean (LES-PENDING-6de9d4). Exact values only: never a substring search (LES-186).
 
 What is checked, and said (BB-PENDING-702925: a bare package name read as a domain only answered "not listed" while
-the hook blocked the npm package): ``ecosystem:name@version`` is the exact check; ``ecosystem:name`` that ecosystem,
-any version; a bare name shaped like a package (:data:`PACKAGE_NAME`) in every ecosystem the graph holds, any
+the hook blocked the npm package): ``ecosystem:name@version`` is checked against every rule that covers that version
+(:func:`_named_version`, BB-290: a package whose every version is listed read "not listed" when asked with one);
+``ecosystem:name`` that ecosystem, any version, and so is a tag (``@latest``) or a range not read here; a bare name shaped like a package (:data:`PACKAGE_NAME`) in every ecosystem the graph holds, any
 version, and as a domain too only when it is a plausible one (its last label a public suffix, or a reserved name);
 anything else as the indicators it is. ``checked`` names every check made ("npm package", "domain", …), ``matches``
 every identifier that matched, and ``hint`` asks for ``ecosystem:name@version`` whenever the check was not exact:
@@ -32,8 +33,11 @@ from ..live import CLEAN, COULD_NOT_TELL, HIT
 
 #: A package written ``ecosystem:name@version`` (a scoped npm name keeps its ``@scope/``), for an ecosystem Blackbox
 #: names a dependency in (``threat_ids.PACKAGE_ECOSYSTEMS``): ``https://user@host`` or ``mailto:a@b`` is never a package.
-PACKAGE = re.compile(r"^(" + "|".join(map(re.escape, threat_ids.PACKAGE_ECOSYSTEMS)) + r"):(@?[^@\s]+)@([^@\s]+)$",
+PACKAGE = re.compile(r"^(" + "|".join(map(re.escape, threat_ids.PACKAGE_ECOSYSTEMS)) + r"):(@?[^@\s]+)@(\S(?:.*\S)?)$",
                      re.IGNORECASE)
+#: One exact version, as every ecosystem writes it. Anything else after the ``@`` is a range or a tag: which version it
+#: installs is known here only for an npm range (``threat_ids.versions``).
+EXACT_VERSION = re.compile(r"=*v?\d[^\s@*<>=~^|,]*", re.IGNORECASE)
 #: ``ecosystem:name`` with no version: that ecosystem, any version.
 PACKAGE_ANY_VERSION = re.compile(r"^(" + "|".join(map(re.escape, threat_ids.PACKAGE_ECOSYSTEMS)) + r"):(@?[^@\s:]+)$",
                                  re.IGNORECASE)
@@ -113,10 +117,10 @@ def lookup_value(value: str, *, config: Any = None) -> ValueLookup:
     text = str(value or "").strip()
     if len(text) > MAX_VALUE_CHARS:   # an unread value has not been checked (LES-PENDING-d0a9dd)
         return ValueLookup(text[:MAX_VALUE_CHARS], outcome=COULD_NOT_TELL, reason=TOO_LONG)
-    exact = PACKAGE.match(text)
-    if exact:
-        return _exact_package(ruleset.get(config), text, exact)
-    packages, identifiers, is_exact = _checks(text)
+    named = PACKAGE.match(text)
+    if named and (EXACT_VERSION.fullmatch(named[3]) or threat_ids.versions.is_range(named[1], named[3])):
+        return _named_version(ruleset.get(config), text, named[1].lower(), named[2], named[3])
+    packages, identifiers, is_exact = ([(named[1].lower(), named[2])], [], False) if named else _checks(text)
     if not packages and not identifiers:
         return ValueLookup(text, reason=NO_KIND)
     rules = ruleset.get(config)
@@ -131,16 +135,35 @@ def lookup_value(value: str, *, config: Any = None) -> ValueLookup:
                        checked=checked, hint=hint)
 
 
-def _exact_package(rules: Any, text: str, package: Any) -> ValueLookup:
-    """``ecosystem:name@version``: the exact check the hook makes (its version, and the whole-package rule)."""
-    ecosystem, name, version = package.group(1).lower(), package.group(2), package.group(3)
-    answer = rules.dependency_rules([(ecosystem, name, version)])
-    key = threat_ids.dependency_key(ecosystem, name, version)
+def _named_version(rules: Any, text: str, ecosystem: str, name: str, version: str) -> ValueLookup:
+    """``ecosystem:name@version``, an exact version or an npm range: every rule that covers it. That is its own rule in
+    any spelling of the release, the whole-package rule (``@*``), and for a range each listed version it could install.
+    A verified rule is named first, then the closest one."""
+    candidates = [(ecosystem, name, spelling) for spelling in _spellings(ecosystem, version)]
+    answer = rules.dependency_rules([*candidates, (ecosystem, name, "*")])
+    covering = sorted((key for key, rule in answer.rules.items() if _covers(rule, ecosystem, version)),
+                      key=lambda key: (answer.rules[key].get("source") == "community", key.endswith("@*"), key))
     checked = (f"{ecosystem} package",)
-    if key in answer.rules:
-        return ValueLookup(text, True, HIT, key, answer.rules[key], checked=checked, matches=(key,))
+    if covering:
+        return ValueLookup(text, True, HIT, covering[0], answer.rules[covering[0]], checked=checked, matches=tuple(covering))
     outcome = COULD_NOT_TELL if answer.outcome == COULD_NOT_TELL else CLEAN
     return ValueLookup(text, False, outcome, reason=getattr(answer, "reason", ""), checked=checked)
+
+
+def _spellings(ecosystem: str, version: str) -> list[str]:
+    """Every spelling of *version*, the given one first: PyPI's (``threat_ids.version_spellings``), and with or without
+    the ``v`` or ``=`` people write before a number."""
+    bare = version.lstrip("=").lstrip("vV")
+    written = [version, *([bare, f"v{bare}"] if EXACT_VERSION.fullmatch(version) else [])]
+    return list(dict.fromkeys(spelling for one in written for spelling in threat_ids.version_spellings(ecosystem, one)))
+
+
+def _covers(rule: Mapping[str, Any], ecosystem: str, version: str) -> bool:
+    """Whether *rule* covers *version*: one that lists the versions it affects (``affectedVersions``) covers only
+    those, any spelling of them, or a range that could install one; every other rule covers what it was found by."""
+    listed = rule.get("affectedVersions")
+    return (not listed or any(spelling in listed for spelling in _spellings(ecosystem, version))
+            or any(threat_ids.versions.admits(ecosystem, version, one) for one in listed))
 
 
 __all__ = ["EXACT_HINT", "MAX_VALUE_CHARS", "NO_KIND", "TOO_LONG", "ValueLookup", "lookup_value"]
