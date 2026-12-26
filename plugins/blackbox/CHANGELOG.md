@@ -217,6 +217,10 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **The threat-graph node no longer asks npm for a newer version.** Blackbox had switched the node's
+  updates off, but the node still asked npm's registry every 30 minutes whether there was one. A new
+  install and an upgrade now switch that check off too. If you turned the node's updates on yourself,
+  they stay on.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but
