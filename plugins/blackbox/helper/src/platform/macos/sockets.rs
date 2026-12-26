@@ -123,22 +123,6 @@ pub fn sandbox_refuses_name(pid: u32, name: &str) -> bool {
     unsafe { bb_sandbox_refuses_name(pid, name.as_ptr()) == 1 }
 }
 
-/// fcntl.h's close-on-fork flag (the libc crate does not name it).
-const FD_CLOFORK: libc::c_int = 2;
-
-/// Closes *socket* in every program this process starts from now on, before that program begins (see the contract,
-/// `platform::keep_from_children`). WHY close-on-exec is not enough (BB-389): until it runs its own program, a child
-/// started with posix_spawn holds every descriptor of this process, and when anything lists that child's sockets just
-/// then (this helper's own [`Reader`], netstat, lsof) macOS marks them: from then on every read or accept that has to
-/// wait fails with EBADF in THIS process, for as long as the socket is open. A listener passes the mark on to each
-/// connection it accepts. A duplicate (`try_clone`) does not carry the flag: mark it too.
-pub fn keep_from_children(socket: &impl std::os::fd::AsRawFd) {
-    // SAFETY: sets the flags of a descriptor *socket* owns.
-    if unsafe { libc::fcntl(socket.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC | FD_CLOFORK) } < 0 {
-        eprintln!("blackbox-netd: a socket stays open in the programs the helper starts: {}", std::io::Error::last_os_error());
-    }
-}
-
 /// True when the Rust records and the C records have the same size.
 pub fn layouts_match() -> bool {
     // SAFETY: plain functions answering sizeof.
@@ -182,88 +166,6 @@ mod tests {
         let mine = reader.sockets().into_iter().any(|s| s.pid == std::process::id() && s.local_port == port && s.listening());
         assert!(mine, "this test's own listening socket is seen");
         assert!(reader.ifaces().iter().any(|i| i.loopback), "lo0 is listed");
-    }
-
-    /// How many of this process's sockets a child started now would hold whose own or whose peer's port is *port*.
-    fn held_by_a_child(port: u16) -> i32 {
-        // SAFETY: the child calls only getsockname, getpeername and _exit, on its own memory, then is reaped.
-        unsafe {
-            let child = libc::fork();
-            assert!(child >= 0);
-            if child == 0 {
-                let asks: [unsafe extern "C" fn(i32, *mut libc::sockaddr, *mut libc::socklen_t) -> i32; 2] = [libc::getsockname, libc::getpeername];
-                let mut held = 0;
-                for fd in 0..1024 {
-                    held += i32::from(asks.iter().any(|ask| {
-                        let mut address: libc::sockaddr_in6 = std::mem::zeroed();   // its port is where IPv4's is
-                        let mut size = std::mem::size_of::<libc::sockaddr_in6>() as libc::socklen_t;
-                        ask(fd, (&mut address as *mut libc::sockaddr_in6).cast(), &mut size) == 0 && u16::from_be(address.sin6_port) == port
-                    }));
-                }
-                libc::_exit(held.min(100));
-            }
-            let mut status = 0;
-            libc::waitpid(child, &mut status, 0);
-            assert!(libc::WIFEXITED(status));
-            libc::WEXITSTATUS(status)
-        }
-    }
-
-    /// Waits (5 s at most) until a child would hold none of *port*'s sockets, and answers how many it still would.
-    fn settled(port: u16) -> i32 {
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        loop {
-            let held = held_by_a_child(port);
-            if held == 0 || std::time::Instant::now() > until {
-                return held;
-            }
-            std::thread::yield_now();
-        }
-    }
-
-    /// BB-389: one agent's port died while the helper ran on: a program it had just started was looked at while it
-    /// still held the port's socket. Nothing the proxy serves with may be in a child's hands.
-    #[test]
-    fn a_program_the_helper_starts_never_holds_an_agents_port_or_its_connections() {
-        use crate::egress::{serve::{serve_on, Limits, Proxy}, AgentRules};
-        use std::io::{Read, Write};
-        let destination = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let there = destination.local_addr().unwrap();
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let port = listener.local_addr().unwrap().port();
-        assert_eq!(held_by_a_child(port), 1, "what this test looks for is there to find");
-        let rules = AgentRules { unassigned: false, ..AgentRules::unassigned(port) };
-        let proxy = Proxy::for_tests(rules, std::sync::Arc::new(|_: &str| false), std::sync::Arc::new(move |_: &str, _| Ok(vec![there])), Limits::default(), true);
-        std::thread::spawn(move || serve_on(proxy, listener));
-        assert_eq!(settled(port), 0, "the port itself");
-        let mut tool = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-        keep_from_children(&tool);   // this test's own ends are not the helper's
-        tool.write_all(format!("CONNECT site.example:{} HTTP/1.1\r\n\r\n", there.port()).as_bytes()).unwrap();
-        let (mut far, _) = destination.accept().unwrap();
-        keep_from_children(&far);
-        keep_from_children(&destination);
-        far.write_all(b"hello").unwrap();
-        let mut answer = Vec::new();
-        while !answer.ends_with(b"hello") {
-            let mut byte = [0u8];
-            tool.read_exact(&mut byte).unwrap();
-            answer.push(byte[0]);
-        }
-        assert_eq!((settled(port), settled(there.port())), (0, 0), "an open tunnel: the tool's side and the destination's");
-    }
-
-    /// BB-389: the same for the resolver's two sockets, which the whole Mac's DNS goes through.
-    #[test]
-    fn a_program_the_helper_starts_never_holds_the_resolvers_sockets() {
-        let port = std::net::UdpSocket::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let resolver = crate::dns::Resolver::new(vec![]);
-        let serving = resolver.clone();
-        std::thread::spawn(move || crate::dns::serve_on(serving, &format!("127.0.0.1:{port}")));
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while !resolver.alive.load(std::sync::atomic::Ordering::SeqCst) && std::time::Instant::now() < until {
-            std::thread::yield_now();
-        }
-        assert!(resolver.alive.load(std::sync::atomic::Ordering::SeqCst) && settled(port) == 0);
     }
 
     /// KI-588: the counters carry packets and are 64-bit (getifaddrs' were 32-bit bytes only).

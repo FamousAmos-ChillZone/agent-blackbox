@@ -53,15 +53,6 @@ use unsupported as os;
 pub use os::{subcommand, SystemEnforcer, SystemObserver, HOME, SUPPORTED};
 pub use access::{AccessControl, InEffect};
 
-/// Called for every socket the helper serves or relays with, and for each duplicate of one: no program the helper
-/// starts ever holds it. On macOS a socket such a program held, even for a moment, can stop working here (BB-389).
-#[cfg(target_os = "macos")]
-pub use macos::sockets::keep_from_children;
-
-/// Elsewhere close-on-exec, which every socket has, is enough: a child's copy never changes this process's socket.
-#[cfg(not(target_os = "macos"))]
-pub fn keep_from_children<Socket>(_socket: &Socket) {}
-
 /// The agent sandbox launcher's entry (`blackbox-sandbox`, Linux only: `linux/sandbox/`).
 #[cfg(target_os = "linux")]
 pub use linux::sandbox::main as sandbox_main;
