@@ -982,27 +982,27 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,136 Python files, 169,813 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,136 Python files, 170,047 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 217 | 30,928 | `████████████████████` |
-| `kernel/` | 150 | 20,223 | `█████████████` |
+| `kernel/` | 150 | 20,230 | `█████████████` |
 | `detection/` | 90 | 15,485 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 64 | 12,948 | `████████` |
-| `community/` | 73 | 11,005 | `███████` |
-| `engine/` | 66 | 9,812 | `██████` |
-| `ruleset/` | 48 | 9,076 | `██████` |
-| `dashboard/` | 70 | 8,670 | `██████` |
+| `agent_hooks/` | 64 | 12,950 | `████████` |
+| `community/` | 73 | 11,031 | `███████` |
+| `engine/` | 66 | 9,817 | `██████` |
+| `ruleset/` | 48 | 9,099 | `██████` |
+| `dashboard/` | 70 | 8,671 | `██████` |
 | `sdk/` | 70 | 8,521 | `██████` |
-| `sync/` | 43 | 7,433 | `█████` |
+| `sync/` | 43 | 7,541 | `█████` |
 | `setup/` | 23 | 3,229 | `██` |
 | `attach/` | 17 | 2,983 | `██` |
 | `guard/` | 20 | 2,804 | `██` |
 | `audit/` | 15 | 2,453 | `██` |
 | `approvals/` | 15 | 2,000 | `█` |
-| `notify/` | 12 | 1,782 | `█` |
+| `notify/` | 12 | 1,844 | `█` |
 | `desktop/` | 4 | 922 | `█` |
 | `devtools/` | 4 | 891 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -1145,7 +1145,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 48 files · 9,076 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 48 files · 9,099 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1507,7 +1507,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 43 files · 7,433 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 43 files · 7,541 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -1581,7 +1581,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 70 files · 8,670 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 70 files · 8,671 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1815,7 +1815,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 150 files · 20,223 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 150 files · 20,230 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1973,7 +1973,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 64 files · 12,948 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 64 files · 12,950 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2119,7 +2119,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,812 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,817 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2204,7 +2204,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>notify/</code></b> · 12 files · 1,782 lines</summary>
+<summary><b><code>notify/</code></b> · 12 files · 1,844 lines</summary>
 
 | File | What it does |
 |---|---|
