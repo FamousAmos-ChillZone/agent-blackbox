@@ -256,6 +256,15 @@ def _from_sender(event: dict[str, Any], sender: Optional[Sender]) -> tuple[dict[
     return (unplaced.apart(event, origin.unplaced_copy), "") if origin.unplaced_copy else (event, origin.why_not)
 
 
+def _recorded_decision(event: dict[str, Any], verdict: dict[str, Any], blocked: bool) -> str:
+    """What is recorded for *event* (``Judged.decision``): the verdict's decision, or what became of a stop that stopped nothing."""
+    if blocked and event["event"] == "post_tool" and event["agent"] not in REPLACES_OUTPUT:
+        return "flag"   # the agent was shown the output, with the warning beside it (BB-184)
+    if blocked and event["answer_by"] and time.time() > event["answer_by"] - LATE_MARGIN_SECONDS:
+        return DECISION_TOO_LATE   # the hook had stopped waiting: the action ran
+    return str(verdict.get("decision") or "")
+
+
 def _judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], Optional[Judged]]:
     """The answer to one hook event — and what is left to record (None: nothing); a ValueError for a
     malformed one. Only what the answer needs runs here: the checks, the verdict, the hook's ancestry
@@ -299,11 +308,7 @@ def _judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], 
         _note_answer(session, call_key, answer)
     from .. import tracking   # late: tracking imports this package's editors
     process = tracking.capture(event, session)
-    decision = str(verdict.get("decision") or "")
-    if blocked and event["event"] == "post_tool" and event["agent"] not in REPLACES_OUTPUT:
-        decision = "flag"   # the agent was shown the output, with the warning beside it (BB-184)
-    elif blocked and event["answer_by"] and time.time() > event["answer_by"] - LATE_MARGIN_SECONDS:
-        decision = DECISION_TOO_LATE   # the hook had stopped waiting: the action ran
+    decision = _recorded_decision(event, verdict, blocked)
     notes = tuple(dict.fromkeys([*(verdict.get("notes") or []), *(landed.get("notes") or [])]))
     landed_findings = tuple({**finding, "tool_name": event["tool_name"]} for finding in landed.get("findings") or [])
     return answer, Judged(event, session, verdict, findings, blocked, process, decision, landed_findings, notes)
