@@ -13,6 +13,7 @@ from .. import attach, audit
 from . import platform
 from ..kernel import code_identity, constants, process_guard
 from ..kernel.bounded_files import atomic_write, read_json_object
+from ..kernel.host_secrets import reviewer_key
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +84,7 @@ def serving(server: Any) -> None:
 def cmd_dashboard(args: argparse.Namespace) -> int:
     code_identity.remember()   # the code this process starts with, before anything else is imported (BB-112)
     from .. import engine   # after remember(): the engine is code this process starts with too
+    reviewer_key.move_out_of_config()
     cfg = engine.Wiring.settings_now()   # before any app exists: a fresh wiring's reading (I2)
     port = args.port or cfg.dashboard_port
     # Before the port is touched: where the system's service runs the dashboard, a start by hand goes through

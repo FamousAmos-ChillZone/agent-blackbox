@@ -1035,7 +1035,9 @@ plugins:
 prompt injection from a model you choose (OpenAI or Anthropic), reusing a key
 Hermes already has for that provider when you agree, or one you paste. It is
 off by default, only flags, and its verdicts never leave the machine.
-`blackbox setup-llm --disable` turns it off.
+A key you paste is kept in its own file in Blackbox's home, which agents may not
+read (`llm_reviewer_key.txt`; delete the file to remove the key).
+`blackbox setup-llm --disable` turns it off and keeps the key.
 
 ## Files it keeps
 

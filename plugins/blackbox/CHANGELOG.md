@@ -294,6 +294,10 @@ confirmed with your system password instead.
   graph node's home and the local rule map are refused to agents in every mode and closed by every
   sandbox, including code that builds such a name in pieces. An agent's script that read those files
   should use `blackbox lookup` or the SDK instead.
+- **The AI reviewer's key has a file of its own.** A key you paste into `blackbox setup-llm` is kept in
+  one of Blackbox's key files, which agents may not read, instead of Hermes' `config.yaml`. A key an
+  earlier version saved there is moved when the dashboard starts, and Hermes' own backups of that file
+  are closed to agents too.
 - **Your credential only goes to the real Blackbox.** Clients talk only to 127.0.0.1. Before an owner
   client sends anything secret, the engine proves it is the Blackbox recorded on this machine; the
   owner key itself is never sent. An owner key used from an agent's process, or from a child process

@@ -23,7 +23,7 @@ from .config_values import install_roots, node_home, saved_entry, schema
 from .config_values import (_as_bool, _as_int, _as_float, _env_or, _first_env,
                             _default_dkg_url, _is_default_dkg_home, _fallback_mode)
 from .config_values.semantic import SemanticConfig, semantic_config
-from .host_secrets import read_host_secret
+from .host_secrets import read_host_secret, reviewer_key
 from .protected_defaults import default_protected_paths
 
 #: Re-exported: callers (and tests) read these here: the category list, the one install-root rule, the default protected paths.
@@ -294,7 +294,7 @@ def load_blackbox_config(*, entry: dict[str, Any] | None = None) -> BlackboxConf
     llm_provider = schema.choice(schema.Provider, _env_or(llm_entry, env="BLACKBOX_LLM_PROVIDER", key="provider", default="")) or ""
     llm_model = str(_env_or(llm_entry, env="BLACKBOX_LLM_MODEL", key="model", default="")).strip()
     referenced_key = read_host_secret(str(llm_entry.get("api_key_env") or "").strip())   # KI-371: a variable's name
-    llm_api_key = (read_host_secret("BLACKBOX_LLM_API_KEY") or str(llm_entry.get("api_key") or "").strip() or referenced_key)
+    llm_api_key = (read_host_secret("BLACKBOX_LLM_API_KEY") or str(llm_entry.get("api_key") or "").strip() or reviewer_key.read() or referenced_key)
     llm_enabled = _as_bool(_env_or(llm_entry, env="BLACKBOX_LLM_ENABLED", key="enabled", default=False), False)
     context_graph_id = str(_env_or(entry, env="BLACKBOX_CONTEXT_GRAPH_ID", key="context_graph_id",
                                    default=constants.DEFAULT_CONTEXT_GRAPH_ID))
