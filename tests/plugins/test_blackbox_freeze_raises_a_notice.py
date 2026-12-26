@@ -14,11 +14,15 @@ Contracts:
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from plugins.blackbox import shields
 from plugins.blackbox.kernel import settings
-from plugins.blackbox.notify import wording
+from plugins.blackbox.notify import feed, policy, wording
+from plugins.blackbox.notify.deliver import Pump
+from plugins.blackbox.notify.model import Delivery
 from plugins.blackbox.notify.sources import Collector
 from plugins.blackbox.shields.network import alert_words, notices
 from plugins.blackbox.shields.network.ssh_access import events
@@ -34,6 +38,9 @@ NOT_FROZEN = FreezeState(frozen=False, freeze_id="", level="trusted", by="local"
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
     monkeypatch.setenv("HERMES_HOME", str(tmp_path / "hermes"))
+    # The notice feed caches its rows in a module global (loaded once per process); reset it so each test's feed is
+    # its own temp home's, not a prior test's.
+    feed._state.update(loaded=False, rows=[], ids=set(), seq=0, delivered=0)
     return tmp_path
 
 
@@ -97,3 +104,67 @@ def test_no_freeze_no_in_force_alert(monkeypatch):
     """When nothing is frozen, freeze_alerts offers no in-force alert."""
     _freeze(monkeypatch, NOT_FROZEN)
     assert "freeze-started" not in _kinds(notices.freeze_alerts())
+
+
+# ---- BB-411 second round ------------------------------------------------------------------------------------------
+
+def _own_freeze_alert(monkeypatch, state):
+    _freeze(monkeypatch, state)
+    return next(a for a in notices.freeze_alerts() if a.kind == "freeze-started")
+
+
+def test_a_freeze_only_asked_for_does_not_claim_the_network_is_cut(monkeypatch):
+    """Review item 1: with no helper (or before it takes the freeze), in_effect is false — the notice must not say
+    the network is cut, only that agents are paused and the network is not yet confirmed closed."""
+    asked = replace(FROZEN, freeze_id="frz-2", in_effect=False)
+    alert = _own_freeze_alert(monkeypatch, asked)
+    assert "not confirmed closed" in alert.text.lower() and "cut" not in alert.text.lower()
+    assert alert.key == "network:freeze-asked:frz-2"
+
+
+def test_a_freeze_in_effect_says_the_network_is_cut_under_its_own_key(monkeypatch):
+    """Review item 1: once the helper confirms (in_effect), the real 'network cut' notice is told — under its own
+    key, so it is a notice of its own after the 'being frozen' one."""
+    alert = _own_freeze_alert(monkeypatch, replace(FROZEN, freeze_id="frz-1", in_effect=True))
+    assert "cut" in alert.text.lower()
+    assert alert.key == "network:freeze-in-force:frz-1"
+
+
+def _pump(monkeypatch, state):
+    _freeze(monkeypatch, state)
+    collector = Collector(read_alerts=lambda: notices.freeze_alerts(), read_findings=list, read_live=dict,
+                          read_owners=lambda: (lambda row: None), read_asks=list)
+    shown: list = []
+    pump = Pump(collector=collector, send=lambda notice, details: shown.append(notice) or Delivery(outcome="shown"),
+                read_policy=policy.Policy)
+    return pump, shown
+
+
+def _froze(n: int) -> bool:
+    return any(notice.kind == "shield:freeze-started" for notice in n)
+
+
+def test_a_freeze_in_force_recently_is_shown_on_the_screen(monkeypatch):
+    """Review item 2 (through the real Pump): a freeze that began a minute ago is shown."""
+    now = 1_000_000.0
+    pump, shown = _pump(monkeypatch, replace(FROZEN, freeze_id="frz-r", since=now - 60, in_effect=True))
+    pump.step(now=now)
+    assert _froze(shown)
+
+
+def test_a_freeze_that_began_hours_ago_goes_to_the_history_only(monkeypatch):
+    """Review item 2: a freeze three hours old is not shown on the screen (older than the deliver window); it is in
+    the feed's history, so the changelog no longer over-promises it is re-shown."""
+    now = 1_000_000.0
+    pump, shown = _pump(monkeypatch, replace(FROZEN, freeze_id="frz-o", since=now - 3 * 3600, in_effect=True))
+    published = pump.step(now=now)
+    assert _froze(published) and not _froze(shown)
+
+
+def test_a_freeze_already_in_the_feed_is_not_published_again(monkeypatch):
+    """Review item 2: the same freeze (same id) is published once, not on every tick."""
+    now = 1_000_000.0
+    pump, _shown = _pump(monkeypatch, replace(FROZEN, freeze_id="frz-r", since=now - 60, in_effect=True))
+    first = pump.step(now=now + 1)
+    second = pump.step(now=now + 2)
+    assert _froze(first) and not _froze(second)

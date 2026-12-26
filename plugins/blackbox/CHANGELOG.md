@@ -222,7 +222,9 @@ confirmed with your system password instead.
   as it should, but you were told only on Network Shield's page — no notification when it began, ended, or when
   something tampered with it. These now reach the notifier with a lock-screen-safe message (the trigger, the
   released-by and the changed rule stay inside Blackbox), whether or not Network Shield is switched on — a freeze
-  runs either way — and a computer still frozen after an update is told again, so you never miss that it is frozen.
+  runs either way. A freeze that is only being applied says the network is not yet confirmed closed, until the helper
+  confirms it; a freeze still in force is re-announced to a dashboard that starts, and an older one is kept in the
+  history.
 - **Locking remote access works while the threat graph is still downloading.** On a new install, or after an
   upgrade that brought the graph up to date, the system protection helper could wait minutes for its next
   instructions: a remote lock, a blocked address or SSH lockdown was accepted by the page and not in force until
