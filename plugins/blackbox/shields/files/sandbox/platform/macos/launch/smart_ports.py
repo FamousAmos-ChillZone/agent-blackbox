@@ -56,6 +56,10 @@ UNAVAILABLE = "smart local ports need system protection: local services stay rea
 STALE = "the list of running services is old (is system protection running?): services started since are reachable"
 #: What the terminal is told when the helper cut the list at its cap.
 CUT = "more services are listening than smart local ports can refuse: some stay reachable"
+#: The marker line of the usual dev-server ports a limited agent may reach (``permissions/dev_ports.py``).
+DEV_MARK = "; dev-ports"
+#: What the terminal is told when none of them could be opened.
+DEV_CLOSED = "the usual dev-server ports stay closed for this start: Blackbox has no up-to-date list of the running services"
 KIND = "local-ports"
 
 
