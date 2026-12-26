@@ -1254,6 +1254,7 @@ Click a module to open its file list.
 | `files/sandbox/permissions/answers.py` | The person's answer to a permission request (``permission-requests`` / ``permission-answer``) |
 | `files/sandbox/permissions/api.py` | The sandbox permissions' endpoints, merged into File Shield's (``/api/shields/file-shield/api/<name>``) |
 | `files/sandbox/permissions/catalogue.py` | The catalogue of sandbox permissions: every ability the person can unlock or lock per agent and |
+| `files/sandbox/permissions/dev_ports.py` | The local ports a macOS agent reaches while its internet is limited, for the servers it starts itself |
 | `files/sandbox/permissions/egress_ports.py` | Each sandboxed agent's own port on the helper's internet proxy |
 | `files/sandbox/permissions/grants.py` | Allow once, for a permission a BROKER enforces: a grant bound to one permission, one scope and |
 | `files/sandbox/permissions/judge.py` | Which change of the sandbox permissions turns protection DOWN — and so waits for the person |

@@ -138,7 +138,8 @@ def _local_port_lines(allowances: Allowances) -> list[str]:
 def port_lines(allowances: Allowances, store_ports: tuple[int, ...] = ()) -> list[str]:
     """The listed ports and Blackbox's dashboard port, reopened while local-ports is blocked or the
     internet limit is on — minus the never-list's ports and Docker's while Docker is refused; the
-    agent's egress proxy port last of all, fenced with the limit's other lines."""
+    agent's egress proxy port last of all, fenced with the limit's other lines. With the limit on and local services
+    allowed, the launcher is asked for the usual dev-server ports too (``launch/smart_ports.py``, never one closed here)."""
     if "local-ports" not in allowances.refused and not allowances.egress_port and not allowances.internet_closed:
         return []
     closed = set(NEVER_PORTS) | set(store_ports) | (set(DOCKER_PORTS) if "docker" in allowances.refused else set())
@@ -148,6 +149,9 @@ def port_lines(allowances: Allowances, store_ports: tuple[int, ...] = ()) -> lis
         lines.append("(allow network-outbound\n  " + "\n  ".join(f'(remote ip "localhost:{port}")' for port in ports) + ")")
     if allowances.egress_port and allowances.egress_port not in closed:
         lines += [EGRESS_BEGIN, f'(allow network-outbound (remote ip "localhost:{allowances.egress_port}"))', EGRESS_END]
+    if "local-ports" not in allowances.refused:
+        from .launch import dev_port_lines   # lazy: the launch add-ons read PORTS_MARK from here
+        lines += dev_port_lines(closed)
     return lines
 
 
