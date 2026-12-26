@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:719f0698f8f54b9e839b39f6f3f4d34336d7b65f233711b068c6dca29a727679 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:ef476ed62842361d168fe7a8571818f1da1d125311e8ce158bf0063ff87989b3 */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -182,9 +182,12 @@ function onlyOurs(file, files) {
   }
 }
 function lookupInstalled(home, files = systemLookups()) {
+  return fileInstalled(home, LOOKUP_FILE, files);
+}
+function fileInstalled(home, file, files) {
   const folder = path3.join(home, "agent-hooks");
   const interpreter = recordedInterpreter(folder);
-  return !!interpreter && fs4.existsSync(path3.join(folder, LOOKUP_FILE)) && [folder, path3.join(folder, LOOKUP_FILE), path3.join(folder, RECORD_FILE3)].every((each) => onlyOurs(each, files)) && chainSafe(path3.join(folder, LOOKUP_FILE), files) && interpreterTrusted(interpreter, recordedHash(folder, interpreter), files);
+  return !!interpreter && fs4.existsSync(path3.join(folder, file)) && [folder, path3.join(folder, file), path3.join(folder, RECORD_FILE3)].every((each) => onlyOurs(each, files)) && chainSafe(path3.join(folder, file), files) && interpreterTrusted(interpreter, recordedHash(folder, interpreter), files);
 }
 function runLookup(home, args) {
   const folder = path3.join(home, "agent-hooks");
@@ -241,7 +244,34 @@ function runLookupInTime(home, args, timeoutMs) {
     start();
   });
 }
-var LOOKUP_TIMEOUT_MS, TIMED_OUT, RECORD_FILE3, LOOKUP_FILE, ENV, HASHES_KEY, MAX_HASH_BYTES, hashed;
+function askRunner(home, file, args, input, timeoutMs) {
+  const folder = path3.join(home, "agent-hooks");
+  if (timeoutMs <= 0)
+    return Promise.resolve(TIMED_OUT);
+  if (!fileInstalled(home, file, systemLookups()))
+    return Promise.resolve(null);
+  return new Promise((resolve3) => {
+    let late = false;
+    let timer;
+    try {
+      const child = execFile(recordedInterpreter(folder), ["-I", "-S", path3.join(folder, file), ...args], { encoding: "utf8", maxBuffer: MAX_ANSWER_BYTES, killSignal: "SIGKILL" }, (error, out) => {
+        clearTimeout(timer);
+        const notStarted = typeof error?.code === "string" && child.pid === void 0;
+        resolve3(late ? TIMED_OUT : notStarted ? null : out);
+      });
+      timer = setTimeout(() => {
+        late = true;
+        child.kill("SIGKILL");
+      }, timeoutMs);
+      child.stdin?.on("error", () => {
+      });
+      child.stdin?.end(input);
+    } catch {
+      resolve3(null);
+    }
+  });
+}
+var LOOKUP_TIMEOUT_MS, TIMED_OUT, RECORD_FILE3, LOOKUP_FILE, ENV, HASHES_KEY, MAX_HASH_BYTES, hashed, MAX_ANSWER_BYTES;
 var init_runner_lookup = __esm({
   "../../plugins/blackbox/sdk/typescript/dist/platform/runner_lookup.js"() {
     "use strict";
@@ -254,6 +284,7 @@ var init_runner_lookup = __esm({
     HASHES_KEY = "interpreter_hashes";
     MAX_HASH_BYTES = 256 * 1024 * 1024;
     hashed = /* @__PURE__ */ new Map();
+    MAX_ANSWER_BYTES = 4 * 1024 * 1024;
   }
 });
 
@@ -6776,7 +6807,9 @@ var REMOTEACCESS_FIELDS = [
   ["failed_timeline", () => []],
   ["services", () => [], decodeRemoteService],
   ["apps", () => [], decodeRemoteTool],
-  ["tunnels", () => [], decodeRemoteTool]
+  ["tunnels", () => [], decodeRemoteTool],
+  ["listed_kinds", () => []],
+  ["endable_kinds", () => []]
 ];
 function decodeRemoteAccess(body) {
   return decodeWith(body, "RemoteAccess", REMOTEACCESS_FIELDS);
@@ -8123,7 +8156,8 @@ var NetworkRemote = class extends Namespace {
     ];
     return this.change(op("shields.network.remote_settings"), Object.fromEntries(fields2.filter(([, value]) => value !== void 0)));
   }
-  /** End a live remote session (its `RemoteSession.id`): at once, the system protection helper ends it. */
+  /** End a live remote session (its `RemoteSession.id`): at once, the system protection helper ends it. Refused on Linux,
+   * where it ends none yet: `block` its address instead. */
   endSession(sessionId) {
     return this.change(op("shields.network.end_session"), { session_id: sessionId });
   }
@@ -8313,7 +8347,7 @@ function verify(key, nonce, port, instanceId, proof) {
 
 // ../../plugins/blackbox/sdk/typescript/dist/transport.js
 var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["127.0.0.1"]);
-var MAX_ANSWER_BYTES = 4 * 1024 * 1024;
+var MAX_ANSWER_BYTES2 = 4 * 1024 * 1024;
 var TOKEN_HEADER = "x-blackbox-token";
 var HEALTH_PATH = ROUTES.find((route) => route.operation === "health.get").path;
 var UNREACHABLE = /* @__PURE__ */ new Set(["ECONNREFUSED", "EHOSTUNREACH", "ENETUNREACH", "EADDRNOTAVAIL"]);
@@ -8406,7 +8440,7 @@ var Transport = class {
         response.on("aborted", lost);
         response.on("data", (chunk) => {
           size += chunk.length;
-          if (size > MAX_ANSWER_BYTES) {
+          if (size > MAX_ANSWER_BYTES2) {
             request.destroy();
             reject(this.engineError("the engine's answer is larger than the client reads"));
             return;
@@ -8896,6 +8930,38 @@ async function connect(options2 = {}) {
 
 // src/verdictClient.ts
 import { connect as openSocket } from "node:net";
+
+// src/localVerdict.ts
+init_runner_lookup();
+var VERDICT_FILE = "verdict_here.py";
+var AGENT = "openclaw";
+var READY = "ready";
+async function localVerdict(home, toolName, args, timeoutMs) {
+  if (!home) return null;
+  let call;
+  try {
+    call = JSON.stringify({ tool_name: toolName, args });
+  } catch {
+    return UNREAD;
+  }
+  const said = await askRunner(home, VERDICT_FILE, [String((Date.now() + timeoutMs) / 1e3), AGENT], call, timeoutMs);
+  if (said === TIMED_OUT) return LATE;
+  if (said === null) return null;
+  const [first, second] = said.split("\n");
+  if (first !== READY) return null;
+  return second ? answered(second) : UNREAD;
+}
+function answered(line) {
+  try {
+    const answer = JSON.parse(line);
+    if (answer.broken) return null;
+    return readVerdict(answer.verdict) ?? UNREAD;
+  } catch {
+    return UNREAD;
+  }
+}
+
+// src/verdictClient.ts
 var VERDICT_TIMEOUT_MS = 6500;
 var VERDICT_SHARE_MS = 1500;
 var UNPROVEN_IN_TIME = "unproven-in-time";
@@ -9056,6 +9122,7 @@ function nobodyListens(port) {
 }
 var VerdictClient = class {
   baseUrl;
+  judgeHere;
   timeoutMs;
   legacy;
   prove;
@@ -9064,9 +9131,11 @@ var VerdictClient = class {
   linkPromise;
   /** Why the last call was not asked: the listener was not proven to be Blackbox's ("" when it was asked). */
   lastUnproven = "";
-  /** `link` (an SDK connection), `fetchImpl` (the older route's), `prove` (the listener's proof) and `timeoutMs` are
-   * seams for tests; an empty `baseUrl` means "never ask". */
+  /** `home` is Blackbox's data folder, where the runner that judges here is installed ("": none, so null as before).
+   * `link` (an SDK connection), `fetchImpl` (the older route's), `prove` (the listener's proof), `judgeHere` and
+   * `timeoutMs` are seams for tests; an empty `baseUrl` means "never ask". */
   constructor(baseUrl, seams = {}, timeoutMs = VERDICT_TIMEOUT_MS) {
+    this.judgeHere = seams.judgeHere ?? ((toolName, args, within) => localVerdict(seams.home ?? "", toolName, args, within));
     this.baseUrl = (baseUrl || "").replace(/\/+$/, "");
     this.timeoutMs = timeoutMs;
     this.legacy = new LegacyVerdictClient(this.baseUrl, seams.fetchImpl, timeoutMs);
@@ -9084,12 +9153,18 @@ var VerdictClient = class {
    * Blackbox's verdict for this call, with the module doc's policy unchanged (DEC-297): `LATE` when the engine was
    * there and did not answer in time; `UNREAD` when it did not judge this call while it judges others (or that can
    * not be told); `UNPROVEN_IN_TIME` when it could not be proven to be Blackbox in time; null only when it is not
-   * running, or answers every call with an error. The proof and the verdict share the one budget. Every call asks again.
+   * running, or answers every call with an error, AND the call could not be judged here either. The proof, the service's
+   * verdict and the one made here share the one budget. Every call asks again.
    */
   async ask(toolName, args) {
     if (!this.baseUrl) return null;
     const deadline = Date.now() + this.timeoutMs;
-    const proof = await this.proved();
+    return await this.askService(toolName, args, deadline) ?? this.judgeHere(toolName, args, this.left(deadline));
+  }
+  /** The running service's verdict; null when there is none to be had from it. */
+  async askService(toolName, args, deadline) {
+    const proof = await Promise.race([this.proved(), this.stopped()]);
+    if (proof === "stopped") return null;
     this.lastUnproven = proof === "proven" || proof === "unchecked" ? "" : proof;
     if (proof === "timed-out") return await nobodyListens(portOf(this.baseUrl)) ? null : UNPROVEN_IN_TIME;
     if (this.lastUnproven) return null;
@@ -9102,6 +9177,12 @@ var VerdictClient = class {
       if (error instanceof BlackboxError && NOT_READ.has(error.status)) return UNREAD;
       return this.afterFailure(deadline);
     }
+  }
+  /** "stopped" as soon as nothing listens; never settles otherwise. WHY beside the proof: a slow proof of a stopped
+   * service would spend the time the judgement made here needs. */
+  async stopped() {
+    return await nobodyListens(portOf(this.baseUrl)) ? "stopped" : new Promise(() => {
+    });
   }
   proved() {
     const within = this.timeoutMs - Math.min(VERDICT_SHARE_MS, this.timeoutMs / 2);
@@ -10411,7 +10492,7 @@ function buildRuntime(api) {
   return {
     cfg,
     client,
-    verdicts: new VerdictClient(cfg.dashboardUrl),
+    verdicts: new VerdictClient(cfg.dashboardUrl, { home: cfg.blackboxHome }),
     ruleset,
     log,
     dailyReports: { date: today(), count: 0 },
