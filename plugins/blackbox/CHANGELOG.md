@@ -454,6 +454,10 @@ confirmed with your system password instead.
 - **The pages say what some settings really do.** A protected single file can be read for a moment while it is being saved; a
   notice about new files in watched folders needs an add-on that scans them; the vulnerability database is looked up only for
   Hermes and OpenClaw; and on a Mac, agents reach only the local ports you list while their internet is limited.
+- **An OpenCode that has done nothing yet raises no alarm.** Blackbox hears from OpenCode at its first action, so one left open
+  was reported as "running without Blackbox". It is now reported only when Blackbox's plugin is missing, came after OpenCode
+  started, or is skipped (`--pure`, `OPENCODE_PURE`, another config folder). A plugin that is in place but fails to load
+  inside OpenCode raises no alarm.
 - **An install that names no version is flagged when some versions are listed.** When the threat graph lists only
   certain versions of a package, `npm install name`, `name@latest` or `pip install 'name>=0.9'` went through
   without a word. Blackbox now flags it, names the listed versions and advises naming an exact one. It does not

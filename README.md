@@ -2036,7 +2036,7 @@ Click a module to open its file list.
 | `protect/identity.py` | Which instance a hook event belongs to — the runner's sibling (standard |
 | `protect/judge_apart.py` | The runner's processes: an answer to a tool call that nothing in the call can keep back, and the judgement in a |
 | `protect/judge_here.py` | The hook runner's answer IN TIME: the dashboard first, then the installed plugin's own |
-| `protect/own_files.py` | Hooks that are files of Blackbox's own: Copilot CLI's hooks file, Cline's per-event scripts |
+| `protect/own_files.py` | Hooks that are files of Blackbox's own: Copilot CLI's hooks file, Cline's per-event scripts, OpenCode's plugin. Nothing |
 | `protect/platform/linux.py` | Who listens on a loopback TCP port, on Linux: the hook runner's check that the dashboard it asks |
 | `protect/platform/macos.py` | macOS: who holds a loopback socket, and when a process started — read from the kernel (libproc, sysctl) |
 | `protect/recorder.py` | The bookkeeping of hook events, done after the agent has its answer |

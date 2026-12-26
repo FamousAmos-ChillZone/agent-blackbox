@@ -572,7 +572,9 @@ Blackbox also watches itself:
   call made while Blackbox is still loading waits for it and is refused ("not checked yet, try
   again"), never passed.
 - **A session running without Blackbox** — any agent whose hooks are missing, switched off or
-  untrusted — is a HIGH finding on the Agents views.
+  untrusted — is a HIGH finding on the Agents views. **OpenCode has a limit here:** it reports to Blackbox only when it
+  acts. If Blackbox's plugin is in place but OpenCode fails to load it, no alarm is raised and its actions are not
+  checked. After installing, ask OpenCode to run one command: `blackbox status` then shows it as **connected**.
 - **A refusal is never lost.** While the dashboard is stopped, a sandboxed agent's refused actions
   wait in a small private folder (`~/.cache/blackbox/hook-spool`) and are recorded as soon as it
   runs again.
