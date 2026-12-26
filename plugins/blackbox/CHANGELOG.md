@@ -218,6 +218,10 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **Locking remote access works while the threat graph is still downloading.** On a new install, or after an
+  upgrade that brought the graph up to date, the system protection helper could wait minutes for its next
+  instructions: a remote lock, a blocked address or SSH lockdown was accepted by the page and not in force until
+  later. The helper now gets them at its next check, whatever the graph is doing.
 - **`blackbox attach --no-auto` asks you first.** It stopped protecting the agents you add later at once. It now
   waits for your confirmation, as the same switch in the dashboard does, and both are written on the protection log.
 - **macOS: a connection to an address the Threat Firewall blocks fails at once.** It was blocked, but the program waited
