@@ -46,6 +46,7 @@ The version-2 file imports nothing from `@opencode/plugin` (`Plugin.define` only
 
 - OpenCode 2 itself was not run: it is not npm's `latest` yet.
 - `opencode --pure` "runs without external plugins" — Blackbox's included. Such a run shows as unprotected.
+- Blackbox's plugin is asked at each tool call, not when OpenCode starts: an OpenCode that has done nothing yet raises no alarm while the plugin is in place and older than the run.
 - No prompt or session events are wired (version 2 has `ctx.session.hook("prompt")`; not used yet).
 
 ## Sub-agents (2026-11-22, KI-555)

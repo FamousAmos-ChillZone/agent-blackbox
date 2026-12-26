@@ -984,7 +984,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,144 Python files, 171,440 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,144 Python files, 171,471 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -992,7 +992,7 @@ plugins/blackbox/
 | `kernel/` | 154 | 20,620 | `█████████████` |
 | `detection/` | 90 | 15,631 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 67 | 13,296 | `█████████` |
+| `agent_hooks/` | 67 | 13,327 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,822 | `██████` |
 | `ruleset/` | 49 | 9,239 | `██████` |
@@ -1980,7 +1980,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 67 files · 13,296 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 67 files · 13,327 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2035,7 +2035,7 @@ Click a module to open its file list.
 | `protect/identity.py` | Which instance a hook event belongs to — the runner's sibling (standard |
 | `protect/judge_apart.py` | The runner's processes: an answer to a tool call that nothing in the call can keep back, and the judgement in a |
 | `protect/judge_here.py` | The hook runner's answer IN TIME: the dashboard first, then the installed plugin's own |
-| `protect/own_files.py` | Hooks that are files of Blackbox's own: Copilot CLI's hooks file, Cline's per-event scripts |
+| `protect/own_files.py` | Hooks that are files of Blackbox's own: Copilot CLI's hooks file, Cline's per-event scripts, OpenCode's plugin. Nothing |
 | `protect/platform/linux.py` | Who listens on a loopback TCP port, on Linux: the hook runner's check that the dashboard it asks |
 | `protect/platform/macos.py` | macOS: who holds a loopback socket, and when a process started — read from the kernel (libproc, sysctl) |
 | `protect/recorder.py` | The bookkeeping of hook events, done after the agent has its answer |

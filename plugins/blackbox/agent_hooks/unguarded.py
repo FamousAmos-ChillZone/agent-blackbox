@@ -13,18 +13,27 @@ event from, past the grace period, or one whose command line or project switched
 Each process is reported once — by its pid and start time, also across a dashboard restart (the
 finding's call id is looked for among the newest findings).
 
+An agent whose hooks report its actions only (OpenCode) is silent until it acts: :func:`awaits_first_action`
+tells such a run from an unseen one, and the live view leaves it out (BB-358).
+
 Usage::
 
-    report(tree["unprotected"])   # -> how many findings were recorded
+    awaits_first_action(proc, home)   # an idle OpenCode that loaded Blackbox's plugin: not an unseen run
+    report(tree["unprotected"])       # -> how many findings were recorded
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import threading
+from pathlib import Path
 from typing import Any, Iterable, Mapping
 
-from ..kernel.agent_hosts import product_name
+from ..kernel.agent_hosts import BY_ID, product_name
+from .instances.model import Running
+from .observe import platform
+from .protect import own_files
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +44,26 @@ MATCHED = "agent-unguarded"
 RECENT_SCANNED = 500
 _lock = threading.Lock()
 _reported: set[str] = set()
+
+
+#: A variable that moves the config folder OpenCode loads its plugins from, and where that is by default (under home).
+CONFIG_HOME, DEFAULT_CONFIG_HOME = "XDG_CONFIG_HOME", ".config"
+
+
+def awaits_first_action(proc: Running, home: Path) -> bool:
+    """True for a run of an agent whose plugin is asked at each action and never at the start (OpenCode), while Blackbox's
+    plugin files are all in place, are older than the process (it loads them once, as it starts) and are where it looks.
+    False whenever one of these is not proven: the run is then unseen like any other."""
+    host = BY_ID.get(proc.agent)
+    if host is None or host.style != "plugin" or "session_start" in host.events.values() or proc.hooks_skipped:
+        return False
+    if Path(platform.process_variable(proc.pid, CONFIG_HOME) or home / DEFAULT_CONFIG_HOME) != home / DEFAULT_CONFIG_HOME:
+        return False
+    placed = own_files.installed_commands(host, home)
+    try:
+        return len(placed) == 1 + len(host.companions) and all(os.stat(path).st_mtime <= proc.started for path in placed)
+    except OSError:   # a file that went meanwhile
+        return False
 
 
 def _call_id(row: Mapping[str, Any]) -> str:
@@ -95,4 +124,4 @@ def report(rows: Iterable[Mapping[str, Any]]) -> int:
         return 0
 
 
-__all__ = ["MATCHED", "UNGUARDED_ID", "report"]
+__all__ = ["MATCHED", "UNGUARDED_ID", "awaits_first_action", "report"]
