@@ -146,6 +146,12 @@ record and its release check, the judgements) and `src/daemon/access.rs` (the cy
   the helper reports no other (LES-226: one unknown kind refuses the whole part). A plugin that
   names none is sent only the first eight (`FIRST_EVENT_KINDS` in `src/daemon/access.rs`). An event
   held back is logged (`a <kind> event was not reported`) and counted per kind; nothing else changes.
+- **Short logins.** On Linux every login sshd logs as accepted is judged too (the journal, root's
+  sshd only), so one that is over between two looks is still told, once, with when it came in
+  (BB-230). It is told only: never ended, never a freeze trigger. How far the log was read is saved
+  with each delivered report, so a restart loses none and repeats none. When the log can not be read
+  (the journal not kept, sshd's `LogLevel` below INFO, an open session it does not show) the helper
+  says so: `ssh_log_unreadable`, once per reason, after a second look.
 - **Sessions.** Live unapproved sessions are flagged once; at `strict`, `maximum` and while frozen
   they are ENDED (a freeze also ends every session it can not prove approved). The plugin refuses
   to raise the level while the asking person's OWN SSH session is unapproved, naming its key.
