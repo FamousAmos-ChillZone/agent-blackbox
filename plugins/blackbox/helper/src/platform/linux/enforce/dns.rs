@@ -55,7 +55,7 @@ pub const RESOLV_LINK: &str = "resolv.conf-link";
 /// when it is still empty — never a folder that was there before (KI-677).
 pub const MADE_FOLDER: &str = "made-folder";
 const SMALL: u64 = 64 * 1024;
-const STUBS: [&str; 2] = ["127.0.0.53", "127.0.0.54"];
+pub(super) const STUBS: [&str; 2] = ["127.0.0.53", "127.0.0.54"];
 
 /// How this machine resolves (see the module doc).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +88,8 @@ pub struct DnsView {
     pub resolv_link: Option<String>,
     pub resolved_running: bool,
     pub links: Vec<Link>,
+    /// The servers systemd-resolved asks whatever the link (`resolvectl dns`'s `Global:` line).
+    pub global: Vec<String>,
     pub resolved_drop_in: bool,
     pub nm_drop_in: bool,
     /// Whether the folders the drop-ins go in exist (resolved's, NetworkManager's).
@@ -127,6 +129,11 @@ pub fn parse_links(text: &str) -> BTreeMap<String, Vec<String>> {
         let name = head.split_once('(')?.1.trim_end_matches(')').trim().to_string();
         Some((name, values.split_whitespace().map(str::to_string).collect()))
     }).collect()
+}
+
+/// The words of the `Global:` line of `resolvectl dns`.
+pub fn parse_global(text: &str) -> Vec<String> {
+    text.lines().filter_map(|line| line.trim().strip_prefix("Global:")).flat_map(str::split_whitespace).map(str::to_string).collect()
 }
 
 /// How the machine of *view* resolves.
@@ -280,7 +287,7 @@ fn text(path: &str) -> String {
     crate::safe_read::read_regular(Path::new(path), SMALL).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default()
 }
 
-fn output(words: &[&str]) -> Option<String> {
+pub(super) fn output(words: &[&str]) -> Option<String> {
     let out = crate::command::output(Command::new(words[0]).args(&words[1..]), crate::command::TIMEOUT).ok()?;
     out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
 }
@@ -293,17 +300,20 @@ pub fn read_view() -> DnsView {
     let resolved_running = Path::new(RESOLVED_UPSTREAMS).exists() || Path::new(RESOLVED_DIR).join("io.systemd.Resolve").exists();
     let mut links = vec![];
     let mut links_unread = false;
+    let mut global = vec![];
     if resolved_running {
         let (asked_servers, asked_routes) = (output(&[RESOLVECTL, "dns"]), output(&[RESOLVECTL, "default-route"]));
         links_unread = asked_servers.is_none() || asked_routes.is_none();
-        let servers = parse_links(&asked_servers.unwrap_or_default());
+        let asked_servers = asked_servers.unwrap_or_default();
+        global = parse_global(&asked_servers);
+        let servers = parse_links(&asked_servers);
         let routes = parse_links(&asked_routes.unwrap_or_default());
         for (name, found) in servers {
             let default_route = routes.get(&name).and_then(|v| v.first().cloned()).unwrap_or_default();
             links.push(Link { name, servers: found, default_route });
         }
     }
-    DnsView { resolv, resolv_link, resolved_running, links, links_unread,
+    DnsView { resolv, resolv_link, resolved_running, links, links_unread, global,
               resolved_drop_in: Path::new(RESOLVED_DROP_IN).exists(), nm_drop_in: Path::new(NM_DROP_IN).exists(),
               resolved_folder: folder_of(RESOLVED_DROP_IN).is_some_and(|folder| Path::new(&folder).is_dir()),
               nm_folder: folder_of(NM_DROP_IN).is_some_and(|folder| Path::new(&folder).is_dir()) }
@@ -384,11 +394,30 @@ mod tests {
     /// is "could not tell" — it read as in effect (no link with a server was seen, because none was read).
     #[test]
     fn links_that_could_not_be_read_are_not_dns_shield_in_effect() {
-        let asked = DnsView { resolved_drop_in: true, ..resolved_view() };
+        let asked = DnsView { resolved_drop_in: true, global: vec![RESOLVER.into()], ..resolved_view() };
         assert_eq!(mode(&asked), Mode::Resolved);
         assert_eq!(in_effect(&DnsView { links_unread: true, links: vec![], ..asked.clone() }), None);
         assert_eq!(in_effect(&DnsView { links: vec![], ..asked.clone() }), Some(true));
         assert_eq!(in_effect(&DnsView { resolved_drop_in: false, links_unread: true, ..asked }), Some(false), "no drop-in: off, whatever was read");
+    }
+
+    /// Private security finding, 2026-12-26: a server the person set in resolved's own settings stayed first in its
+    /// list, every name went past Blackbox's resolver, and DNS Shield read as in effect.
+    #[test]
+    fn a_server_beside_blackboxs_in_resolveds_list_is_not_dns_shield_in_effect() {
+        let with = |servers: &str| DnsView { resolved_drop_in: true, links: vec![], global: parse_global(&format!("Global: {servers}\nLink 2 (eth0): 192.168.64.1\n")), ..resolved_view() };
+        assert_eq!(in_effect(&with("9.9.9.9 127.0.0.1")), Some(false));
+        assert_eq!(in_effect(&with("127.0.0.1 9.9.9.9")), Some(false), "asked as soon as Blackbox's is slow once");
+        assert_eq!(in_effect(&with("")), Some(false), "Blackbox's not in the list");
+        assert_eq!(in_effect(&with("127.0.0.1")), Some(true));
+    }
+
+    /// The same finding: resolved adds each file's servers to the list, unless a file empties it first.
+    #[test]
+    fn the_resolved_drop_in_empties_the_server_list_before_it_names_blackboxs() {
+        let servers: Vec<&str> = RESOLVED_TEXT.lines().filter(|line| line.starts_with("DNS=")).collect();
+        assert_eq!(servers, ["DNS=", "DNS=127.0.0.1"]);
+        assert!(!RESOLVED_TEXT.lines().any(|line| line == "Domains="), "the person's search domains stay");
     }
 
     fn resolved_view() -> DnsView {
@@ -472,7 +501,7 @@ mod tests {
     #[test]
     fn drift_links_and_dhcp_parse() {
         assert!(drifted(&resolved_view()), "no drop-in yet");
-        let pointed = DnsView { resolved_drop_in: true, links: vec![], ..resolved_view() };
+        let pointed = DnsView { resolved_drop_in: true, links: vec![], global: vec![RESOLVER.into()], ..resolved_view() };
         assert!(!drifted(&pointed));
         assert!(!drifted(&DnsView { resolv: PLAIN_TEXT.into(), ..Default::default() }));
         let links = parse_links("Global: 1.1.1.1\nLink 2 (enp0s1): 192.168.64.1 fe80::1%enp0s1\nLink 3 (wg0):\n");

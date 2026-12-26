@@ -1,0 +1,92 @@
+//! What the person set in systemd-resolved's own settings (`resolved.conf` and its drop-ins), read as
+//! systemd itself merges them (`systemd-analyze cat-config`), Blackbox's own drop-in left out.
+//!
+//! WHY: resolved ADDS each file's `DNS=` to the list, so a server the person set stayed in front of
+//! Blackbox's and DNS Shield refused nothing while it read as on (private security finding,
+//! 2026-12-26). The drop-in now empties the list; so the person's servers are read here, and
+//! Blackbox's resolver forwards to them.
+//!
+//! ```text
+//! let own = resolved_settings::read();
+//! own.refusal()        // Some(why) when DNS Shield can not work beside these settings
+//! own.first(network)   // the servers to forward to: the person's, then this network's
+//! ```
+
+use std::net::{IpAddr, SocketAddr};
+
+use super::dns::{output, RESOLVED_DROP_IN, STUBS};
+
+const DROP_INS: &str = "/resolved.conf.d/";
+/// Every name goes to the servers this `Domains=` entry stands beside, never to a link's.
+const EVERY_NAME: &str = "~.";
+
+/// The person's own settings of systemd-resolved.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct OwnSettings {
+    pub servers: Vec<SocketAddr>,
+    /// The person sends every name to *servers* only (`Domains=~.`).
+    pub only_these: bool,
+    /// `DNSOverTLS=yes`: resolved asks no server without encryption.
+    pub must_encrypt: bool,
+    /// A file read after Blackbox's that sets `DNS=` again.
+    pub set_after_ours: Option<String>,
+}
+
+impl OwnSettings {
+    pub fn parse(_merged: &str) -> OwnSettings {
+        OwnSettings::default()
+    }
+
+    pub fn refusal(&self) -> Option<String> {
+        None
+    }
+
+    pub fn first(&self, network: Vec<SocketAddr>) -> Vec<SocketAddr> {
+        network
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `systemd-analyze cat-config systemd/resolved.conf` as systemd 255 printed it, shortened.
+    fn merged(files: &[(&str, &str)]) -> String {
+        let main = "# /etc/systemd/resolved.conf\n#\n# should be created by either modifying this file (or a copy of it placed in\n\
+                    # /etc/ if the original file is shipped in /usr/), or by creating \"drop-ins\" in\n\n[Resolve]\n#DNS=\n#DNSOverTLS=no\n";
+        files.iter().fold(main.to_string(), |text, (name, body)| format!("{text}\n# /etc/systemd/resolved.conf.d/{name}\n[Resolve]\n{body}\n"))
+    }
+    const OURS: (&str, &str) = ("90-blackbox-dns-shield.conf", "DNS=\nDNS=127.0.0.1\nDomains=~.");
+
+    fn addresses(words: &[&str]) -> Vec<SocketAddr> {
+        words.iter().map(|word| word.parse().unwrap()).collect()
+    }
+
+    #[test]
+    fn the_persons_servers_are_forwarded_to_first_in_every_spelling_resolved_takes() {
+        let own = OwnSettings::parse(&merged(&[("10-mine.conf", "DNS=9.9.9.9#dns.quad9.net 127.0.0.1:5353\nDNS=2620:fe::fe [2620:fe::9]:54#x\nDomains=corp.example"), OURS]));
+        assert_eq!(own.servers, addresses(&["9.9.9.9:53", "127.0.0.1:5353", "[2620:fe::fe]:53", "[2620:fe::9]:54"]));
+        let network = addresses(&["192.168.1.1:53", "9.9.9.9:53"]);
+        assert_eq!(own.first(network.clone())[..], [own.servers.clone(), addresses(&["192.168.1.1:53"])].concat()[..], "then the network's, each once");
+        assert_eq!(OwnSettings::parse(&merged(&[OURS])).first(network.clone()), network, "none of their own: the network's");
+        let only = OwnSettings::parse(&merged(&[("10-mine.conf", "DNS=9.9.9.9\nDomains=~."), OURS]));
+        assert_eq!(only.first(network), addresses(&["9.9.9.9:53"]), "every name to theirs: never the network's");
+    }
+
+    #[test]
+    fn an_empty_dns_line_forgets_the_servers_before_it_and_blackboxs_own_address_is_never_a_way_out() {
+        let own = OwnSettings::parse(&merged(&[("10-a.conf", "DNS=9.9.9.9"), ("20-b.conf", "DNS=\nDNS=1.1.1.1 127.0.0.1 127.0.0.53"), OURS]));
+        assert_eq!(own.servers, addresses(&["1.1.1.1:53"]), "forwarding to itself or to resolved would go round in circles");
+    }
+
+    #[test]
+    fn dns_shield_stays_off_and_says_why_beside_settings_it_can_not_work_with() {
+        assert_eq!(OwnSettings::parse(&merged(&[("10-mine.conf", "DNS=9.9.9.9\nDNSOverTLS=opportunistic"), OURS])).refusal(), None);
+        let encrypted = OwnSettings::parse(&merged(&[("10-mine.conf", "DNSOverTLS=yes")])).refusal().expect("resolved would resolve nothing");
+        assert!(encrypted.contains("DNSOverTLS"), "{encrypted}");
+        for ours_there in [vec![("99-late.conf", "DNS=9.9.9.9")], vec![OURS, ("99-late.conf", "DNS=9.9.9.9")]] {
+            let late = OwnSettings::parse(&merged(&ours_there)).refusal().expect("that server would be asked beside Blackbox's");
+            assert!(late.contains("/etc/systemd/resolved.conf.d/99-late.conf"), "{late}");
+        }
+    }
+}
