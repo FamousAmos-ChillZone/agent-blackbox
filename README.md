@@ -400,6 +400,8 @@ medium, alert-only risk.
 **Packages** are checked by the names an install command writes, and by the lockfiles and manifests
 an install reads (npm, pnpm, yarn, bun, pip requirements, uv, poetry, Pipfile, pyproject, Cargo,
 Gemfile), down the whole dependency tree; a block names the package, version, file and chain.
+An install that names no version (`npm install name`) of a package with only certain versions listed is
+flagged, not stopped, in Block mode too: name an exact version to have it checked before it is installed.
 Prompt injection is checked on prompts and on tool output. Detail and limits:
 [plugin README → What it catches](plugins/blackbox/README.md#what-it-catches).
 
@@ -982,16 +984,16 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,139 Python files, 170,537 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,139 Python files, 170,507 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 217 | 30,929 | `████████████████████` |
-| `kernel/` | 152 | 20,468 | `█████████████` |
-| `detection/` | 90 | 15,549 | `██████████` |
+| `kernel/` | 152 | 20,466 | `█████████████` |
+| `detection/` | 90 | 15,529 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 64 | 12,955 | `████████` |
-| `community/` | 73 | 11,031 | `███████` |
+| `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,820 | `██████` |
 | `ruleset/` | 49 | 9,239 | `██████` |
 | `dashboard/` | 70 | 8,669 | `██████` |
@@ -999,7 +1001,7 @@ plugins/blackbox/
 | `sync/` | 43 | 7,541 | `█████` |
 | `setup/` | 23 | 3,229 | `██` |
 | `attach/` | 17 | 2,996 | `██` |
-| `guard/` | 20 | 2,819 | `██` |
+| `guard/` | 20 | 2,810 | `██` |
 | `audit/` | 15 | 2,465 | `██` |
 | `approvals/` | 15 | 2,000 | `█` |
 | `notify/` | 12 | 1,847 | `█` |
@@ -1019,7 +1021,7 @@ plugins/blackbox/
 Click a module to open its file list.
 
 <details>
-<summary><b><code>guard/</code></b> · 20 files · 2,819 lines · The hooks. Every tool call and model request passes here first.</summary>
+<summary><b><code>guard/</code></b> · 20 files · 2,810 lines · The hooks. Every tool call and model request passes here first.</summary>
 
 | File | What it does |
 |---|---|
@@ -1047,7 +1049,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 90 files · 15,549 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 90 files · 15,529 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1427,7 +1429,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>community/</code></b> · 73 files · 11,031 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
+<summary><b><code>community/</code></b> · 73 files · 11,032 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
 
 | File | What it does |
 |---|---|
@@ -1816,7 +1818,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 152 files · 20,468 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 152 files · 20,466 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|

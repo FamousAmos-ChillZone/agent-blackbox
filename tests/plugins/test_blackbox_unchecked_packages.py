@@ -99,7 +99,7 @@ def test_the_install_broker_says_not_checked_and_installs_it_in_audit_mode():
 
     assert broker("") == ""   # Audit mode: flagged by the hook, installed
     refused = broker("block")
-    assert "could not tell" in refused and "threat rule lists" not in refused
+    assert "could not check" in refused and "threat rule lists" not in refused
 
 
 def test_an_allow_once_covers_exactly_the_command_the_person_saw(machine, monkeypatch):

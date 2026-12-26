@@ -18,14 +18,12 @@ from __future__ import annotations
 from typing import Any, Mapping, Sequence
 
 from .. import threat_ids   # its own package, still loading here: read at call time only
-from ..constants import KIND_VULNERABILITY, UNCHECKED_PACKAGE
+from ..constants import KIND_VULNERABILITY
 
 #: The kinds that never block while their permission has its default (``guard.hooks._would_block``).
 FLAGGING_KINDS = frozenset({KIND_VULNERABILITY, "flag-only", "historical"})
-#: ``Finding.matched``/``source``: an install that names no version of a package with listed versions (BB-315).
+#: ``Finding.matched``/``source``: an install that names no version of a package with listed versions (BB-315); it only flags.
 VERSION_UNKNOWN = "package-version-unknown"
-#: The two findings Block mode holds an install for, for the person's one yes (their ``unchecked-packages`` permission).
-HELD_PACKAGES = (UNCHECKED_PACKAGE, VERSION_UNKNOWN)
 _SEVERITY_ORDER = {"critical": 0, "high": 1, "medium": 2, "low": 3}
 
 
@@ -109,5 +107,5 @@ def judged(rules: Mapping[str, Mapping[str, Any]], packages: Sequence[tuple[str,
     return list(out.values())
 
 
-__all__ = ["FLAGGING_KINDS", "HELD_PACKAGES", "VERSION_UNKNOWN", "affects", "asked", "candidates", "covering", "is_verified", "judged",
+__all__ = ["FLAGGING_KINDS", "VERSION_UNKNOWN", "affects", "asked", "candidates", "covering", "is_verified", "judged",
            "possible", "precedence", "version_unknown"]

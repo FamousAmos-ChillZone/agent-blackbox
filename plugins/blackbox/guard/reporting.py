@@ -17,7 +17,7 @@ import threading
 from typing import Any, Iterator, Optional
 from .. import audit, desktop, detection, shields, watch
 from .. import community
-from ..kernel import constants, identity, threat_ids
+from ..kernel import constants, identity
 from ..kernel.config import BlackboxConfig
 from ..kernel.dkg_client import DkgClient
 from . import host_process, report_queue
@@ -45,7 +45,6 @@ def _flag_worthy(cfg: BlackboxConfig, findings: list[detection.Finding],
         if f.source == "custom":
             out.append(f)
             continue
-        f.possible = _flag_worthy(cfg, f.possible, active)   # what the person switched off holds nothing (BB-315)
         if not cfg.category_allows(f.category, f.severity):
             continue
         if f.source == "heuristic" and not cfg.meets_report_threshold(f.severity):
@@ -174,8 +173,7 @@ _LOCAL_RULE_NAMES = {"user-protected": "your protected-path rule", detection.PER
                      detection.PARTLY_UNREAD_CALL: "Blackbox, which could not read it in full",
                      "secret": "Blackbox's built-in secret protection",
                      "heuristic": "Blackbox's built-in checks", "llm": "Blackbox's AI review",
-                     constants.UNCHECKED_PACKAGE: "Blackbox's rule for packages it could not check",
-                     threat_ids.package_rules.VERSION_UNKNOWN: "Blackbox's rule for packages with known-bad versions"}
+                     constants.UNCHECKED_PACKAGE: "Blackbox's rule for packages it could not check"}
 _SELF_PROTECTION = "Blackbox's self-protection"
 
 

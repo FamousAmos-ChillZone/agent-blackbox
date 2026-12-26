@@ -54,62 +54,45 @@ def dependency_answer(ruleset: Any, candidates: list[Any]) -> tuple[dict[str, di
     return mark_answered_by(answer), ("" if getattr(answer, "known", True) else str(getattr(answer, "reason", "") or "no answer"))
 
 
-def _spelled(dep: dict[str, str]) -> str:
-    return f"{dep['ecosystem']}:{dep['name']}" + (f"@{dep['version']}" if dep.get("version") else "")
-
-
-def _short(shown: str) -> str:
-    return shown if len(shown) <= 300 else shown[:297] + "…"
-
-
-def _binding(command: str) -> str:
-    """The digest a person's one yes is bound to (:func:`_unchecked`)."""
-    return hashlib.sha256(install_binding(command).encode("utf-8", "replace")).hexdigest()[:16]   # BB-164
-
-
 #: How many listed versions of one package a finding names.
 VERSIONS_SHOWN = 5
 
 
-def _version_unknown(tool_name: str, installs: list[dict[str, str]], rules: dict[str, dict[str, Any]], command: str) -> list[Finding]:
-    """The one finding for the *installs* whose version can not be told and could be a listed one (BB-315), or none. It
-    carries what each of those versions would be found as (``Finding.possible``), for the guard to decide on; bound to
-    its command as :func:`_unchecked` is."""
-    possible, shown = [], []
+def _version_unknown(tool_name: str, installs: list[dict[str, str]], rules: dict[str, dict[str, Any]]) -> list[Finding]:
+    """The one MEDIUM finding for the *installs* whose version can not be told and could be a listed one (BB-315), or
+    none. It only flags, in every mode: well-known packages have a bad version in their past, and no check sees which
+    version a package manager fetches. An exact version is judged by its own rule."""
+    shown = []
     for dep in installs:
-        keys = threat_ids.package_rules.possible(rules, dep["ecosystem"].lower(), dep["name"], dep.get("version") or "")
-        if keys:
-            listed = [key.rsplit("@", 1)[1] for key in keys]
+        listed = [key.rsplit("@", 1)[1] for key in threat_ids.package_rules.possible(
+            rules, dep["ecosystem"].lower(), dep["name"], dep.get("version") or "")]
+        if listed:
             more = f" and {len(listed) - VERSIONS_SHOWN} more" if len(listed) > VERSIONS_SHOWN else ""
-            shown.append(f"{_spelled(dep)} (listed: {', '.join(listed[:VERSIONS_SHOWN])}{more})")
-            possible += [_dependency_finding(tool_name, dep, key, rules[key]) for key in keys]
-    if not possible:
-        return []
-    gravest = min((found.severity for found in possible), key=lambda severity: _GRAVEST_FIRST.get(severity, len(_GRAVEST_FIRST)))
-    return [Finding(identifier=f"blackbox:{threat_ids.package_rules.VERSION_UNKNOWN}", category="dependency", severity=gravest,
+            asked = f"@{dep['version']}" if dep.get("version") else ""
+            shown.append(f"{dep['ecosystem']}:{dep['name']}{asked} (listed: {', '.join(listed[:VERSIONS_SHOWN])}{more})")
+    evidence, unknown = ", ".join(shown), threat_ids.package_rules.VERSION_UNKNOWN
+    return [Finding(identifier=f"blackbox:{unknown}", category="dependency", severity="medium",
                     title="This package has known-bad versions, and Blackbox can not tell which version would be installed",
-                    tool_name=tool_name or "", matched=threat_ids.package_rules.VERSION_UNKNOWN, evidence=_short(", ".join(shown)), confirmed=False,
-                    source=threat_ids.package_rules.VERSION_UNKNOWN, fields={"call": _binding(command), "packages": len(shown)},
-                    advice="Name an exact version that is not listed.", possible=possible)]
+                    tool_name=tool_name or "", matched=unknown, source=unknown, confirmed=False,
+                    evidence=evidence if len(evidence) <= 300 else evidence[:297] + "…", fields={"packages": len(shown)},
+                    advice="Name an exact version that is not listed.")] if shown else []
 
 
-_GRAVEST_FIRST = {"critical": 0, "high": 1, "medium": 2, "low": 3}
-
-
-def _unchecked(tool_name: str, installs: list[dict[str, str]], reason: str, command: str = "") -> list[Finding]:
-    """The one MEDIUM finding (none without *installs*) for installs the verified graph could not answer for (FIX-0619): flagged in
+def _unchecked(tool_name: str, installs: list[dict[str, str]], reason: str, command: str = "") -> Finding:
+    """The MEDIUM finding for installs the verified graph could not answer for (FIX-0619): flagged in
     every mode, never shared; in Block mode the guard holds the call for the person's OK. ``fields
     ["call"]`` is a digest of the install's binding (``command_line.dependency_installs.install_binding``: the
     whole command less output-only parts), so the person's allow-once covers exactly this install — every package
     and every flag (a registry, an index), anything that could change it — never a wider one (pentest 2026-12-03),
     and the agent's retry spelled with an exit-status echo still matches (BB-164); the command itself is never kept."""
-    shown = ", ".join(map(_spelled, installs))
-    return [Finding(identifier=f"blackbox:{constants.UNCHECKED_PACKAGE}", category="dependency", severity="medium",
+    shown = ", ".join(f"{dep['ecosystem']}:{dep['name']}" + (f"@{dep['version']}" if dep.get("version") else "") for dep in installs)
+    call = hashlib.sha256(install_binding(command).encode("utf-8", "replace")).hexdigest()[:16]   # BB-164
+    return Finding(identifier=f"blackbox:{constants.UNCHECKED_PACKAGE}", category="dependency", severity="medium",
                    title=f"Package not checked against the verified threat graph: {reason}", tool_name=tool_name or "",
-                   matched=constants.UNCHECKED_PACKAGE, evidence=_short(shown), confirmed=False,
-                   source=constants.UNCHECKED_PACKAGE, fields={"call": _binding(command), "packages": len(installs)},
+                   matched=constants.UNCHECKED_PACKAGE, evidence=shown if len(shown) <= 300 else shown[:297] + "…", confirmed=False,
+                   source=constants.UNCHECKED_PACKAGE, fields={"call": call, "packages": len(installs)},
                    advice="Blackbox could not tell whether this package is listed as malicious. Allow it once from Blackbox "
-                          "if you trust it, or run the install again once the check is back.")] if installs else []
+                          "if you trust it, or run the install again once the check is back.")
 
 
 def dependency_rules(ruleset: Any, candidates: list[Any]) -> dict[str, dict[str, Any]]:
@@ -194,7 +177,7 @@ def detect_dependency(tool_name: str, args: Any, ruleset: Any) -> list[Finding]:
     """Parse install commands, then look each package up in the ruleset.
 
     A pinned install (``name@version`` / ``name==version``) is matched by that version's rule and the whole
-    package's. One whose version can not be told is matched by the whole package's, and else says so when any
+    package's. One whose version can not be told is matched by the whole package's, and flagged when any
     version of it is listed (:func:`_version_unknown`).
     """
     command = shell_shapes.command_from_args(tool_name, args, any_tool=True)
@@ -210,7 +193,7 @@ def detect_dependency(tool_name: str, args: Any, ruleset: Any) -> list[Finding]:
         first.others = others
         out.append(first)
     # Every install, a listed one too: whether its rule blocks is the guard's to say, and only that lifts the hold.
-    return out + (_unchecked if could_not_tell else _version_unknown)(tool_name, installs, could_not_tell or rules, command)
+    return out + _version_unknown(tool_name, installs, rules) + ([_unchecked(tool_name, installs, could_not_tell, command)] if could_not_tell and installs else [])
 
 
 def detect_fileaccess(tool_name: str, args: Any, ruleset: Any) -> list[Finding]:

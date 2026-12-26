@@ -81,9 +81,6 @@ class Finding:
     #: The other rules that cover the same install, as findings of their own, the strongest first: the guard keeps the
     #: one that blocks under the person's settings (:func:`with_others`, :func:`one_each`). Never recorded or shared.
     others: list[Finding] = field(default_factory=list, repr=False)
-    #: Of an install of unknown version (``threat_ids.package_rules.VERSION_UNKNOWN``): the finding each listed version would be. The guard
-    #: holds the install only when one of them would block under the person's settings. Never recorded or shared.
-    possible: list[Finding] = field(default_factory=list, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         return {

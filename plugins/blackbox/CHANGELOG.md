@@ -392,12 +392,11 @@ confirmed with your system password instead.
   version it could install, and a lockfile is no longer refused for a version such a rule does not list.
   Your settings count: with vulnerable packages on Block, or one rule switched off, any other rule that blocks
   still refuses the install, also when a lockfile holds more than ten listed packages.
-- **An install that names no version is checked against every listed version.** When the threat graph lists only
+- **An install that names no version is flagged when some versions are listed.** When the threat graph lists only
   certain versions of a package, `npm install name`, `name@latest` or `pip install 'name>=0.9'` went through
-  without a word, though the newest release may be a listed one. Blackbox now says so, and in Block mode it holds
-  the install and asks you once (Hermes: refuses it) when one of the listed versions would itself be refused under
-  your settings. Naming an exact version that is not listed goes through as before. The "Packages Blackbox could not
-  check" permission decides it.
+  without a word. Blackbox now flags it, names the listed versions and advises naming an exact one. It does not
+  stop it, in Block mode either: many well-known packages have a bad version in their past, and Blackbox can not
+  see which version would be installed. An exact version that is listed is refused as before.
 - **"Not checked" stays "not checked".** When the threat graph can not answer, a rule that only flags no longer
   lets the install through in Block mode. An install from a lockfile (`npm ci`) now says that its packages were
   not checked, and the next one asks the graph again.

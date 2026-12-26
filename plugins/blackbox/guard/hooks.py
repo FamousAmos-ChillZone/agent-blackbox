@@ -61,8 +61,8 @@ def _decision_detail(cfg: BlackboxConfig, findings: list[detection.Finding], blo
 
 def _split(cfg: BlackboxConfig, findings: list[detection.Finding],
            permissions: Optional[shields.HookPermissions] = None) -> tuple[list[detection.Finding], list[detection.Finding]]:
-    """``(blocking, overridden)`` for one call: :func:`_would_block` split by the operator's local overrides (R7b). Unless
-    a rule blocks, an install not checked is held (FIX-0619), and one that could bring a version that would block (BB-315)."""
+    """``(blocking, overridden)`` for one call: :func:`_would_block` split by the operator's local overrides (R7b),
+    ``overrides.json`` read once. An install not checked is held (FIX-0619) unless a rule blocks, never when one flags."""
     permissions = permissions or shields.hook_permissions(action_context.acting_agent(), action_context.working_folder())
     blocking, overridden = _would_block(cfg, findings, permissions), []
     if blocking:
@@ -71,8 +71,8 @@ def _split(cfg: BlackboxConfig, findings: list[detection.Finding],
         except Exception:  # health: allow BLE001 -- fail open to the published rule (a malformed overrides.json)
             logger.warning("blackbox: overrides.json could not be read; every published rule applies", exc_info=True)
     if cfg.block_enabled and not blocking:
-        blocking = _held_unchecked([f for f in findings if ALLOWED_BY_PERMISSION not in f.fields and (
-            f.matched != threat_ids.package_rules.VERSION_UNKNOWN or _split(cfg, f.possible, permissions)[0])], permissions, action_context.acting_agent(), action_context.working_folder())
+        blocking = _held_unchecked([finding for finding in findings if ALLOWED_BY_PERMISSION not in finding.fields],
+                                   permissions, action_context.acting_agent(), action_context.working_folder())
     return blocking, overridden
 
 

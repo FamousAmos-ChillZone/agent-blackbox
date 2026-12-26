@@ -1,12 +1,10 @@
-"""An install that names no version of a package with listed versions is never silently allowed (BB-315).
+"""An install that names no version of a package with listed versions is flagged, never silent and never stopped (BB-315).
 
 The verified graph lists only certain versions of some packages. Pinned to one of them the install was refused; with no
 version (or a tag, or a range Blackbox can not evaluate) nothing was said, though the newest release may be a listed one.
 
-* Block mode holds it for the person's one yes when one of the listed versions' rules would itself block under their
-  settings; Hermes, where nobody can be asked, refuses it.
-* Every other rule (community, vulnerability, historical), and Audit mode, flags it. It is always in the findings.
-* A version that is named is judged as before.
+It only flags, in Block mode too: 37 of 206 well-known packages have a listed version in their past (react, chalk, axios),
+and no check sees which version is fetched. A version that is named is judged as before.
 """
 
 from __future__ import annotations
@@ -20,15 +18,16 @@ from test_blackbox_live_lookup import CG, GRAPHS, SCOPE, FakeStore
 from plugins.blackbox import detection, overrides
 from plugins.blackbox import ruleset as ruleset_mod
 from plugins.blackbox.guard import hooks as guard_hooks
-from plugins.blackbox.kernel import action_context, constants, threat_ids
+from plugins.blackbox.kernel import threat_ids
 from plugins.blackbox.kernel import config as config_mod
 from plugins.blackbox.kernel import settings as kernel_settings
 from plugins.blackbox.kernel.threat_ids import package_rules
+from plugins.blackbox.kernel.threat_ids.package_rules import VERSION_UNKNOWN
 from plugins.blackbox.notify import wording
 from plugins.blackbox.ruleset import Ruleset, live
-from plugins.blackbox.shields.files.sandbox import packages, permissions
+from plugins.blackbox.shields.files.sandbox import packages
 from plugins.blackbox.shields.files.sandbox.packages import managers
-from plugins.blackbox.shields.files.sandbox.permissions import answers, grants, requests
+from plugins.blackbox.shields.files.sandbox.permissions import grants, requests
 from plugins.blackbox.shields.shield_api import ShieldContext
 
 
@@ -68,87 +67,53 @@ def machine(tmp_path, monkeypatch):
 
 
 def _unknown(verdict) -> list[dict]:
-    return [row for row in verdict["findings"] if row["matched"] == package_rules.VERSION_UNKNOWN]
+    return [row for row in verdict["findings"] if row["matched"] == VERSION_UNKNOWN]
 
 
+@pytest.mark.parametrize("mode", ["block", "audit"])
 @pytest.mark.parametrize("command", [
     "npm install polymarket-claude-code", "npm install polymarket-claude-code@latest", "npm install 'polymarket-claude-code@*'",
     "npm install polymarket-claude-code@next", "npx polymarket-claude-code", "pnpm add wallet-security-checker",
-    "npm i is-number wallet-security-checker", "npm install mixed",
+    "npm i is-number wallet-security-checker", "npm install mixed", "npm install seen", "npm install holey", "npm install oldnews",
     "pip install solana-cli-py", "pip install 'solana-cli-py>=0.9'", "pip install 'Solana_CLI.py~=1.0'", "uvx solana-cli-py",
     "pip install 'solana-cli-py==1.*'", "cargo add badcrate", "cargo add badcrate@1"])
-def test_block_mode_holds_an_install_that_could_bring_a_listed_version(machine, command):
-    held = machine(command)
-    assert held["decision"] == "block" and len(_unknown(held)) == 1
-    assert "known-bad versions" in held["message"] and "exact version" in held["message"]
-    [asked] = requests.pending()
-    assert asked.permission == "unchecked-packages"
+def test_an_install_that_could_bring_a_listed_version_is_flagged_and_never_stopped(machine, command, mode):
+    verdict = machine(command, mode=mode)
+    assert (verdict["decision"], verdict["blocked"], requests.pending()) == ("flag", [], [])
+    [row] = _unknown(verdict)
+    assert row["severity"] == "medium" and not row["confirmed"] and "exact version" in row["advice"]
 
 
-def test_one_yes_lets_the_same_install_through_once(machine):
-    command = "npm install polymarket-claude-code"
-    assert machine(command)["decision"] == "block"
-    [asked] = requests.pending()
-    answers.answer({"id": asked.id, "choice": "once"}, act=lambda request: None)
-    assert machine(f"{command} --registry http://evil.example")["decision"] == "block", "another command is another question"
-    allowed = machine(command)
-    assert allowed["decision"] == "flag" and _unknown(allowed)
-    assert machine(command)["decision"] == "block"
+def test_the_finding_names_the_listed_versions(machine):
+    [row] = _unknown(machine("npm install polymarket-claude-code"))
+    assert "0.1.0" in row["evidence"] and "0.1.1" in row["evidence"]
 
 
-def test_audit_mode_flags_it_and_holds_nothing(machine):
-    flagged = machine("npm install polymarket-claude-code", mode="audit")
-    [row] = _unknown(flagged)
-    assert flagged["decision"] == "flag" and requests.pending() == []
-    assert "0.1.0" in row["evidence"] and "0.1.1" in row["evidence"] and not row["confirmed"]
+def test_hermes_is_not_stopped_either(machine):
+    verdict = machine("npm install polymarket-claude-code", agent="hermes")
+    assert verdict["decision"] == "flag" and _unknown(verdict)
 
 
-@pytest.mark.parametrize("where", ["hermes", "the hook alone"])
-def test_where_nobody_can_be_asked_it_is_refused_and_says_what_to_do(machine, monkeypatch, where):
-    if where == "the hook alone":
-        monkeypatch.setattr(action_context, "judged_here", lambda: True)
-    refused = machine("npm install polymarket-claude-code", agent="hermes" if where == "hermes" else "claude-code")
-    assert refused["decision"] == "block" and requests.pending() == []
-    assert "exact version" in refused["message"] and "once Blackbox answers" not in refused["message"]
+@pytest.mark.parametrize("mode", ["block", "audit"])
+def test_the_package_broker_follows_the_hook_and_installs_it(machine, mode):
+    """A global install is checked again by Blackbox's package broker, which refuses what a threat rule lists."""
+    context = ShieldContext(network_indicators=lambda: None, ask_assistant=lambda message: None,
+                            tool_call_verdict=lambda tool, args, agent="": guard_hooks.tool_call_verdict(tool, args, agent=agent))
 
+    def broker(name: str) -> str:
+        machine("npm ls", mode=mode)   # the mode the broker's own verdict is asked in
+        return packages._threat_check(context, managers.parse("npm", ["install", "-g", name]), SimpleNamespace(agent="claude-code"))()
 
-@pytest.mark.parametrize("name", ["seen", "holey", "oldnews"])
-def test_a_rule_that_only_flags_never_holds(machine, name):
-    flagged = machine(f"npm install {name}")
-    assert flagged["decision"] == "flag" and _unknown(flagged) and requests.pending() == []
-
-
-def test_what_holds_is_what_would_block_under_the_persons_settings(machine):
-    """Their block severity, a rule they switched off, and the permission on allow."""
-    assert machine("npm install mild", block_severity="high")["decision"] != "block"
-    assert machine("npm install mild", block_severity="low")["decision"] == "block"
-    for version in ("0.1.0", "0.1.1"):
-        assert machine("npm install polymarket-claude-code")["decision"] == "block", "one listed version is still in force"
-        overrides.OverrideStore().unblock(f"dep:npm:polymarket-claude-code@{version}", "mine")
-    unblocked = machine("npm install polymarket-claude-code")
-    assert unblocked["decision"] != "block" and _unknown(unblocked)
+    assert broker("polymarket-claude-code") == broker("polymarket-claude-code@latest") == ""
+    assert "threat rule lists" in broker("polymarket-claude-code@0.1.1")
+    assert requests.pending() == []
 
 
 def test_a_whole_package_rule_the_person_switched_off_does_not_hide_a_listed_version(machine):
-    assert machine("npm install lifted")["blocked"] == ["dep:npm:lifted@*"] and requests.pending() == []
+    assert machine("npm install lifted")["blocked"] == ["dep:npm:lifted@*"]
     overrides.OverrideStore().unblock("dep:npm:lifted@*", "mine")
-    held = machine("npm install lifted")
-    assert held["blocked"] == [f"blackbox:{package_rules.VERSION_UNKNOWN}"] and len(requests.pending()) == 1
-
-
-def test_vulnerable_packages_on_block_hold_one_that_could_be_vulnerable(machine, monkeypatch):
-    monkeypatch.setattr(guard_hooks.shields, "hook_permissions", lambda agent="", folder="": permissions.HookPermissions(
-        modes=((constants.KIND_VULNERABILITY, "vulnerable-packages", permissions.Mode.BLOCK),)))
-    assert machine("npm install holey")["decision"] == "block"
-
-
-def test_the_package_broker_says_to_name_a_version(machine):
-    request = managers.parse("npm", ["install", "-g", "polymarket-claude-code"])
-    machine("npm ls")   # Block mode from here on
-    context = ShieldContext(network_indicators=lambda: None, ask_assistant=lambda message: None,
-                            tool_call_verdict=lambda tool, args, agent="": guard_hooks.tool_call_verdict(tool, args, agent=agent))
-    refused = packages._threat_check(context, request, SimpleNamespace(agent="claude-code"))()
-    assert "name an exact version" in refused and "threat rule lists" not in refused
+    after = machine("npm install lifted")
+    assert after["decision"] != "block" and _unknown(after)
 
 
 @pytest.mark.parametrize("command, decision", [
@@ -166,7 +131,7 @@ def test_the_finding_is_never_shared_and_its_notice_says_what_happened(machine):
     from plugins.blackbox import community
     [row] = _unknown(machine("npm install polymarket-claude-code"))
     assert row["source"] in community.NEVER_SHARED_SOURCES
-    notice = wording.finding({**row, "ts": 1.0, "framework": "claude-code", "decision": "block"})
+    notice = wording.finding({**row, "ts": 1.0, "framework": "claude-code", "decision": "flag"})
     assert "known-bad versions" in notice.body
 
 
@@ -186,7 +151,7 @@ def test_every_version_is_asked_for_only_of_the_packages_named():
 
 def test_detection_says_one_thing_for_one_command():
     found = detection.detect_dependency("Bash", {"command": "npm i polymarket-claude-code wallet-security-checker seen"}, Ruleset(dependency=dict(LISTED)))
-    assert [row.matched for row in found] == [package_rules.VERSION_UNKNOWN]
+    assert [row.matched for row in found] == [VERSION_UNKNOWN]
     assert all(name in found[0].evidence for name in ("polymarket-claude-code", "wallet-security-checker", "seen"))
 
 
