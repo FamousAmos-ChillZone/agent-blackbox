@@ -535,7 +535,7 @@ applies at once.
 | Stopping your programs | ask | stop a stray dev server or a program holding a port | a wrong process id stops a program you use |
 | Editing your shell startup files | allow | edit `~/.zshrc`, `~/.bashrc`, `~/.profile` and the like; every edit the hooks see is recorded, Blackbox's own lines in them stay protected | what it adds runs in your next terminal, outside the sandbox |
 | Docker | ask | `docker` and `colima`: the engine's socket | a container can mount any folder, protected ones too |
-| Services on this computer | allow | connect to databases and dev servers listening locally | on a Mac, while the agent's internet is limited (the default), only the ports you list; otherwise anything listening here. Listing a port lets agents reach whatever runs there |
+| Services on this computer | allow | connect to databases and dev servers listening locally | on a Mac, while the agent's internet is limited (the default), only the ports you list; otherwise anything listening here. Listing a port lets agents reach whatever runs there: a database can run programs and open files outside the sandbox |
 | Clipboard | allow | `pbpaste`, reading what you last copied | what you copied may be a password |
 
 **An agent running without its internet limit (macOS).** `blackbox status` and File Shield's page name

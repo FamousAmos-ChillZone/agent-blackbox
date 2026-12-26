@@ -237,6 +237,10 @@ confirmed with your system password instead.
 - **Linux: Blackbox no longer says it ended a remote session when it did not.** Ending one is not built for Linux yet: the
   request was accepted and nothing happened. It is now refused with the reason, and the page offers "Block this address
   for 24 hours" instead. The page also says that only SSH sessions are listed on Linux.
+- **macOS: "Services on this Mac" covers a database's socket file too.** An agent reaches a local Postgres, MySQL or MongoDB only
+  by a port you list, no longer through its default socket file. A tool that used the file needs the port listed and `127.0.0.1` as
+  its host. The page now says what listing a database's port can mean. A database an agent starts for its own tests needs a
+  socket folder of its own (Postgres' `-k`) or a port.
 - **macOS: a connection to an address the Threat Firewall blocks fails at once.** It was blocked, but the program waited
   until its own time limit ran out. The same goes for an address you cut, and for a connection already open to one.
 - **macOS: agents work in Block mode with "System services Blackbox has not listed" blocked.** Blackbox took such an
