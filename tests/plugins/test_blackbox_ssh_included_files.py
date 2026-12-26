@@ -62,7 +62,9 @@ def test_the_hooks_refuse_a_write_to_every_one(home, monkeypatch, mode):
         assert _decision(home, "terminal", {"command": code}) == "block", name
     for command in ("cp a ~/.ssh/config.d/b", "ln -sf /tmp/a ~/.ssh/id_rsa.pub", "mv ~/.ssh/config.d ~/x",
                     "ssh-keygen -y -f k > ~/.ssh/id_rsa.pub", "ssh-keygen -t rsa -f ~/.ssh/config.d/k",
-                    "ssh -F ~/.orbstack/ssh/config vm ls > ~/.ssh/config.d/b", "ssh -E ~/.ssh/config.d/b vm"):
+                    "ssh -F ~/.orbstack/ssh/config vm ls > ~/.ssh/config.d/b", "ssh -E ~/.ssh/config.d/b vm", "rm ~/.ssh/*.pub",
+                    "git clone user.signingkey ~/.ssh/config.d", "git init user.signingkey ~/own/more", "git clone user.signingkey ~/own/more",
+                    "git -C ~ clone user.signingkey ~/own/more", "git config --file ~/own/more user.signingkey x", "git clone other ~/.ssh/config.d"):
         assert _decision(home, "terminal", {"command": command}) == "block", command
     for name in OPEN:
         assert _decision(home, "terminal", {"command": f"echo x >> '{home / name}'"}) != "block", name
@@ -73,6 +75,7 @@ def test_reading_them_is_no_change(home, monkeypatch):
     for command in ("cat ~/.ssh/config.d/old", "ls ~/.ssh/config.d", "ssh -F ~/.orbstack/ssh/config vm ls", "ssh -i ~/.ssh/id_rsa.pub vm ls",
                     "ssh-keygen -lf ~/.ssh/id_rsa.pub", "ssh-copy-id -i ~/.ssh/id_rsa.pub u@192.0.2.1", "cp ~/.ssh/id_rsa.pub .",
                     "git config --global user.signingkey ~/.ssh/id_rsa.pub", "git -c user.signingkey=~/.ssh/id_rsa.pub commit -m x",
+                    "git -C . config user.signingkey ~/.ssh/id_rsa.pub", "ssh-keygen -t ed25519 -f ~/.ssh/new",
                     "gh ssh-key add ~/.ssh/id_rsa.pub", "cat < ~/.ssh/id_rsa.pub"):
         found = guard.tool_call_verdict("terminal", {"command": command}, cwd=str(home / "project"))["findings"]
         assert not [finding for finding in found if finding["identifier"].endswith(persistence_places.STARTUP_ITEM)], command
@@ -152,7 +155,7 @@ def test_both_layers_close_the_same_ssh_places(home):
     assert listed <= set(judged)
     for system in ("darwin", "linux"):
         assert listed <= {place for places in persistence_places.startup_places(str(home), (), system) for place in places}, system
-    assert str(home / ".ssh/*.pub") in judged and str(home / ".ssh/id_rsa.pub") in found.files
+    assert str(home / ".ssh/id_rsa.pub") in found.files
 
 
 def test_the_folders_that_hold_them_stay_in_place(home):
@@ -179,7 +182,9 @@ def test_the_real_sandbox_refuses_every_write_and_swap(home, tmp_path):
     real.mkdir()
     refused = [f"echo x >> '{home / name}'" for name in CLOSED]
     refused += [f"mv '{home / folder}' '{home}/project/away'" for folder in (".ssh/config.d", ".orbstack/ssh", ".orbstack", ".colima", "dot")]
+    refused.append("rm -f ~/.ssh/id_rsa.pub")
     allowed = [f"echo x >> '{home / name}'" for name in OPEN] + ["cat ~/.ssh/config.d/old ~/.ssh/id_rsa.pub"]
+    allowed.append("ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/new && test -s ~/.ssh/new.pub")   # a new key: both halves
     lines = "\n".join(f'if bash -c "{command}" >/dev/null 2>&1; then echo "{index} yes"; else echo "{index} no"; fi'
                       for index, command in enumerate([*refused, *allowed]))
     (real / "codex").write_text("#!/usr/bin/env bash\n" + lines + "\n", encoding="utf-8")

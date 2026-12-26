@@ -128,7 +128,8 @@ sandbox with real agents).
 - **Nothing is left to start by itself later — for every agent, sandboxed or not.** The places
   something starts from on its own or that you run later — launchd jobs (`~/Library/LaunchAgents`
   and the system's), login and background items, cron and `at`, OpenSSH's login files
-  (`~/.ssh/authorized_keys`, `authorized_keys2`, `rc`, `environment`) and Homebrew's own folders — are
+  (`~/.ssh/authorized_keys`, `authorized_keys2`, `rc`, `environment`), ssh's settings with every file they
+  include, the public keys in `~/.ssh` (a new one can be made) and Homebrew's own folders — are
   ONE list (`kernel/persistence_places`). Your shell startup files are on it too, but open by default:
   an agent's edit the hooks see is recorded and flagged in both modes, and refused once you set their
   permission to block, or to ask (until you allow it). The rest of this point is about the other places. The sandbox's profile closes

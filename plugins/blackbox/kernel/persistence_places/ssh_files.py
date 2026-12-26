@@ -38,11 +38,12 @@ LOGIN_FILES = ("{home}/.ssh/rc", "{home}/.ssh/environment", "{home}/.ssh/authori
 #: The usual folder of included settings, and the files OrbStack and Colima (Lima) write for the person's settings to include.
 FOLDERS = ("{home}/.ssh/config.d",)
 FILES = ("{home}/.orbstack/ssh/config", "{home}/.colima/ssh_config")
-#: Every public key in the person's ``~/.ssh``.
+#: The public keys in the person's ``~/.ssh``: each one there now is closed, a new one may be made (``ssh-keygen`` writes it
+#: beside the private key, and stopped half way it would leave that one alone).
 PUBLIC_KEYS = "{home}/.ssh/*.pub"
 #: The most text read of one settings file, files read in all, and paths kept of one pattern (ssh itself nests 16 deep).
 MAX_BYTES, MAX_FILES, MAX_MATCHES = 1024 * 1024, 64, 200
-#: The most files of ``~/.ssh`` closed by name when a settings file there is not read.
+#: The most files of ``~/.ssh`` closed by name: its public keys, and every file when a settings file there is not read.
 MAX_BESIDE = 1000
 #: The names in ``~/.ssh`` that ssh itself writes when it connects.
 _WRITTEN_BY_SSH = "known_hosts"
@@ -110,7 +111,7 @@ def included(home: str, seen: Optional[Consulted] = None) -> SshPlaces:
     root = home.rstrip("/")
     seen = Consulted() if seen is None else seen
     folders: list[str] = []
-    files = seen.glob(PUBLIC_KEYS.replace("{home}", glob.escape(root)), MAX_MATCHES)
+    files = seen.glob(PUBLIC_KEYS.replace("{home}", glob.escape(root)), MAX_BESIDE)
     globs: list[str] = []
     unread: list[str] = []
 

@@ -94,7 +94,7 @@ PERSISTENCE_FOLDERS = (
 PERSISTENCE_FILES = (*SHARED_FILES, *decided(REFUSE, globbed=False, system=MACOS))
 PERSISTENCE_GLOBS = ("{home}/Library/Preferences/com.apple.loginitems*", "{home}/Library/Preferences/com.apple.LSSharedFileList*",
                      "{home}/Library/Preferences/com.apple.loginwindow*", "{home}/Library/Preferences/loginwindow*",
-                     ssh_files.PUBLIC_KEYS, *decided(REFUSE, globbed=True), *decided(REFUSE, globbed=True, system=MACOS))
+                     *decided(REFUSE, globbed=True), *decided(REFUSE, globbed=True, system=MACOS))
 #: Linux's wildcard places (an editor's profiles): judged by the hooks; Linux's sandbox renders no wildcards.
 LINUX_PERSISTENCE_GLOBS = decided(REFUSE, globbed=True, system=LINUX)
 #: sudo's rules. WHY spelled in two parts: Hermes' plugin security scan (tools/skills_guard.py,
