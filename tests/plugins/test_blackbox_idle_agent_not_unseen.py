@@ -39,7 +39,7 @@ def machine(monkeypatch, tmp_path):
     def run(command: str = "opencode serve", **variables: str) -> list[str]:
         """The agents called unseen for *command*, started 60 s ago."""
         env.clear()
-        env.update(variables)
+        env.update({"HOME": str(home), **variables})
         started = time.strftime("%a %b %d %H:%M:%S %Y", time.localtime(time.time() - 60))
         monkeypatch.setattr(observe.platform, "process_table", lambda: f"  601     1 {started}     {command}\n")
         tracking._seen.update(at=0.0, table={}, running=[], pids=frozenset(), new_profiles=False)
@@ -83,15 +83,16 @@ def test_a_run_that_can_not_have_loaded_the_plugin_is_still_reported(machine):
     _install(home)
     assert run("opencode --pure") == ["opencode"]                      # runs without plugins
     assert run(XDG_CONFIG_HOME=str(home / "elsewhere")) == ["opencode"]   # reads another config folder
-    assert run(XDG_CONFIG_HOME=str(home / ".config"), HOME=str(home)) == []
+    assert run(XDG_CONFIG_HOME=str(home / ".config")) == []
     (home / OPENCODE.config).unlink()
     assert run() == ["opencode"]                                       # one of its two files gone
 
 
 @pytest.mark.parametrize("name, value", [("OPENCODE_PURE", "1"), ("OPENCODE_PURE", "TRUE"), ("OPENCODE_PURE", "yes"),
-                                         ("OPENCODE_CONFIG_DIR", "/elsewhere"), ("HOME", "/elsewhere")])
+                                         ("OPENCODE_CONFIG_DIR", "/elsewhere"), ("HOME", "/elsewhere"), ("HOME", "")])
 def test_a_variable_that_keeps_the_plugin_away_is_still_reported(machine, name, value):
-    """``OPENCODE_PURE=1 opencode`` loads no plugin and shows nothing on the command line (what ``--pure`` itself sets)."""
+    """``OPENCODE_PURE=1 opencode`` loads no plugin and shows nothing on the command line (what ``--pure`` itself sets).
+    A ``HOME`` that reads as "" is an environment that could not be read: nothing is proven."""
     run, home = machine
     _install(home)
     assert run(**{name: value}) == ["opencode"]
