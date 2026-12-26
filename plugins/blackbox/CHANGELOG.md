@@ -293,6 +293,10 @@ confirmed with your system password instead.
 - **OpenClaw is no longer called protected when it loads no Blackbox.** An install from the Hermes
   plugin catalog does not include the OpenClaw plugin, yet `blackbox status`, `blackbox attach` and
   the dashboard counted OpenClaw as attached. They now say it is not protected, and why.
+- **The audit keeps the decision beside a redacted seed phrase.** "flag", "ask" and "allow" are seed-list
+  words, so the redaction of a phrase in a call ran on into Blackbox's own decision. The phrase stays redacted.
+- **The Protection page no longer calls a log it could not read "Damaged".** A browser that is not
+  paired yet is told to sign in, and no counts or rules are claimed.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but

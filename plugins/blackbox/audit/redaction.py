@@ -8,7 +8,8 @@ A secret can also be ASSEMBLED from pieces that are each harmless — a seed phr
 passed as a list of words (``{"words": ["abandon", …]}``), one word per dict value, the
 words as dict KEYS, or a Solana key as a list of 64 numbers. :func:`redact` reads the
 pieces of a structure together first and blanks every piece that belongs to such a
-secret (KI-377), then scrubs each string as before.
+secret (KI-377), then scrubs each string as before. :func:`redact_detail` is the same for an
+audit row's detail, whose own words (the decision, the tool's name) are no piece of the agent's text.
 """
 
 from __future__ import annotations
@@ -36,6 +37,10 @@ TRUNCATED = "...[truncated]"
 _MAX_DEPTH = 5
 _MAX_ITEMS = 50
 _SOLANA_KEY_BYTES = 64
+
+#: The fields of an audit row's detail that hold Blackbox's own words. WHY they are read apart (BB-243): "flag", "ask",
+#: "allow", "write" and "edit" are seed-list words, so a phrase in the call's arguments ran on into them.
+_OWN_FIELDS = ("decision", "tool_name")
 
 #: A key whose NAME says it holds a secret: the kernel's one list of such names.
 _SECRET_KEY_RE = SECRET_NAME_RE
@@ -151,3 +156,10 @@ def redact(value: Any, depth: int = 0) -> Any:
                 out[key_str] = redact(child, depth + 1)
         return out
     return sanitize_text(str(value))
+
+
+def redact_detail(detail: dict[str, Any]) -> dict[str, Any]:
+    """An audit row's *detail*, redacted. The :data:`_OWN_FIELDS` at its top are scrubbed each on its
+    own, never read together with the agent's text; a field of that name inside the arguments is the agent's."""
+    own = {key: redact(value) for key, value in detail.items() if key in _OWN_FIELDS}
+    return {**own, **redact({key: value for key, value in detail.items() if key not in _OWN_FIELDS})}
