@@ -64,8 +64,7 @@ def _version_unknown(tool_name: str, installs: list[dict[str, str]], rules: dict
     version a package manager fetches. An exact version is judged by its own rule."""
     shown = []
     for dep in installs:
-        listed = [key.rsplit("@", 1)[1] for key in threat_ids.package_rules.possible(
-            rules, dep["ecosystem"].lower(), dep["name"], dep.get("version") or "")]
+        listed = threat_ids.package_rules.possible(rules, dep["ecosystem"].lower(), dep["name"], dep.get("version") or "")
         if listed:
             more = f" and {len(listed) - VERSIONS_SHOWN} more" if len(listed) > VERSIONS_SHOWN else ""
             asked = f"@{dep['version']}" if dep.get("version") else ""
@@ -188,7 +187,7 @@ def detect_dependency(tool_name: str, args: Any, ruleset: Any) -> list[Finding]:
     # One round trip asks for every candidate of every install at once.
     rules, could_not_tell = dependency_answer(ruleset, [c for one in named for c in threat_ids.package_rules.asked(*one)])
     out: list[Finding] = []
-    for keys in threat_ids.package_rules.judged(rules, named):
+    for keys in threat_ids.package_rules.judged(rules, named, in_command=True):
         first, *others = [_dependency_finding(tool_name, installs[index], key, rules[key]) for key, index in keys.items()]
         first.others = others
         out.append(first)

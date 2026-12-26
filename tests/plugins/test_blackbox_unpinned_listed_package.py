@@ -9,6 +9,7 @@ and no check sees which version is fetched. A version that is named is judged as
 
 from __future__ import annotations
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -18,13 +19,14 @@ from test_blackbox_live_lookup import CG, GRAPHS, SCOPE, FakeStore
 from plugins.blackbox import detection, overrides
 from plugins.blackbox import ruleset as ruleset_mod
 from plugins.blackbox.guard import hooks as guard_hooks
-from plugins.blackbox.kernel import threat_ids
+from plugins.blackbox.kernel import constants, threat_ids
 from plugins.blackbox.kernel import config as config_mod
 from plugins.blackbox.kernel import settings as kernel_settings
 from plugins.blackbox.kernel.threat_ids import package_rules
 from plugins.blackbox.kernel.threat_ids.package_rules import VERSION_UNKNOWN
 from plugins.blackbox.notify import wording
-from plugins.blackbox.ruleset import Ruleset, live
+from plugins.blackbox.ruleset import Ruleset, live, row_adapters
+from plugins.blackbox.ruleset.partitions import rows_from_triples
 from plugins.blackbox.shields.files.sandbox import packages
 from plugins.blackbox.shields.files.sandbox.packages import managers
 from plugins.blackbox.shields.files.sandbox.permissions import grants, requests
@@ -60,7 +62,7 @@ def machine(tmp_path, monkeypatch):
     def verdict(command: str, agent: str = "claude-code", mode: str = "block", **settings):
         monkeypatch.setattr(guard_hooks, "_config", lambda: config_mod.BlackboxConfig(mode=mode, report=False, discover=False, **settings))
         return guard_hooks.tool_call_verdict("Bash", {"command": command}, cwd=str(tmp_path), agent=agent)
-    verdict.state = state
+    verdict.state, verdict.rules = state, rules
     yield verdict
     requests.reset()
     grants.reset()
@@ -104,9 +106,49 @@ def test_the_package_broker_follows_the_hook_and_installs_it(machine, mode):
         machine("npm ls", mode=mode)   # the mode the broker's own verdict is asked in
         return packages._threat_check(context, managers.parse("npm", ["install", "-g", name]), SimpleNamespace(agent="claude-code"))()
 
-    assert broker("polymarket-claude-code") == broker("polymarket-claude-code@latest") == ""
+    machine.rules.dependency.update(_record("npm", "several", ["1.0.3", "1.0.4"]))
+    assert broker("polymarket-claude-code") == broker("polymarket-claude-code@latest") == broker("several") == broker("several@latest") == ""
+    assert "threat rule lists" in broker("several@1.0.4")
     assert "threat rule lists" in broker("polymarket-claude-code@0.1.1")
     assert requests.pending() == []
+
+
+def _record(eco: str, name: str, versions: list[str]) -> dict:
+    """The rule one graph record that lists *versions* becomes, through the real row reader."""
+    graph, subject, bb = "urn:g", "urn:t", constants.BLACKBOX_PREDICATES
+    [row] = rows_from_triples(graph, [
+        (subject, constants.RDF_TYPE, "urn:blackbox:SourceObservation"), (subject, f"{bb}canonicalType", '"package"'),
+        (subject, f"{bb}normalizedValue", f'"{eco}:{name}"'), (subject, f"{bb}ecosystem", f'"{eco}"'),
+        (subject, f"{bb}packageName", f'"{name}"'), (subject, f"{bb}kind", '"malware"'), (subject, f"{constants.DEFENDER_PREDICATES}severity", '"critical"'),
+        (subject, f"{bb}lifecycleStatus", '"active"'),
+        (subject, f"{bb}affectedJson", json.dumps(json.dumps([{"versions": versions}])))])
+    category, key, rule = row_adapters._row_to_rule(row, "public")
+    assert (category, key) == ("dependency", f"{eco}:{name}@*") and rule["affectedVersions"] == versions
+    return {key: rule}
+
+
+@pytest.mark.parametrize("command, blocked", [
+    ("npm install several", False), ("npm install several@latest", False), ("npm install 'several@*'", False), ("npx several", False),
+    ("pip install severalpy", False), ("pip install 'severalpy>=1'", False),
+    ("npm install several@1.0.4", True), ("npm install 'several@^1.0.0'", True), ("pip install severalpy==1.0.4", True)])
+def test_a_record_that_lists_several_versions_is_judged_the_same_way(machine, command, blocked):
+    machine.rules.dependency.update({**_record("npm", "several", ["1.0.3", "1.0.4"]), **_record("pypi", "severalpy", ["1.0.3", "1.0.4"])})
+    verdict = machine(command)
+    assert verdict["decision"] == ("block" if blocked else "flag")
+    if not blocked:
+        [row] = verdict["findings"]
+        assert row["matched"] == VERSION_UNKNOWN and "1.0.3, 1.0.4" in row["evidence"]
+
+
+def test_a_version_such_a_record_does_not_list_says_nothing(machine):
+    machine.rules.dependency.update(_record("npm", "several", ["1.0.3", "1.0.4"]))
+    assert machine("npm install several@1.0.5")["findings"] == []
+
+
+def test_an_unread_range_in_a_manifest_is_still_judged_by_such_a_record():
+    """A file's range has no version to key on: the protective reading stays there, as it was before BB-315."""
+    rules = _record("pypi", "severalpy", ["1.0.3", "1.0.4"])
+    assert package_rules.judged(rules, [("pypi", "severalpy", "")]) == [{"pypi:severalpy@*": 0}]
 
 
 def test_a_whole_package_rule_the_person_switched_off_does_not_hide_a_listed_version(machine):

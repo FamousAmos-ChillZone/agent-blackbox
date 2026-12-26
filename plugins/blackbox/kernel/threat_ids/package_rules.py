@@ -87,21 +87,28 @@ def version_unknown(ecosystem: str, version: str) -> bool:
 
 
 def possible(rules: Mapping[str, Mapping[str, Any]], ecosystem: str, name: str, version: str) -> list[str]:
-    """The keys among *rules* of the listed versions an install of unknown version (:func:`version_unknown`) could
-    bring, the one that would judge first first. A rule for the whole package is not among them, and hides none: the
-    person may have switched it off."""
+    """The listed versions, among *rules*, that an install of unknown version (:func:`version_unknown`) could bring, the
+    one whose rule would judge first first: of a rule for one version, and of one record that lists several
+    (``affectedVersions``). A rule for every version names none, and hides none: the person may have switched it off."""
     if not version_unknown(ecosystem, version):
         return []
     keys = threat_ids.keys_in_ranges(rules, threat_ids.version_ranges([(ecosystem, name, threat_ids.ANY_VERSION)]))
-    return sorted((key for key in keys if not key.endswith("@*")), key=lambda key: (precedence(key, rules[key]), key))
+    keys.sort(key=lambda key: (precedence(key, rules[key]), key))
+    return list(dict.fromkeys(one for key in keys for one in (
+        rules[key].get("affectedVersions") or () if key.endswith("@*") else (key.rpartition("@")[2],))))
 
 
-def judged(rules: Mapping[str, Mapping[str, Any]], packages: Sequence[tuple[str, str, str]]) -> list[dict[str, int]]:
+def judged(rules: Mapping[str, Mapping[str, Any]], packages: Sequence[tuple[str, str, str]], *,
+           in_command: bool = False) -> list[dict[str, int]]:
     """What to make a finding of: for each rule that comes first for one of *packages* ``(ecosystem, name, version)``,
-    that key and then every other key covering those packages, each with the index of the first package it covers."""
+    that key and then every other key covering those packages, each with the index of the first package it covers.
+    *in_command*: they are named in an install command, where a rule that lists its versions does not judge a version
+    that can not be told (:func:`possible` names them, and it is flagged; BB-315). A file's range keeps being judged."""
     out: dict[str, dict[str, int]] = {}
     for index, package in enumerate(packages):
         keys = covering(rules, *package)
+        if in_command and version_unknown(package[0], package[2]):
+            keys = [key for key in keys if not rules[key].get("affectedVersions")]
         for key in keys:
             out.setdefault(keys[0], {}).setdefault(key, index)
     return list(out.values())
