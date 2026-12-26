@@ -123,16 +123,23 @@ def enabled_list_has(data: dict[str, Any], name: str) -> bool:
     return isinstance(enabled, list) and name in enabled
 
 
+def loads_blackbox(data: dict[str, Any]) -> bool:
+    """Whether Hermes, reading the config *data*, loads Blackbox: ``plugins.enabled`` names it and ``plugins.disabled``,
+    which wins in Hermes, does not."""
+    plugins = data.get("plugins")
+    disabled = plugins.get("disabled") if isinstance(plugins, dict) else None
+    return enabled_list_has(data, "blackbox") and not (isinstance(disabled, list) and "blackbox" in disabled)
+
+
 # ---------------------------------------------------------------------------
 # Hermes attach / detach
 # ---------------------------------------------------------------------------
 
 
-
 def is_on(home: Path, data: dict[str, Any]) -> bool:
-    """Whether Blackbox's hooks run in the Hermes *home* whose parsed config.yaml is *data*: enabled there, and not
+    """Whether Blackbox's hooks run in the Hermes *home* whose parsed config.yaml is *data*: loaded there, and not
     detached (a detached home keeps the plugin enabled for the ``blackbox`` command alone, BB-244)."""
-    return enabled_list_has(data, "blackbox") and not command_only.holds(home)
+    return loads_blackbox(data) and not command_only.holds(home)
 
 
 def _enable_in(data: dict[str, Any]) -> None:

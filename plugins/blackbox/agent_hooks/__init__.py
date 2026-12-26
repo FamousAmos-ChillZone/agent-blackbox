@@ -50,12 +50,12 @@ from .protect import config_edit, foreign_hooks, hook_watch, own_files, recorder
 from .protect.identity import LOOKUP_FILE, LOOKUP_SOURCES
 from .protect.judge_here import INTERPRETERS_KEY, JUDGE_HERE_FILE, LIBRARY_KEY, LIMIT_KEY, SPOOL_KEY
 from .protect.sandbox_errors import RefusalSeen, on_sandbox_refusal
-from .protect.sandbox_run import answer_hidden_sockets_with, answer_retry_with
+from .protect.sandbox_run import answer_hidden_sockets_with, answer_retry_with, name_folder_rules_with
 from .protect.events import answer_event, note_error, read_state, record_event, write_state
 from .observe.session_start import SessionStart, on_session_start, refuse_sessions_with
 from ..kernel.agent_hosts import BY_ID, HOSTS, Host, agent_installs, runner_record
 
-__all__ = ["KINDS", "AgentRow", "Asker", "RefusalSeen", "SandboxedProcess", "Sender", "SessionStart", "answer_event", "answer_hidden_sockets_with", "answer_retry_with", "entry_id", "hooked_agents", "install_runner", "instance_of", "keep_hooks", "launch_folder", "note_error", "on_sandbox_refusal", "on_session_start", "owners", "present", "process_asker", "process_facts", "process_started", "prompt_text", "record_event", "refuse_sessions_with", "remove_all", "rows", "set_protection", "settle", "spool_folder", "still_sandboxed", "sweep", "tracking", "unverified", "versions", "who_asks"]
+__all__ = ["KINDS", "AgentRow", "Asker", "RefusalSeen", "SandboxedProcess", "Sender", "SessionStart", "answer_event", "answer_hidden_sockets_with", "answer_retry_with", "entry_id", "hooked_agents", "install_runner", "instance_of", "keep_hooks", "launch_folder", "name_folder_rules_with", "note_error", "on_sandbox_refusal", "on_session_start", "owners", "present", "process_asker", "process_facts", "process_started", "prompt_text", "record_event", "refuse_sessions_with", "remove_all", "rows", "set_protection", "settle", "spool_folder", "still_sandboxed", "sweep", "tracking", "unverified", "versions", "who_asks"]
 
 #: Where hook events wait while the dashboard is away (``protect.spool``); uninstall deletes it with the data.
 spool_folder = spool.folder

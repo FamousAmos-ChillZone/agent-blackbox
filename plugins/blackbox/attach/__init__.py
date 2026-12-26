@@ -60,9 +60,10 @@ from .declined import is_declined
 from .report import AttachReport
 from .serial import ATTACH_LOCK
 from .agent_list import agents   # the module named apart from the function, so it is never shadowed
+from . import entry_watch
 from .rescan import AgentRescan
 from .sweep import (apply_switches, attach_all, attach_named, automatic_targets, detach_all, discovered_target, found_agent,
-                    is_attached, one_discovery, set_protection, switches)
+                    is_attached, one_discovery, set_protection, still_there, switches)
 
 def is_protected(row: Mapping[str, Any]) -> bool:
     """Whether an attach row says Blackbox loads there: ``protected``, or for rows that do not
@@ -95,6 +96,7 @@ __all__ = [
     "discover_openclaw_workspaces",
     "discovered_target",
     "enabled_list_has",
+    "entry_watch",
     "forget_update_record",
     "found_agent",
     "is_attached",
@@ -110,5 +112,6 @@ __all__ = [
     "refresh_hermes",
     "repo_root",
     "set_protection",
+    "still_there",
     "switches",
 ]

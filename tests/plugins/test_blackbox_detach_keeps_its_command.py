@@ -95,6 +95,18 @@ def test_a_detached_home_reads_as_not_protected_everywhere(machine):
     assert attach.automatic_targets([here], [], reconcile=True, auto_attach=True) == set()   # the sweep leaves it off
 
 
+def test_a_home_hermes_is_told_not_to_load_blackbox_in_is_not_attached_before_or_after_a_detach(machine):
+    """``plugins.disabled`` wins in Hermes, so the entry in ``plugins.enabled`` beside it protects nothing."""
+    config = machine.work / "config.yaml"
+    data = yaml.safe_load(config.read_text(encoding="utf-8"))
+    data["plugins"]["disabled"] = ["blackbox"]
+    config.write_text(yaml.safe_dump(data), encoding="utf-8")
+    assert "blackbox" in _enabled(machine.work) and not attach.is_attached("hermes", machine.work)
+    assert attach.detach_hermes(machine.work)["ok"]
+    assert not attach.is_attached("hermes", machine.work)
+    assert attach.attach_hermes(machine.work)["ok"] and attach.is_attached("hermes", machine.work)
+
+
 @pytest.mark.parametrize("broken", ["{not json", "[]", '{"homes": 7}', '{"homes": [7, null]}'])
 def test_a_record_that_can_not_be_read_means_protected(machine, broken):
     attach.detach_all()

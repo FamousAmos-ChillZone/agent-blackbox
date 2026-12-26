@@ -237,6 +237,14 @@ confirmed with your system password instead.
 - **A freeze says what it really does.** Every answer about a freeze now says, apart, whether the AI agents are paused
   and whether the network is closed, not supported here, or not confirmed. The Network Shield page shows it, and
   `blackbox status` says when the computer is frozen and where to lift it.
+- **Reading `~/.zshrc` through `bash -lc "…"` is no longer refused.** Codex can wrap every shell command so; `cat ~/.zshrc` in
+  the wrapper was called a change to Blackbox's settings. The wrapped command is now judged as the command it is.
+- **Adding a line to `~/.zshrc` and checking it in one command is no longer refused.** `echo … >> ~/.zshrc && ls` was called a
+  change to Blackbox's settings; the line is now judged by itself, and everything else on it as before.
+- **A check that ran out of time says what to do.** The refusal named a busy computer first and said to try again, which can not
+  help when the action itself takes too long to read. It now says so, and to run it in smaller steps if it is refused again.
+- **A `*` in ordinary work is no longer called a startup item.** `git add *`, `rm *` or `chmod +x *` in a project, and a script
+  that prints a text such as "3 * 4", were refused in every mode. A wildcard that names a startup place is still refused.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but
@@ -310,11 +318,28 @@ confirmed with your system password instead.
 - **An apostrophe in a script no longer gets it refused.** With a file or folder protected in File Shield, a script
   that prints "it's done" is not refused as unreadable. A stray quote in one of a script's strings also no longer
   keeps Blackbox from reading the commands beside it.
+- **`hermes chat -Q` keeps its answer.** When Blackbox recorded a finding during a one-shot Hermes chat, the answer went
+  to the error stream, so a script that captured it got nothing. It stays on the normal output now.
+- **A folder rule is named when it is why.** When the sandbox refused a file because of your own folder rule, the agent
+  was told it was "a protected item, or a file that keeps Blackbox's hook". It is now told that your folder rule keeps
+  the folder out of reach or read only.
+- **Blackbox's own hooks no longer fill the refusals list.** Inside the sandbox each hook call tried to save Python's
+  compiled files in Blackbox's closed folders, and each try was listed as a refusal. They no longer try.
+- **A refusal a script reports is counted on its session.** When the sandbox refused a file to a Node, Ruby, Perl or PHP
+  script, the agent's session could show no refusal. Blackbox now reads those languages' own error words.
+- **Reading a script that opens its own `.env` is no longer a known threat.** Ordinary code such as
+  `open(".env").read()` matched a verified rule when an agent read the file, and Block mode refused to let one write it.
+- **A warning is no longer called a block.** When an agent has already seen a tool's output (Claude Code and others whose
+  hook cannot hold it back), Blackbox now records and announces a match there as flagged, not stopped.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
 
 ### Security
 
+- **Blackbox's entry in Hermes's and OpenClaw's settings is watched.** When it disappears other than through Blackbox's own
+  switch, Blackbox puts it back within seconds (also with "protect every agent" off), records a HIGH finding and tells you
+  to restart the sessions started in between. Settings it can't read are reported and never written.
+  A Hermes folder you deleted is no longer an agent: nothing is reported, and Blackbox no longer makes the folder again.
 - **Agents can not read Blackbox's own records.** Blackbox's findings, activity logs, events and
   timelines, kept prompt text, the files and packages it recorded, the notifications feed, the threat
   graph node's home and the local rule map are refused to agents in every mode and closed by every
