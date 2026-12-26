@@ -32,6 +32,10 @@ impl Enforcer for LinuxEnforcer {
         dns::run(&dns::restore(saved))
     }
 
+    fn forget_dns_answers(&self) -> Result<(), String> {
+        Err("clearing the system's DNS cache is not done on Linux yet".into())
+    }
+
     fn current_upstreams(&self) -> Vec<SocketAddr> {
         dns::current_upstreams()
     }
