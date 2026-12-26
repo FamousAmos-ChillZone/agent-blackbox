@@ -290,6 +290,21 @@ mod tests {
         assert!(!rules(&Filter { remote_lock: true, ..Default::default() }).contains("route-to"), "only for a list that is on");
     }
 
+    /// BB-349: a turned packet comes in on loopback, so its refusal stands before every rule that passes loopback (the
+    /// remote lock's and SSH lockdown's: a connect on port 22 would hang), and no drop may take the refusal on its way back.
+    #[test]
+    fn the_refusal_on_loopback_comes_before_every_rule_that_passes_loopback() {
+        let text = rules(&Filter { threats: Some(vec![]), cut: Some(vec![]), ssh_allow: Some(vec![]), remote_lock: true,
+                                   remote_block: Some(vec![]), ..Default::default() });
+        let first_pass = text.find("pass in quick on lo0").unwrap();
+        for table in ["bb_threats", "bb_cut"] {
+            assert!(text.find(&format!("block return in quick on lo0 from any to <{table}>\n")).unwrap() < first_pass, "{text}");
+        }
+        for line in text.lines().filter(|line| line.starts_with("block drop in")) {
+            assert!(line.contains(" on ! lo0 "), "{line}");
+        }
+    }
+
     /// pfctl itself reads every rule (`-n`: parsed, nothing loaded, no root) and lists as many as [`rule_count`] expects.
     #[test]
     fn pfctl_reads_the_rules_and_lists_as_many_as_the_intact_check_expects() {
@@ -307,7 +322,7 @@ mod tests {
     #[test]
     fn the_remote_lock_and_blocks_come_before_ssh_lockdowns_allow_list() {
         let text = rules(&Filter { ssh_allow: Some(vec![]), remote_lock: true, remote_block: Some(vec![]), ..Default::default() });
-        let blocked = text.find("block drop in quick from <bb_remote_block>").unwrap();
+        let blocked = text.find("block drop in quick on ! lo0 from <bb_remote_block>").unwrap();
         let lock = text.find("block return in quick proto tcp to any port { 22 5900 3283 445 3031 }").unwrap();
         let allow = text.find("from <bb_ssh_allow>").unwrap();
         assert!(blocked < lock && lock < allow, "the lock wins over the SSH allow list");
