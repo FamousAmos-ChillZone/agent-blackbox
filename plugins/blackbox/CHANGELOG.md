@@ -225,6 +225,10 @@ confirmed with your system password instead.
   Hermes, and the command with it, so `attach`, `status` and `uninstall` stopped working. It now stops
   the checks only. It asks first (`--yes` skips that), and names what it detached and which agents
   Blackbox still checks: coding agents keep their hooks.
+- **The optional AI reviewer says when it could not judge a text.** An answer that was cut off, held no
+  verdict or never came was taken for "no injection". It is now recorded in the audit log, once an hour for
+  each cause, and `blackbox setup-llm` asks the chosen model a test question and warns when it can not read
+  the answer. Models that think before they answer are not supported yet; the default models are.
 - **`blackbox detach --dry-run` says what it would do.** It no longer ends with "Blackbox detached".
 - **Another program on the dashboard's port is said plainly.** `blackbox status`, `sync`, `approve` and
   `stop` crashed when the dashboard was stopped and something else answered on its port. They now say that
