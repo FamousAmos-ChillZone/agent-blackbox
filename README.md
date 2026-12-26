@@ -982,7 +982,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,140 Python files, 170,913 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,141 Python files, 171,056 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -990,7 +990,7 @@ plugins/blackbox/
 | `kernel/` | 153 | 20,516 | `█████████████` |
 | `detection/` | 90 | 15,552 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 64 | 12,972 | `████████` |
+| `agent_hooks/` | 65 | 13,115 | `████████` |
 | `community/` | 73 | 11,031 | `███████` |
 | `engine/` | 66 | 9,822 | `██████` |
 | `ruleset/` | 49 | 9,236 | `██████` |
@@ -1977,7 +1977,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 64 files · 12,972 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 65 files · 13,115 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2029,6 +2029,7 @@ Click a module to open its file list.
 | `protect/identity.py` | Which instance a hook event belongs to — the runner's sibling (standard |
 | `protect/judge_apart.py` | The runner's processes: an answer to a tool call that nothing in the call can keep back, and the judgement in a |
 | `protect/judge_here.py` | The hook runner's answer IN TIME: the dashboard first, then the installed plugin's own |
+| `protect/late_calls/__init__.py` | Calls the engine answered at or after the moment their hook stopped waiting: what is recorded is what became of the call |
 | `protect/own_files.py` | Hooks that are files of Blackbox's own: Copilot CLI's hooks file, Cline's per-event scripts |
 | `protect/platform/linux.py` | Who listens on a loopback TCP port, on Linux: the hook runner's check that the dashboard it asks |
 | `protect/platform/macos.py` | macOS: who holds a loopback socket, and when a process started — read from the kernel (libproc, sysctl) |

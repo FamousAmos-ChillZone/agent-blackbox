@@ -42,7 +42,7 @@ from ...kernel.bounded_files import read_json_object, write_json_object
 from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, session_key   # session_key: moved to the kernel, still named here
 from ..observe import Sender, acting_event, origin_of
 from ..observe import session_start
-from . import recorder, sandbox_errors, unverified
+from . import late_calls, recorder, sandbox_errors, unverified
 from .answers import REPLACES_OUTPUT
 from .unverified import unplaced
 from .event_fields import validate
@@ -393,7 +393,8 @@ def answer_event(body: Any, sender: Optional[Sender] = None) -> dict[str, Any]:
     A session start then runs every :func:`on_session_start` listener there too."""
     answer, judged = judge(body, sender)
     if judged is not None:
-        recorder.submit(lambda: bookkeep(judged))
+        if not late_calls.hold(judged):   # held: too late to say what became of the call
+            recorder.submit(lambda: bookkeep(judged))
         if judged.event["event"] == "session_start":
             session_start.started(judged.event["agent"], judged.event["session"], sender)
     return answer
