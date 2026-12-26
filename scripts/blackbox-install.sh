@@ -2116,13 +2116,27 @@ resolve_repo() {
 }
 
 # ── Prerequisite checks (guidance, not silent failure) ──────────────────────
+# Whether git runs, not only whether there is one: every Mac has /usr/bin/git, and without Apple's developer
+# tools it only asks to install them (BB-416).
+git_runs() {
+    command -v git >/dev/null 2>&1 && git --version >/dev/null 2>&1
+}
+
 check_git() {
-    if command -v git >/dev/null 2>&1 && git --version >/dev/null 2>&1; then
+    if git_runs; then
         ok "git $(git --version | awk '{print $3}')"
     else
-        err "git not found."
+        if ! command -v git >/dev/null 2>&1; then
+            err "git not found."
+        elif [ "$OS" = macos ] && ! xcode-select -p >/dev/null 2>&1; then
+            err "git can not run without Apple's developer tools, and this Mac does not have them yet."
+        else
+            err "git does not run: $(git --version 2>&1 | head -n 1)"
+            step "Fix that, then run the installer again."
+            exit 1
+        fi
         case "$OS" in
-            macos) step "Install: xcode-select --install   (or: brew install git)" ;;
+            macos) step "Install: xcode-select --install   (or: brew install git), then run the installer again." ;;
             linux) step "Install: sudo apt install git   (or your distro's package manager)" ;;
         esac
         exit 1
@@ -2567,8 +2581,9 @@ entry_check_command() {
         blackbox_unit_values_plain "$python" "$cache" "$script" >/dev/null || return 0
         printf '%s -X pycache_prefix=%s -P %s\n' "$python" "$cache" "$script"
     else
-        printf '[ ! -x %s ] || %s -X pycache_prefix=%s -P %s </dev/null || :\n' "$(shell_quoted "$python")" \
-            "$(shell_quoted "$python")" "$(shell_quoted "$cache")" "$(shell_quoted "$script")"
+        # Both are looked for again at each run: a rolled-back upgrade leaves this line and takes the check away.
+        printf '[ ! -x %s ] || [ ! -f %s ] || %s -X pycache_prefix=%s -P %s </dev/null || :\n' "$(shell_quoted "$python")" \
+            "$(shell_quoted "$script")" "$(shell_quoted "$python")" "$(shell_quoted "$cache")" "$(shell_quoted "$script")"
     fi
 }
 
@@ -4555,9 +4570,9 @@ install_uses_local_checkout() {
 
 preflight_network() {
     if [ "$BLACKBOX_SETUP_ONLY" != true ] && ! install_uses_local_checkout; then
-        # No git at all (a fresh Ubuntu install has none): say so, with how to install it. `git ls-remote`
+        # No git that runs (a fresh Ubuntu install has none): say so, with how to install it. `git ls-remote`
         # failing for want of git read as "check the internet connection" (FIX-0573).
-        command -v git >/dev/null 2>&1 || check_git
+        git_runs || check_git
         if ! GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code --heads "$REPO_URL" "$REPO_BRANCH" >/dev/null 2>&1; then
             err "Cannot reach branch $REPO_BRANCH of $REPO_URL."
             step "Check the internet connection (and BLACKBOX_REPO_URL / BLACKBOX_REPO_BRANCH), then run the installer again."
