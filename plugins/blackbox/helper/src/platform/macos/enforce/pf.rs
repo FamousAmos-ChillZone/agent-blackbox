@@ -4,10 +4,10 @@
 //! `com.apple/*` anchor, so no system file is edited). It holds three tables and only the rules
 //! of the protections that are on:
 //!
-//! - **Threat Firewall** — `<bb_threats>`: refuse traffic to (at once, `block return`) and drop
+//! - **Threat Firewall** — `<bb_threats>`: refuse traffic to (at once, [`refused_at_once`]) and drop
 //!   traffic from the verified graph's addresses;
 //! - **Cut malicious connections** — `<bb_cut>`: the addresses the plugin told the helper to cut,
-//!   dropped both ways, and their open states killed (`pfctl -k`), so a connection already open
+//!   refused and dropped the same way, and their open states killed (`pfctl -k`), so a connection already open
 //!   ends instead of living on in pf's state table;
 //! - **SSH lockdown** — `<bb_ssh_allow>`: SSH in (TCP port 22) passes from this machine and the
 //!   allowed sources only; everything else gets a reset.
@@ -47,13 +47,11 @@ pub fn rules(filter: &Filter) -> String {
             "pass in quick on lo0 proto tcp to any port {REMOTE_PORTS}\nblock return in quick proto tcp to any port {REMOTE_PORTS}\n"
         ));
     }
-    // Outbound is refused with `return` (TCP RST / ICMP unreachable: this Mac's connect fails at
-    // once — a dropped SYN hangs it 5–75 s, LES-156); inbound from a listed address is dropped.
     if filter.threats.is_some() {
-        text.push_str(&format!("block return out quick to <{THREATS}>\nblock drop in quick from <{THREATS}>\n"));
+        text.push_str(&refused_at_once(THREATS));
     }
     if filter.cut.is_some() {
-        text.push_str(&format!("block return out quick to <{CUT}>\nblock drop in quick from <{CUT}>\n"));
+        text.push_str(&refused_at_once(CUT));
     }
     if filter.ssh_allow.is_some() {
         text.push_str(&format!(
@@ -62,6 +60,24 @@ pub fn rules(filter: &Filter) -> String {
         ));
     }
     text
+}
+
+/// The rules that refuse this Mac's traffic to *table* at once and drop what comes from it.
+///
+/// WHY the turn (BB-349, LES-156): on macOS `block return out` answers UDP at once, but a TCP connect gets no answer and
+/// hangs until it times out (measured on macOS 26.6.2; so do `return-rst` and `return-icmp`). Turned to this Mac's own
+/// loopback and refused there on its way IN, the connect fails in 0.00 s and nothing reaches the address. Should the
+/// refusal be missing, the packet still only reaches loopback: it fails closed. `no state`: a rule that keeps state
+/// matches a connection's first packet only, so one already open would not be turned. The drop is off loopback
+/// only, where the refusal comes back with the listed address as its source.
+fn refused_at_once(table: &str) -> String {
+    format!(
+        "pass out quick on ! lo0 route-to (lo0 127.0.0.1) inet proto tcp from any to <{table}> no state\n\
+         pass out quick on ! lo0 route-to (lo0 ::1) inet6 proto tcp from any to <{table}> no state\n\
+         block return in quick on lo0 from any to <{table}>\n\
+         block return out quick on ! lo0 to <{table}>\n\
+         block drop in quick on ! lo0 from <{table}>\n"
+    )
 }
 
 /// pfctl loading a large table can take a moment; still bounded.
