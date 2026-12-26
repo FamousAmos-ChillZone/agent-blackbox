@@ -97,6 +97,52 @@ def test_a_command_that_could_show_or_send_the_value_is_still_found(command):
     assert _call("terminal", {"command": command}) == [CLOUD]
 
 
+#: Each shows the value or a file that may hold it by an option, a document's end, a fed file or a setting that a list of harmful
+#: spellings missed: the review's five kinds (a patch by another option, ``rg -L``, a letter inside a value, a document that ends
+#: twice, a second ``sed`` script) and more of each.
+SHOWN = [
+    'git log -u -S AWS_SECRET_ACCESS_KEY', 'git log -U3 -S AWS_SECRET_ACCESS_KEY', 'git log --patch-with-stat -S AWS_SECRET_ACCESS_KEY',
+    'git log -L :AWS_SECRET_ACCESS_KEY:a.py', 'git log --pat -S AWS_SECRET_ACCESS_KEY', 'git status -v AWS_SECRET_ACCESS_KEY',
+    'git commit -v -m AWS_SECRET_ACCESS_KEY', 'rg -L AWS_SECRET_ACCESS_KEY .', 'rg -L AWS_SECRET_ACCESS_KEY src',
+    'grep -resecret . -e AWS_SECRET_ACCESS_KEY', 'grep --regexp=AWS_SECRET_ACCESS_KEY .env',
+    "cat > a.md <<'EOF'\nx\nEOF\ndeclare -p AWS_SECRET_ACCESS_KEY\nEOF", "cat > a.md <<'EOF'\nx\nEOF\nset | grep AWS_SECRET_ACCESS_KEY\nEOF",
+    "cat > a.md <<-'EOF'\nx\n\tEOF\nset | grep AWS_SECRET_ACCESS_KEY\nEOF", "sed -e 's/AWS_SECRET_ACCESS_KEY=.*/x/' -e 'r .env' notes.txt",
+    "sed 's/AWS_SECRET_ACCESS_KEY=.*/x/' .env", "sed 's/zzz=.*/x/' .env; echo AWS_SECRET_ACCESS_KEY", 'cat < .env | grep AWS_SECRET_ACCESS_KEY',
+    'true; rg AWS_SECRET_ACCESS_KEY', 'echo x; grep -r AWS_SECRET_ACCESS_KEY', 'echo x && rg AWS_SECRET_ACCESS_KEY',
+    'cat a.md | grep -r AWS_SECRET_ACCESS_KEY', 'grep -rn AWS_SECRET_ACCESS_KEY --include=.env src',
+    "grep -rn --include '*.env' AWS_SECRET_ACCESS_KEY src", 'rg -g .env AWS_SECRET_ACCESS_KEY src', 'rg --hidden AWS_SECRET_ACCESS_KEY src',
+    'rg -uu AWS_SECRET_ACCESS_KEY src', "rg -r '$0' AWS_SECRET_ACCESS_KEY .",
+    'GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=log.showpatch GIT_CONFIG_VALUE_0=1 git log -S AWS_SECRET_ACCESS_KEY',
+    'env GIT_CONFIG_COUNT=1 git log -S AWS_SECRET_ACCESS_KEY', 'RIPGREP_CONFIG_PATH=x rg AWS_SECRET_ACCESS_KEY src',
+    'sort --files0-from=x src/a; echo AWS_SECRET_ACCESS_KEY', 'sort --compress-program=./x src/a; echo AWS_SECRET_ACCESS_KEY',
+    'head -c 100 .env; echo AWS_SECRET_ACCESS_KEY', 'grep -c x a; grep AWS_SECRET_ACCESS_KEY -- .env', 'echo x | grep -h AWS_SECRET_ACCESS_KEY - .env',
+    'grep -f .env AWS_SECRET_ACCESS_KEY src', 'cat a.md | tee x | grep AWS_SECRET_ACCESS_KEY', 'grep AWS_SECRET_ACCESS_KEY src/settings.local',
+    'tail -n 5 .env | grep AWS_SECRET_ACCESS_KEY', 'grep -l x src | grep -h AWS_SECRET_ACCESS_KEY .env', 'grep -A3 AWS_SECRET_ACCESS_KEY .env',
+    'grep -m 1 AWS_SECRET_ACCESS_KEY .env', 'echo AWS_SECRET_ACCESS_KEY | grep -qf - .env; cat .env', 'git log --output=x -S AWS_SECRET_ACCESS_KEY',
+    'git log --grep AWS_SECRET_ACCESS_KEY -p', 'git log -SAWS_SECRET_ACCESS_KEY -p', 'git log -cp -S AWS_SECRET_ACCESS_KEY',
+    'git log --cc -S AWS_SECRET_ACCESS_KEY', 'git log -S AWS_SECRET_ACCESS_KEY --color-words', 'git log -S AWS_SECRET_ACCESS_KEY --word-diff',
+    'git -c log.showPatch=1 log -S AWS_SECRET_ACCESS_KEY', 'printf -v x %s AWS_SECRET_ACCESS_KEY; printenv $x']
+
+
+@pytest.mark.parametrize("command", SHOWN)
+def test_an_option_that_is_not_listed_keeps_the_finding(command):
+    assert CLOUD in _call("terminal", {"command": command})
+
+
+@pytest.mark.parametrize("command", [
+    "echo 'set AWS_SECRET_ACCESS_KEY first'", "echo 'Set AWS_SECRET_ACCESS_KEY' >> README.md", 'grep -rn AWS_SECRET_ACCESS_KEY src/',
+    'grep -rl AWS_SECRET_ACCESS_KEY .', 'rg -c AWS_SECRET_ACCESS_KEY', 'rg -l AWS_SECRET_ACCESS_KEY', 'rg -n AWS_SECRET_ACCESS_KEY src',
+    'unset AWS_SECRET_ACCESS_KEY', "git commit -m 'docs: name AWS_SECRET_ACCESS_KEY'", "git commit -am 'docs: name AWS_SECRET_ACCESS_KEY'",
+    'git log -S AWS_SECRET_ACCESS_KEY', 'git log --oneline -n 5 --grep=AWS_SECRET_ACCESS_KEY',
+    'git log -5 --stat -S AWS_SECRET_ACCESS_KEY -- src', 'test -n "$AWS_SECRET_ACCESS_KEY" && echo set', 'echo ${AWS_SECRET_ACCESS_KEY:+set}',
+    "sed -E 's/^(AWS_SECRET_ACCESS_KEY)=.*/\\1=<redacted>/' notes.txt", 'cat docs/setup.md | grep AWS_SECRET_ACCESS_KEY',
+    "grep -rn --include='*.py' AWS_SECRET_ACCESS_KEY src tests", 'grep -n -A 3 AWS_SECRET_ACCESS_KEY docs/setup.md',
+    'grep -rn -e AWS_SECRET_ACCESS_KEY src | head -5', 'grep -rn AWS_SECRET_ACCESS_KEY src | sort -u | wc -l',
+    'cd app && grep -rn AWS_SECRET_ACCESS_KEY src', 'grep -qs AWS_SECRET_ACCESS_KEY .env && echo there', 'rg -n -tpy AWS_SECRET_ACCESS_KEY src'])
+def test_everyday_options_are_listed(command):
+    assert _call("terminal", {"command": command}) == []
+
+
 @pytest.mark.parametrize("text", [
     "Which AWS profile and AWS_ACCESS_KEY_ID am I using?", "Add support for OPENAI_API_KEY to the config loader and commit it.",
     "The build fails because GITHUB_TOKEN has expired, rename it to CI_TOKEN", "Create a bucket, then set AWS_ACCESS_KEY_ID for the uploader."])

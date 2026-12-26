@@ -984,13 +984,13 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,151 Python files, 172,654 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,152 Python files, 172,793 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 217 | 31,064 | `████████████████████` |
 | `kernel/` | 155 | 20,848 | `█████████████` |
-| `detection/` | 95 | 16,155 | `██████████` |
+| `detection/` | 96 | 16,294 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 67 | 13,379 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
@@ -1049,7 +1049,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 95 files · 16,155 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 96 files · 16,294 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1088,6 +1088,7 @@ Click a module to open its file list.
 | `key_names/__init__.py` | The bare NAME of a cloud credential variable (``AWS_ACCESS_KEY_ID``), told from its value and from words that go after it |
 | `key_names/code.py` | Program code in a file that reads a credential variable and only stores the value, checks that it is there or gives it to a |
 | `key_names/command.py` | Does a tool call only NAME a cloud credential variable, reading and sending no value? |
+| `key_names/options.py` | The options of the programs a command may name a credential variable with, each known to show no more than its row says |
 | `key_names/values.py` | The names of the variables that hold cloud and service credentials, and whether a value stands beside one |
 | `manifests/__init__.py` | Dependency files: what an install installs when its command names no package |
 | `manifests/cargo_gem.py` | Rust's Cargo.lock and Ruby's Gemfile.lock |
