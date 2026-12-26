@@ -26,7 +26,7 @@ from ......kernel import protected_defaults
 from ...permissions import Allowances
 from ...places import Places
 from ..codex_start import own_sandbox_lines
-from . import closing, placeholders, sysfs_identity
+from . import agent_placeholders, closing, placeholders, sysfs_identity
 
 #: The launcher, installed root-owned beside the system protection helper (no agent can replace it).
 SANDBOX = "/usr/local/libexec/blackbox/blackbox-sandbox"
@@ -354,8 +354,9 @@ def placeholder_lines(places: Places, home: str) -> list[str]:
     agent, and ran at their next login)."""
     folders, files = placeholders.every(places, home)
     lines = [_line("placeholder-dir", folder) for folder in folders]
+    known = agent_placeholders.forms(home)   # once for every file: reading it per file took half of a render (BB-324)
     for path in files:
-        text, mode = placeholders.form(path, home)
+        text, mode = placeholders.form(path, home, known)
         contents = text.encode("utf-8")
         # The launcher refuses the WHOLE policy past its bound: a form that long is left to the sync.
         if len(contents) <= MAX_PLACEHOLDER_BYTES:

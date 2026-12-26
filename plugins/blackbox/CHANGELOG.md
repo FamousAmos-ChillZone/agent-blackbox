@@ -221,6 +221,9 @@ confirmed with your system password instead.
 - **The activity log keeps no tool output.** For Hermes and OpenClaw it kept what each tool printed or read, file
   contents included, cut at 2,000 characters. It now keeps only how the call ended, its exit code and how long the
   output was, as for the other agents. Entries written before this update keep their text until the log drops them.
+- **The agent sandbox costs the dashboard far less work.** Every two seconds the dashboard built each
+  agent's sandbox profile twice, and on Linux read the same files again for every file it closes. On a
+  small machine that slowed the checks of the agents' actions. Each profile is now built once.
 - **macOS: Remote Login is no longer reported switched off and on when nobody touched it.** Network Shield
   took one reading without the SSH listener as "off". It now says "off" after two readings in a row, and
   "on" at the first reading that shows it.
@@ -333,6 +336,10 @@ confirmed with your system password instead.
   limit slowed the node and its store almost to a stop until the node was restarted. The hard memory cap
   stays. The node also reads community data from one peer at a time there, so that the verified download
   waits less. Run the installer again to update a node that is already set up.
+- **The Linux installer waits for a new machine's own updates.** On a machine that had just started, one failed
+  try to install the `libatomic` package Node.js needs stopped the whole install, without the reason. The
+  installer now waits up to two minutes for another package install, tries once more, and shows what the
+  package manager said when it still fails.
 - **The first sync finishes on slow machines.** A first download of the verified graph that runs past
   the threat-graph node's one-hour job limit is picked up again at once instead of backing off every
   hour, and its failures are counted in the sync record. `threats.status` says syncing, not synced,
