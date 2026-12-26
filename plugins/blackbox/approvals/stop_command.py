@@ -7,7 +7,7 @@ password (``blackbox approve``'s flow, :func:`.approve_command.held_change`), an
 script or an agent can not answer: the question is on ``/dev/tty`` and the proof needs the password.
 
 ``start`` turns protection back on. It only strengthens, so it applies at once — through the engine when it answers,
-else by removing the mark directly (``kernel.protection_stop.start``): protection never waits for a running engine.
+else directly (``audit.protection_log.start_protection``): protection never waits for a running engine.
 
 Usage::
 
@@ -20,7 +20,7 @@ from __future__ import annotations
 import argparse
 from typing import Any, Callable, TextIO
 
-from ..kernel import protection_stop
+from ..audit import protection_log
 from .approve_command import _owner_client, add_approve_parser, confirm_held, held_change, open_terminal
 
 #: How a held change is confirmed (``blackbox approve`` on the owner client; tests pass a fake).
@@ -61,7 +61,7 @@ def start(bb: Any = None) -> int:
     except sdk.errors.BlackboxError:
         started = False
     if not started:
-        protection_stop.start()   # strengthening needs no one's approval, and never waits for the engine
+        protection_log.start_protection("terminal")   # strengthening needs no one's approval, and never waits for the engine
     print("Blackbox is protecting your agents again. Agents started while it was stopped run outside the sandbox until you restart them.")
     return 0
 

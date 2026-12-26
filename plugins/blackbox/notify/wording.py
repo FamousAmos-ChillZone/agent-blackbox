@@ -17,9 +17,10 @@ Usage::
 from __future__ import annotations
 
 import os
+import time
 from typing import Any, Mapping, Optional
 
-from ..audit import SANDBOX_RECORDER, UNIDENTIFIED_RECORDER
+from ..audit import SANDBOX_RECORDER, UNIDENTIFIED_RECORDER, protection_log
 from ..kernel import constants, persistence_places, threat_ids
 from ..kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
 from .model import Notice
@@ -124,6 +125,32 @@ def ask(waiting: Any, now: float = 0.0) -> Notice:
                   body=f"{name}{_where(project)} wants to use {permission}. Answer it on Blackbox's dashboard.",
                   detail=detail[:ASK_DETAIL_CHARS], agent=waiting.agent, agent_name=name, instance=waiting.instance,
                   project=project)
+
+
+#: The kinds of :func:`switched`'s notices.
+SWITCH_KINDS = ("protection-stopped", "protection-started")
+#: Where a start came from (``audit.protection_log.start_protection``), in the person's words.
+_STARTED_FROM = {"dashboard": "from the dashboard", "engine": "through Blackbox's engine", "terminal": "from a terminal"}
+
+
+def switched(entry: Mapping[str, Any], stopped_at: float = 0.0) -> Notice:
+    """Protection switched off or on (one of ``audit.protection_log.switches``): when, and by whom or from where;
+    *stopped_at*: when the Stop a start ends was made (0: not known). A stop is critical: quiet hours show it too."""
+    at = float(entry["at"])
+    common = {"id": f"protection:{entry.get('seq')}:{at:.3f}", "ts": at, "category": "security"}
+    if entry.get("what") == protection_log.STOPPED:
+        return Notice(kind=SWITCH_KINDS[0], level="critical", title="Blackbox's protection was stopped",
+                      body=f"Stopped at {_clock(at)}, after a person confirmed it. Agents are not checked or sandboxed until "
+                           "you start it again. If that was not you, start it now.", **common)
+    came = _STARTED_FROM.get(str(entry.get("agent") or ""), "")
+    off = f" It had been off since {_clock(stopped_at)}." if stopped_at else ""
+    return Notice(kind=SWITCH_KINDS[1], level="info", title="Blackbox's protection is on again",
+                  body=f"Started at {_clock(at)}{' ' + came if came else ''}.{off} Agents started while it was stopped run "
+                       "outside the sandbox until you restart them.", **common)
+
+
+def _clock(at: float) -> str:
+    return time.strftime("%H:%M", time.localtime(at))
 
 
 def _about_the_agent(identifier: str, key: str, name: str, subject: str, project: str, row: Mapping[str, Any],

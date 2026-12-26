@@ -967,27 +967,27 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,121 Python files, 167,373 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,121 Python files, 167,470 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 211 | 30,351 | `████████████████████` |
-| `kernel/` | 150 | 20,163 | `█████████████` |
+| `kernel/` | 150 | 20,166 | `█████████████` |
 | `detection/` | 89 | 15,189 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 61 | 12,427 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
 | `engine/` | 66 | 9,794 | `██████` |
 | `ruleset/` | 48 | 9,074 | `██████` |
-| `dashboard/` | 69 | 8,526 | `██████` |
+| `dashboard/` | 69 | 8,527 | `██████` |
 | `sdk/` | 70 | 8,498 | `██████` |
 | `sync/` | 42 | 7,279 | `█████` |
 | `setup/` | 22 | 3,055 | `██` |
 | `guard/` | 20 | 2,802 | `██` |
 | `attach/` | 15 | 2,656 | `██` |
-| `audit/` | 15 | 2,403 | `██` |
+| `audit/` | 15 | 2,452 | `██` |
 | `approvals/` | 15 | 2,001 | `█` |
-| `notify/` | 12 | 1,726 | `█` |
+| `notify/` | 12 | 1,770 | `█` |
 | `desktop/` | 4 | 913 | `█` |
 | `devtools/` | 4 | 891 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -1535,7 +1535,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 15 files · 2,403 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 15 files · 2,452 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -1550,7 +1550,7 @@ Click a module to open its file list.
 | `log_store.py` | The local JSONL log files under ``$BLACKBOX_HOME`` and their size cap |
 | `private_ka.py` | The private working-memory audit record kept in the local DKG node |
 | `profile_logs.py` | Fold the logs a Hermes profile kept in its own Blackbox folder into the shared ones |
-| `protection_log.py` | The protection log: a hash-chained, append-only record of what Blackbox's protection refused |
+| `protection_log.py` | The protection log: a hash-chained, append-only record of what Blackbox's protection refused, and of each time |
 | `redaction.py` | Redaction for anything written to the local audit logs |
 | `share_ledger.py` | Outbound-report bookkeeping: the share ledger, per-threat cooldown, daily cap |
 | `tamper.py` | Tamper counts: how often something tried to switch Blackbox off or get around it, and was refused |
@@ -1558,7 +1558,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 69 files · 8,526 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 69 files · 8,527 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1789,7 +1789,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 150 files · 20,163 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 150 files · 20,166 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -2175,7 +2175,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>notify/</code></b> · 12 files · 1,726 lines</summary>
+<summary><b><code>notify/</code></b> · 12 files · 1,770 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2189,7 +2189,7 @@ Click a module to open its file list.
 | `platform/macos/session.py` | macOS: is the person at this Mac — and can they see a banner right now? |
 | `platform/unsupported.py` | An operating system without a notifier yet: nothing is shown, and that is said plainly |
 | `policy.py` | What the person wants to be told: the notification policy (``notifications.*`` in config.yaml) |
-| `sources.py` | Where notices come from: four things Blackbox already records, read and compared each tick |
+| `sources.py` | Where notices come from: five things Blackbox already records, read and compared each tick |
 | `wording.py` | How a notification is worded: WHICH agent, WHAT it did in plain words, and Blackbox's VERDICT |
 
 </details>
