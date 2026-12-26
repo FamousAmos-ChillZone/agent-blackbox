@@ -421,6 +421,9 @@ confirmed with your system password instead.
   version it could install, and a lockfile is no longer refused for a version such a rule does not list.
   Your settings count: with vulnerable packages on Block, or one rule switched off, any other rule that blocks
   still refuses the install, also when a lockfile holds more than ten listed packages.
+- **A removed hook is put back even when Blackbox's own hook files can not be written** (a full disk, a folder set read-only).
+  Blackbox's check of its hooks used to stop at the failed write, and a hook removed at that time was neither reported nor
+  put back.
 - **"Not checked" stays "not checked".** When the threat graph can not answer, a rule that only flags no longer
   lets the install through in Block mode. An install from a lockfile (`npm ci`) now says that its packages were
   not checked, and the next one asks the graph again.

@@ -27,6 +27,7 @@ Usage::
 from __future__ import annotations
 
 import json
+import logging
 import shlex
 import sys
 import time
@@ -54,6 +55,8 @@ from .observe.session_start import SessionStart, on_session_start, refuse_sessio
 from ..kernel.agent_hosts import BY_ID, HOSTS, Host, agent_installs, runner_record
 
 __all__ = ["KINDS", "AgentRow", "Asker", "RefusalSeen", "SandboxedProcess", "Sender", "SessionStart", "answer_event", "answer_hidden_sockets_with", "answer_retry_with", "entry_id", "hermes_sessions", "hooked_agents", "install_runner", "instance_of", "keep_hooks", "launch_folder", "name_folder_rules_with", "note_error", "on_sandbox_refusal", "on_session_start", "owners", "present", "process_asker", "process_facts", "process_started", "prompt_text", "record_event", "refuse_sessions_with", "remove_all", "rows", "set_protection", "settle", "spool_folder", "still_sandboxed", "sweep", "tracking", "unverified", "versions", "who_asks"]
+
+logger = logging.getLogger(__name__)
 
 #: Where hook events wait while the dashboard is away (``protect.spool``); uninstall deletes it with the data.
 spool_folder = spool.folder
@@ -122,10 +125,22 @@ def _write_judge_here(retrust: bool = False) -> None:
     narrow_mode(target, runner_record.FILE_MODE)
 
 
+def _runner_there() -> Path:
+    """:func:`install_runner`; when its files can not be written, the runner already there (as ``launcher.current``)."""
+    installed = constants.blackbox_home() / "agent-hooks" / RUNNER_FILES[0]
+    try:
+        return install_runner()
+    except OSError:
+        if not installed.is_file():
+            raise
+        logger.warning("blackbox: the hook runner could not be brought up to date; the one there stays", exc_info=True)
+        return installed
+
+
 def _invocations(host: Host) -> dict[str, tuple[list[str], str]]:
     url = f"http://127.0.0.1:{load_blackbox_config().dashboard_port}"
-    runner = str(install_runner())
-    python = str(launcher.write())
+    runner = str(_runner_there())
+    python = str(launcher.current())
     out = {}
     for agent_event, kind in host.events.items():
         argv = [python, runner, host.id, kind, url]
@@ -175,11 +190,27 @@ def _report_unchecked() -> list[dict[str, Any]]:
     if launcher.path().is_file():
         # Every look, not only the sweep's: with automatic protection off an upgrade left the older launcher (BB-327). After
         # the look above, which judges the launcher the agents have been running. It writes only a difference.
-        launcher.write()
+        launcher.current()
     if unchecked:
         audit.record_for("agent-hooks", event="agent_hook_no_python", findings=[unchecked], detail={"decision": "flag"})
     return [{"kind": "agent-hooks", "restored": False, "lost": lost} for lost in
             (changed and changed["fields"]["interpreters"], unchecked and [no_python_mark.MARK]) if lost]
+
+
+def _put_back(host: Host, lost: list[str]) -> tuple[bool, list[str]]:
+    """Whether *host*'s *lost* hook is back, and what was moved aside for it. One that can not be written is not back: it
+    is said, and the look goes on to the next agent."""
+    moved: list[str] = []
+    if not hook_watch.safe(_home(), lost):
+        return False, moved
+    try:
+        moved = hook_watch.quarantine(lost)
+        placed = install(host).ok
+    except OSError:
+        logger.warning("blackbox: the hook of %s could not be put back", host.name, exc_info=True)
+        return False, moved
+    now = hook_watch.fingerprint(host, _home(), _editor(host).installed_commands(host, _home()))
+    return placed and not hook_watch.changed(_watch_key(host), now) and not hook_watch.cut_off(host, _home()), moved
 
 
 def keep_hooks() -> list[dict[str, Any]]:
@@ -187,7 +218,10 @@ def keep_hooks() -> list[dict[str, Any]]:
     HIGH finding, put back where the path is safe (``protect.hook_watch``; a file not Blackbox's in its place is moved aside).
     A hook older than this watch is adopted; an agent removed is forgotten. One ``{kind, restored, lost}`` per change (a cut-off wait too)."""
     if (constants.blackbox_home() / "agent-hooks" / JUDGE_HERE_FILE).exists():
-        _write_judge_here()   # a changed payload limit reaches the runner within one look (it rewrites only a change)
+        try:
+            _write_judge_here()   # a changed payload limit reaches the runner within one look (it rewrites only a change)
+        except (OSError, ValueError):   # ValueError: the file there does not decode. The look below must run (BB-336)
+            logger.warning("blackbox: what the hook runner reads could not be brought up to date", exc_info=True)
     state = read_state()["agents"]
     done = _report_unchecked()
     for host in HOSTS:
@@ -211,11 +245,7 @@ def keep_hooks() -> list[dict[str, Any]]:
             lost = hook_watch.changed(key, now) or hook_watch.cut_off(variant, _home())   # a cut-off wait: not in the fingerprint
             if not lost:
                 continue
-            restored, moved = False, []
-            if hook_watch.safe(_home(), lost):
-                moved = hook_watch.quarantine(lost)
-                restored = install(variant).ok and not hook_watch.changed(key, hook_watch.fingerprint(
-                    variant, _home(), _editor(variant).installed_commands(variant, _home()))) and not hook_watch.cut_off(variant, _home())
+            restored, moved = _put_back(variant, lost)
             if not restored:
                 hook_watch.remember(key, now)   # said once; the next change is new again
             still = tuple(foreign_hooks.still_loaded(host, _home()))

@@ -982,15 +982,15 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,143 Python files, 171,194 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,144 Python files, 171,299 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 217 | 30,945 | `████████████████████` |
-| `kernel/` | 153 | 20,523 | `█████████████` |
+| `kernel/` | 154 | 20,566 | `█████████████` |
 | `detection/` | 90 | 15,552 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 67 | 13,234 | `█████████` |
+| `agent_hooks/` | 67 | 13,296 | `█████████` |
 | `community/` | 73 | 11,031 | `███████` |
 | `engine/` | 66 | 9,822 | `██████` |
 | `ruleset/` | 49 | 9,236 | `██████` |
@@ -1816,7 +1816,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 153 files · 20,523 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 154 files · 20,566 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1842,6 +1842,7 @@ Click a module to open its file list.
 | `bounded_files/atomic_write.py` | Write a small file so a reader never sees a torn one — the one implementation |
 | `bounded_files/json_files.py` | Read a small JSON state file — the one reader for "an object, or nothing" |
 | `bounded_files/jsonl.py` | Line-per-record log files (JSONL) — the one append and the one read |
+| `bounded_files/kept_json.py` | A small JSON object on disk that still holds in this process when the disk refuses it |
 | `bounded_files/locking.py` | One cross-process file lock — the platform branches, written once |
 | `bounded_files/probe_stamp.py` | One shared "last probe" time across every Blackbox process on this machine |
 | `browser_boundary/__init__.py` | The browser boundary two web apps share |
@@ -1977,7 +1978,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 67 files · 13,234 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 67 files · 13,296 lines</summary>
 
 | File | What it does |
 |---|---|

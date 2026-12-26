@@ -31,6 +31,7 @@ Usage::
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import re
 import shutil
@@ -40,8 +41,10 @@ from typing import Any, Mapping
 
 from ...kernel import constants
 from ...kernel.agent_hosts import Host
-from ...kernel.bounded_files import atomic_write, read_json_object, write_json_object
+from ...kernel.bounded_files import KeptJson, atomic_write
 from .config_edit import HOOK_WAIT_FLOOR_SECONDS, MARK, invalid_entries
+
+logger = logging.getLogger(__name__)
 
 #: The finding every restoration (or failed one) is recorded as; never shared (source ``custom``).
 HOOK_CHANGED_ID = "self-protection:agent-hook-changed"
@@ -58,6 +61,11 @@ def _folder() -> Path:
 
 def _baseline_path() -> Path:
     return _folder() / "hook-baseline.json"
+
+
+_baseline = KeptJson(_baseline_path, "the agent hooks baseline")
+#: The interpreter changes said that could not be noted on disk, by the file they belong in: said once all the same.
+_seen_unsaved: dict[Path, str] = {}
 
 
 def _sha(path: Path) -> str:
@@ -137,7 +145,7 @@ def fingerprint(host: Host, home: Path, commands: list[str]) -> dict[str, str]:
 
 
 def _read() -> dict[str, dict[str, str]]:
-    data = read_json_object(_baseline_path()) or {}
+    data = _baseline.read()
     return {key: dict(value) for key, value in data.items() if isinstance(value, dict)}
 
 
@@ -149,7 +157,7 @@ def remember(key: str, prints: Mapping[str, str]) -> None:
         data[key] = dict(prints)
     else:
         data.pop(key, None)
-    write_json_object(_baseline_path(), data, what="the agent hooks baseline")
+    _baseline.save(data)
 
 
 def known(key: str) -> dict[str, str]:
@@ -229,9 +237,13 @@ def take_interpreter_changed_finding() -> dict[str, Any] | None:
     seen_path = _folder() / "interpreter-changes-seen"
     now = ",".join(sorted(f"{path}={runner_record.digest(path)}" for path in changed))
     seen = seen_path.read_text(encoding="utf-8-sig").strip() if seen_path.exists() else ""
-    if not changed or now == seen:
+    if not changed or now in (seen, _seen_unsaved.get(seen_path)):
         return None
-    atomic_write(seen_path, now)
+    try:
+        atomic_write(seen_path, now)
+    except OSError:
+        logger.warning("blackbox: that the hooks' Python changed is said, but could not be noted", exc_info=True)
+        _seen_unsaved[seen_path] = now
     return {"identifier": INTERPRETER_CHANGED_ID, "category": "self-protection", "severity": "high",
             "title": "The program that runs the agents' hooks changed", "tool_name": "",
             "evidence": f"{', '.join(changed)[:200]} is not the binary Blackbox recorded: the hook events it sends are "
