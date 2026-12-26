@@ -7,7 +7,8 @@ One wording for the dashboard's notifier and any companion app (one used to keep
 
 Usage::
 
-    notices.shield_alerts()      # [ShieldAlert] — what ``Shield.alerts`` answers
+    notices.shield_alerts()      # [ShieldAlert] — what ``Shield.alerts`` answers (behind the switch)
+    notices.freeze_alerts()      # [ShieldAlert] — the freeze, offered whatever the switch (``Shield.always_alerts``)
 """
 
 from __future__ import annotations
@@ -16,13 +17,28 @@ import hashlib
 
 from ..contract import ShieldAlert
 from . import api
-from .alert_words import HERE, SEE, TITLE, headline
+from .alert_words import HERE, SEE, TITLE, WORDS, headline
 from .monitor import system_report
+from .ssh_access import events as ssh_events, freeze_state
 
 #: The end of a remote session: kept in the history and the shield's page, but its notice is
 #: "lifecycle" (shown only when the person turned those on) — the start was the news. WHY
 #: (KI-PENDING-b3bd8e): every short SSH call raised "connected" + "ended" on the screen.
 _ENDS = frozenset({"ssh-session-ended", "remote-session-ended"})
+#: The freeze alert kinds. They are offered through :func:`freeze_alerts` (whatever the shield's switch) and left OUT
+#: of :func:`shield_alerts`, so the notifier is told of a freeze once, with the shield on or off (BB-411).
+_FREEZE_KINDS = frozenset(ssh_events.FREEZE_ALERT_KINDS.values())
+
+
+def _alert(row: dict) -> ShieldAlert:
+    """One alert row (``{kind, ts, severity, text}``) as a ShieldAlert with its lock-screen-safe title and text."""
+    kind, full = str(row.get("kind") or ""), str(row.get("text") or "")
+    what, then = headline(row)
+    ts = float(row.get("ts") or 0)
+    key = f"network:{kind}:{ts:.3f}:{hashlib.sha256(full.encode('utf-8')).hexdigest()[:10]}"
+    return ShieldAlert(key=key, kind=kind, ts=ts, severity=str(row.get("severity") or "info"),
+                       title=f"{TITLE} · {what}", text=then, detail=full,
+                       category="lifecycle" if kind in _ENDS else "security")
 
 
 def _standing() -> list[ShieldAlert]:
@@ -37,14 +53,24 @@ def _standing() -> list[ShieldAlert]:
 
 
 def shield_alerts() -> list[ShieldAlert]:
-    """Network Shield's latest alerts, each with its lock-screen-safe title and text."""
-    found = _standing()
-    for row in api.alerts():
-        kind, full = str(row.get("kind") or ""), str(row.get("text") or "")
-        what, then = headline(row)
-        ts = float(row.get("ts") or 0)
-        key = f"network:{kind}:{ts:.3f}:{hashlib.sha256(full.encode('utf-8')).hexdigest()[:10]}"
-        found.append(ShieldAlert(key=key, kind=kind, ts=ts, severity=str(row.get("severity") or "info"),
-                                 title=f"{TITLE} · {what}", text=then, detail=full,
-                                 category="lifecycle" if kind in _ENDS else "security"))
-    return found
+    """Network Shield's latest alerts, each with its lock-screen-safe title and text. The freeze is NOT here — it is
+    offered whatever the switch (:func:`freeze_alerts`), so it is not told twice when the shield is on."""
+    return _standing() + [_alert(row) for row in api.alerts() if str(row.get("kind")) not in _FREEZE_KINDS]
+
+
+def freeze_alerts() -> list[ShieldAlert]:
+    """The freeze's alerts, offered to the notifier WHATEVER Network Shield's switch: a freeze runs with the shield
+    off — an organisation's machine's default — so the notice can not wait on the switch (BB-411, LES-225). The end
+    and any tampering are the events; the freeze IN FORCE now is a standing alert keyed on its id, so it is told once
+    and is announced again after an upgrade (it survives the notifier's cold start — ``notify.wording.TOLD_AT_START``),
+    never read back from a cursor (LES-166)."""
+    out = [_alert(row) for row in ssh_events.freeze_alerts() if row["kind"] != "freeze-started"]
+    state = freeze_state()
+    if state.frozen:
+        what, then = WORDS["freeze-started"]
+        where = f" ({state.trigger.replace('_', ' ')})" if state.trigger else ""
+        out.append(ShieldAlert(key=f"network:freeze-in-force:{state.freeze_id}", kind="freeze-started",
+                               ts=float(state.since or 0), severity="critical", title=f"{TITLE} · {what}", text=then,
+                               detail=f"This computer is frozen{where}: its network is cut except for what must stay reachable, "
+                                      "and AI agents are paused.", category="security"))
+    return out
