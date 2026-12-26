@@ -292,6 +292,13 @@ confirmed with your system password instead.
 - **A refused SDK program is told why.** When Blackbox can not read which program started yours (for
   example one started directly over SSH), it still refuses the owner key and records a high finding.
   The error, the finding and the notification now say that, and how to start the program instead.
+- **You are told when an agent's hook has no Python that runs.** A Python that is there but does not start (an update cut
+  short) no longer ends the hook: the next one is tried. When none runs, the agent goes on, as before, but unchecked. From inside
+  the agent sandbox the hook could leave no trace of that: nothing was recorded, and the status said "connected". It is
+  now a HIGH finding, said even when the agent removes the trace, and the status says the agent is not checked.
+  Once Python is back, refusals are recorded again at once, and an upgrade brings the new launcher with automatic protection
+  off too. The notice says that actions are not checked, and the one for a removed hook says that. A Python the hooks ran with
+  that was changed while it could not be used is reported, and not trusted until you protect the agent again yourself.
 - **Codex can run commands inside Blackbox's sandbox, once you allow it (macOS and Linux).** Codex's own
   sandbox can not start inside Blackbox's, so Codex started by name could run no command. The terminal
   now says why and how to allow it: the sandbox permission *Codex without its own sandbox*, off by default, which says
@@ -429,6 +436,9 @@ confirmed with your system password instead.
   also when an option or a colon gives it (`gem install name -v 1.2.3`, `gem install name:1.2.3`,
   `cargo install name --version 1.2.3`, `cargo add name@=1.2.3`), and
   in every spelling RubyGems reads as one version (`1.0` is `1.0.0`).
+- **A removed hook is put back even when Blackbox's own hook files can not be written** (a full disk, a folder set read-only).
+  Blackbox's check of its hooks used to stop at the failed write, and a hook removed at that time was neither reported nor
+  put back.
 - **"Not checked" stays "not checked".** When the threat graph can not answer, a rule that only flags no longer
   lets the install through in Block mode. An install from a lockfile (`npm ci`) now says that its packages were
   not checked, and the next one asks the graph again.
