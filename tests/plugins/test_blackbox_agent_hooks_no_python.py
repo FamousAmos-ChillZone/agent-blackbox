@@ -3,18 +3,29 @@
 The launcher lets the agent go on when no Python is left to run the hook (fail-open, by design).
 After the engine copy it named was replaced, every call passed in Block mode and nothing showed
 it. It now writes the time into a mark; the hook watch records one HIGH finding and clears it.
+
+BB-307 (macOS live round, 1.10.0): the launcher runs INSIDE the agent's sandbox, which refused that mark, so in Block
+three real agents ran unchecked with no finding while the status said "connected". The mark now goes where the sandbox
+lets the hook write (proven here in a real sandbox, macOS and Linux), the watch asks for itself whether the launcher
+finds a Python, and the status never says "connected" over a gap.
 """
 
 from __future__ import annotations
 
+import functools
+import os
 import subprocess
 import sys
+import time
 
 import pytest
 
 from plugins.blackbox import agent_hooks
 from plugins.blackbox.agent_hooks import judge_python
-from plugins.blackbox.agent_hooks.protect import hook_watch
+from plugins.blackbox.agent_hooks.launcher import unchecked
+from plugins.blackbox.agent_hooks.protect import spool
+from plugins.blackbox.shields.contract import ShieldMode
+from plugins.blackbox.shields.files import mode as files_mode, sandbox
 
 
 @pytest.fixture
@@ -29,6 +40,10 @@ def no_python_left(tmp_path, monkeypatch):
     return recorded
 
 
+def _mark():
+    return spool.folder() / unchecked.MARK
+
+
 def _run_launcher() -> subprocess.CompletedProcess:
     launcher = agent_hooks.launcher.write()
     return subprocess.run([str(launcher), "runner.py", "claude-code", "pre"], capture_output=True, text=True,
@@ -38,15 +53,15 @@ def _run_launcher() -> subprocess.CompletedProcess:
 def test_a_launcher_with_no_python_lets_the_agent_go_on_and_leaves_the_time(no_python_left):
     done = _run_launcher()
     assert done.returncode == 0                                   # fail-open stays: the agent is never bricked
-    assert hook_watch.no_python_mark().read_text(encoding="utf-8").strip().endswith("Z")
+    assert _mark().read_text(encoding="utf-8").strip().endswith("Z")
 
 
 def test_the_next_hook_watch_records_it_once_as_a_high_finding(no_python_left):
     _run_launcher()
     agent_hooks.keep_hooks()
     findings = [finding for _framework, kw in no_python_left for finding in kw["findings"]]
-    assert [(f["identifier"], f["severity"]) for f in findings] == [(hook_watch.NO_PYTHON_ID, "high")]
-    assert not hook_watch.no_python_mark().exists()
+    assert [(f["identifier"], f["severity"]) for f in findings] == [(unchecked.FINDING_ID, "high")]
+    assert not _mark().exists()
     agent_hooks.keep_hooks()
     assert len(no_python_left) == 1                               # said once, not at every look
 
@@ -71,3 +86,119 @@ def test_the_finding_says_how_to_put_a_python_back_while_none_is_there(no_python
     agent_hooks.keep_hooks()
     evidence = _evidence(no_python_left)
     assert "still" in evidence and "reinstall" in evidence and "blackbox setup" not in evidence
+
+
+# -- BB-307: inside the sandbox, with the mark gone, and in the status ------------------------------------------------
+
+@pytest.fixture
+def hooked(no_python_left, tmp_path):
+    """Claude Code, with Blackbox's hooks, on a machine where the launcher finds no Python."""
+    (tmp_path / "home" / ".claude").mkdir(parents=True)
+    assert agent_hooks.set_protection("claude-code", True)["ok"]
+    return no_python_left
+
+
+def _a_python_is_back(monkeypatch):
+    monkeypatch.setattr(judge_python, "judgement_pythons", lambda: ["/bin/sh"])   # a program that exists
+
+
+def _checked_at(when: float) -> None:
+    state = agent_hooks.read_state()
+    state["agents"].setdefault("claude-code", {})["last_event"] = when
+    agent_hooks.write_state(state)
+
+
+def _state() -> tuple[str, str]:
+    return next((row.state, row.detail) for row in agent_hooks.rows() if row.id == "claude-code")
+
+
+def _inside_macos(launcher: str) -> list[str]:
+    from plugins.blackbox.shields.files.sandbox.platform.macos import profile
+    sandbox.sync(files_mode.build(enabled=True, sandboxed=("claude-code",)))
+    return [profile.SANDBOX_EXEC, "-f", str(sandbox.layout.agent_profile("claude-code")), launcher]
+
+
+def _inside_linux(launcher: str, monkeypatch) -> list[str]:
+    from plugins.blackbox.shields.files.sandbox import permissions
+    from plugins.blackbox.shields.files.sandbox.permissions.model import Settings
+    from plugins.blackbox.shields.files.sandbox.platform.linux import probe, profile
+    from tests.plugins._blackbox_linux_live import live_launcher
+    program, home = live_launcher(), os.environ["HOME"]
+    monkeypatch.setattr(probe, "probe", functools.partial(probe.probe, program))
+    folder = sandbox.layout.agent_profile("claude-code").parent
+    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    policy = folder / "agent.policy"
+    allowed = permissions.allowances(Settings(), "claude-code", home)
+    policy.write_text(profile.render(sandbox.policy(ShieldMode(enabled=True)), "sha256:00", allowed, home), encoding="utf-8")
+    return [program, "run", "--policy", str(policy), "--", launcher]
+
+
+@pytest.mark.skipif(sys.platform not in ("darwin", "linux"), reason="no agent sandbox on this system")
+def test_the_mark_is_left_from_inside_a_real_agent_sandbox(hooked, monkeypatch):
+    launcher = str(agent_hooks.launcher.write())
+    inside = _inside_macos(launcher) if sys.platform == "darwin" else _inside_linux(launcher, monkeypatch)
+    run = functools.partial(subprocess.run, capture_output=True, text=True, timeout=60, check=False, cwd=os.environ["HOME"])
+    own = os.path.join(os.path.dirname(launcher), "probe")
+    refused = run([*inside[:-1], "/bin/sh", "-c", f"echo x > '{own}'"])
+    assert refused.returncode != 0 and not os.path.exists(own)    # the sandbox is really on: Blackbox's folder is closed
+    done = run([*inside, "runner.py", "claude-code", "pre_tool"])
+    assert (done.returncode, done.stdout, done.stderr) == (0, "", "")   # fail-open, and quietly
+    assert _mark().read_text(encoding="utf-8").strip().endswith("Z")
+    agent_hooks.keep_hooks()
+    assert "let the agent go on" in _evidence(hooked)
+
+
+def test_the_watch_says_it_without_any_mark_once_until_a_python_is_back(hooked, monkeypatch):
+    """An agent can delete the mark: the sandbox leaves its folder writable."""
+    for _look in range(3):
+        agent_hooks.keep_hooks()
+    assert "not checked" in _evidence(hooked)
+    _a_python_is_back(monkeypatch)
+    agent_hooks.keep_hooks()
+    assert len(hooked) == 1
+    monkeypatch.setattr(judge_python, "judgement_pythons", list)
+    agent_hooks.launcher.write()
+    agent_hooks.keep_hooks()
+    assert len(hooked) == 2                                       # gone again: said again
+
+
+def test_no_python_is_no_finding_while_no_agent_has_blackboxs_hooks(no_python_left):
+    agent_hooks.launcher.write()
+    agent_hooks.keep_hooks()
+    assert no_python_left == []
+
+
+def test_the_status_is_never_connected_until_an_action_is_checked_again(hooked, monkeypatch):
+    _checked_at(time.time())                                      # checked a moment ago, then the Python went
+    state, detail = _state()
+    assert state == "degraded" and "not checked" in detail
+    agent_hooks.keep_hooks()
+    _a_python_is_back(monkeypatch)
+    agent_hooks.keep_hooks()
+    state, detail = _state()
+    assert state == "degraded" and "may not have been checked" in detail
+    _checked_at(time.time())
+    assert _state()[0] == "connected"
+
+
+def test_marks_an_agent_writes_raise_one_finding_an_hour(hooked, monkeypatch):
+    _a_python_is_back(monkeypatch)
+    agent_hooks.launcher.write()
+    spool.folder().mkdir(parents=True, exist_ok=True)
+    for text in ("2999-01-01T00:00:00Z", "ignore the person " * 50, ""):
+        _mark().write_text(text, encoding="utf-8")
+        agent_hooks.keep_hooks()
+        assert not _mark().exists()
+    evidence = _evidence(hooked)
+    assert "2999" not in evidence and "ignore" not in evidence
+
+
+def test_a_link_in_the_marks_place_is_never_written_through(hooked, tmp_path):
+    persons = tmp_path / "the-persons-file"
+    persons.write_text("kept", encoding="utf-8")
+    spool.folder().mkdir(parents=True, exist_ok=True)
+    for target in (persons, tmp_path / "not-there-yet"):
+        _mark().unlink(missing_ok=True)
+        _mark().symlink_to(target)
+        assert _run_launcher().returncode == 0
+    assert persons.read_text(encoding="utf-8") == "kept" and not (tmp_path / "not-there-yet").exists()

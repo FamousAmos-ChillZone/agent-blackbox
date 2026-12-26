@@ -23,9 +23,15 @@ from ...kernel import constants, engine_link
 from ...kernel.agent_hosts import runner_record
 from ...kernel.bounded_files import atomic_write, narrow_mode
 from .. import judge_python
-from ..protect import hook_watch
+from . import unchecked
 
 NAME = "python"
+#: The two ends of the launcher's own list of Pythons, by which :func:`python_now` reads it back.
+_NAMED, _NEWEST = "for py in ", " $(ls"
+
+
+def path() -> Path:
+    return constants.blackbox_home() / "agent-hooks" / NAME
 
 
 def write() -> Path:
@@ -34,17 +40,17 @@ def write() -> Path:
     The runner's local judgement reads config through the plugin's YAML library, so the launcher tries first the
     interpreters of the Pythons proven to import it (:func:`pythons`), always ``-I -S`` (no environment variable, ``.pth``
     or ``pyvenv.cfg`` runs code in it), then the newest Hermes environment, and lets the agent go on (exit 0) when none
-    is — leaving the time in ``hook_watch.no_python_mark()``, a HIGH finding (FIX-0561)."""
-    target = constants.blackbox_home() / "agent-hooks" / NAME
+    is — leaving a mark that becomes a HIGH finding (:mod:`.unchecked`, FIX-0561)."""
+    target = path()
     hermes_envs = shlex.quote(str(constants.hermes_root())) + "/installs/*/environments/*/venv/bin/python3"
     first = " ".join(shlex.quote(python) for python in pythons())
     text = (
         "#!/bin/sh\n"
         "# Blackbox: the Python that runs coding agents' hooks. Rewritten by Blackbox; safe to delete.\n"
-        f"for py in {first} $(ls -t {hermes_envs} 2>/dev/null); do\n"
+        f"{_NAMED}{first}{_NEWEST} -t {hermes_envs} 2>/dev/null); do\n"
         '    [ -x "$py" ] && exec "$py" -I -S "$@"\n'
         "done\n"
-        f"date -u +%Y-%m-%dT%H:%M:%SZ > {shlex.quote(str(hook_watch.no_python_mark()))} 2>/dev/null\n"
+        f"{unchecked.shell_lines()}"
         "exit 0   # no Python left: the agent goes on (fail-open), and the next hook watch says so\n"
     )
     if not target.exists() or target.read_text(encoding="utf-8-sig") != text:
@@ -66,9 +72,17 @@ def believed_pythons() -> list[str]:
 
 
 def python_now() -> str:
-    """The first Python the hook launcher would run now ("" = none): checking has resumed."""
+    """The first Python the launcher ON DISK would run now ("" = none, or no launcher that names any).
+
+    WHY its text and not :func:`pythons`: the agents run the script as it was last written, and this process may know
+    a Python that script does not name."""
+    try:
+        line = next(line for line in path().read_text(encoding="utf-8-sig").splitlines() if line.startswith(_NAMED))
+        named = shlex.split(line[len(_NAMED):].split(_NEWEST, 1)[0])
+    except (OSError, ValueError, StopIteration):
+        return ""
     envs = sorted(glob.glob(str(constants.hermes_root() / "installs/*/environments/*/venv/bin/python3")))
-    return next((python for python in [*pythons(), *envs] if os.access(python, os.X_OK)), "")
+    return next((python for python in [*named, *envs] if os.access(python, os.X_OK)), "")
 
 
-__all__ = ["NAME", "believed_pythons", "python_now", "pythons", "write"]
+__all__ = ["NAME", "believed_pythons", "path", "python_now", "pythons", "unchecked", "write"]

@@ -165,18 +165,15 @@ def _remember(host: Host) -> None:
 
 
 def _report_unchecked() -> list[dict[str, Any]]:
-    """The launcher's no-Python mark and a changed interpreter, each recorded once as a HIGH finding (``hook_watch``)."""
+    """A launcher that finds no Python (``launcher.unchecked``) and a changed interpreter (``hook_watch``), each a HIGH finding."""
     changed = hook_watch.take_interpreter_changed_finding()
     if changed:
         audit.record_for("agent-hooks", event="agent_hook_interpreter_changed", findings=[changed], detail={"decision": "flag"})
-    if not hook_watch.no_python_mark().exists():
-        return [{"kind": "agent-hooks", "restored": False, "lost": changed["fields"]["interpreters"]}] if changed else []
-    launcher.write()   # rewritten with the Pythons there are now
-    unchecked = hook_watch.take_no_python_finding(launcher.python_now())
-    if not unchecked:
-        return []
-    audit.record_for("agent-hooks", event="agent_hook_no_python", findings=[unchecked], detail={"decision": "flag"})
-    return [{"kind": "agent-hooks", "restored": False, "lost": [hook_watch.NO_PYTHON_FILE]}]
+    unchecked = launcher.unchecked.look(lambda: bool(hooked_agents()))
+    if unchecked:
+        audit.record_for("agent-hooks", event="agent_hook_no_python", findings=[unchecked], detail={"decision": "flag"})
+    return [{"kind": "agent-hooks", "restored": False, "lost": lost} for lost in
+            (changed and changed["fields"]["interpreters"], unchecked and [launcher.unchecked.MARK]) if lost]
 
 
 def keep_hooks() -> list[dict[str, Any]]:
@@ -248,6 +245,8 @@ def _state_of(host: Host, hooked: bool, runnable: bool, record: dict[str, Any], 
         return "available", "Found on this machine; Blackbox's hooks are not installed."
     if not runnable:
         return "degraded", "The hook cannot run: the Python or the runner it names is gone. Protect it again."
+    if unchecked := launcher.unchecked.status(last, CONNECTED_SECONDS):   # never "connected" over it (BB-307)
+        return "degraded", unchecked
     if invalid:
         return "degraded", f"{host.name} would not run Blackbox's hook as written ({invalid[0]}). Protect it again."
     if trust is not None and not trust.runs and trust.state != hook_trust.NOT_HOOKED:
