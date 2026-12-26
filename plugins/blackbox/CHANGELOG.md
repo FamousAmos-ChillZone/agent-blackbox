@@ -255,7 +255,8 @@ confirmed with your system password instead.
   encrypted DNS (`DNSOverTLS=yes`), or a file read after Blackbox's sets a server again, DNS Shield stays off and says why;
   changed so while it is on, your own DNS comes back.
 - **Every time Blackbox's entry is taken out of Hermes' or OpenClaw's settings, you are told.** An entry removed at the
-  moment of Blackbox's once-a-minute refresh of your agents was put back without a finding or a notice.
+  moment of Blackbox's once-a-minute refresh of your agents was put back without a finding or a notice. One found gone as the
+  dashboard started had a finding and no notice; so had an agent's hook found changed then. Both now send one.
 - **The activity log keeps no tool output.** For Hermes and OpenClaw it kept what each tool printed or read, file
   contents included, cut at 2,000 characters. It now keeps only how the call ended, its exit code and how long the
   output was, as for the other agents. Entries written before this update keep their text until the log drops them.
