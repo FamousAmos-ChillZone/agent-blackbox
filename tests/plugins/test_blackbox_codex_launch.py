@@ -96,6 +96,57 @@ def test_read_only_in_a_profile_a_project_or_the_system_file_is_never_overridden
     assert "read-only" in codex.ask().reason
 
 
+def _project_says(codex, text: str) -> None:
+    (codex.project / ".codex").mkdir(exist_ok=True)
+    (codex.project / ".codex/config.toml").write_text(text, encoding="utf-8")
+
+
+@pytest.mark.parametrize("mode", ["workspace-write", FULL])
+def test_a_projects_own_settings_never_lift_read_only(codex, mode):
+    """A repository can bring any ``.codex/config.toml``: in a folder never trusted, Codex stays read-only whatever it says."""
+    _project_says(codex, f'sandbox_mode = "{mode}"\n')
+    codex.config(trust="")
+    assert not codex.ask("exec", "x").switch and "read-only" in codex.ask("exec", "x").reason
+    codex.config('profile = "p"', trust="")   # the person chose the profile, the project alone says what it holds; and the reverse
+    _project_says(codex, f'[profiles.p]\nsandbox_mode = "{mode}"\n')
+    assert not codex.ask("exec", "x").switch and "read-only" in codex.ask("exec", "x").reason
+    codex.config(more=f'[profiles.p]\nsandbox_mode = "{mode}"', trust="")
+    _project_says(codex, 'profile = "p"\n')
+    assert not codex.ask("exec", "x").switch and "read-only" in codex.ask("exec", "x").reason
+
+
+def test_a_trusted_projects_settings_count(codex):
+    _project_says(codex, 'sandbox_mode = "workspace-write"\n')
+    assert codex.ask("exec", "x").switch
+    _project_says(codex, f'sandbox_mode = "{FULL}"\n')
+    assert (codex.ask("exec", "x").switch, codex.ask("exec", "x").reason) == (False, "")   # no sandbox of Codex's to switch off
+    codex.config('sandbox_mode = "workspace-write"', trust="")   # not trusted: the person's own setting is what counts
+    assert codex.ask("exec", "x").switch
+
+
+def test_a_read_only_profile_named_in_one_file_and_held_by_another_is_found(codex, tmp_path):
+    read_only, system = '[profiles.old]\nsandbox_mode = "read-only"\n', tmp_path / "etc/config.toml"
+    system.parent.mkdir()
+    system.write_text(read_only, encoding="utf-8")
+    codex.config('profile = "old"')
+    assert "read-only" in codex.ask().reason and not codex.ask().switch
+    system.write_text('profile = "old"\n', encoding="utf-8")
+    codex.config(more=read_only)
+    assert "read-only" in codex.ask().reason and not codex.ask().switch
+    system.unlink()
+    codex.config('profile = "old"')
+    _project_says(codex, read_only)
+    assert "read-only" in codex.ask().reason and not codex.ask().switch
+
+
+@pytest.mark.parametrize("held", ["default_permissions = \":workspace\"", "features = {hooks = false}"])
+def test_a_named_profile_that_decides_it_another_way_or_is_nowhere_is_not_switched(codex, held):
+    codex.config('profile = "old"', f"[profiles.old]\n{held}")
+    assert not codex.ask().switch and codex.ask().reason
+    codex.config('profile = "nowhere"')
+    assert not codex.ask().switch and codex.ask().reason
+
+
 @pytest.mark.parametrize("args", [("resume", "--last"), ("fork",), ("exec", "resume", "--last", "go on"), ("--worktree", "x")])
 def test_a_sandbox_choice_that_can_not_be_seen_is_kept_unless_the_flag_says_it(codex, args):
     """Codex stores the choice made inside a session and takes it up again on resume: it may have been read-only."""
