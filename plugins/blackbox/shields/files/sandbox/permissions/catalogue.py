@@ -157,7 +157,8 @@ PERMISSIONS: tuple[Permission, ...] = (
                "the agent can reach any system service on this Mac that Blackbox does not refuse by name",
                Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW, controllable=MACOS, note="" if MACOS else "macOS only",
                when_blocked="the agent runs in the strict sandbox: a tool that needs an unlisted system service fails, "
-                            "and the refusal names the service"),
+                            "and the refusal names the service. This does not close your keychain: set Keychain to ask or "
+                            "block for that (Codex can not reach its model then)"),
     Permission("clipboard", "Clipboard", "pbpaste and reading what you last copied",
                "what you last copied may be a password or a key (blocking it also stops copy and paste inside an editor "
                "opened in the sandbox)", Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,
