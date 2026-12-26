@@ -230,14 +230,13 @@ def discover_dependency_candidates(tool_name: str, args: Any, ruleset: Any, osv_
     candidates; clean deps never surface (privacy). Runs OFF the blocking path.
     """
     command = shell_shapes.command_from_args(tool_name, args, any_tool=True)   # "" parses to no installs
-    pinned = [dep for dep in action_parsing.parse_dependency_installs(command) if dep.get("version")]
+    pinned = [{**dep, "version": threat_ids.versions.canonical(dep["ecosystem"], dep["version"])}   # asked and reported so
+              for dep in action_parsing.parse_dependency_installs(command) if dep.get("version")]
     covered = dependency_rules(ruleset, [(dep["ecosystem"].lower(), dep["name"], dep["version"]) for dep in pinned])
     out: list[Finding] = []
     seen: set = set()
     for dep in pinned:
-        version = dep["version"]
-        eco = dep["ecosystem"].lower()
-        name = dep["name"]
+        eco, name, version = dep["ecosystem"].lower(), dep["name"], dep["version"]
         key = threat_ids.dependency_key(eco, name, version)   # the same key the graph rule has (PyPI names canonical)
         if key in covered or key in seen:
             continue  # already a graph rule (confirmed elsewhere) or duped

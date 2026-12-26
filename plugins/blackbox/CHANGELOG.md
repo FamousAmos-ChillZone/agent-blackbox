@@ -281,6 +281,8 @@ confirmed with your system password instead.
   covers the same install when the agent tries it again with harmless shell around it (an `echo` of the
   exit status, output sent to `/dev/null`). Another package, registry, folder or variable still asks
   again.
+- **An npm version is read as npm reads it.** `3.3.6+build`, `=v3.3.6` and `3.03.6` all install 3.3.6, and each
+  is now checked as 3.3.6: in an install command, a lockfile, a `package.json`, a lookup and both SDKs.
 - **The strongest rule judges a package.** When several rules cover one install, the one that protects most
   now decides, for an install command and for a lockfile. An npm range is also refused by a rule that lists a
   version it could install, and a lockfile is no longer refused for a version such a rule does not list.
