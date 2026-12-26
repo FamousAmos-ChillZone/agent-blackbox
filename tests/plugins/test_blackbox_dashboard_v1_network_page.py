@@ -6,7 +6,9 @@ Shield's own data faked (``_v1_network``). Contracts:
 * what it draws comes from the v1 records: the traffic table, the keys with their buttons, the sessions, the lists, the
   blocked addresses and failed logins, the freeze;
 * each button sends its v1 change with the body the SDK sends: Freeze this machine (the owner's, at the trusted
-  level), Unfreeze, Approve, Unblock.
+  level), Unfreeze, Approve, Unblock;
+* every open remote session is listed with what stops it: End session where it has a process of its own, else Block this
+  address. The lock leaves open sessions open, so the page never says it closed them.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from pathlib import Path
 
 import pytest
 from _v1_app import as_plain_program
-from _v1_network import FREEZE, SSH_VIEW, network_v1
+from _v1_network import FREEZE, REMOTE, SSH_VIEW, network_v1
 
 REPO = Path(__file__).resolve().parents[2]
 PAGE = REPO / "plugins" / "blackbox" / "shields" / "network" / "page" / "network.html"
@@ -28,7 +30,7 @@ NODE = shutil.which("node")
 BASE = "/api/v1/shields/network-shield"
 READS = ("/system", "/traffic", "/ssh", "/lists", "/remote")
 HOSTS = ["system", "rates", "connections", "ssh-freeze", "ssh-keys", "ssh-sessions", "ssh-events", "lists",
-         "remote-status", "remote-blocked", "remote-failed"]
+         "remote-status", "remote-note", "remote-sessions", "remote-blocked", "remote-failed"]
 OLD_API = "/api/shields/network-shield/api/"
 
 pytestmark = pytest.mark.skipif(NODE is None, reason="node draws the page")
@@ -104,3 +106,58 @@ def test_a_v1_client_that_did_not_load_is_loaded_again_on_the_next_read(tmp_path
     drawn = _render(tmp_path, {"answers": _answers(v1), "run_intervals": True}, env={"BB_V1_CLIENT_FAILS": "1"})
     live = [url for url in drawn["gets"] if url.startswith(BASE)]
     assert any(url.split("?")[0] == BASE + "/system" for url in live), drawn["gets"]
+
+
+def _session(how: str, **fields) -> dict:
+    return {"id": f"{how}-1", "how": how, "how_label": how, "user": "me", "remote_ip": "192.0.2.4", "remote_port": 5000,
+            "local_port": 22, "pid": 99, "started": 1.0, "duration": 60, **fields}
+
+
+def _remote_page(tmp_path, monkeypatch, remote: dict, **fixture) -> dict:
+    v1 = network_v1(tmp_path, monkeypatch, reads={"remote-access": {**REMOTE, **remote}})
+    return _render(tmp_path, {"answers": _answers(v1), **fixture})
+
+
+def test_every_kind_of_open_session_has_the_button_that_stops_it(tmp_path, monkeypatch):
+    """A session the helper can end has End session; any other has Block this address, never a button that is refused."""
+    from plugins.blackbox.shields.network.monitor.remote_access import records
+    from plugins.blackbox.shields.network.protect import remote_lock
+
+    for number, how in enumerate(records.LABELS):
+        home = tmp_path / str(number)
+        home.mkdir()
+        drawn = _text(_remote_page(home, monkeypatch, {"sessions": [_session(how)]}), "remote-sessions")
+        assert how in drawn and "192.0.2.4" in drawn, drawn
+        assert ("button End session" in drawn) == (how in remote_lock.ENDABLE), (how, drawn)
+        assert ("button Block this address" in drawn) == (how not in remote_lock.ENDABLE), (how, drawn)
+
+
+@pytest.mark.parametrize(("how", "text", "path", "body"), [
+    ("screen-sharing", "End session", "/remote/sessions/end", {"session_id": "screen-sharing-1"}),
+    ("smb", "Block this address for 24 hours", "/remote/block", {"ip": "192.0.2.4", "minutes": 1440}),
+])
+def test_a_sessions_button_sends_its_v1_change(tmp_path, monkeypatch, how, text, path, body):
+    drawn = _remote_page(tmp_path, monkeypatch, {"sessions": [_session(how)]}, clicks=[["remote-sessions", text]])
+    assert drawn["posts"] == [[BASE + path, body]]
+
+
+def test_a_refused_change_stays_on_the_page_after_the_next_read(tmp_path, monkeypatch):
+    """The reads that follow a change redrew the status line over the refusal, so nobody saw why nothing happened."""
+    refusal = {"error": {"code": "conflict", "message": "This address is your organisation's server."}}
+    drawn = _remote_page(tmp_path, monkeypatch, {"sessions": [_session("smb")]},
+                         clicks=[["remote-sessions", "Block this address for 24 hours"]],
+                         post={BASE + "/remote/block": [409, refusal]})
+    assert "organisation's server" in _text(drawn, "remote-note")
+
+
+def test_the_locked_page_says_open_sessions_stay(tmp_path, monkeypatch):
+    drawn = _text(_remote_page(tmp_path, monkeypatch, {"lock": True}), "remote-status")
+    assert "only this machine can reach" not in drawn
+    assert "new connections" in drawn and "already open" in drawn
+
+
+def test_no_session_is_said_only_while_the_helper_watches(tmp_path, monkeypatch):
+    for watching, words in ((True, "No remote session is open."), (False, "could not be read")):
+        home = tmp_path / str(watching)
+        home.mkdir()
+        assert words in _text(_remote_page(home, monkeypatch, {"watching": watching}), "remote-sessions")

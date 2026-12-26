@@ -67,7 +67,8 @@ def network_v1(tmp_path, monkeypatch, reads=None):
     for name, answer in (("ssh-settings", SSH_VIEW), ("ssh-key-approve", SSH_VIEW), ("ssh-key-unapprove", SSH_VIEW),
                          ("ssh-key-remove", {"requested": True}), ("unfreeze", {**FREEZE, "frozen": False}), ("freeze", FREEZE),
                          ("list-accept-size", LISTS), ("remote-settings", LOCK_ANSWER),
-                         ("unblock-address", LOCK_ANSWER)):
+                         ("unblock-address", LOCK_ANSWER), ("block-address", LOCK_ANSWER),
+                         ("end-session", {"requested": True, "session_id": ""})):
         monkeypatch.setitem(api.writes, name, writer(name, answer))
     app.sent = sent
     return app
