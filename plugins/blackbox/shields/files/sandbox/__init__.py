@@ -223,7 +223,7 @@ def network_rules() -> list[dict[str, Any]]:
 def egress_rules(mode: ShieldMode) -> list[dict[str, Any]]:
     """Each sandboxed agent's internet rules for the helper's proxy on its own port (DEC-142,
     DEC-157), for the watch plan's ``egress``: ``{"digest": <agent>, "port": N, "allow": []}`` (an
-    empty allow-list: every host but known-bad ones). Every sandboxed agent is listed while the
+    empty allow-list: every host but those on DNS Shield's lists while it is on). Every sandboxed agent is listed while the
     ``internet`` permission can be enforced here, whatever its setting: a project rule may block it
     where the agent's own rule allows it, and the port must then answer with this agent's rules.
     [] where the permission is not controllable (another system limits the network its own way)."""

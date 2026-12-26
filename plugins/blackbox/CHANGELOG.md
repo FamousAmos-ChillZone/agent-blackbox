@@ -284,6 +284,9 @@ confirmed with your system password instead.
 - **Words in a script are not read as commands.** A script that prints "at least one file changed", or
   a JavaScript template such as `${size / 1024} KB`, was refused as a scheduled job or as a change to
   Blackbox's settings. Real commands inside a script are still caught.
+- **An apostrophe in a script no longer gets it refused.** With a file or folder protected in File Shield, a script
+  that prints "it's done" is not refused as unreadable. A stray quote in one of a script's strings also no longer
+  keeps Blackbox from reading the commands beside it.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
 

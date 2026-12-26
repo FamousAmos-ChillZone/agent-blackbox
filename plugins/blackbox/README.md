@@ -561,7 +561,7 @@ Read the prompt before you confirm it: it names the change.
 | Dangerous command | `escalation:{tool}:{argument shape}` | `escalation:terminal:remote-script-pipe` | verified rules block |
 | Sensitive file access | `fileaccess:{tool}:{category}` | `fileaccess:read_file:ssh-private-key` | verified rules block |
 | Suspicious skill | `skill:{name}@{version}`, or `skill:artifact:{sha256}:{shape}` for a local one | `skill:sneaky-skill@1.0.0` | verified rules block |
-| Known-bad indicator | `ioc:{type}:{value}` — domain, url, ip, hash, wallet, contract | `ioc:domain:evil.example` | flags only in tool calls; DNS Shield refuses listed domains for programs that use this machine's DNS settings, and the Threat Firewall refuses listed addresses machine-wide |
+| Known-bad indicator | `ioc:{type}:{value}` — domain, url, ip, hash, wallet, contract | `ioc:domain:evil.example` | only flags in tool calls, in Block mode too. Once you switch them on, DNS Shield refuses listed domains for programs that use this machine's DNS settings, and the Threat Firewall refuses listed IP addresses machine-wide. URLs, hashes, wallets and contracts are only flagged, except approving a listed wallet, which Block mode refuses |
 | Secret exposure | `secret:{type}` — the type only, never the value | `secret:aws-access-key` | blocks at `block_severity`; a secret sent off the machine is rated critical |
 | Your protected paths | a local rule | `~/.ssh/*`, `**/.env` | blocks, in every mode |
 | Root | `agent:elevation-request`, `agent:running-as-root` | `sudo …` | not refused: flagged, shown on the agent and notified |
@@ -660,7 +660,7 @@ sandbox, its permissions and its launch coverage live. How far each layer reache
 
 ### Network Shield
 
-Switch it on in Settings → Shields.
+It is off until you switch it on in Settings → Shields.
 
 | Part | What it does | Needs |
 |---|---|---|
