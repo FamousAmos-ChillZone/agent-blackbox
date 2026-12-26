@@ -140,6 +140,29 @@ def test_a_record_that_lists_several_versions_is_judged_the_same_way(machine, co
         assert row["matched"] == VERSION_UNKNOWN and "1.0.3, 1.0.4" in row["evidence"]
 
 
+@pytest.mark.parametrize("several", [False, True], ids=["one version", "several versions"])
+@pytest.mark.parametrize("eco, command", [
+    ("rubygems", "gem install badone -v {}"), ("rubygems", "gem install -v {} badone"), ("rubygems", "gem install badone -v{}"),
+    ("rubygems", "gem install badone --version {}"), ("rubygems", "gem install badone --version={}"),
+    ("rubygems", "gem install badone -v '= {}'"), ("rubygems", "gem install badone:{}"),
+    ("cargo", "cargo install badone --version {}"), ("cargo", "cargo install badone --version={}"),
+    ("cargo", "cargo install badone --vers {}"), ("cargo", "cargo install badone@{}"), ("cargo", "cargo add badone@={}")])
+def test_an_exact_version_in_any_spelling_of_gem_and_cargo_is_judged(machine, eco, command, several):
+    """The version an option gives was read as no version, and ``@=X`` and ``name:X`` as nothing listed."""
+    machine.rules.dependency.update(_record(eco, "badone", ["1.0.3", "1.0.4"]) if several else
+                                    {f"{eco}:badone@1.0.4": _rule(f"{eco}:badone@1.0.4")})
+    assert machine(command.format("1.0.4"))["decision"] == "block"
+    assert machine(command.format("1.0.5"))["findings"] == []
+
+
+@pytest.mark.parametrize("eco, command", [("rubygems", "gem install badone -v '~> 1.0'"), ("rubygems", "gem install 'badone:>=1'"),
+                                          ("cargo", "cargo install badone --version '^1'")])
+def test_a_range_given_by_such_an_option_is_flagged(machine, eco, command):
+    machine.rules.dependency.update(_record(eco, "badone", ["1.0.3", "1.0.4"]))
+    verdict = machine(command)
+    assert verdict["decision"] == "flag" and [row["matched"] for row in verdict["findings"]] == [VERSION_UNKNOWN]
+
+
 def test_a_version_such_a_record_does_not_list_says_nothing(machine):
     machine.rules.dependency.update(_record("npm", "several", ["1.0.3", "1.0.4"]))
     assert machine("npm install several@1.0.5")["findings"] == []
