@@ -2,7 +2,7 @@
 
 A hook that can not run lets the agent go on (fail-open, by design). Two signals, because each misses what the other sees:
 
-* the MARK (:mod:`.mark`): the launcher leaves the time when it finds no Python. It is the only trace of a gap while the
+* the MARK (:mod:`.mark`): the launcher leaves the time when no Python runs the hook (none there, or none that starts). It is the only trace of a gap while the
   dashboard was not running, or between two looks. WHY in the hook spool (``protect.spool.folder``; BB-307): the launcher
   runs inside the agent's sandbox, which closes Blackbox's data folder, so the mark written there never existed;
 * the LOOK (:func:`look`, every hook-watch look): the dashboard itself asks whether the launcher on disk finds a Python.
@@ -19,6 +19,7 @@ Usage::
 
 from __future__ import annotations
 
+import math
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -44,24 +45,34 @@ def _state_path() -> Path:
     return constants.blackbox_home() / "agent-hooks" / "unchecked.json"
 
 
+def _state() -> dict[str, Any]:
+    return read_json_object(_state_path()) or {}
+
+
+def _number(value: Any) -> float:
+    """*value* as the time it should be; 0 for anything else a damaged file can hold (a status never fails on it)."""
+    return float(value) if isinstance(value, (int, float)) and math.isfinite(value) else 0.0
+
+
 def look(anyone_hooked: Callable[[], bool]) -> Optional[dict[str, Any]]:
     """One look: the launcher rewritten when it finds no Python, and the HIGH finding when that, or a mark, is news.
     *anyone_hooked*: whether any agent runs Blackbox's hooks (asked only when no Python is found)."""
     now = time.time()
     marked = mark.take(now)
+    state = _state()
     missing = launcher.path().is_file() and not launcher.python_now()
     if missing or marked is not None:
         launcher.write()   # rewritten with the Pythons there are now
-    still = missing and not launcher.python_now()
-    missing = missing and anyone_hooked()
-    state = read_json_object(_state_path()) or {}
+    # Named and there is not running: after a mark, and until one does, a Python is started to know (never on a quiet look).
+    still = not launcher.python_that_runs() if marked is not None or state.get("none") else missing and not launcher.python_now()
+    missing = (missing or still) and anyone_hooked()
     if marked is None and not missing and not state.get("missing_said"):
         return None
-    passed_said = float(state.get("passed_said") or 0)
+    passed_said = _number(state.get("passed_said"))
     say_passed = marked is not None and not 0 <= now - passed_said < SAY_AGAIN_SECONDS
     say_missing = missing and not state.get("missing_said")
-    last = now if missing else max(marked or 0, float(state.get("last") or 0))
-    write_json_object(_state_path(), {"last": last, "passed_said": now if say_passed else passed_said,
+    last = now if missing else max(marked or 0, _number(state.get("last")))
+    write_json_object(_state_path(), {"last": last, "none": still and missing, "passed_said": now if say_passed else passed_said,
                                       "missing_said": bool(still and (missing or state.get("missing_said")))},
                       what="when the agents' actions went unchecked")
     if not say_passed and not say_missing:
@@ -84,10 +95,11 @@ def _finding(title: str, evidence: str, when: str) -> dict[str, Any]:
 def status(last_event: float, seconds: float) -> str:
     """What an agent's status says when its hook finds no Python now, or found none in the last *seconds* and no action
     has been checked since (*last_event*: its last checked one); "" otherwise."""
-    if launcher.path().is_file() and not launcher.python_now():
-        return ("What it does is not checked: Blackbox's hook finds no Python to run. Reinstall Blackbox, or the app that "
+    state = _state()
+    last = _number(state.get("last"))
+    if launcher.path().is_file() and not launcher.python_now() or state.get("none") is True and last_event < last:
+        return ("What it does is not checked: Blackbox's hook finds no Python that runs. Reinstall Blackbox, or the app that "
                 "installed it.")
-    last = float((read_json_object(_state_path()) or {}).get("last") or 0)
     if last_event < last and time.time() - last < seconds:
         return ("Some of what it did may not have been checked: for a while Blackbox's hook found no Python to run. It has one "
                 "again; the next checked action shows it.")

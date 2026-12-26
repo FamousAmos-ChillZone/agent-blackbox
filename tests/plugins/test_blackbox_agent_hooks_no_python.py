@@ -28,6 +28,9 @@ from plugins.blackbox.shields.contract import ShieldMode
 from plugins.blackbox.shields.files import mode as files_mode, sandbox
 
 
+REAL_PYTHON = sys.executable
+
+
 @pytest.fixture
 def no_python_left(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
@@ -75,7 +78,8 @@ def test_the_finding_says_checking_resumed_once_a_python_is_back(no_python_left,
     """FIX-0591: the advice named `blackbox setup`, which an install driven by a companion app does
     not have, and read like a fault still present when the hooks had a Python again."""
     _run_launcher()
-    monkeypatch.setattr(judge_python, "judgement_pythons", lambda: ["/bin/sh"])   # a program that exists again
+    monkeypatch.setattr(judge_python, "judgement_pythons", lambda: [REAL_PYTHON])
+    agent_hooks.install_runner()
     agent_hooks.keep_hooks()
     evidence = _evidence(no_python_left)
     assert "Checking resumed" in evidence and "blackbox setup" not in evidence
@@ -99,7 +103,7 @@ def hooked(no_python_left, tmp_path):
 
 
 def _a_python_is_back(monkeypatch):
-    monkeypatch.setattr(judge_python, "judgement_pythons", lambda: ["/bin/sh"])   # a program that exists
+    monkeypatch.setattr(judge_python, "judgement_pythons", lambda: [REAL_PYTHON])
 
 
 def _checked_at(when: float) -> None:
@@ -202,3 +206,95 @@ def test_a_link_in_the_marks_place_is_never_written_through(hooked, tmp_path):
         _mark().symlink_to(target)
         assert _run_launcher().returncode == 0
     assert persons.read_text(encoding="utf-8") == "kept" and not (tmp_path / "not-there-yet").exists()
+
+
+# -- a Python that is there and does not start (the security review of BB-307): an update cut short ----------------------
+
+def _broken(folder, kind: str) -> str:
+    """A Python of *kind* that is there, executable, and never runs a script."""
+    folder.mkdir(parents=True)
+    python = folder / "python3"
+    if kind == "half-removed":     # the real program without its standard library
+        python.write_bytes(open(os.path.realpath(REAL_PYTHON), "rb").read())
+    elif kind == "cut short":
+        python.write_bytes(open(os.path.realpath(REAL_PYTHON), "rb").read(3000))
+    elif kind == "no interpreter":
+        python.write_text("#!/gone/python3\n", encoding="utf-8")
+    else:
+        python.write_bytes(b"")
+    python.chmod(0o755)
+    return str(python)
+
+
+BROKEN = ("half-removed", "cut short", "no interpreter", "empty")
+#: A hook in the runner's place: it says it began, reads the whole call, and refuses it.
+REFUSES = ("import os, sys\nassert os.environ.pop('BLACKBOX_HOOK_BEGUN') == '3'\nos.write(3, b'1'); os.close(3)\n"
+           "call = sys.stdin.read()\nprint('refused', len(call)); print('why', file=sys.stderr); sys.exit(2)\n")
+
+
+def _launch(*argv: str, call: str = "{}") -> subprocess.CompletedProcess:
+    return subprocess.run([str(agent_hooks.launcher.path()), *argv], input=call, capture_output=True, text=True, timeout=60,
+                          check=False, env={"PATH": "/usr/bin:/bin", "HOME": os.environ["HOME"]})
+
+
+@pytest.mark.parametrize("kind", BROKEN)
+def test_the_next_python_gets_the_whole_call_when_one_does_not_start(no_python_left, tmp_path, monkeypatch, kind):
+    monkeypatch.setattr(agent_hooks.launcher, "pythons", lambda: [_broken(tmp_path / "old", kind), REAL_PYTHON])
+    agent_hooks.launcher.write()
+    hook = tmp_path / "hook.py"
+    hook.write_text(REFUSES, encoding="utf-8")
+    done = _launch(str(hook), call="x" * 200_000)
+    assert (done.returncode, done.stdout) == (2, "refused 200000\n") and done.stderr.endswith("why\n")
+    assert not _mark().exists()
+
+
+@pytest.mark.parametrize("kind", BROKEN)
+def test_no_python_that_starts_is_said_and_never_connected_until_one_does(hooked, tmp_path, monkeypatch, kind):
+    broken = _broken(tmp_path / "old", kind)
+    monkeypatch.setattr(judge_python, "judgement_pythons", lambda: [broken])
+    agent_hooks.launcher.write()
+    _checked_at(time.time())
+    done = _launch(str(agent_hooks.install_runner()), "claude-code", "pre_tool", "http://127.0.0.1:9")
+    assert (done.returncode, done.stdout) == (0, "")              # fail-open: the agent goes on
+    for _look in range(3):
+        agent_hooks.keep_hooks()
+    assert "still have no Python" in _evidence(hooked)            # there, but it does not run: never "resumed"
+    assert _state()[0] == "degraded" and "is not checked" in _state()[1]
+    _a_python_is_back(monkeypatch)
+    agent_hooks.launcher.write()
+    agent_hooks.keep_hooks()
+    assert "may not have been checked" in _state()[1]
+    _checked_at(time.time())
+    assert _state()[0] == "connected" and len(hooked) == 1
+
+
+def test_a_hook_that_fails_after_it_began_is_not_run_again(no_python_left, tmp_path, monkeypatch):
+    """It may have read the call: the next Python would judge an empty one."""
+    monkeypatch.setattr(agent_hooks.launcher, "pythons", lambda: [REAL_PYTHON, REAL_PYTHON])
+    agent_hooks.launcher.write()
+    hook, ran = tmp_path / "hook.py", tmp_path / "ran"
+    hook.write_text(f"import os\nos.write(3, b'1'); os.close(3)\nopen({str(ran)!r}, 'a').write('x')\nos.abort()\n", encoding="utf-8")
+    assert _launch(str(hook)).returncode > 2
+    assert ran.read_text(encoding="utf-8") == "x" and not _mark().exists()
+
+
+def test_a_healthy_call_starts_one_python_and_the_watch_none(hooked, tmp_path, monkeypatch):
+    starts, python = tmp_path / "starts", tmp_path / "counted"
+    python.write_text(f"#!/bin/sh\necho x >> '{starts}'\nexec '{REAL_PYTHON}' \"$@\"\n", encoding="utf-8")
+    python.chmod(0o755)
+    monkeypatch.setattr(agent_hooks.launcher, "pythons", lambda: [str(python), str(python)])
+    agent_hooks.launcher.write()
+    assert _launch(str(agent_hooks.install_runner())).returncode == 0
+    agent_hooks.keep_hooks()
+    assert starts.read_text(encoding="utf-8") == "x\n" and hooked == []
+
+
+@pytest.mark.parametrize("last", ['"yesterday"', "null", "[1]", "true", "NaN", "1e999"])
+def test_a_damaged_record_never_breaks_the_status_or_the_watch(hooked, monkeypatch, last):
+    _a_python_is_back(monkeypatch)
+    agent_hooks.launcher.write()
+    unchecked._state_path().write_text(f'{{"last": {last}, "passed_said": {last}, "missing_said": true}}', encoding="utf-8")
+    _checked_at(time.time())
+    assert _state()[0] == "connected"
+    agent_hooks.keep_hooks()
+    assert _state()[0] == "connected"

@@ -77,7 +77,7 @@ def test_the_launcher_runs_and_only_its_owner_may_write_it_whatever_the_umask(py
         os.umask(before)
     mode = stat.S_IMODE(launcher.stat().st_mode)
     assert mode & stat.S_IXUSR and not mode & (stat.S_IWGRP | stat.S_IWOTH), oct(mode)
-    ran = subprocess.run([str(launcher), "-c", "print('ran')"], capture_output=True, text=True, timeout=60, check=False)
+    ran = subprocess.run([str(launcher), "-c", "import os; os.write(3, b'1'); print('ran')"], capture_output=True, text=True, timeout=60, check=False)
     assert ran.stdout == "ran\n", ran.stderr
 
 

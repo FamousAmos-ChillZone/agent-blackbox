@@ -274,7 +274,8 @@ confirmed with your system password instead.
 - **A refused SDK program is told why.** When Blackbox can not read which program started yours (for
   example one started directly over SSH), it still refuses the owner key and records a high finding.
   The error, the finding and the notification now say that, and how to start the program instead.
-- **You are told when an agent's hook has no Python to run.** The agent goes on, as before, but unchecked. From inside
+- **You are told when an agent's hook has no Python that runs.** A Python that is there but does not start (an update cut
+  short) no longer ends the hook: the next one is tried. When none runs, the agent goes on, as before, but unchecked. From inside
   the agent sandbox the hook could leave no trace of that: nothing was recorded, and the status said "connected". It is
   now a HIGH finding, said even when the agent removes the trace, and the status says the agent is not checked.
 - **Codex can run commands inside Blackbox's sandbox, once you allow it (macOS and Linux).** Codex's own

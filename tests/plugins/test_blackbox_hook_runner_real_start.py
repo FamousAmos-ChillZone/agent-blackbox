@@ -3,7 +3,7 @@
 
 Two contracts:
 1. The hook command exactly as Blackbox installs it — ``/bin/sh -c '<launcher> <runner.py> <agent> <event> <url>'``,
-   the launcher a ``/bin/sh`` script that ``exec``s a recorded interpreter with ``-I -S`` — run as REAL processes
+   the launcher a ``/bin/sh`` script that runs a recorded interpreter with ``-I -S`` — run as REAL processes
    holding a REAL connection, is proven to be the runner (conditions 1-3 of ``observe/sender.py``). Reproduced
    green on a developer Mac (2026-12-14), so this guards the shape; the VM's difference is named by (2).
 2. An event the check does not believe says WHICH condition failed, with the facts behind it (an interpreter

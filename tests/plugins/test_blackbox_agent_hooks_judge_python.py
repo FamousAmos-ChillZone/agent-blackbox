@@ -49,7 +49,7 @@ def bundled_layout(tmp_path, monkeypatch):
 def _with_library(statement: str) -> str:
     """*statement* as the runner's local judgement runs it under the launcher's ``-I -S``: the recorded
     library folders on the path by hand (``judge_python.library_folders``, ``judge_here``)."""
-    return f"import sys; sys.path.extend({judge_python.library_folders()!r}); {statement}"
+    return f"import os, sys; os.write(3, b'1'); sys.path.extend({judge_python.library_folders()!r}); {statement}"
 
 
 def test_the_launcher_runs_a_python_that_imports_the_config_library(bundled_layout):

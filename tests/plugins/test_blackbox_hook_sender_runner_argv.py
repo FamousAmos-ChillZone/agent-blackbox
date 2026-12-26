@@ -163,7 +163,7 @@ def test_the_launcher_runs_only_recorded_base_interpreters_isolated(tmp_path, mo
     launcher = agent_hooks.launcher.write().read_text(encoding="utf-8")
     agent_hooks.install_runner()
     believed = sender.believed_interpreters()
-    assert 'exec "$py" -I -S "$@"' in launcher and believed
+    assert '"$py" -I -S "$@"' in launcher and believed
     for python in believed:
         folder = os.path.dirname(python)
         assert python == os.path.realpath(python) and python in launcher
