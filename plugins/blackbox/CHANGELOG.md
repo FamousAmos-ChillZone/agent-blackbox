@@ -483,6 +483,9 @@ confirmed with your system password instead.
   was reported as "running without Blackbox". It is now reported only when Blackbox's plugin is missing, came after OpenCode
   started, or is skipped (`--pure`, `OPENCODE_PURE`, another config folder). A plugin that is in place but fails to load
   inside OpenCode raises no alarm.
+- **Starting OpenCode in the sandbox no longer sends four notifications.** At each start OpenCode itself looks for AWS keys and
+  for model servers on three local ports. The sandbox still refuses that and the activity log still shows it, but you are not
+  notified. The same access by another program, or later on, still notifies you.
 - **Hermes is asked only what your answer can change.** "Allow once" for a Hermes agent did nothing: it was refused again and
   asked again. It is no longer offered where it can not work. "Allow for Hermes agent" is, and applies from its next
   command or session. When the sandbox refuses Hermes opening a file in an app, or
