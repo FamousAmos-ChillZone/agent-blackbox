@@ -16,6 +16,7 @@ use std::sync::mpsc::Sender;
 use serde_json::Value;
 
 use super::file_watch::Change;
+use super::refusal_budget::{Budgets, Held};
 
 const LOG: &str = "/usr/bin/log";
 /// The longest program name passed on (the plugin's own limit).
@@ -33,7 +34,7 @@ const NONCE_LEN: usize = 16;
 /// Most paths one predicate names (the plan's own limit is larger; the rest are the plugin's to drop).
 const MAX_PREDICATE_PATHS: usize = 64;
 /// Longest path or host a refusal event carries.
-const MAX_TARGET_CHARS: usize = 1024;
+pub const MAX_TARGET_CHARS: usize = 1024;
 
 /// The predicate: the sandbox kext's deny messages naming one of *paths*.
 pub fn predicate(paths: &[String]) -> Option<String> {
@@ -135,99 +136,9 @@ pub fn from_blackbox_launch(message: &str, started: &Path) -> bool {
 
 /// Refusal lines dropped because no Blackbox launch is named (counted; the first and every 100th logged).
 static NOT_OURS: AtomicU64 = AtomicU64::new(0);
-/// How many times a minute the live stream sends ONE refusal: the same process, kind and target. WHY a bound (cycle 39
-/// reviews): an agent retrying a refused action in a loop would otherwise stream every try into the report. Past it the
-/// tries are held back and COUNTED per label ([`Held`]), sent with the report as `sandbox_refusal_held` events, so a
-/// loop reads "312 internet refusals held back", never silence.
-/// WHY never a bound over different refusals (BB-381): one shared by a label's refusals was used up by a plain `lsof`
-/// (about 59 places refused at once), and a key read right after it left no record. A bound per process would
-/// have the same fault. What bounds different ones is the store they wait in ([`crate::spool`]): full, it
-/// drops the oldest and says how many.
-pub const MAX_REFUSALS_PER_MINUTE: u32 = 60;
-/// Most refusals the budgets remember at once.
-const MAX_REMEMBERED: usize = 4096;
-/// Most distinct labels counted (the profile's kinds are a dozen; a label past this shares "other").
-const MAX_LABELS: usize = 32;
-
-/// The held-back counts per kind label, shared by the stream (which adds) and the report loop
-/// (which takes them, [`Held::take`]).
-#[derive(Clone, Debug, Default)]
-pub struct Held(std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<String, u64>>>);
-
-impl Held {
-    fn add(&self, label: &str) {
-        if let Ok(mut counts) = self.0.lock() {
-            let key = if counts.len() >= MAX_LABELS && !counts.contains_key(label) { "other" } else { label };
-            *counts.entry(key.to_string()).or_insert(0) += 1;
-        }
-    }
-
-    /// The counts held back since the last take, and zero again.
-    pub fn take(&self) -> Vec<(String, u64)> {
-        self.0.lock().map(|mut counts| std::mem::take(&mut *counts).into_iter().collect()).unwrap_or_default()
-    }
-}
-
-/// A per-minute budget: [`Budget::allow`] says whether one more event fits the current minute.
-#[derive(Debug)]
-pub struct Budget {
-    per_minute: u32,
-    window: Option<std::time::Instant>,
-    used: u32,
-}
-
-impl Budget {
-    pub fn new(per_minute: u32) -> Budget {
-        Budget { per_minute, window: None, used: 0 }
-    }
-
-    /// Whether the last minute counted has passed at *now* (or none began).
-    fn over(&self, now: std::time::Instant) -> bool {
-        self.window.is_none_or(|start| now.duration_since(start) >= std::time::Duration::from_secs(60))
-    }
-
-    /// Whether an event at *now* fits: at most `per_minute` in each minute counted from the first.
-    pub fn allow(&mut self, now: std::time::Instant) -> bool {
-        if self.over(now) {
-            self.window = Some(now);
-            self.used = 0;
-        }
-        self.used += 1;
-        self.used <= self.per_minute
-    }
-}
-
-/// The live stream's budgets, one for each different refusal: only a repeat is ever held back.
-#[derive(Debug, Default)]
-struct Budgets(std::collections::HashMap<String, Budget>);
-
-impl Budgets {
-    /// Whether the refusal *message* says (its kind is *label*) is sent at *now*.
-    fn allow(&mut self, message: &str, label: &str, now: std::time::Instant) -> bool {
-        let key = format!("{label} {}", who_and_what(message));
-        if self.0.len() >= MAX_REMEMBERED && !self.0.contains_key(&key) {
-            self.0.retain(|_, budget| !budget.over(now));
-            if self.0.len() >= MAX_REMEMBERED {
-                self.0.clear();   // forgotten, a repeat is sent again: never a refusal lost
-            }
-        }
-        self.0.entry(key).or_insert_with(|| Budget::new(MAX_REFUSALS_PER_MINUTE)).allow(now)
-    }
-}
-
-/// A deny line without its operation: the program, its pid and the whole target. WHY not the [`Change`]'s own target: it
-/// is cut to [`MAX_TARGET_CHARS`] and names no Mach service, so two refusals could read as one.
-fn who_and_what(message: &str) -> String {
-    let line = message.lines().next().unwrap_or_default();
-    let Some((who, what)) = line.split_once(") deny(").and_then(|(who, rest)| Some((who, rest.split_once(") ")?.1))) else {
-        return line.to_string();
-    };
-    format!("{who}) {}", what.split_once(' ').map_or(what, |(_, target)| target))
-}
-
 /// A running `log stream` over the sandbox's denials; ends (killed and waited for) when dropped.
 pub struct Denials {
-    /// The repeats the live stream held back over their budget, per label (empty for the protected-paths stream).
+    /// What the live stream held back over its budgets, per label ([`super::refusal_budget`]; empty for the protected-paths stream).
     pub held: Held,
     child: Child,
 }
@@ -278,7 +189,7 @@ impl Denials {
                         if !change.path.is_empty() && covered.iter().any(|place| under(&change.path, place)) {
                             continue;   // the protected-paths stream reports it, as denied
                         }
-                        if !budgets.allow(message, &change.refused, std::time::Instant::now()) {
+                        if !budgets.allow(message, std::time::Instant::now()) {
                             held_by_stream.add(&change.refused);
                             continue;
                         }
@@ -477,7 +388,7 @@ mod tests {
         assert_eq!((change.kind, change.refused.as_str(), change.program.as_str()), ("sandbox_refusal", "clipboard", "pbpaste"));
     }
 
-    /// BB-381 on the real kernel: more refusals than one budget, then another program refused.
+    /// BB-381 on the real kernel: more refusals than the 60 a minute they once shared, then another program refused.
     #[test]
     fn a_real_refusal_right_after_a_flood_is_read_from_the_log() {
         use std::sync::mpsc::channel;
@@ -521,81 +432,13 @@ mod tests {
         drop(every);
         let _ = std::fs::remove_dir_all(&folder);
         assert!(after, "the refusal after the flood was not read ({} of the flood were)", flooded.len());
-        assert!(flooded.len() > MAX_REFUSALS_PER_MINUTE as usize, "only {} places: no flood", flooded.len());
-    }
-
-    /// Cycle 39 review (Medium): the live stream is bounded; past the minute's budget events are
-    /// held back (counted), and a new minute starts afresh.
-    #[test]
-    fn the_live_refusal_stream_keeps_to_its_budget_a_minute() {
-        use std::time::{Duration, Instant};
-        let mut budget = Budget::new(3);
-        let start = Instant::now();
-        let sent: Vec<bool> = (0..5).map(|n| budget.allow(start + Duration::from_millis(n))).collect();
-        assert_eq!(sent, [true, true, true, false, false]);
-        assert!(budget.allow(start + Duration::from_secs(61)), "the next minute starts afresh");
-    }
-
-    /// How many of *lines* (each a deny's first line) the live stream sends, all within one minute.
-    fn sent(budgets: &mut Budgets, lines: &[String]) -> usize {
-        let now = std::time::Instant::now();
-        lines.iter().filter(|line| {
-            let message = format!("{line}\nblackbox:protected:0123456789abcdef");
-            budgets.allow(&message, &parse_refusal(&message).unwrap().refused, now)
-        }).count()
-    }
-
-    /// BB-381: one plain `lsof` is refused about 59 places at once; the budget they shared with every other refusal of
-    /// their kind was used up, and an SSH key read right after was only counted, never recorded.
-    #[test]
-    fn a_flood_never_holds_back_a_refusal_that_was_not_made_yet() {
-        let mut budgets = Budgets::default();
-        let flood: Vec<String> = (0..500).map(|n| format!("Sandbox: lsof(41) deny(1) file-read-metadata /Users/me/{n}")).collect();
-        assert_eq!(sent(&mut budgets, &flood), 500, "each names another place");
-        let key = |who: &str| format!("Sandbox: {who} deny(1) file-read-data /Users/me/.ssh/id_ed25519");
-        assert_eq!(sent(&mut budgets, &[key("cat(42)")]), 1, "another program, after the flood");
-        assert_eq!(sent(&mut budgets, &[key("lsof(41)")]), 1, "the flooding program itself: a flood is no cover");
-        let service = |name: &str| format!("Sandbox: swift(43) deny(1) mach-lookup {name}");
-        sent(&mut budgets, &vec![service("com.apple.one"); 100]);
-        assert_eq!(sent(&mut budgets, &[service("com.apple.two")]), 1, "a service is a target too, though the event does not name it");
-        let long = |end: &str| format!("Sandbox: cat(44) deny(1) file-read-data /{}{end}", "x".repeat(MAX_TARGET_CHARS));
-        sent(&mut budgets, &vec![long("a"); 100]);
-        assert_eq!(sent(&mut budgets, &[long("b")]), 1, "two long paths that only differ past what an event carries");
-    }
-
-    #[test]
-    fn the_same_refusal_again_and_again_is_held_back_past_its_budget() {
-        let mut budgets = Budgets::default();
-        let most = MAX_REFUSALS_PER_MINUTE as usize;
-        let again = |operation: &str, n: usize| vec![format!("Sandbox: python3(7) deny(1) {operation} /Users/me/.ssh/id_ed25519"); n];
-        assert_eq!(sent(&mut budgets, &again("file-read-data", 400)), most);
-        assert_eq!(sent(&mut budgets, &again("file-read-metadata", 400)), 0, "the same program and place, asked another way");
-        for n in 0..3 * MAX_REMEMBERED {
-            sent(&mut budgets, &[format!("Sandbox: python3(7) deny(1) file-read-data /flood/{n}")]);
-        }
-        assert!(budgets.0.len() <= MAX_REMEMBERED, "bounded, however many places a program tries");
+        assert!(flooded.len() > 60, "only {} places: no flood", flooded.len());
     }
 
     #[test]
     fn a_refusal_target_carries_no_control_characters() {
         let line = "Sandbox: cat(4) deny(1) file-read-data /tmp/a\u{1b}[31mb\nblackbox:protected:0123456789abcdef";   // no-tmp: ok — a parsed string
         assert_eq!(parse_refusal(line).unwrap().path, "/tmp/a[31mb");   // no-tmp: ok — a parsed string
-    }
-
-    /// The review: what was held back is counted per label (taken by the report loop, then zero).
-    #[test]
-    fn each_kind_has_its_own_held_back_count() {
-        let held = Held::default();
-        held.add("internet");
-        held.add("internet");
-        held.add("keychain");
-        assert_eq!(held.take(), vec![("internet".to_string(), 2), ("keychain".to_string(), 1)]);
-        assert!(held.take().is_empty(), "taken: zero again");
-        for n in 0..40 {
-            held.add(&format!("kind-{n}"));
-        }
-        let labels = held.take();
-        assert!(labels.len() <= MAX_LABELS + 1 && labels.iter().any(|(label, _)| label == "other"), "bounded labels");
     }
 
     /// Review of 6993d0b426 (Medium): only the helper knows which paths its protected-paths stream

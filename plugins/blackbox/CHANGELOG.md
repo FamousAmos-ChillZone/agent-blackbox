@@ -539,7 +539,7 @@ confirmed with your system password instead.
   its story, so it no longer reads as a real agent's action.
 - **macOS: a burst of sandbox refusals no longer hides the next one.** One plain `lsof` used up a limit it shared with every
   other refusal of its kind, so a refused read of an SSH key right after it left no record. The read itself was always refused.
-  Now only the same refusal, repeated, is held back and counted.
+  Repeats now have a limit of their own, and different refusals a far higher one; past a limit they are counted.
 - **Linux: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your own
   machine. It now refuses new connections only, and the addresses you allow for SSH keep SSH. End an open session yourself if
   it is not yours.
