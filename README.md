@@ -982,7 +982,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,136 Python files, 170,058 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,137 Python files, 170,083 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -990,7 +990,7 @@ plugins/blackbox/
 | `kernel/` | 150 | 20,230 | `█████████████` |
 | `detection/` | 90 | 15,485 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 64 | 12,955 | `████████` |
+| `agent_hooks/` | 65 | 12,980 | `████████` |
 | `community/` | 73 | 11,031 | `███████` |
 | `engine/` | 66 | 9,817 | `██████` |
 | `ruleset/` | 48 | 9,099 | `██████` |
@@ -1973,7 +1973,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 64 files · 12,955 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 65 files · 12,980 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -1990,6 +1990,7 @@ Click a module to open its file list.
 | `instances/store.py` | Where instances live: in memory for the live view, on disk for history |
 | `instances/views.py` | What the dashboard and a companion app read: the live tree, the history and one instance |
 | `judge_python.py` | Which Pythons can run the hook runner's local judgement — the ones the hook launcher names first |
+| `launcher/__init__.py` | The hook launcher (``agent-hooks/python``): the small shell script every coding agent's hook names instead of a Python |
 | `observe/__init__.py` | Which coding-agent processes run on this machine right now — whether or not Blackbox has a |
 | `observe/asker.py` | Which process is asking the dashboard, from the connection it came in on — and whether it is a real web browser |
 | `observe/hook_program.py` | Whose a hook event is when several agents run ONE agent's hook file |

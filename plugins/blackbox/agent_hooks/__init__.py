@@ -26,9 +26,7 @@ Usage::
 
 from __future__ import annotations
 
-import glob
 import json
-import os
 import shlex
 import sys
 import time
@@ -40,7 +38,7 @@ from ..kernel import constants, engine_link
 from ..kernel.bounded_files import atomic_write, narrow_mode
 from .. import audit
 from ..kernel.config import hook_payload_limit_mb, load_blackbox_config
-from . import judge_python, owners, process_facts, profiles, prompt_text, tracking, versions
+from . import judge_python, launcher, owners, process_facts, profiles, prompt_text, tracking, versions
 from .instances import entry_id, instance_of
 from .observe import Sender, hook_trust
 from .observe.launched import SandboxedProcess, still_sandboxed
@@ -98,7 +96,7 @@ RUNNER_LOOKUPS = LOOKUP_SOURCES   # the runner's own definition (protect.identit
 
 def install_runner() -> Path:
     """The runner, its siblings, this OS's lookup and judge-here, in the runner's folder (every hooked install, the engine's
-    look); :func:`_python` writes the launcher there. Every write lands by rename: a hook may be starting (LES-167)."""
+    look); :mod:`.launcher` writes the launcher there. Every write lands by rename: a hook may be starting (LES-167)."""
     folder, lookup = constants.blackbox_home() / "agent-hooks", RUNNER_LOOKUPS.get(sys.platform)
     narrow_mode(folder, runner_record.FOLDER_MODE, make=True)
     for source_name, name in [(name, name) for name in RUNNER_FILES] + ([(lookup, LOOKUP_FILE)] if lookup else []):
@@ -116,64 +114,17 @@ def _write_judge_here(retrust: bool = False) -> None:
     target = constants.blackbox_home() / "agent-hooks" / JUDGE_HERE_FILE
     text = json.dumps({"plugin": engine_link.stable(str(Path(__file__).resolve().parent.parent)), "hermes_home": str(constants.hermes_root()),
                        "blackbox_home": str(constants.blackbox_home()), SPOOL_KEY: str(spool.folder()),
-                       LIMIT_KEY: hook_payload_limit_mb(), INTERPRETERS_KEY: _believed_pythons(),
-                       LIBRARY_KEY: judge_python.library_folders(), runner_record.HASHES_KEY: runner_record.hashes(_believed_pythons(), retrust), **agent_installs.kept()}, indent=1) + "\n"
+                       LIMIT_KEY: hook_payload_limit_mb(), INTERPRETERS_KEY: launcher.believed_pythons(),
+                       LIBRARY_KEY: judge_python.library_folders(), runner_record.HASHES_KEY: runner_record.hashes(launcher.believed_pythons(), retrust), **agent_installs.kept()}, indent=1) + "\n"
     if not target.exists() or target.read_text(encoding="utf-8-sig") != text:
         atomic_write(target, text, mode=runner_record.FILE_MODE)
     narrow_mode(target, runner_record.FILE_MODE)
 
 
-LAUNCHER_NAME = "python"   # the launcher every hook names instead of a Python path (:func:`_python`)
-
-
-def _python() -> Path:
-    """A launcher in Blackbox's data folder that runs the runner with a Python that exists.
-
-    WHY: hooks named ``sys.executable`` — Hermes's VERSIONED environment, which an update can prune,
-    leaving every hook on a missing Python (E2E 2026-11-21). The runner's local judgement reads config
-    through the plugin's YAML library, so the launcher tries first the interpreters of the Pythons proven
-    to import it (:func:`_launcher_pythons`), always ``-I -S`` (no environment variable, ``.pth`` or
-    ``pyvenv.cfg`` runs code in it), then the newest Hermes environment, and lets the agent go on (exit 0)
-    when none is — leaving the time in ``hook_watch.no_python_mark()``, a HIGH finding (FIX-0561)."""
-    target = constants.blackbox_home() / "agent-hooks" / LAUNCHER_NAME
-    hermes_envs = shlex.quote(str(constants.hermes_root())) + "/installs/*/environments/*/venv/bin/python3"
-    first = " ".join(shlex.quote(python) for python in _launcher_pythons())
-    text = (
-        "#!/bin/sh\n"
-        "# Blackbox: the Python that runs coding agents' hooks. Rewritten by Blackbox; safe to delete.\n"
-        f"for py in {first} $(ls -t {hermes_envs} 2>/dev/null); do\n"
-        '    [ -x "$py" ] && exec "$py" -I -S "$@"\n'
-        "done\n"
-        f"date -u +%Y-%m-%dT%H:%M:%SZ > {shlex.quote(str(hook_watch.no_python_mark()))} 2>/dev/null\n"
-        "exit 0   # no Python left: the agent goes on (fail-open), and the next hook watch says so\n"
-    )
-    if not target.exists() or target.read_text(encoding="utf-8-sig") != text:
-        atomic_write(target, text, mode=runner_record.LAUNCHER_MODE)   # by rename: a shell running the old one reads it to its end
-    narrow_mode(target, runner_record.LAUNCHER_MODE)
-    return target
-
-
-def _launcher_pythons() -> list[str]:
-    """The launcher's first interpreters: the base ones the sender check believes (:func:`_believed_pythons`),
-    then the stable links as given (LES-179: an engine update keeps the hooks running, unproven, until a rewrite)."""
-    stable = [engine_link.stable(python) for python in judge_python.judgement_pythons() or [sys.executable]]
-    return list(dict.fromkeys([*_believed_pythons(), *stable]))
-
-
-def _believed_pythons() -> list[str]:
-    return judge_python.resolved(judge_python.judgement_pythons() or [sys.executable])   # FIX-0935 review
-
-
-def _python_now() -> str:
-    """The first Python the hook launcher would run now ("" = none): checking has resumed."""
-    envs = sorted(glob.glob(str(constants.hermes_root() / "installs/*/environments/*/venv/bin/python3")))
-    return next((python for python in [*_launcher_pythons(), *envs] if os.access(python, os.X_OK)), "")
-
-
 def _invocations(host: Host) -> dict[str, tuple[list[str], str]]:
     url = f"http://127.0.0.1:{load_blackbox_config().dashboard_port}"
     runner = str(install_runner())
-    python = str(_python())
+    python = str(launcher.write())
     out = {}
     for agent_event, kind in host.events.items():
         argv = [python, runner, host.id, kind, url]
@@ -220,8 +171,8 @@ def _report_unchecked() -> list[dict[str, Any]]:
         audit.record_for("agent-hooks", event="agent_hook_interpreter_changed", findings=[changed], detail={"decision": "flag"})
     if not hook_watch.no_python_mark().exists():
         return [{"kind": "agent-hooks", "restored": False, "lost": changed["fields"]["interpreters"]}] if changed else []
-    _python()   # rewritten with the Pythons there are now
-    unchecked = hook_watch.take_no_python_finding(_python_now())
+    launcher.write()   # rewritten with the Pythons there are now
+    unchecked = hook_watch.take_no_python_finding(launcher.python_now())
     if not unchecked:
         return []
     audit.record_for("agent-hooks", event="agent_hook_no_python", findings=[unchecked], detail={"decision": "flag"})

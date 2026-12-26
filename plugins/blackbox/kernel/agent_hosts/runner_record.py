@@ -1,7 +1,7 @@
 """The hook runner's record: which interpreters run every agent's hooks, their binaries' hashes, and the
 install folders that must not change under them.
 
-The hook launcher (``agent_hooks._python``) runs the runner only with base interpreters it recorded in
+The hook launcher (``agent_hooks.launcher``) runs the runner only with base interpreters it recorded in
 ``judge-here.json`` in Blackbox's home (a self-protection place), and the dashboard believes a hook
 event only from one of them (``agent_hooks.observe.sender``). WHY the folders and the hash (review of
 FIX-0935, HIGH): such an interpreter usually lives in a folder the PERSON owns
@@ -45,7 +45,7 @@ INTERPRETERS_KEY, HASHES_KEY = "interpreters", "interpreter_hashes"
 #: (``bounded_files.narrow_mode``). WHY: the listener proof refuses a runner folder or file a group or other may write
 #: (the SDK's macOS lookup check), so a person's umask 002 must not cost them the proof.
 FOLDER_MODE, FILE_MODE = 0o755, 0o644
-#: The hook launcher's mode: a script the agents' hooks execute (``agent_hooks._python``).
+#: The hook launcher's mode: a script the agents' hooks execute (``agent_hooks.launcher``).
 LAUNCHER_MODE = 0o755
 #: The most bytes hashed of one binary (a standalone Python is tens of MB; nothing bigger is one).
 MAX_HASH_BYTES = 256 * 1024 * 1024

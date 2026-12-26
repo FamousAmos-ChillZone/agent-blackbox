@@ -30,7 +30,7 @@ def no_python_left(tmp_path, monkeypatch):
 
 
 def _run_launcher() -> subprocess.CompletedProcess:
-    launcher = agent_hooks._python()
+    launcher = agent_hooks.launcher.write()
     return subprocess.run([str(launcher), "runner.py", "claude-code", "pre"], capture_output=True, text=True,
                           timeout=30, check=False, env={"PATH": "/usr/bin:/bin"})
 

@@ -340,7 +340,7 @@ def test_the_launcher_runs_with_any_surviving_hermes_python_when_the_recorded_on
     survivor.parent.mkdir(parents=True)
     os.symlink(real, survivor)
     monkeypatch.setattr(sys, "executable", str(tmp_path / "pruned" / "python3"))   # the one recorded is gone
-    launcher = agent_hooks._python()
+    launcher = agent_hooks.launcher.write()
     done = subprocess.run([str(launcher), "-c", "print('ran')"], capture_output=True, text=True, timeout=30, check=False)
     assert done.returncode == 0 and done.stdout.strip() == "ran"
     no_path = subprocess.run([str(launcher), "-c", "print(1)"], capture_output=True, text=True, timeout=30, check=False,

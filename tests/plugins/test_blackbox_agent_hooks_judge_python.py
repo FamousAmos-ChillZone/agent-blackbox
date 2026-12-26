@@ -53,7 +53,7 @@ def _with_library(statement: str) -> str:
 
 
 def test_the_launcher_runs_a_python_that_imports_the_config_library(bundled_layout):
-    launcher = agent_hooks._python()
+    launcher = agent_hooks.launcher.write()
     done = subprocess.run([str(launcher), "-c", _with_library(f"import {LIBRARY}")], capture_output=True, text=True,
                           timeout=60, check=False, env={**os.environ, "PATH": "/usr/bin:/bin"})
     assert done.returncode == 0, done.stderr
@@ -85,7 +85,7 @@ def test_a_bundled_hermes_engine_names_the_venv_that_holds_the_fallback_library(
     monkeypatch.setattr(sys, "path", [str(hermes_source), str(site), *sys.path])
     judge_python._proven.cache_clear()
     assert judge_python.judgement_pythons() == [str(bundled_layout / "bin" / "python3")]
-    launcher = agent_hooks._python()
+    launcher = agent_hooks.launcher.write()
     done = subprocess.run([str(launcher), "-c", _with_library(f"import {FALLBACK_LIBRARY}")], capture_output=True, text=True,
                           timeout=60, check=False, env={**os.environ, "PATH": "/usr/bin:/bin"})
     assert done.returncode == 0, done.stderr
