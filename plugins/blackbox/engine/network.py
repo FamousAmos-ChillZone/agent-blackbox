@@ -273,7 +273,7 @@ def _remote_lock(answer: Any) -> models.RemoteLock:
 
 # -- the writes (each through the approval gate) ----------------------------------------------------------------------
 
-def _write(operation: str, body: dict, read: Callable[[Any], Any]) -> Outcome:
+def _write(operation: str, body: dict, read: Callable[[Any], Any], *, peer: Any = None) -> Outcome:
     """Apply v1 *operation* with *body* once the approval gate lets it: the Network Shield write its row is judged as
     (an approval never binds a field the shield keeps out of it, such as a release code: ``approvals.decide``)."""
     from .. import approvals
@@ -282,17 +282,19 @@ def _write(operation: str, body: dict, read: Callable[[Any], Any]) -> Outcome:
 
     def apply() -> Any:
         from .. import shields
-        return read(shields.front.network_write(name, body))
+        return read(shields.front.network_write(name, body, peer=peer))
     return through_approvals(route, body, apply)
 
 
-def ssh_settings(change: models.SshSettingsChange) -> Outcome:
+def ssh_settings(change: models.SshSettingsChange, *, peer: Any = None) -> Outcome:
+    """Set the SSH access level. *peer* is the connection the change was asked on (``shields.Peer``): the shield refuses a
+    raise that would end the asker's own SSH session, and without it can not tell that session from an intruder's."""
     body: dict = {}
     if change.level is not None:
         body["level"] = change.level
     if change.remove_unreadable:
         body["remove_unreadable"] = list(change.remove_unreadable)
-    return _write("shields.network.ssh_settings", body, lambda view: ssh_record(json_map(view)))
+    return _write("shields.network.ssh_settings", body, lambda view: ssh_record(json_map(view)), peer=peer)
 
 
 def approve_key(change: models.SshKeyApproval) -> Outcome:
