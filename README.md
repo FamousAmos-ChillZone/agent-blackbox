@@ -1924,6 +1924,7 @@ Click a module to open its file list.
 | `process_guard/platform/unsupported.py` | Every OS without its own module: nothing done, and said |
 | `protected_defaults.py` | The protected paths Blackbox starts with: high-signal credential stores and Blackbox's own files |
 | `protection_stop/__init__.py` | The person's Stop: while the stopped mark is in Blackbox's home, protection is OFF — the coding |
+| `protection_stop/command_only.py` | The Hermes homes the person detached: Hermes loads Blackbox there for its ``blackbox`` command only, with no hook |
 | `public_suffix/__init__.py` | The Public Suffix List — registrable domains and shared-hosting suffixes |
 | `query_values/__init__.py` | Reading the values a caller wrote in a request's query (``?cursor=40``): never trusted, so a value that is not |
 | `rdf_terms.py` | N-Triples terms and quads, with the DKG's literal-size limits enforced |

@@ -21,6 +21,8 @@ by hand; tests hold them to it.
 Switch it through ``audit.protection_log.stop_protection`` / ``start_protection``, which also write down who and
 when (BB-246); :func:`stop` and :func:`start` here only change the mark.
 
+A Hermes the person detached (``command_only``) is the other way hooks stay out, for that Hermes alone.
+
 Usage::
 
     protection_stop.stopped()     # True while it is there
@@ -38,6 +40,7 @@ from typing import Optional
 
 from .. import constants
 from ..bounded_files import atomic_write, read_small_text
+from . import command_only
 
 #: The mark's file name, directly in Blackbox's home.
 MARK_NAME = "protection-stopped.json"
@@ -92,3 +95,6 @@ def start(home: Optional[Path] = None) -> bool:
 def alarms(is_stopped: bool) -> list[tuple[str, str, str]]:
     """Health's ``(class, message, what to do)`` while stopped (*is_stopped*: :func:`stopped`); [] otherwise."""
     return [("security", STOPPED_MESSAGE, STOPPED_TODO)] if is_stopped else []
+
+
+__all__ = ["MARK_NAME", "STOPPED_MESSAGE", "STOPPED_TODO", "alarms", "command_only", "mark_path", "since", "start", "stop", "stopped"]
