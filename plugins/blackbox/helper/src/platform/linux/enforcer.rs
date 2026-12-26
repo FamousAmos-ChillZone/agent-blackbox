@@ -79,6 +79,10 @@ impl Enforcer for LinuxEnforcer {
         nft::intact(filter)
     }
 
+    fn dns_refusal(&self) -> Option<String> {
+        dns::refusal(&dns::read_view())
+    }
+
     fn dns_in_effect(&self) -> Option<bool> {
         dns::in_effect(&dns::read_view())
     }

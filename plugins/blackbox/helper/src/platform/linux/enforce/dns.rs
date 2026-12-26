@@ -5,7 +5,7 @@
 //! * **Resolved** (systemd-resolved owns `/etc/resolv.conf`): a drop-in
 //!   `/etc/systemd/resolved.conf.d/90-blackbox-dns-shield.conf` gives resolved the global server
 //!   127.0.0.1, and no other (the person's own are forwarded to: [`super::resolved_settings`]), for every
-//!   domain (`Domains=~.`), and each link loses its default route
+//!   domain (`Domains=~.`; a link to it, [`RESOLVED_LAST`], has it read again after every other file), and each link loses its default route
 //!   (`resolvectl default-route <link> false`) so no query also goes to the link's own servers; a
 //!   link's routing domains (a VPN's split DNS) keep working. Restore: the drop-in removed,
 //!   resolved restarted, each link's default route put back as it was.
@@ -187,7 +187,8 @@ pub fn point(view: &DnsView, already: &SavedDns) -> (Vec<Action>, SavedDns) {
     }
     let actions = match mode {
         Mode::Resolved => {
-            let mut actions = vec![Action::Write(RESOLVED_DROP_IN.into(), RESOLVED_TEXT.into()), run_line(&[SYSTEMCTL, "restart", "systemd-resolved"])];
+            let mut actions = vec![Action::Write(RESOLVED_DROP_IN.into(), RESOLVED_TEXT.into()),
+                                   Action::Symlink(RESOLVED_DROP_IN.into(), RESOLVED_LAST.into()), run_line(&[SYSTEMCTL, "restart", "systemd-resolved"])];
             for link in view.links.iter().filter(|link| !link.servers.is_empty() || link.default_route == "yes") {
                 let route_key = format!("{LINK_ROUTE}{}", link.name);
                 if !view.resolved_drop_in {
@@ -224,6 +225,7 @@ pub fn restore(saved: &SavedDns) -> Vec<Action> {
     match mode {
         "resolved" => {
             actions.push(Action::Remove(RESOLVED_DROP_IN.into()));
+            actions.push(Action::Remove(RESOLVED_LAST.into()));
             actions.extend(made_folder(saved, RESOLVED_DROP_IN));
             actions.push(run_line(&[SYSTEMCTL, "restart", "systemd-resolved"]));
             for (key, value) in saved.iter().filter(|(key, _)| key.starts_with(LINK_ROUTE)) {
@@ -394,7 +396,8 @@ pub fn with_own_servers(network: Vec<SocketAddr>) -> Vec<SocketAddr> {
     if Path::new(RESOLVED_DROP_IN).exists() { resolved_settings::read().first(network) } else { network }
 }
 
-/// Why DNS Shield can not be switched on with the settings of *view*'s machine, None when it can.
+/// Why DNS Shield can not work with the settings of *view*'s machine, None when it can: asked before it is
+/// switched on and by everything that keeps it on (the person can change them meanwhile).
 pub fn refusal(view: &DnsView) -> Option<String> {
     (mode(view) == Mode::Resolved).then(|| resolved_settings::read().refusal()).flatten()
 }

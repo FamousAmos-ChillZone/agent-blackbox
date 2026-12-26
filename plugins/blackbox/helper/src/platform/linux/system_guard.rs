@@ -43,9 +43,10 @@ struct Watchers {
     events: Vec<Value>,
 }
 
-/// Whether the tamper guard points DNS at the shield again: it is on, guarded and drifted.
-fn must_reassert(guard: bool, active: bool, view: &dns::DnsView, _refusal: impl FnOnce() -> Option<String>) -> bool {
-    guard && active && dns::drifted(view)
+/// Whether the tamper guard points DNS at the shield again: it is on, guarded and drifted, and can work here. WHY
+/// *refusal* is asked: else each look restarts systemd-resolved for nothing; the daemon puts DNS back and says why.
+fn must_reassert(guard: bool, active: bool, view: &dns::DnsView, refusal: impl FnOnce() -> Option<String>) -> bool {
+    guard && active && dns::drifted(view) && refusal().is_none()
 }
 
 /// The tamper guard's answer: DNS Shield re-asserted (or why not) when it is on, guarded and drifted.

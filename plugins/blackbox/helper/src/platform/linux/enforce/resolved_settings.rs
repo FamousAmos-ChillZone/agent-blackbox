@@ -14,7 +14,7 @@
 
 use std::net::{IpAddr, SocketAddr};
 
-use super::dns::{output, RESOLVED_DROP_IN, RESOLVER, STUBS};
+use super::dns::{output, RESOLVED_DROP_IN, RESOLVED_LAST, RESOLVER, STUBS};
 
 const DROP_INS: &str = "/resolved.conf.d/";
 /// Every name goes to the servers this `Domains=` entry stands beside, never to a link's.
@@ -32,7 +32,8 @@ pub struct OwnSettings {
     pub set_after_ours: Option<String>,
 }
 
-/// The settings now; none when `systemd-analyze` could not print them (systemd before 240).
+/// The settings now; none when `systemd-analyze` could not print them (systemd before 240, or Blackbox's link
+/// left without its drop-in: pointing DNS writes that again, and the next cycle reads the settings).
 pub fn read() -> OwnSettings {
     OwnSettings::parse(&output(&["systemd-analyze", "cat-config", "systemd/resolved.conf"]).unwrap_or_default())
 }
@@ -46,7 +47,7 @@ impl OwnSettings {
             if let Some(path) = line.strip_prefix("# ").filter(|path| path.starts_with('/') && path.ends_with(".conf") && !path.contains(' ')) {
                 file = path;
             }
-            let Some((key, value)) = line.split_once('=').filter(|_| !line.starts_with(['#', ';']) && file != RESOLVED_DROP_IN) else { continue };
+            let Some((key, value)) = line.split_once('=').filter(|_| !line.starts_with(['#', ';']) && ![RESOLVED_DROP_IN, RESOLVED_LAST].contains(&file)) else { continue };
             let value = value.trim();
             match key.trim() {
                 "DNS" => {
@@ -71,7 +72,7 @@ impl OwnSettings {
         }
         // WHY refused, not repaired: pointed again each cycle, resolved would restart every few seconds for nothing.
         self.set_after_ours.as_ref().map(|file| format!(
-            "DNS Shield stays off: {file} sets another DNS server after Blackbox's own setting; give that file a name that sorts before 90-"))
+            "DNS Shield stays off: {file} sets another DNS server after Blackbox's own setting; give that file a name that sorts before zz-"))
     }
 
     /// The servers to forward to: the person's own, then *network*'s (none of them when the person sends every name to
@@ -85,10 +86,10 @@ impl OwnSettings {
     }
 }
 
-/// Whether systemd reads *file* after Blackbox's drop-in: it sorts drop-ins by file name, whatever their folder.
+/// Whether systemd reads *file* after Blackbox's drop-in, its last name included: it sorts drop-ins by file name, whatever their folder.
 fn read_after_ours(file: &str) -> bool {
     let name = |path: &str| path.rsplit('/').next().unwrap_or_default().to_string();
-    file.contains(DROP_INS) && name(file) > name(RESOLVED_DROP_IN)
+    file.contains(DROP_INS) && name(file) > name(RESOLVED_LAST)
 }
 
 /// One word of `DNS=`: `address[%link][#name]` or `address:port[#name]`. None for what can not be read, and for this

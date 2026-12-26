@@ -220,7 +220,8 @@ confirmed with your system password instead.
 
 - **DNS Shield on Linux now works beside a DNS server you set in systemd-resolved's own settings.** Listed names were not refused
   there. Your server is still the one asked for every other name, and your search domains keep working. If those settings allow only
-  encrypted DNS (`DNSOverTLS=yes`), or a file read after Blackbox's sets a server again, DNS Shield stays off and says why.
+  encrypted DNS (`DNSOverTLS=yes`), or a file read after Blackbox's sets a server again, DNS Shield stays off and says why;
+  changed so while it is on, your own DNS comes back.
 - **The activity log keeps no tool output.** For Hermes and OpenClaw it kept what each tool printed or read, file
   contents included, cut at 2,000 characters. It now keeps only how the call ended, its exit code and how long the
   output was, as for the other agents. Entries written before this update keep their text until the log drops them.

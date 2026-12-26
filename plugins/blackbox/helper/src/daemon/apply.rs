@@ -191,6 +191,13 @@ impl Helper {
             self.note(Part::Dns, Some(format!("DNS Shield's resolver stopped answering; the Mac's own DNS was put back {error}").trim().to_string()));
             return;
         }
+        if let Some(why) = self.enforcer.dns_refusal() {
+            // The person's DNS settings changed under DNS Shield and nothing (or not everything) resolves through it
+            // any more: their own DNS back, read as off, with the reason. Each later cycle asks again.
+            let error = self.set_dns(false).map(|error| format!("{why} (the system's own DNS could not be put back: {error})"));
+            self.note(Part::Dns, Some(error.unwrap_or(why)));
+            return;
+        }
         self.keep_dns_in_effect();
         let now = self.enforcer.dhcp_upstreams();
         if !now.is_empty() {
