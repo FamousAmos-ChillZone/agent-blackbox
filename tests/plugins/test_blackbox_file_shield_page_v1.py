@@ -20,6 +20,7 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from _blackbox_loader import load_blackbox
@@ -121,6 +122,21 @@ def test_the_page_reads_only_v1_and_draws_the_list_refusals_changes_and_sandbox(
     assert "Codex (codex)" in sandbox and "sandboxed" in sandbox and "starts inside the sandbox" in sandbox
     assert "✓ a terminal — ~/.zshrc puts the launchers first" in sandbox and "restart it after a change" in sandbox
     assert "button Open Cursor protected" in _text(drawn, "apps")
+
+
+LINUX_WORDS = "On Linux, Blackbox does not list changes to protected files yet. The files are still protected from AI agents."
+
+
+@pytest.mark.parametrize("system", ["linux", "darwin"])
+def test_only_on_linux_an_empty_list_of_changes_says_none_are_listed(v1, tmp_path, monkeypatch, system):
+    """BB-LINUX-163: on Linux nothing reports a change, and the empty list read as "nothing changed". Elsewhere the
+    page's own words stay (the stand-in page holds none, so there the list is left as it was)."""
+    monkeypatch.setattr(load_blackbox("dashboard.shields_routes"), "sys", SimpleNamespace(platform=system), raising=False)
+    content = v1.client.get("/shields/file-shield/content.json").json()
+    monkeypatch.setattr(load_blackbox("shields.files.changes"), "since", lambda seq: (0, []))
+    answers = [read for read in _answers(v1) if read[0] != "content.json"] + [["content.json", content]]
+    assert (LINUX_WORDS in _text(_render(tmp_path, {"answers": answers}), "changes")) == (system == "linux")
+    assert content["can"] and "by_system" not in content
 
 
 def test_with_the_shield_off_the_built_in_items_say_it_is_off(v1, tmp_path):
