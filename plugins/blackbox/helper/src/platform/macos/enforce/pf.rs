@@ -10,10 +10,11 @@
 //!   refused and dropped the same way, and their open states killed (`pfctl -k`), so a connection already open
 //!   ends instead of living on in pf's state table;
 //! - **SSH lockdown** — `<bb_ssh_allow>`: SSH in (TCP port 22) passes from this machine and the
-//!   allowed sources only; everything else gets a reset.
-//! - **Lock remote access** — no one gets in on the remote-access ports ([`REMOTE_PORTS`]: SSH,
+//!   allowed sources only; everything else gets a reset, a session open from elsewhere too.
+//! - **Lock remote access** — no one NEW gets in on the remote-access ports ([`REMOTE_PORTS`]: SSH,
 //!   Screen Sharing, Remote Management, file sharing, Remote Apple Events) except from this Mac
-//!   itself; ahead of SSH lockdown's allow list, so the lock always wins.
+//!   itself and, for SSH, the sources SSH lockdown allows. Sessions already open stay open (LES-208:
+//!   the person who locks may be on one); ending one is an action of its own.
 //! - **Blocked addresses** — `<bb_remote_block>`: addresses the user blocked, or that kept failing
 //!   to log in (brute-force auto-block), refused inbound entirely.
 //!
@@ -50,15 +51,21 @@ pub fn rules(filter: &Filter) -> String {
         // Off loopback: another machine never comes in there, but the refusal of an address also listed above does.
         text.push_str(&format!("block drop in quick on ! lo0 from <{REMOTE_BLOCK}>\n"));
     }
-    if filter.remote_lock {
-        text.push_str(&format!(
-            "pass in quick on lo0 proto tcp to any port {REMOTE_PORTS}\nblock return in quick proto tcp to any port {REMOTE_PORTS}\n"
-        ));
-    }
+    // SSH's own rules before the lock: the addresses the person allowed keep SSH under it. `no state`: a pass that keeps
+    // state matches a connection's first packet only, so an open session would meet the refusal below (LES-208).
     if filter.ssh_allow.is_some() {
         text.push_str(&format!(
-            "pass in quick on lo0 proto tcp to any port 22\npass in quick proto tcp from <{SSH_ALLOW}> to any port 22\n\
+            "pass in quick on lo0 proto tcp to any port 22 no state\npass in quick proto tcp from <{SSH_ALLOW}> to any port 22 no state\n\
              block return in quick proto tcp to any port 22\n"
+        ));
+    }
+    if filter.remote_lock {
+        // `flags S/SA`: new connections only. Matching every packet reset the sessions already open, the person's own SSH
+        // session too. SSH's port is left to its rules above when they are on: pfctl drops a rule another one covers, and
+        // `intact` counts them.
+        let ports = if filter.ssh_allow.is_some() { REMOTE_PORTS.replace(" 22 ", " ") } else { REMOTE_PORTS.to_string() };
+        text.push_str(&format!(
+            "pass in quick on lo0 proto tcp to any port {ports}\nblock return in quick proto tcp to any port {ports} flags S/SA\n"
         ));
     }
     text

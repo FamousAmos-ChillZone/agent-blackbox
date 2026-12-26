@@ -218,6 +218,9 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **macOS: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your
+  own Mac. It now refuses new connections only, and the addresses you allow for SSH keep SSH. End an open session
+  yourself if it is not yours.
 - **macOS: a connection to an address the Threat Firewall blocks fails at once.** It was blocked, but the program waited
   until its own time limit ran out. The same goes for an address you cut, and for a connection already open to one.
 - **The activity log keeps no tool output.** For Hermes and OpenClaw it kept what each tool printed or read, file

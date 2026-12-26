@@ -2,8 +2,8 @@
 protections (PROTECT). Each becomes part of the plan the root helper applies (``remote``).
 
 * **Lock remote access** (one switch): the remote-access ports — SSH, Screen Sharing, Remote
-  Management, file sharing, Remote Apple Events — refuse everyone but this machine (pf, ahead of
-  SSH lockdown's allow list). Remote-control apps connect OUT to their vendor's relay, which pf
+  Management, file sharing, Remote Apple Events — refuse every new connection but this machine's. On
+  macOS sessions already open stay open, and SSH lockdown's allowed sources keep SSH. Remote-control apps connect OUT to their vendor's relay, which pf
   cannot tell apart by app: while locked, their relay domains (:func:`catalog.relay_domains`)
   are refused by DNS Shield — so that part needs DNS Shield on, and an app that connects by
   address still gets through. Per-app blocking comes with the signed Network Extension.
