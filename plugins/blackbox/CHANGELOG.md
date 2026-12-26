@@ -403,6 +403,13 @@ confirmed with your system password instead.
 - **Stopping and starting protection is written down.** `blackbox stop` and `blackbox start`, and the same from the
   dashboard or an app, now add an entry to the protection log and tell you with a notification: when, and that a
   person confirmed the stop. Before, nothing showed later that Blackbox had been off.
+- **A notification says what really happened.** When the sandbox refused one access by a program an
+  agent started, the notification said "Blackbox stopped Claude Code" although the agent went on. It now
+  says that one access was refused, to what, and that the agent itself was not stopped. A prompt that
+  names something you protect is now said as that, not as an action that was "flagged, not stopped".
+  On Linux, a place the sandbox could not keep closed to an agent is said as exactly that.
+- **Blackbox's own hook no longer adds refusals to the record.** Run inside the sandbox, it tried to save
+  Python's cache in a folder the sandbox keeps closed, and each try was recorded as a refusal.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
 
