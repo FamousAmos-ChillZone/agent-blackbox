@@ -49,7 +49,7 @@ from typing import Any, Optional
 from ....kernel import action_context, constants
 from ....kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
 from ....kernel.bounded_files import read_json_object, write_json_object
-from ....kernel.config_values import schema
+from ....kernel.config import Mode
 from ..judge_here import JOURNAL_TAG, MAX_SPOOLED, MAX_SPOOLED_BYTES, NOT_CHECKED_IN_TIME, UNSPOOLED
 
 logger = logging.getLogger(__name__)
@@ -168,7 +168,9 @@ def _mode(entry: dict[str, Any], refused: bool) -> str:
     No mode in the note (an older hook's, or a call not checked in time): a refusal is read as Block's, so what was found
     in it is named; anything else in the mode of now ("")."""
     said = entry.get("mode")
-    return (schema.choice(schema.Mode, said) if isinstance(said, str) else None) or (schema.Mode.BLOCK.value if refused else "")
+    if said in list(Mode):   # the note is the agent's to write: one of the two modes, or nothing
+        return str(said)
+    return Mode.BLOCK.value if refused else ""
 
 
 def _record(entry: dict[str, Any]) -> bool:

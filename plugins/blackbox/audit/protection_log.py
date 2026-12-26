@@ -56,8 +56,7 @@ from ..kernel.bounded_files import (
     read_small_text,
     write_json_object,
 )
-from ..kernel.config import load_blackbox_config
-from ..kernel.config_values.schema import Mode
+from ..kernel.config import Mode, load_blackbox_config
 
 logger = logging.getLogger(__name__)
 

@@ -26,8 +26,9 @@ from .config_values.semantic import SemanticConfig, semantic_config
 from .host_secrets import read_host_secret, reviewer_key
 from .protected_defaults import default_protected_paths
 
-#: Re-exported: callers (and tests) read these here: the category list, the one install-root rule, the default protected paths.
+#: Re-exported: callers (and tests) read these here: the category list, the modes, the one install-root rule, the default protected paths.
 DETECTION_CATEGORIES = schema.DETECTION_CATEGORIES
+Mode = schema.Mode
 source_roots, DEFAULT_PROTECTED_PATHS = install_roots.source_roots, protected_defaults.DEFAULT_PROTECTED_PATHS
 
 logger = logging.getLogger(__name__)
