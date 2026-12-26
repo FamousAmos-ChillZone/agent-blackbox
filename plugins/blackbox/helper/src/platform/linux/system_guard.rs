@@ -293,4 +293,12 @@ mod tests {
         assert!(must_reassert(true, true, &drifted, || None));
         assert!(!must_reassert(true, true, &drifted, || Some("encrypted DNS only".into())), "the daemon puts DNS back and says why");
     }
+
+    /// resolvectl not answering is "could not tell": read as drifted, each look restarted systemd-resolved.
+    #[test]
+    fn the_dns_guard_leaves_dns_alone_when_resolvectl_does_not_answer() {
+        let unread = dns::DnsView { resolved_running: true, resolved_drop_in: true, links_unread: true, ..Default::default() };
+        assert!(!must_reassert(true, true, &unread, || None));
+        assert!(must_reassert(true, true, &dns::DnsView { links_unread: false, ..unread }, || None), "read, and Blackbox's server is not in it");
+    }
 }
