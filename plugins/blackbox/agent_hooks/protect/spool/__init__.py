@@ -14,8 +14,9 @@ Security, said plainly: the spool folder is one the sandbox leaves writable, so 
 write, change or delete files in it. Therefore:
 
 * nothing in a spooled file is trusted: each event is judged again here by the same checks
-  (``events.judge``) and only the decision the agent was TOLD is kept from the file — a refusal
-  stays a refusal ("allowed then, refused now" is recorded as too late: the action ran). A forged
+  (``events.judge``) and only the decision the agent was TOLD and the mode it was made in are kept from
+  the file — a refusal stays a refusal ("allowed then, refused now" is recorded as too late: the action
+  ran), and the mode of NOW changes neither what refused it nor what was let pass (:func:`_mode`). A forged
   file can at most make Blackbox record a judgement of a call the agent could have made anyway;
   nothing of it leaves the machine (agent-hook findings are never shared);
 * a refusal's journal mark whose file is gone before the replay read it is itself recorded, as a
@@ -45,9 +46,10 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any, Optional
 
-from ....kernel import constants
+from ....kernel import action_context, constants
 from ....kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
 from ....kernel.bounded_files import read_json_object, write_json_object
+from ....kernel.config_values import schema
 from ..judge_here import JOURNAL_TAG, MAX_SPOOLED, MAX_SPOOLED_BYTES, NOT_CHECKED_IN_TIME, UNSPOOLED
 
 logger = logging.getLogger(__name__)
@@ -159,20 +161,32 @@ def _take(where: Folder, name: str) -> Optional[dict[str, Any]]:
     return entry if isinstance(entry, dict) and isinstance(entry.get("body"), dict) else None
 
 
+def _mode(entry: dict[str, Any], refused: bool) -> str:
+    """The mode a spooled event is judged again in: the one it was decided in. WHY (BB-356, BB-289): judged in the mode
+    of now, a refusal made in Block named no reason once the person had switched to Audit, so it never reached the
+    protection log; and a call Audit let pass was told, in Block, as one Blackbox could not stop in time.
+    No mode in the note (an older hook's, or a call not checked in time): a refusal is read as Block's, so what was found
+    in it is named; anything else in the mode of now ("")."""
+    said = entry.get("mode")
+    return (schema.choice(schema.Mode, said) if isinstance(said, str) else None) or (schema.Mode.BLOCK.value if refused else "")
+
+
 def _record(entry: dict[str, Any]) -> bool:
-    """Judge a spooled event again and record it with the decision the agent was told."""
+    """Judge a spooled event again, in the mode it was decided in, and record it with the decision the agent was told."""
     from .. import events   # late: events imports the guard
     if "broken" in entry:   # WHY dropped: any process that can write the spool can write one, and the HIGH it would raise
         # mutes that hour's real alert for the same cause. The hook's own news comes over its proven connection instead.
         logger.warning("blackbox: a spooled note claiming Blackbox does not work was dropped: only the hook's own connection carries that")
         return False
+    refused = entry.get("late") is True or entry.get("decided") == "block"
     try:
-        _answer, judged = events.judge(entry["body"])
+        with action_context.decided_in(_mode(entry, refused)):
+            _answer, judged = events.judge(entry["body"])
     except ValueError:
         return False   # not an event: nothing to record
     if judged is None:
         return False
-    if entry.get("late") is True or entry.get("decided") == "block":   # the agent was refused
+    if refused:
         message = NOT_CHECKED_IN_TIME if entry.get("late") is True else str(judged.verdict.get("message") or AWAY_MESSAGE)
         judged = replace(judged, verdict={**judged.verdict, "decision": "block", "message": message}, blocked=True, decision="block")
     elif judged.blocked:   # allowed then (the judgement did not refuse it), refused now: the action ran

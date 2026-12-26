@@ -308,7 +308,10 @@ An agent rewrites, truncates or forges Blackbox's local records to hide what it 
   (swapped for another log of the same length). An unreadable log, or a link put in its place, is
   `broken` and is never quietly replaced by a fresh one. Entries hold no command, path or file
   contents. An add-on can hand the head to a remote verifier, which can then notice a chain that
-  went backwards or vanished.
+  went backwards or vanished. The log also holds each time protection was switched off or on, and each
+  switch between Audit and Block that Blackbox saved (who, and through what). A refusal made by an
+  agent's hook while the dashboard was away enters it when the dashboard is back, for the reason it had in the mode it
+  was made in.
 - **Refusal:** a write to Blackbox's logs by an agent is blocked as self-protection. Text that
   tries to forge a log line is neutralised.
 - **Counted by:** tamper counts: self-protection. A check that is not `ok` is shown on the
@@ -316,9 +319,11 @@ An agent rewrites, truncates or forges Blackbox's local records to hide what it 
 - **Tests:** `tests/plugins/test_blackbox_self_protection.py`,
   `tests/plugins/test_blackbox_audit_log_trim.py`, `tests/plugins/test_blackbox_hardening.py`,
   `tests/plugins/test_blackbox_own_logs_hold_no_secrets.py`,
-  `tests/plugins/test_blackbox_protection_log.py`, `tests/plugins/test_blackbox_protection_page.py`.
+  `tests/plugins/test_blackbox_protection_log.py`, `tests/plugins/test_blackbox_protection_page.py`,
+  `tests/plugins/test_blackbox_mode_switch_recorded.py`, `tests/plugins/test_blackbox_replay_keeps_its_mode.py`.
 - **Residual:** deleting the whole log together with its head file is not provable on the
-  machine itself (U5).
+  machine itself (U5). A mode changed by a hand edit of the config file, by the installer or with
+  `BLACKBOX_MODE` leaves no entry.
 
 ### T12. Outbound data leakage
 
