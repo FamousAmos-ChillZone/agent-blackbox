@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:bd0d439c721af1dbeb0ea584b7f5adb4109126111c4decb9a4db3b7ce6048a9f */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:cc24d095429f2fcb382bafce1aa5fba69ee9d1d0a6d8ef36daf03be97698d1b6 */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -95,7 +95,7 @@ var init_owner_group = __esm({
 });
 
 // ../../plugins/blackbox/sdk/typescript/dist/platform/runner_lookup.js
-import { execFileSync as execFileSync2 } from "node:child_process";
+import { execFile, execFileSync as execFileSync2 } from "node:child_process";
 import { createHash as createHash5 } from "node:crypto";
 import * as fs4 from "node:fs";
 import * as path3 from "node:path";
@@ -191,25 +191,66 @@ function runLookup(home, args) {
   if (!lookupInstalled(home))
     return null;
   try {
-    const out = execFileSync2(recordedInterpreter(folder), ["-I", "-S", path3.join(folder, LOOKUP_FILE), ...args], {
-      encoding: "utf8",
-      timeout: LOOKUP_TIMEOUT_MS,
-      stdio: ["ignore", "pipe", "ignore"],
-      env: { PATH: "/usr/bin:/bin" }
-    });
+    return parsed(execFileSync2(recordedInterpreter(folder), commandLine(folder, args), { encoding: "utf8", timeout: LOOKUP_TIMEOUT_MS, stdio: ["ignore", "pipe", "ignore"], env: ENV }));
+  } catch {
+    return null;
+  }
+}
+function commandLine(folder, args) {
+  return ["-I", "-S", path3.join(folder, LOOKUP_FILE), ...args];
+}
+function parsed(out) {
+  try {
     return JSON.parse(out.trim().split("\n").pop() || "null");
   } catch {
     return null;
   }
 }
-var LOOKUP_TIMEOUT_MS, RECORD_FILE3, LOOKUP_FILE, HASHES_KEY, MAX_HASH_BYTES, hashed;
+function runLookupInTime(home, args, timeoutMs) {
+  const folder = path3.join(home, "agent-hooks");
+  if (!lookupInstalled(home))
+    return Promise.resolve(null);
+  return new Promise((resolve3) => {
+    const running = [];
+    const timers = [];
+    const finish = (answer) => {
+      resolve3(answer);
+      timers.forEach(clearTimeout);
+      for (const child of running)
+        child.kill("SIGKILL");
+    };
+    let waiting = 0;
+    const ended = (answer) => {
+      waiting -= 1;
+      if (answer !== null || waiting === 0)
+        finish(answer);
+    };
+    const start = () => {
+      waiting += 1;
+      try {
+        const child = execFile(recordedInterpreter(folder), commandLine(folder, args), { encoding: "utf8", env: ENV }, (error, out) => ended(error ? null : parsed(out)));
+        child.stdin?.end();
+        running.push(child);
+      } catch {
+        ended(null);
+      }
+    };
+    timers.push(setTimeout(() => finish(TIMED_OUT), timeoutMs));
+    if (timeoutMs > LOOKUP_TIMEOUT_MS)
+      timers.push(setTimeout(start, LOOKUP_TIMEOUT_MS));
+    start();
+  });
+}
+var LOOKUP_TIMEOUT_MS, TIMED_OUT, RECORD_FILE3, LOOKUP_FILE, ENV, HASHES_KEY, MAX_HASH_BYTES, hashed;
 var init_runner_lookup = __esm({
   "../../plugins/blackbox/sdk/typescript/dist/platform/runner_lookup.js"() {
     "use strict";
     init_owner_group();
     LOOKUP_TIMEOUT_MS = 2e3;
+    TIMED_OUT = /* @__PURE__ */ Symbol("timed out");
     RECORD_FILE3 = "judge-here.json";
     LOOKUP_FILE = "dashboard_lookup.py";
+    ENV = { PATH: "/usr/bin:/bin" };
     HASHES_KEY = "interpreter_hashes";
     MAX_HASH_BYTES = 256 * 1024 * 1024;
     hashed = /* @__PURE__ */ new Map();
@@ -307,8 +348,8 @@ function startedAt(pid, root = PROC_ROOT, ticksPerSecond = 100) {
     return null;
   }
 }
-function listeningMarks(port, home) {
-  const answer = runLookup(home, ["--marks", String(port)]);
+function listeningMarks(port, home, ask = runLookup) {
+  const answer = ask(home, ["--marks", String(port)]);
   const marks = answer?.marks;
   if (!Array.isArray(marks))
     return null;
@@ -341,8 +382,8 @@ __export(macos_exports, {
   listenerOf: () => listenerOf,
   lookupInstalled: () => lookupInstalled
 });
-function listenerOf(port, home) {
-  const answer = runLookup(home, [String(port)]);
+function listenerOf(port, home, ask = runLookup) {
+  const answer = ask(home, [String(port)]);
   return Number.isInteger(answer?.pid) && Number.isInteger(answer?.start) ? { pid: answer.pid, start: answer.start } : null;
 }
 var init_macos = __esm({
@@ -1756,12 +1797,12 @@ function parseDependencyInstalls(command) {
         if (VALUE_OPTIONS.has(word) && (ECOSYSTEM_ONLY[word] ?? ecosystem) === ecosystem) index += 1;
         continue;
       }
-      const parsed = packageOf(word, ecosystem);
-      if (!parsed) continue;
-      const key = `${ecosystem}:${parsed.name.toLowerCase()}:${parsed.version}`;
+      const parsed2 = packageOf(word, ecosystem);
+      if (!parsed2) continue;
+      const key = `${ecosystem}:${parsed2.name.toLowerCase()}:${parsed2.version}`;
       if (!seen.has(key)) {
         seen.add(key);
-        out.push({ ecosystem, name: parsed.name, version: parsed.version });
+        out.push({ ecosystem, name: parsed2.name, version: parsed2.version });
       }
       if (RUNS_FIRST.has(sub)) break;
     }
@@ -4448,6 +4489,7 @@ function readOwnerKey(home) {
 import * as fs6 from "node:fs";
 import * as path4 from "node:path";
 import { debuglog } from "node:util";
+init_runner_lookup();
 var osCode = {};
 var debug = debuglog("blackbox");
 async function loadPlatformCode(platform = process.platform) {
@@ -4552,7 +4594,7 @@ function startHolds(record, unixStart, osStart) {
     return "proven";
   return osStart === record.dashboardStart ? "proven" : "not-ours";
 }
-function proveOnMac(port, record, now) {
+function proveOnMac(port, record, now, ask) {
   const mac = osCode.darwin;
   if (mac === void 0)
     return "could-not-tell";
@@ -4565,7 +4607,7 @@ function proveOnMac(port, record, now) {
     return "proven";
   }
   kept.delete(key);
-  const found = mac.listenerOf(port, record.home);
+  const found = mac.listenerOf(port, record.home, ask);
   if (found === null)
     return "could-not-tell";
   if (found.pid !== record.pid)
@@ -4592,12 +4634,12 @@ function byMarks(record, seen, host) {
   const same = keys.size === recorded.size && [...keys].every((each) => recorded.has(each));
   return same && seen.every(([, , owner]) => owner === uid) ? "proven" : "not-ours";
 }
-function proveOnLinux(port, record, host, root) {
+function proveOnLinux(port, record, host, root, ask) {
   const linux = osCode.linux;
   if (linux === void 0)
     return "could-not-tell";
   if (record.listeners !== null)
-    return byMarks(record, linux.listeningMarks(port, record.home), host);
+    return byMarks(record, linux.listeningMarks(port, record.home, ask), host);
   const owner = linux.listeningOwner(port, root);
   if (owner === null)
     return "could-not-tell";
@@ -4605,13 +4647,28 @@ function proveOnLinux(port, record, host, root) {
     return "not-ours";
   return startHolds(record, linux.startedAt(owner, root), linux.startTicks(owner, root));
 }
-function proveListener(port, home = null, platform = process.platform, env = process.env, root, now = Date.now, host = LOOPBACK) {
+function prove(ask, port, home, platform, env, root, now, host) {
   if (platform !== "linux" && platform !== "darwin")
     return "unchecked";
   const record = recordFor(port, home, env);
   if (record === null)
     return "could-not-tell";
-  return platform === "darwin" ? proveOnMac(port, record, now) : proveOnLinux(port, record, host, root);
+  return platform === "darwin" ? proveOnMac(port, record, now, ask) : proveOnLinux(port, record, host, root, ask);
+}
+async function proveListenerInTime(port, timeoutMs, home = null, platform = process.platform, env = process.env, host = LOOPBACK) {
+  await loadPlatformCode(platform);
+  const wanted = [];
+  const without = prove((at, args) => {
+    wanted.push({ home: at, args });
+    return null;
+  }, port, home, platform, env, void 0, Date.now, host);
+  const lookup2 = wanted[0];
+  if (lookup2 === void 0)
+    return without;
+  const answer = await runLookupInTime(lookup2.home, lookup2.args, timeoutMs);
+  if (answer === TIMED_OUT)
+    return "timed-out";
+  return prove((at) => at === lookup2.home ? answer : null, port, home, platform, env, void 0, Date.now, host);
 }
 
 // ../../plugins/blackbox/sdk/typescript/dist/generated/decode.js
@@ -8688,7 +8745,10 @@ async function connect(options2 = {}) {
 }
 
 // src/verdictClient.ts
+import { connect as openSocket } from "node:net";
 var VERDICT_TIMEOUT_MS = 6500;
+var VERDICT_SHARE_MS = 1500;
+var UNPROVEN_IN_TIME = "unproven-in-time";
 var LATE = "late";
 var LATE_MESSAGE = "Blackbox could not check this action in time, so it was refused. The computer may be very busy, or the action takes long to read: try it again, or in smaller steps.";
 var NOT_RUNNING = "ECONNREFUSED";
@@ -8832,11 +8892,25 @@ function portOf(baseUrl) {
   const match = /^https?:\/\/[^/:]+:(\d{2,5})(?:\/|$)/.exec(baseUrl);
   return match ? Number(match[1]) : 9700;
 }
+function nobodyListens(port) {
+  return new Promise((resolve3) => {
+    const socket = openSocket({ host: "127.0.0.1", port });
+    const finish = (refused2) => {
+      socket.destroy();
+      resolve3(refused2);
+    };
+    socket.setTimeout(500, () => finish(false));
+    socket.once("connect", () => finish(false));
+    socket.once("error", (error) => finish(notRunning(error)));
+  });
+}
 var VerdictClient = class {
   baseUrl;
   timeoutMs;
   legacy;
   prove;
+  /** The proof being waited for: calls made meanwhile share it, so a busy computer runs one lookup, not one a call. */
+  proving = null;
   linkPromise;
   /** Why the last call was not asked: the listener was not proven to be Blackbox's ("" when it was asked). */
   lastUnproven = "";
@@ -8847,7 +8921,7 @@ var VerdictClient = class {
     this.timeoutMs = timeoutMs;
     this.legacy = new LegacyVerdictClient(this.baseUrl, seams.fetchImpl, timeoutMs);
     this.linkPromise = seams.link ? Promise.resolve(seams.link) : null;
-    this.prove = seams.prove ?? (() => proveListener(portOf(this.baseUrl)));
+    this.prove = seams.prove ?? ((within) => proveListenerInTime(portOf(this.baseUrl), within));
   }
   link() {
     this.linkPromise ??= connect({ asAgent: true, port: portOf(this.baseUrl) }).catch((error) => {
@@ -8859,15 +8933,16 @@ var VerdictClient = class {
   /**
    * Blackbox's verdict for this call, with the module doc's policy unchanged (DEC-297): `LATE` when the engine was
    * there and did not answer in time; `UNREAD` when it did not judge this call while it judges others (or that can
-   * not be told); null only when it is not running, or answers every call with an error. Every call asks again.
+   * not be told); `UNPROVEN_IN_TIME` when it could not be proven to be Blackbox in time; null only when it is not
+   * running, or answers every call with an error. The proof and the verdict share the one budget. Every call asks again.
    */
   async ask(toolName, args) {
     if (!this.baseUrl) return null;
-    await loadPlatformCode();
-    const proof = this.prove();
-    this.lastUnproven = proof === "not-ours" || proof === "could-not-tell" ? proof : "";
-    if (this.lastUnproven) return null;
     const deadline = Date.now() + this.timeoutMs;
+    const proof = await this.proved();
+    this.lastUnproven = proof === "proven" || proof === "unchecked" ? "" : proof;
+    if (proof === "timed-out") return await nobodyListens(portOf(this.baseUrl)) ? null : UNPROVEN_IN_TIME;
+    if (this.lastUnproven) return null;
     try {
       const answer = await (await this.link()).request("POST", "/api/v1/check", { body: { tool: toolName, args }, timeoutMs: this.left(deadline) });
       return fromV1(answer.body) ?? await this.afterFailure(deadline);
@@ -8877,6 +8952,13 @@ var VerdictClient = class {
       if (error instanceof BlackboxError && NOT_READ.has(error.status)) return UNREAD;
       return this.afterFailure(deadline);
     }
+  }
+  proved() {
+    const within = this.timeoutMs - Math.min(VERDICT_SHARE_MS, this.timeoutMs / 2);
+    this.proving ??= Promise.resolve(this.prove(within)).finally(() => {
+      this.proving = null;
+    });
+    return this.proving;
   }
   left(deadline) {
     return Math.max(1, deadline - Date.now());
@@ -9487,32 +9569,32 @@ var RulesetCache = class {
   }
   loadFromDisk(path6) {
     try {
-      const parsed = JSON.parse(readFileSync9(path6, "utf8"));
-      if (parsed && Array.isArray(parsed.injection)) {
+      const parsed2 = JSON.parse(readFileSync9(path6, "utf8"));
+      if (parsed2 && Array.isArray(parsed2.injection)) {
         const publicOnly = (rows) => (rows ?? []).filter((row) => row.source !== "community");
         const dependencies = Object.fromEntries(
-          Object.entries(parsed.dependency ?? {}).filter(
+          Object.entries(parsed2.dependency ?? {}).filter(
             ([, rule]) => rule?.source !== "community"
           )
         );
         return {
           ...emptyRuleset(),
-          ...parsed,
+          ...parsed2,
           // Hermes persists the regex source as `pattern_src` because its
           // in-memory `pattern` is a compiled Python regex. Treat that cache as
           // a read-only seed and normalize it to the TypeScript shape.
-          injection: publicOnly(parsed.injection).map((rule) => ({ ...rule, pattern: rule.pattern || rule.pattern_src || "" })).filter((rule) => rule.pattern),
-          escalation: publicOnly(parsed.escalation),
+          injection: publicOnly(parsed2.injection).map((rule) => ({ ...rule, pattern: rule.pattern || rule.pattern_src || "" })).filter((rule) => rule.pattern),
+          escalation: publicOnly(parsed2.escalation),
           dependency: dependencies,
-          fileaccess: publicOnly(parsed.fileaccess),
-          skill: publicOnly(parsed.skill).map((rule) => ({
+          fileaccess: publicOnly(parsed2.fileaccess),
+          skill: publicOnly(parsed2.skill).map((rule) => ({
             ...rule,
             skillName: rule.skillVersion ? rule.skillName : skillNameFromTitle(rule.name || rule.skillName) || rule.skillName
           })),
           ioc: Object.fromEntries(
-            Object.entries(parsed.ioc ?? {}).filter(([, rule]) => rule?.source !== "community")
+            Object.entries(parsed2.ioc ?? {}).filter(([, rule]) => rule?.source !== "community")
           ),
-          fetchedAt: parsed.fetchedAt ?? (parsed.synced_at ? parsed.synced_at * 1e3 : 0)
+          fetchedAt: parsed2.fetchedAt ?? (parsed2.synced_at ? parsed2.synced_at * 1e3 : 0)
         };
       }
     } catch {
@@ -9928,11 +10010,20 @@ async function judgeToolCall(rt, toolName, params, ruleset) {
   const remote = await rt.verdicts.ask(toolName, params);
   if (remote === LATE) return refused(toolName, "no answer in time", LATE_MESSAGE);
   if (remote === UNREAD) return refused(toolName, "could not be read", UNREAD_MESSAGE);
-  if (remote) {
-    const findings2 = remote.findings.map((row) => findingFromRemote(row, toolName));
-    const blocked = new Set(remote.blocked);
-    return { findings: findings2, blocking: findings2.filter((f) => blocked.has(f.identifier)), message: remote.message };
+  if (remote === UNPROVEN_IN_TIME) {
+    const unchecked2 = refused(toolName, "Blackbox could not be reached safely in time", LATE_MESSAGE);
+    if (rt.cfg.mode === "block") return unchecked2;
+    const own = ownChecks(rt, toolName, params, ruleset);
+    return { ...own, findings: [...own.findings, ...unchecked2.findings] };
   }
+  if (remote) {
+    const findings = remote.findings.map((row) => findingFromRemote(row, toolName));
+    const blocked = new Set(remote.blocked);
+    return { findings, blocking: findings.filter((f) => blocked.has(f.identifier)), message: remote.message };
+  }
+  return ownChecks(rt, toolName, params, ruleset);
+}
+function ownChecks(rt, toolName, params, ruleset) {
   rt.log("warn", "blackbox: the service did not judge this call; the plugin's own checks did");
   const command = typeof params.command === "string" ? params.command : "";
   if (command && nestedPastLimit(command)) return refused(toolName, "nested too deep to read", UNREAD_MESSAGE);

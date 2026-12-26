@@ -44,6 +44,9 @@ each release.
 - `FreezeStatus` says what a freeze does part by part: `agents_paused`, `network` (`in_effect`, `not_supported`,
   `waiting`, `unconfirmed`, `failed`, or empty when not frozen) and `detail` in plain words. `applied` on
   `freeze.start` and `freeze.lift` still means the change was not held for the person; read these for its effect.
+- TypeScript: `proveListenerInTime(port, timeoutMs)` proves the listener without blocking the event loop, and answers
+  `timed-out` when the lookup did not answer in time. `proveListener` is unchanged: a lookup over 2 seconds is
+  `could-not-tell` there.
 - On Linux the listener proof (`prove_listener` / `proveListener`) proves the dashboard by its listening sockets'
   kernel marks when its record carries them (`agent-hooks/dashboard.json`, `listeners`: inode and cookie). It is
   proven when every recorded socket is there with its cookie and this user's uid, and the host this program connects to
