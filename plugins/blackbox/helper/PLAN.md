@@ -107,6 +107,10 @@ The helper's agent guard (`platform/linux/agent_guard.rs`) keeps one nftables ta
 `inet blackbox_agents`, with a chain per running scope: ssh to this computer refused always, Docker's
 TCP ports while `docker_tcp`, every local TCP port but `allow` and DNS while `local_ports`; then it
 writes `/run/blackbox-netd/agents/<scope>.ready`, which the launcher waits for (at most 2 s: `sandbox/scope.rs` `READY_WAIT`, raised from 500 ms for BB-LINUX-011).
+A running agent keeps the rules it started with until its scope ends, whatever a later plan says: they are
+saved in `/var/lib/blackbox/netd/agent-rules.json` (root's, 0600, tied to the scope and the boot), so a
+restarted helper has them before any plan (`platform/linux/agent_guard/kept.rs`). A scope with no rules kept
+and none in the plan gets no internet, no local DNS and no proxy port.
 
 Report — `POST /api/shields/file-shield/api/file-report`, signed like every report, within about a
 second of a change (changes are gathered for 300 ms): `{"at": <unix s>, "events": [{"path": "/abs",
