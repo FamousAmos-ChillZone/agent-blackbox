@@ -1244,6 +1244,7 @@ Click a module to open its file list.
 | `files/sandbox/hermes.py` | The Hermes agent inside the agent sandbox: its terminal tool's shells and its ``execute_code`` |
 | `files/sandbox/layout.py` | Where the agent sandbox's files live, which agents it can start, and how its files are written |
 | `files/sandbox/own_places.py` | Blackbox's own files the agent sandbox keeps closed to writes, worked out from the agent catalogue |
+| `files/sandbox/own_start.py` | What an agent program looks for by itself each time it starts, refused by the sandbox: nobody asked for it |
 | `files/sandbox/packages/__init__.py` | Homebrew for sandboxed agents: Blackbox installs for them |
 | `files/sandbox/packages/client.py` | The ``brew`` a sandboxed agent runs: it asks Blackbox to install, and prints what Homebrew says |
 | `files/sandbox/packages/jobs.py` | The brew runs Blackbox makes for sandboxed agents: a fixed argv, a clean environment, bounded output |

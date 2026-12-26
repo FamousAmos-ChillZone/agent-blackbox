@@ -246,6 +246,12 @@ def _is_refused_access(identifier: str, row: Mapping[str, Any]) -> bool:
     return identifier.startswith(SANDBOX_ACCESS) and fields.get("route") == "sandbox" and bool(fields.get("refused"))
 
 
+def _is_own_start(identifier: str, row: Mapping[str, Any]) -> bool:
+    """Whether the refusal is of what an agent program looks for by itself at every start (``shields.files.sandbox.own_start``):
+    on record only, for told each time they hid the real ones (BB-401)."""
+    return _is_refused_access(identifier, row) and bool((row.get("fields") or {}).get("own_start"))
+
+
 def _refused_access(identifier: str, key: str, row: Mapping[str, Any], common: dict[str, Any]) -> Notice:
     """What the sandbox refused a program the agent started: one access, or the count it held back. WHY its own words
     (BB-226): the kernel refused that access only, and "Blackbox stopped Claude Code" was said of work that finished."""
@@ -275,9 +281,9 @@ def _by_the_sandbox(identifier: str, key: str, row: Mapping[str, Any], common: d
 
 
 def finding(row: Mapping[str, Any]) -> Optional[Notice]:
-    """The notice for one audit finding row (``audit.read_findings``); None for a row with no identifier."""
+    """The notice for one audit finding row (``audit.read_findings``); None for a row with no identifier or an agent's own start."""
     identifier = str(row.get("identifier") or "")
-    if not identifier:
+    if not identifier or _is_own_start(identifier, row):
         return None
     agent = str(row.get("framework") or "hermes")
     # A Hermes row's workspace is its Hermes home: the folder the agent works in names the project (KI-603).
