@@ -257,6 +257,18 @@ confirmed with your system password instead.
   the record they find Blackbox by, so they lost it when that one ended. The second one now says where
   the first runs and does not start. The main dashboard, the one an install or an upgrade starts, always
   wins: it stops one on another port and takes its place.
+- **`blackbox setup` keeps the threat-graph node you have.** On a machine set up with the one-line
+  installer, running `blackbox setup` did not find the installed node and set up a second one on another
+  port. It now finds the node from Blackbox's settings, or from the node's service when the settings name
+  none, keeps it on its port and says so. When it can not tell where the node is, it stops and changes
+  nothing.
+- **An install that is rolled back leaves Blackbox running.** After a failed install or `blackbox setup`,
+  the threat-graph node, its read front and the dashboard that ran before are started again on their own
+  settings, and the rules are compiled again, so package lookups answer. The installer says so only after
+  the node and a lookup answered, and otherwise says what to run.
+- **`blackbox status` says "live" only while the graph store answers.** It asks the store now, instead of
+  repeating how the last lookup went. Rules compiled while the store was away are refreshed after two
+  minutes, not after an hour.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but

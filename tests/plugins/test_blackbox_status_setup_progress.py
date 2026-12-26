@@ -65,6 +65,7 @@ def test_status_names_an_older_full_reads_date_only_while_lookups_answer_live(mo
     monkeypatch.setattr(cli.ruleset.live.first_load, "still_loading", lambda graph: False)
     monkeypatch.setattr(cli.ruleset.live.HEALTH, "read", lambda: SimpleNamespace(degraded=not lookups_live,
                                                                                     store_answers=False, problem=lambda: "down"))
+    monkeypatch.setattr(cli.ruleset.live, "graph_reachable", lambda _scope: lookups_live)   # status asks the store itself
     counts = dict.fromkeys(["injection", "escalation", "dependency", "fileaccess", "skill", "ioc"], 1)
     rs = SimpleNamespace(verified_scope=scope, context_graph_id="g", counts=lambda: counts)
     monkeypatch.setattr(cli, "load_blackbox_config", lambda: config.BlackboxConfig(detection_backend="legacy-cache"))

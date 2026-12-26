@@ -1145,7 +1145,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 48 files · 9,074 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 48 files · 9,076 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1538,6 +1538,7 @@ Click a module to open its file list.
 | `read_front/command.py` | ``blackbox read-front``: the read front's service entry and the installer's proof step, run through Blackbox's |
 | `read_front/keywords.py` | What the SPARQL parser reads as keywords in a query: a small lexer for the read front's SERVICE check |
 | `read_front/policy.py` | What the read front lets through: one SPARQL query, and nothing else |
+| `read_front/recompile.py` | Lookups answer again after the front was away: ``blackbox read-front recompile`` |
 | `read_front/server.py` | The read front's relay and its supervision |
 | `read_front/service.py` | The read front as a service: put it in service, find the store, run it |
 | `read_front/shapes.py` | The read front relays a query only when it has the shape of one Blackbox's readers send |
@@ -2318,7 +2319,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>setup/</code></b> · 22 files · 3,055 lines</summary>
+<summary><b><code>setup/</code></b> · 23 files · 3,229 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2332,6 +2333,7 @@ Click a module to open its file list.
 | `elevate/__main__.py` | ``python -m plugins.blackbox.setup.elevate install\|uninstall``: the installer's root step through the system's |
 | `host_removal.py` | Which parts of the Hermes host an install set up may go, and which stay because the person has |
 | `install_manifest.py` | What Blackbox's installer put on this machine besides Blackbox itself — the install manifest — and |
+| `installed_node.py` | The DKG node this machine already has, so ``blackbox setup`` uses it and never starts a second one |
 | `notifier.py` | ``blackbox notifications`` — the plugin's own native notifier, from the command line |
 | `platform/__init__.py` | The operating-system seam of ``blackbox uninstall``: what only the system's own tools can remove |
 | `platform/contract.py` | What every ``setup/platform/<os>`` module is given: the runner it reaches the system through |
