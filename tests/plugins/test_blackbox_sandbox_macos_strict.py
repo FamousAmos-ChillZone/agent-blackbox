@@ -19,7 +19,8 @@ import pytest
 from plugins.blackbox.kernel import config as config_mod
 from plugins.blackbox.shields.files import mode as files_mode, sandbox
 from plugins.blackbox.shields.files.sandbox import platform
-from plugins.blackbox.shields.files.sandbox.permissions import Allowances
+from plugins.blackbox.shields.files.sandbox import permissions
+from plugins.blackbox.shields.files.sandbox.permissions import Allowances, section
 from plugins.blackbox.shields.files.sandbox.places import build
 from plugins.blackbox.shields.files.sandbox.platform.macos import launchers, processes, profile as macos_profile, strict
 from plugins.blackbox.shields.files.sandbox.platform.macos.launch import smart_ports
@@ -97,6 +98,17 @@ def test_the_security_server_follows_the_keychain_permission_in_the_strict_sandb
         return _launch(tmp_path / "-".join(refused), allowances, sys.executable, "-c", LOOK_UP, "com.apple.SecurityServer").stdout.strip()
     assert answer(strict.PERMISSION) == "0"
     assert answer(strict.PERMISSION, "keychain") == answer("keychain") == "1100"
+
+
+@REAL
+@pytest.mark.parametrize("mode, answered", [("allow", "0"), ("ask", "1100"), ("block", "1100")])
+def test_the_saved_keychain_setting_decides_in_the_strict_sandbox(tmp_path, mode, answered):
+    """The same through the person's saved settings: on ask and on block the strict sandbox keeps the keychain closed."""
+    saved = section.parse({"permissions": [{"permission": strict.PERMISSION, "mode": "block"},
+                                           {"permission": "keychain", "mode": mode}]}, [])
+    allowances = permissions.allowances(saved)
+    assert strict.PERMISSION in allowances.refused
+    assert _launch(tmp_path, allowances, sys.executable, "-c", LOOK_UP, "com.apple.SecurityServer").stdout.strip() == answered
 
 
 #: Inside the sandbox: open a user client of IOSurfaceRoot (any user may; harmless), print the IOKit return.

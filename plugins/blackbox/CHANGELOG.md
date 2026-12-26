@@ -219,8 +219,9 @@ confirmed with your system password instead.
 ### Fixed
 
 - **macOS: agents work in Block mode with "System services Blackbox has not listed" blocked.** Blackbox took such an
-  agent for one outside its sandbox and refused everything it did, and Codex could not reach its model. The keychain
-  follows its own setting there, "Keychain", which is allowed unless you change it.
+  agent for one outside its sandbox and refused everything it did, and Codex could not reach its model. **That
+  setting no longer closes your keychain by itself:** the setting "Keychain" decides, and it is allowed unless you
+  change it. Set it to ask or block to keep the keychain closed; Codex can not reach its model then.
 - **The activity log keeps no tool output.** For Hermes and OpenClaw it kept what each tool printed or read, file
   contents included, cut at 2,000 characters. It now keeps only how the call ended, its exit code and how long the
   output was, as for the other agents. Entries written before this update keep their text until the log drops them.
