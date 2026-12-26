@@ -491,7 +491,8 @@ you change the protected list or a permission.
 
 A protected single file can be read for a moment while a program saves it by replacing it: on a Mac under the
 save's temporary name, on Linux under either name. This includes the single files Blackbox protects by default.
-Where you can, protect the folder instead: it has no such gap.
+Where you can, protect the folder instead: that closes the gap for programs that keep the temporary file in the
+same folder, as most do.
 
 On Linux there is one moment to know about. When you or another program saves a closed file while an
 agent runs, most programs replace the file, and Blackbox has to close the new one. It does so at once,
