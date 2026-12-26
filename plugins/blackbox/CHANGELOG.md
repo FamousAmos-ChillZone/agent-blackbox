@@ -234,7 +234,9 @@ confirmed with your system password instead.
   until its own time limit ran out. The same goes for an address you cut, and for a connection already open to one.
 - **macOS: OpenCode 2 starts inside Blackbox's sandbox.** It runs its tools in a shared server outside the sandbox, which
   the sandbox refuses reaching, so it did not start. Blackbox now starts it with a server of its own inside the sandbox
-  each time, and stops that server when you close OpenCode.
+  each time, and stops that server when you close OpenCode. `opencode models`, `stats`, `session`, `auth`, `mcp list`
+  and the others that ask a server get one too; they waited without end. `service`, `pair`, `reload` and `machine` are about
+  the shared server itself, which the sandbox still refuses.
 - **macOS: agents work in Block mode with "System services Blackbox has not listed" blocked.** Blackbox took such an
   agent for one outside its sandbox and refused everything it did, and Codex could not reach its model. **That
   setting no longer closes your keychain by itself:** the setting "Keychain" decides, and it is allowed unless you
