@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:3d5eafae4fa365450b85d4cd852f6a8a5da246424c9410c2053d6f3fff751da1 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:602532726650993f72e99822bf09d5fc66ce90b9bb8281c5fd8b598726e4212e */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -1910,6 +1910,13 @@ var ReportSigner = class {
 
 // src/quads.ts
 import { createHash } from "node:crypto";
+var SEVERITY_ORDER = [
+  "info",
+  "low",
+  "medium",
+  "high",
+  "critical"
+];
 var SEVERITY_RANK = {
   info: 0,
   low: 1,
@@ -3129,7 +3136,7 @@ function detectAll(toolName, args, ruleset, discover = true) {
 }
 
 // src/reportSchema.ts
-var SEVERITY_ORDER = ["info", "low", "medium", "high", "critical"];
+var SEVERITY_ORDER2 = ["info", "low", "medium", "high", "critical"];
 var REPORT_FRAMEWORKS = ["hermes", "openclaw"];
 var INJECTION_CONTEXTS = ["in-fetched-page", "in-tool-output", "in-user-prompt", "in-skill"];
 var IOC_CONTEXTS = ["fetched-by-tool", "in-prompt", "in-tool-output", "in-dependency", "in-skill"];
@@ -3242,7 +3249,7 @@ function validateReport(input) {
   const validator = VALIDATORS[input.category];
   if (!validator) fail(`category must be one of: ${Object.keys(VALIDATORS).sort().join(", ")}`);
   const severity2 = String(input.severity ?? "").trim().toLowerCase();
-  if (!SEVERITY_ORDER.includes(severity2)) fail(`severity must be one of: ${SEVERITY_ORDER.join(", ")}`);
+  if (!SEVERITY_ORDER2.includes(severity2)) fail(`severity must be one of: ${SEVERITY_ORDER2.join(", ")}`);
   const framework = oneOf("framework", input.framework, REPORT_FRAMEWORKS);
   const given = {};
   for (const [k, v] of Object.entries(input.evidence)) if (v !== void 0 && v !== null && v !== "") given[k] = String(v);
@@ -9759,23 +9766,32 @@ var cache = /* @__PURE__ */ new Map();
 function osvEcosystem(ecosystem) {
   return ECOSYSTEM_MAP[(ecosystem || "").trim().toLowerCase()] ?? null;
 }
-function severityOf(vuln) {
-  const dbs = vuln.database_specific;
-  if (dbs && typeof dbs === "object") {
-    const raw = String(dbs.severity ?? "").trim().toLowerCase();
-    if (raw) return raw;
-  }
+var UNLABELLED_SEVERITY = "high";
+var MALWARE_ADVISORY_PREFIX = "MAL-";
+function severityLabel(vuln) {
   const affected = Array.isArray(vuln.affected) ? vuln.affected : [];
-  for (const aff of affected) {
-    if (aff && typeof aff === "object") {
-      const affDbs = aff.database_specific;
-      if (affDbs && typeof affDbs === "object") {
-        const raw = String(affDbs.severity ?? "").trim().toLowerCase();
-        if (raw) return raw;
-      }
-    }
+  for (const holder of [vuln, ...affected]) {
+    const dbs = holder && typeof holder === "object" ? holder.database_specific : void 0;
+    const label = dbs && typeof dbs === "object" ? String(dbs.severity ?? "").trim() : "";
+    if (label) return label;
   }
-  return "high";
+  return "";
+}
+function rankOf(vuln) {
+  const label = severityLabel(vuln);
+  const level = normalizeSeverity(label);
+  return level === "info" && label.toLowerCase() !== "info" ? -1 : SEVERITY_RANK[level];
+}
+function hitFrom(vulns) {
+  if (!Array.isArray(vulns) || vulns.length === 0) return null;
+  const found = vulns.filter((v) => !!v && typeof v === "object" && !Array.isArray(v));
+  const records = found.length > 0 ? found : [{}];
+  const worst = records.reduce((a, b) => rankOf(b) > rankOf(a) ? b : a);
+  const malicious = records.find((v) => String(v.id ?? "").toUpperCase().startsWith(MALWARE_ADVISORY_PREFIX));
+  const unlabelled = SEVERITY_RANK[UNLABELLED_SEVERITY];
+  let rank = rankOf(worst) >= 0 ? rankOf(worst) : unlabelled;
+  if (malicious) rank = Math.max(rank, unlabelled);
+  return { advisoryId: String((malicious ?? worst).id || "OSV"), severity: SEVERITY_ORDER[rank] };
 }
 async function query3(osvEco, name, version2) {
   const controller = new AbortController();
@@ -9804,16 +9820,8 @@ async function lookup(ecosystem, name, version2) {
   if (!osvEco) return null;
   const key = `${eco}:${pkg.toLowerCase()}@${ver}`;
   if (cache.has(key)) return cache.get(key) ?? null;
-  let result = null;
   const data = await query3(osvEco, pkg, ver);
-  if (data && typeof data === "object") {
-    const vulns = data.vulns;
-    if (Array.isArray(vulns) && vulns.length > 0) {
-      const first = vulns[0] && typeof vulns[0] === "object" ? vulns[0] : {};
-      const advisoryId = String(first.id ?? "OSV");
-      result = { advisoryId, severity: severityOf(first) };
-    }
-  }
+  const result = hitFrom(data?.vulns);
   cache.set(key, result);
   return result;
 }
