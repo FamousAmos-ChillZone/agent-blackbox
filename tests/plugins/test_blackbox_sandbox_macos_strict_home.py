@@ -203,11 +203,11 @@ def test_the_rest_of_blackboxs_folder_stays_closed_and_its_commands_unwritable_u
 @pytest.fixture
 def hook(agent, home):
     """``hook(kind, mode, saved, **payload)``: Claude Code's own installed hook command for *kind* events, started inside
-    the sandbox with home files on *mode* and Blackbox saved in mode *saved*."""
-    def run(kind: str, mode: str, saved: str = "block", **payload) -> subprocess.CompletedProcess:
+    the sandbox with home files on *mode* and Blackbox saved in mode *saved* (*written* so in the file; *other*: its first line)."""
+    def run(kind: str, mode: str, saved: str = "block", written: str = "", other: str = "", **payload) -> subprocess.CompletedProcess:
         (home / ".hermes/blackbox").mkdir(parents=True, exist_ok=True)
         (home / ".hermes/config.yaml").write_text(
-            f"plugins:\n  enabled: [blackbox]\n  entries:\n    blackbox:\n      mode: {saved}\n", encoding="utf-8")
+            f"{other}plugins:\n  enabled: [blackbox]\n  entries:\n    blackbox:\n      mode: {written or saved}\n", encoding="utf-8")
         assert saved_entry.read() == {"mode": saved}   # as the dashboard reads it: that keeps the hook's copy current
         command = next(line for argv, line in agent_hooks._invocations(BY_ID["claude-code"]).values() if argv[3] == kind)
         body = {"session_id": "s1", "cwd": str(home / "project"), "tool_name": "Bash", "tool_use_id": f"{kind}-{mode}", **payload}
@@ -226,6 +226,20 @@ def test_the_hook_starts_and_judges_in_the_saved_mode_under_strict_home(hook, mo
     which an agent takes for "go on": no tool call was checked, in Block mode too. No dashboard is proven here, so the hook
     judges alone: it must know the saved mode, though the settings file itself stays closed."""
     done = hook("pre_tool", mode, saved, hook_event_name="PreToolUse", tool_input={"command": command})
+    assert done.returncode == 0 and "judging here" in done.stderr, done.stderr
+    assert ('"deny"' in done.stdout) is refused, done.stdout
+
+
+@REAL
+@pytest.mark.parametrize("mode", ["allow", "block"])   # allow: the control
+@pytest.mark.parametrize("saved, config, refused", [
+    ("block", {"other": "note: ${BB_TEST_MODE}\n"}, True), ("audit", {"other": "note: ${BB_TEST_MODE}\n"}, False),
+    ("block", {"written": "${BB_TEST_MODE}"}, True)])
+def test_a_config_with_a_reference_keeps_the_saved_mode_under_strict_home(hook, monkeypatch, mode, saved, config, refused):
+    """BB-PENDING-4bbbae: with a ${...} anywhere in the config no settings copy was kept, and a hook judging alone, the file closed
+    to it, took Block for Audit. In Blackbox's own entry the reference still has no copy: the hook then judges as Block."""
+    monkeypatch.setenv("BB_TEST_MODE", saved)
+    done = hook("pre_tool", mode, saved, **config, hook_event_name="PreToolUse", tool_input={"command": "cat ~/.ssh/id_rsa"})
     assert done.returncode == 0 and "judging here" in done.stderr, done.stderr
     assert ('"deny"' in done.stdout) is refused, done.stdout
 
