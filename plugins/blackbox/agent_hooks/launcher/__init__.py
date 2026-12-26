@@ -15,6 +15,7 @@ Usage::
 from __future__ import annotations
 
 import glob
+import logging
 import os
 import shlex
 import subprocess
@@ -27,6 +28,8 @@ from ...kernel.bounded_files import atomic_write, narrow_mode
 from .. import judge_python
 from ..protect.answers import BEGUN, say_begun
 from . import mark
+
+logger = logging.getLogger(__name__)
 
 NAME = "python"
 RUNNER_FILE = "runner.py"
@@ -77,6 +80,18 @@ def write() -> Path:
         atomic_write(target, text, mode=runner_record.LAUNCHER_MODE)   # by rename: a shell running the old one reads it to its end
     narrow_mode(target, runner_record.LAUNCHER_MODE)
     return target
+
+
+def current() -> Path:
+    """:func:`write`; when it can not be written (a full disk, a folder's mode), the launcher already there, which still
+    runs the hooks (BB-336: the error ended the hook watch's look before a removed hook was seen). Raises without one."""
+    try:
+        return write()
+    except OSError:
+        if not path().is_file():
+            raise
+        logger.warning("blackbox: the hook launcher could not be brought up to date; the one there stays", exc_info=True)
+        return path()
 
 
 def pythons() -> list[str]:
@@ -130,4 +145,4 @@ def _named_now() -> list[str]:
     return [python for python in [*named, *envs] if os.path.isfile(python) and os.access(python, os.X_OK)]
 
 
-__all__ = ["NAME", "believed_pythons", "path", "python_now", "python_that_runs", "pythons", "write"]
+__all__ = ["NAME", "believed_pythons", "current", "path", "python_now", "python_that_runs", "pythons", "write"]

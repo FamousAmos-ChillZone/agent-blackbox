@@ -433,6 +433,9 @@ confirmed with your system password instead.
   also when an option or a colon gives it (`gem install name -v 1.2.3`, `gem install name:1.2.3`,
   `cargo install name --version 1.2.3`, `cargo add name@=1.2.3`), and
   in every spelling RubyGems reads as one version (`1.0` is `1.0.0`).
+- **A removed hook is put back even when Blackbox's own hook files can not be written** (a full disk, a folder set read-only).
+  Blackbox's check of its hooks used to stop at the failed write, and a hook removed at that time was neither reported nor
+  put back.
 - **"Not checked" stays "not checked".** When the threat graph can not answer, a rule that only flags no longer
   lets the install through in Block mode. An install from a lockfile (`npm ci`) now says that its packages were
   not checked, and the next one asks the graph again.

@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from ...kernel import constants
-from ...kernel.bounded_files import read_json_object, write_json_object
+from ...kernel.bounded_files import KeptJson
 from .. import launcher
 from . import mark
 
@@ -45,8 +45,11 @@ def _state_path() -> Path:
     return constants.blackbox_home() / "agent-hooks" / "unchecked.json"
 
 
+_kept = KeptJson(_state_path, "when the agents' actions went unchecked")
+
+
 def _state() -> dict[str, Any]:
-    return read_json_object(_state_path()) or {}
+    return _kept.read()
 
 
 def _number(value: Any) -> float:
@@ -62,7 +65,7 @@ def look(anyone_hooked: Callable[[], bool]) -> Optional[dict[str, Any]]:
     state = _state()
     missing = launcher.path().is_file() and not launcher.python_now()
     if missing or marked is not None:
-        launcher.write()   # rewritten with the Pythons there are now
+        launcher.current()   # rewritten with the Pythons there are now
     # Named and there is not running: after a mark, and until one does, a Python is started to know (never on a quiet look).
     still = not launcher.python_that_runs() if marked is not None or state.get("none") else missing and not launcher.python_now()
     missing = (missing or still) and anyone_hooked()
@@ -72,9 +75,8 @@ def look(anyone_hooked: Callable[[], bool]) -> Optional[dict[str, Any]]:
     say_passed = marked is not None and not 0 <= now - passed_said < SAY_AGAIN_SECONDS
     say_missing = missing and not state.get("missing_said")
     last = now if missing else max(marked or 0, _number(state.get("last")))
-    write_json_object(_state_path(), {"last": last, "none": still and missing, "passed_said": now if say_passed else passed_said,
-                                      "missing_said": bool(still and (missing or state.get("missing_said")))},
-                      what="when the agents' actions went unchecked")
+    _kept.save({"last": last, "none": still and missing, "passed_said": now if say_passed else passed_said,
+                "missing_said": bool(still and (missing or state.get("missing_said")))})
     if not say_passed and not say_missing:
         return None
     advice = _STILL if still else _RESUMED

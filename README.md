@@ -1844,6 +1844,7 @@ Click a module to open its file list.
 | `bounded_files/atomic_write.py` | Write a small file so a reader never sees a torn one — the one implementation |
 | `bounded_files/json_files.py` | Read a small JSON state file — the one reader for "an object, or nothing" |
 | `bounded_files/jsonl.py` | Line-per-record log files (JSONL) — the one append and the one read |
+| `bounded_files/kept_json.py` | A small JSON object on disk that still holds in this process when the disk refuses it |
 | `bounded_files/locking.py` | One cross-process file lock — the platform branches, written once |
 | `bounded_files/probe_stamp.py` | One shared "last probe" time across every Blackbox process on this machine |
 | `browser_boundary/__init__.py` | The browser boundary two web apps share |
@@ -1979,7 +1980,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 67 files · 13,234 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 67 files · 13,296 lines</summary>
 
 | File | What it does |
 |---|---|
