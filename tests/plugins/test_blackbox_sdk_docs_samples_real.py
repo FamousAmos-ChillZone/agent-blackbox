@@ -9,7 +9,8 @@ Contracts, on a fresh Blackbox home with no threat graph, each sample run as its
 - the README's Python sample runs whole and prints the line its comment shows;
 - the ask sample prints its page's output when an agent's session runs it, and the person reads its words; run by the
   person it ends in the error the page names, and nothing is asked;
-- the README's "Try it" command is flagged and not refused, in both modes.
+- the README's "Try it" shell command is flagged and not refused, in both modes; its package install is flagged in Audit and
+  refused in Block mode as a listed package, once the threat graph's rule for it is loaded (every version is listed).
 
 Every caller is placed by the engine's own process lookup (the ``browser_pairing`` mark: without it the test folder's
 conftest stands a paired browser in for every caller). The agent is a shell whose program is named ``claude``, with the
@@ -35,6 +36,8 @@ README = (REPO / "README.md").read_text(encoding="utf-8")
 #: The first Node that runs a .ts file with no flag, as the quickstart says.
 NODE_RUNS_TYPESCRIPT = (22, 18)
 RUN_SECONDS = 60
+#: The rule the verified graph holds for the README's package: every version of it.
+LISTED = "dep:npm:noblox.js-proxy@*"
 
 pytestmark = [pytest.mark.integration, pytest.mark.browser_pairing]
 
@@ -150,8 +153,26 @@ def test_the_ask_sample_works_from_an_agent_and_only_from_one(language, engine, 
     assert asked == "1" and "open report.pdf, so you can read the result" in words
 
 
+def _try_it(starts: str) -> str:
+    """The README's "Try it" request whose command starts with *starts*."""
+    return re.search(rf"^run this for me: ({starts}.+)$", README, re.MULTILINE).group(1)
+
+
+def test_the_readmes_package_is_flagged_in_audit_and_refused_in_block_mode(engine, monkeypatch):
+    from plugins.blackbox import ruleset
+    rule = {"identifier": LISTED, "ecosystem": "npm", "packageName": "noblox.js-proxy", "packageVersion": "*",
+            "severity": "critical", "name": "Malicious code in noblox.js-proxy"}
+    monkeypatch.setattr(ruleset, "get", lambda cfg=None: ruleset.Ruleset(dependency={LISTED.removeprefix("dep:"): rule}))
+    judged = f'(lambda v: (v.decision, [f.rule or f.id for f in v.findings]))(bb.check("bash", {{"command": {_try_it("npm")!r}}}))'
+    control = judged.replace("noblox.js-proxy", "is-odd")   # not listed: the refusal is the rule's, not "not checked"
+    audit, _, block, unlisted = _owner(engine, judged, BLOCK_MODE, judged, control)
+    assert audit.startswith("('flag'") and LISTED in audit
+    assert block.startswith("('block'") and LISTED in block
+    assert unlisted == "('allow', [])"
+
+
 def test_the_readmes_dangerous_command_is_flagged_and_not_refused(engine):
-    command = re.search(r"^run this for me: (.+)$", README, re.MULTILINE).group(1)
+    command = _try_it("eval")
     assert ".invalid/" in command   # a reserved name no address ever has: harmless where Blackbox is not running
     judged = f'bb.check("bash", {{"command": {command!r}}}).decision'
     assert _owner(engine, "bb.settings.get().mode", judged, BLOCK_MODE, judged) == ["audit", "flag", "True", "flag"]
