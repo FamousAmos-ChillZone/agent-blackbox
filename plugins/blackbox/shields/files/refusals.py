@@ -35,7 +35,7 @@ from ..contract import ShieldMode
 from . import refusal_gaps
 
 #: The event kinds the helper sends, and the plan announces: a refusal, and how many refusals of one
-#: label it held back over its per-label budget (``{"refused": label, "count": n}``).
+#: label it held back over its budgets, repeats first (``{"refused": label, "count": n}``).
 SANDBOX_REFUSAL = "sandbox_refusal"
 SANDBOX_REFUSAL_HELD = "sandbox_refusal_held"
 KINDS = (SANDBOX_REFUSAL, SANDBOX_REFUSAL_HELD, *refusal_gaps.KINDS)

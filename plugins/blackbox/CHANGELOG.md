@@ -592,6 +592,10 @@ confirmed with your system password instead.
   could go dead while it still accepted connections, so installs and model calls hung; DNS Shield's lookups could turn slow the
   same way. macOS can still put a socket in that state, and the helper now works with one that is. It also asks each agent's
   port in turn whether it carries data, and logs one that does not.
+- **macOS: a burst of sandbox refusals no longer hides the next one.** One plain `lsof` used up a limit it shared with every
+  other refusal of its kind, so a refused read of an SSH key right after it left no record. The read itself was always refused.
+  Repeats now have a limit of their own, and different refusals a far higher one; past a limit they are counted.
+  When more arrive than can be written down, the program with the most waiting loses its oldest, never another program's one.
 - **Linux: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your own
   machine. It now refuses new connections only, and the addresses you allow for SSH keep SSH. End an open session yourself if
   it is not yours.
