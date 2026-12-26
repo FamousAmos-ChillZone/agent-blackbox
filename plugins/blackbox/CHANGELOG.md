@@ -300,6 +300,9 @@ confirmed with your system password instead.
   package; the Security page's always-on and never-allowed lists no longer go empty after a few
   seconds; an agent's "Show more" no longer appears with nothing more to load; the read-only view
   says changes are off when you press Engage.
+- **SSH keys that can log in are listed again.** The SSH access view, in the dashboard and the SDK, showed no key and
+  called the list complete while keys could log in. It now lists each key and counts those not approved, and a list that
+  can not be read is never called complete.
 - **Network Shield.** Your organisation's server can not be blocked by hand (a freeze keeps it
   reachable), now also when written in IPv6 forms some networks use; one malformed row no longer
   fails the whole Network Shield read.
