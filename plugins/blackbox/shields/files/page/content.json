@@ -30,5 +30,10 @@
   ]
  ],
  "coming": [],
- "unknown_agent": "An AI agent"
+ "unknown_agent": "An AI agent",
+ "by_system": {
+  "linux": {
+   "changes_note": "On Linux, Blackbox does not list changes to protected files yet. The files are still protected from AI agents."
+  }
+ }
 }

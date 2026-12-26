@@ -52,7 +52,9 @@ Usage::
 # No ``from __future__ import annotations``: FastAPI must see the events route's ``Request`` annotation as the class
 # itself, and that class is imported inside ``register`` (as ``api_routes`` does).
 
+import json
 import logging
+import sys
 from collections import Counter
 from pathlib import Path
 from typing import Any, Callable, Optional
@@ -239,6 +241,15 @@ def shield_file(shield_id: str, name: str) -> Optional[Path]:
     return path if path.is_file() else None
 
 
+def content_words(path: Path) -> Any:
+    """The page's prose at *path* (its ``content.json``) with this system's own words in place: its ``by_system`` part
+    (``{"linux": {key: words}}``, keyed as ``sys.platform``) holds what is said on one system only. Raises ValueError
+    when the file does not read as JSON."""
+    content = json.loads(path.read_text(encoding="utf-8-sig"))
+    this_system = content.pop("by_system", {}).get(sys.platform, {})
+    return {**content, **this_system}
+
+
 def register(app: Any, swr: Cache) -> None:
     """Add ``GET /api/shields`` (cached through *swr*), ``GET /api/shields/{id}/events``, the
     page's ``GET /shields.js`` and every shield's page and its files (:func:`register_pages`)
@@ -298,7 +309,8 @@ def register_pages(app: Any) -> None:
 
     @app.get("/shields/{shield_id}/content.json")
     def shield_content(shield_id: str) -> Any:
-        return served(shield_id, "content.json", "application/json")
+        path = shield_file(shield_id, "content.json")
+        return JSONResponse(content_words(path), headers=NO_CACHE) if path else not_found()
 
     @app.get("/shields/{shield_id}/graph.json")
     def shield_graph(shield_id: str) -> Any:

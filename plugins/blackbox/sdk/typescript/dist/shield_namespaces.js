@@ -153,7 +153,9 @@ export class FileShield extends Namespace {
     refusals(options = {}) {
         return this.fetchPage(op("shields.files.refusals"), { limit: options.limit ?? 50 });
     }
-    /** The real-time changes after `cursor`; read on from the page's `next_cursor` (also when it is empty). */
+    /** The real-time changes after `cursor`; read on from the page's `next_cursor` (also when it is empty). On Linux,
+     *  Blackbox does not list changes to protected files yet, so the list stays empty there; the files are still
+     *  protected from AI agents. */
     changes(options = {}) {
         return this.fetchPage(op("shields.files.changes"), { cursor: options.cursor });
     }

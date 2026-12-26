@@ -13108,7 +13108,7 @@
             "ownerKey": []
           }
         ],
-        "summary": "Real-time changes inside protected items and watched folders after a cursor, in order; next_cursor is where to read on.",
+        "summary": "Real-time changes inside protected items and watched folders after a cursor, in order; next_cursor is where to read on. On Linux, Blackbox does not list changes to protected files yet, so the list stays empty there; the files are still protected from AI agents.",
         "tags": [
           "shields"
         ],

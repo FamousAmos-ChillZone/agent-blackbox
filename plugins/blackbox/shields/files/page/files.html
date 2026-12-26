@@ -252,6 +252,7 @@
   }
   content.then(function (content) {
     document.getElementById("version").textContent = String(content.version || "File Shield");
+    if (content.changes_note && !recent.length) document.getElementById("changes").textContent = String(content.changes_note);
     ["can", "cannot"].forEach(function (key) {
       var list = document.getElementById(key);
       (content[key] || []).forEach(function (item) {

@@ -60,6 +60,9 @@ protecting fewer entries waits for the person, as the same change does in Settin
 | `bb.shields.files.sandbox.get()` | `bb.shields.files.sandbox.get()` | the operating system sandbox agents run in, and its layers |
 | `bb.shields.files.sandbox.open(app)` | `bb.shields.files.sandbox.open(app)` | open an editor (Cursor or Windsurf) inside the sandbox |
 
+On Linux, Blackbox does not list changes to protected files yet, so `bb.shields.files.changes()`
+stays empty there. The files are still protected from AI agents.
+
 Protecting more is never held: making protection stronger applies straight away. Protecting
 less waits for the person, and comes back as a held change (see
 [Permissions and approvals](permissions.md#held-changes)).

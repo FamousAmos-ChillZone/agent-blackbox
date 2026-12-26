@@ -52,7 +52,9 @@ class FileShield(_Namespace):
         return self._list(_op("shields.files.refusals"), models.FileRefusal, limit=limit)
 
     def changes(self, *, cursor: str = "") -> Page[models.FileChange]:
-        """The real-time changes after *cursor*; read on from the page's ``next_cursor`` (also when it is empty)."""
+        """The real-time changes after *cursor*; read on from the page's ``next_cursor`` (also when it is empty).
+        On Linux, Blackbox does not list changes to protected files yet, so the list stays empty there; the files are
+        still protected from AI agents."""
         return self._list(_op("shields.files.changes"), models.FileChange, cursor=cursor or None)
 
 

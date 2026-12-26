@@ -249,7 +249,8 @@ ROUTES: tuple[Route, ...] = (
           params=(Param("limit", "How many (at most 200; 50 when not given).", kind="integer"),)),
     Route("GET", "/api/v1/shields/file-shield/changes", "shields.files.changes", "shields",
           "Real-time changes inside protected items and watched folders after a cursor, in order; next_cursor is "
-          "where to read on.", _OWNER, "FileChange", many=True, params=(_CURSOR,)),
+          "where to read on. On Linux, Blackbox does not list changes to protected files yet, so the list stays empty there; "
+          "the files are still protected from AI agents.", _OWNER, "FileChange", many=True, params=(_CURSOR,)),
     Route("GET", "/api/v1/shields/file-shield/sandbox", "shields.files.sandbox", "shields",
           "The OS sandbox agents run in: its layers, agents, launchers and editors.", _OWNER, "SandboxStatus"),
     Route("POST", "/api/v1/shields/file-shield/sandbox/open", "shields.files.open", "shields",

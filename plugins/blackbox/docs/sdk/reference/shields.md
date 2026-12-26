@@ -239,7 +239,7 @@ Example answer:
 
 `GET /api/v1/shields/file-shield/changes`
 
-Real-time changes inside protected items and watched folders after a cursor, in order; next_cursor is where to read on.
+Real-time changes inside protected items and watched folders after a cursor, in order; next_cursor is where to read on. On Linux, Blackbox does not list changes to protected files yet, so the list stays empty there; the files are still protected from AI agents.
 
 - **Who may call it:** the person's own programs (owner)
 - **Changes Blackbox:** no, it only reads
