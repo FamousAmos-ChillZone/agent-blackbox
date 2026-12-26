@@ -982,25 +982,25 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,136 Python files, 170,058 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,139 Python files, 170,429 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 217 | 30,928 | `████████████████████` |
-| `kernel/` | 150 | 20,230 | `█████████████` |
-| `detection/` | 90 | 15,485 | `██████████` |
+| `kernel/` | 152 | 20,420 | `█████████████` |
+| `detection/` | 90 | 15,505 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 64 | 12,955 | `████████` |
 | `community/` | 73 | 11,031 | `███████` |
-| `engine/` | 66 | 9,817 | `██████` |
-| `ruleset/` | 48 | 9,099 | `██████` |
-| `dashboard/` | 70 | 8,671 | `██████` |
+| `engine/` | 66 | 9,820 | `██████` |
+| `ruleset/` | 49 | 9,236 | `██████` |
+| `dashboard/` | 70 | 8,669 | `██████` |
 | `sdk/` | 70 | 8,521 | `██████` |
 | `sync/` | 43 | 7,541 | `█████` |
 | `setup/` | 23 | 3,229 | `██` |
 | `attach/` | 17 | 2,996 | `██` |
-| `guard/` | 20 | 2,804 | `██` |
-| `audit/` | 15 | 2,453 | `██` |
+| `guard/` | 20 | 2,810 | `██` |
+| `audit/` | 15 | 2,465 | `██` |
 | `approvals/` | 15 | 2,000 | `█` |
 | `notify/` | 12 | 1,844 | `█` |
 | `desktop/` | 4 | 922 | `█` |
@@ -1047,7 +1047,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 90 files · 15,485 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 90 files · 15,505 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1145,7 +1145,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 48 files · 9,099 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 49 files · 9,236 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1559,7 +1559,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 15 files · 2,453 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 15 files · 2,465 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -1582,7 +1582,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 70 files · 8,671 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 70 files · 8,669 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1816,7 +1816,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 150 files · 20,230 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 152 files · 20,420 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -2122,7 +2122,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,817 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,820 lines</summary>
 
 | File | What it does |
 |---|---|

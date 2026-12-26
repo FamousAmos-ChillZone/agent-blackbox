@@ -312,15 +312,8 @@ def _listening_pids(port: int) -> set[int]:
     without it the port's holder went unnamed, so the login service's dashboard could never take
     the port over from the one setup started and failed "address already in use" for good.
     psutil ships with the engine and reads the listeners itself on every OS."""
-    import socket
-
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.settimeout(0.2)
-    try:
-        if sock.connect_ex(("127.0.0.1", int(port))) != 0:
-            return set()
-    finally:
-        sock.close()
+    if not _port_answers(port):
+        return set()
     return {pid for pid in _listeners(int(port)) if pid != os.getpid()}
 
 
