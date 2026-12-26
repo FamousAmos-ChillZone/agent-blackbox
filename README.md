@@ -109,7 +109,7 @@ recorded test runs: [`plugins/blackbox/docs/agent-compat/`](plugins/blackbox/doc
 | **Linux** (Ubuntu 24.04, 22.04 tested): the same, built on namespaces, seccomp, Landlock, nftables and systemd | **A Linux helper download:** on Linux, build the system protection helper from source for now; the Linux sandbox, DNS Shield and Threat Firewall come with it |
 | **Proven with the real agents** on macOS and Linux: Hermes, Claude Code, Codex, Gemini CLI, Cline, OpenCode | **Real-agent rounds for** Cursor, GitHub Copilot CLI and Windsurf (built from their official docs) and a live OpenClaw round (parity-tested today) |
 | **Self-protection in every mode:** an agent cannot switch off its hooks, change Blackbox, stop its services or signal its processes, or leave startup items | **Codex:** approve its hooks once (`/hooks`) to switch its protection on |
-| **Packages** checked against the threat graph, including lockfiles and transitive dependencies | **The first sync** takes about half an hour of download and CPU (at low priority); the built-in rules protect meanwhile |
+| **Packages** checked against the threat graph, including lockfiles and transitive dependencies | **The first sync** takes about half an hour of download and CPU (at low priority), or hours on a Linux machine with 4 GB of memory; the built-in rules protect meanwhile |
 | **Prompt injection** checked on prompts and on tool output | |
 | **Weakening changes wait for you;** a session running without Blackbox is a HIGH finding | |
 
@@ -139,7 +139,7 @@ iwr -useb blackbox-w.umanitek.ai | iex
 | Hermes (the host runtime) + the Blackbox plugin | `blackbox` becomes a shortcut for `hermes blackbox`; a Hermes you already have is reused |
 | Blackbox's own DKG node | `@origintrail-official/dkg` **10.1.2**, checked against its published sha512, on DKG mainnet (`mainnet-base`), at `http://127.0.0.1:9320` in its own home; reading needs no funds |
 | The node's store | Blazegraph in Docker when Docker works; otherwise **Oxigraph**, which needs no Docker (`--store oxigraph`) |
-| The verified threat graph | Umanitek's curated graph; the first sync runs in the background (about half an hour) |
+| The verified threat graph | Umanitek's curated graph; the first sync runs in the background (about half an hour; hours on a Linux machine with 4 GB of memory) |
 | Your agents | **"Protect every agent, now and later?"** (yes at Enter); each agent found starts inside the sandbox |
 | The mode | **Audit**, unless you say yes to "Turn on Block mode now?" |
 | The dashboard | `http://127.0.0.1:9700`, this computer only, started at login |
@@ -745,7 +745,7 @@ Start with `blackbox status`: every alarm names what to do.
 
 | Problem | What to do |
 |---|---|
-| `DEGRADED: verified rules cannot be looked up`, or the first sync is slow | right after an install the store is still starting and the first sync still running (about half an hour, longer on a slow machine); follow it on the dashboard's Threat graph panel. Stuck? `blackbox sync --wait --timeout 180`, and include the peer ID and DKG log it shows when you report it |
+| `DEGRADED: verified rules cannot be looked up`, or the first sync is slow | right after an install the store is still starting and the first sync still running (about half an hour, longer on a slow machine, hours on a Linux machine with 4 GB of memory); follow it on the dashboard's Threat graph panel. Stuck? `blackbox sync --wait --timeout 180`, and include the peer ID and DKG log it shows when you report it |
 | "Needs the system protection helper" | run the installer again: it adds the helper. Details: [plugin README → The system protection helper](plugins/blackbox/README.md#the-system-protection-helper) |
 | Codex shows **not protected** | run `codex`, type `/hooks` and trust Blackbox's hooks |
 | An agent is not shown as protected, or shows "hooks only" | press **Protect** on the dashboard's line, or `blackbox attach --all`; open a new terminal and start the agent by name so its sandbox launcher is used; restart a running agent |
@@ -982,7 +982,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,136 Python files, 170,058 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,136 Python files, 170,058 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|

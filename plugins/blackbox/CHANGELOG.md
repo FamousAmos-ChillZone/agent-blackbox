@@ -304,8 +304,8 @@ confirmed with your system password instead.
   ended, and the threat-graph status and the automatic-sync log no longer show "0 community" rules.
 - **The threat-graph node no longer freezes on a 4 GB Linux machine.** During the first download a memory
   limit slowed the node and its store almost to a stop until the node was restarted. The hard memory cap
-  stays. The node also reads community data from one peer at a time there, so that the verified download is
-  not kept waiting. Run the installer again to update a node that is already set up.
+  stays. The node also reads community data from one peer at a time there, so that the verified download
+  waits less. Run the installer again to update a node that is already set up.
 - **The first sync finishes on slow machines.** A first download of the verified graph that runs past
   the threat-graph node's one-hour job limit is picked up again at once instead of backing off every
   hour, and its failures are counted in the sync record. `threats.status` says syncing, not synced,
