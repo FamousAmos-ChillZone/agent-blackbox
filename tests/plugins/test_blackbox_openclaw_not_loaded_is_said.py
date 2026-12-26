@@ -43,7 +43,7 @@ def run(step):
 command = importlib.import_module("installed_blackbox.attach.command")
 for _ in range(2):   # the second run finds its own entry already there
     run(lambda: command._print_attach_report(attach.attach_named([workspace]), dry_run=False))
-run(cli._print_attached_targets)
+run(cli.attach.print_attached_targets)
 print(json.dumps({"said": said, "unprotected": attach.coverage()["unprotected"], "errors": attach.protect_all()["errors"]}))
 """
 
@@ -60,7 +60,7 @@ def workspace(tmp_path, monkeypatch) -> Path:
 
 def _status(capsys) -> str:
     capsys.readouterr()
-    cli._print_attached_targets()
+    cli.attach.print_attached_targets()
     return capsys.readouterr().out
 
 

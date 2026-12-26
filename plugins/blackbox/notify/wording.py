@@ -152,6 +152,10 @@ def ask(waiting: Any, now: float = 0.0) -> Notice:
 
 #: The kinds of :func:`switched`'s notices.
 SWITCH_KINDS = ("protection-stopped", "protection-started")
+#: The kinds of :func:`graph_paused` and :func:`graph_resumed`.
+PAUSE_KINDS = ("graph-checks-paused", "graph-checks-resumed")
+#: What a dashboard that starts tells although it began before: each can happen while none runs.
+TOLD_AT_START = SWITCH_KINDS + PAUSE_KINDS
 #: Where a start came from (``audit.protection_log.start_protection``), in the person's words.
 _STARTED_FROM = {"dashboard": "from the dashboard", "engine": "through Blackbox's engine", "terminal": "from a terminal"}
 
@@ -170,6 +174,22 @@ def switched(entry: Mapping[str, Any], stopped_at: float = 0.0) -> Notice:
     return Notice(kind=SWITCH_KINDS[1], level="info", title="Blackbox's protection is on again",
                   body=f"Started at {_clock(at)}{' ' + came if came else ''}.{off} Agents started while it was stopped run "
                        "outside the sandbox until you restart them.", **common)
+
+
+def graph_paused(since: float, why: str) -> Notice:
+    """The threat graph's node was stopped at *since* to protect the disk (*why*: ``kernel.node_pause.reason``)."""
+    return Notice(id=f"graph-paused:{since:.3f}", ts=since, category="security", kind=PAUSE_KINDS[0], level="warning",
+                  title="Checks against the threat graph are paused",
+                  body=f"The disk is nearly full ({why}), so Blackbox stopped the threat graph at {_clock(since)}. Packages and "
+                       "addresses your agents use are not checked against it. Free up space: it starts again by itself.")
+
+
+def graph_resumed(since: float, now: float) -> Notice:
+    """The pause that began at *since* is over: the disk has room."""
+    return Notice(id=f"graph-resumed:{since:.3f}", ts=now, category="security", kind=PAUSE_KINDS[1], level="info",
+                  title="The threat graph is starting again",
+                  body=f"The disk has room again. Checks against the threat graph were paused from {_clock(since)} to {_clock(now)}; "
+                       "they are back once the graph answers, usually within a few minutes.")
 
 
 def _clock(at: float) -> str:

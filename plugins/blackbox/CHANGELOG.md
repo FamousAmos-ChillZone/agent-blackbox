@@ -220,6 +220,12 @@ confirmed with your system password instead.
 
 - **`blackbox attach --no-auto` asks you first.** It stopped protecting the agents you add later at once. It now
   waits for your confirmation, as the same switch in the dashboard does, and both are written on the protection log.
+- **The activity log keeps no tool output.** For Hermes and OpenClaw it kept what each tool printed or read, file
+  contents included, cut at 2,000 characters. It now keeps only how the call ended, its exit code and how long the
+  output was, as for the other agents. Entries written before this update keep their text until the log drops them.
+- **The agent sandbox costs the dashboard far less work.** Every two seconds the dashboard built each
+  agent's sandbox profile twice, and on Linux read the same files again for every file it closes. On a
+  small machine that slowed the checks of the agents' actions. Each profile is now built once.
 - **macOS: Remote Login is no longer reported switched off and on when nobody touched it.** Network Shield
   took one reading without the SSH listener as "off". It now says "off" after two readings in a row, and
   "on" at the first reading that shows it.
@@ -227,6 +233,14 @@ confirmed with your system password instead.
   Hermes, and the command with it, so `attach`, `status` and `uninstall` stopped working. It now stops
   the checks only. It asks first (`--yes` skips that), and names what it detached and which agents
   Blackbox still checks: coding agents keep their hooks.
+- **The optional AI reviewer says when it could not judge a text.** An answer that was cut off, held no
+  verdict or never came was taken for "no injection". It is now recorded in the audit log, once an hour for
+  each cause, and `blackbox setup-llm` asks the chosen model a test question and warns when it can not read
+  the answer. Models that think before they answer are not supported yet; the default models are.
+- **SDK: a web page on Blackbox's port no longer stops your program.** `connect()` raised when another program
+  answered there. It is now an engine that is not running: `check()` follows your `on_unavailable` choice.
+- **SDK: a refused agent name says why.** The verdict names the agent, how to register it and how to free a name
+  another program has, instead of only "refused".
 - **`blackbox detach --dry-run` says what it would do.** It no longer ends with "Blackbox detached".
 - **Another program on the dashboard's port is said plainly.** `blackbox status`, `sync`, `approve` and
   `stop` crashed when the dashboard was stopped and something else answered on its port. They now say that
@@ -314,12 +328,16 @@ confirmed with your system password instead.
 - **Verified lookups work in engines that bring their own Python.** The store's read front now starts
   through `hermes`, restarts on time after its listener stops, and a failed re-install puts its
   previous launcher back.
+- **You are told when a nearly full disk pauses checks against the threat graph.** Blackbox stops the
+  threat-graph node before it fills the disk, and until there is room packages and addresses are not
+  checked against the graph. A notification now says so, and another says when it ends. `blackbox status`
+  says it beside "protection: on", and no longer advises a sync that a paused node refuses.
 - **Sync status is accurate.** A failed or running sync no longer blanks when the last finished sync
   ended, and the threat-graph status and the automatic-sync log no longer show "0 community" rules.
 - **The threat-graph node no longer freezes on a 4 GB Linux machine.** During the first download a memory
   limit slowed the node and its store almost to a stop until the node was restarted. The hard memory cap
-  stays. The node also reads community data from one peer at a time there, so that the verified download is
-  not kept waiting. Run the installer again to update a node that is already set up.
+  stays. The node also reads community data from one peer at a time there, so that the verified download
+  waits less. Run the installer again to update a node that is already set up.
 - **The first sync finishes on slow machines.** A first download of the verified graph that runs past
   the threat-graph node's one-hour job limit is picked up again at once instead of backing off every
   hour, and its failures are counted in the sync record. `threats.status` says syncing, not synced,

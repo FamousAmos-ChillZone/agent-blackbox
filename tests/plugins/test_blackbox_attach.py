@@ -1030,7 +1030,7 @@ def test_status_lists_attached_agents_with_attach_own_check(monkeypatch, tmp_pat
     for folder in (commented, tmp_path):   # where each config's OpenClaw keeps a plugin it installed itself
         (folder / "extensions").mkdir()
         (folder / "extensions" / "blackbox").symlink_to(bridge)
-    cli._print_attached_targets()
+    cli.attach.print_attached_targets()
     out = capsys.readouterr().out
     assert "attached (hermes): 1" in out and str(home) in out
     assert "attached (openclaw): 2" in out and str(commented) in out and str(named_file) in out

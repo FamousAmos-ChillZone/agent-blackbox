@@ -109,7 +109,7 @@ recorded test runs: [`plugins/blackbox/docs/agent-compat/`](plugins/blackbox/doc
 | **Linux** (Ubuntu 24.04, 22.04 tested): the same, built on namespaces, seccomp, Landlock, nftables and systemd | **A Linux helper download:** on Linux, build the system protection helper from source for now; the Linux sandbox, DNS Shield and Threat Firewall come with it |
 | **Proven with the real agents** on macOS and Linux: Hermes, Claude Code, Codex, Gemini CLI, Cline, OpenCode | **Real-agent rounds for** Cursor, GitHub Copilot CLI and Windsurf (built from their official docs) and a live OpenClaw round (parity-tested today) |
 | **Self-protection in every mode:** an agent cannot switch off its hooks, change Blackbox, stop its services or signal its processes, or leave startup items | **Codex:** approve its hooks once (`/hooks`) to switch its protection on |
-| **Packages** checked against the threat graph, including lockfiles and transitive dependencies | **The first sync** takes about half an hour of download and CPU (at low priority); the built-in rules protect meanwhile |
+| **Packages** checked against the threat graph, including lockfiles and transitive dependencies | **The first sync** takes about half an hour of download and CPU (at low priority), or hours on a Linux machine with 4 GB of memory; the built-in rules protect meanwhile |
 | **Prompt injection** checked on prompts and on tool output | |
 | **Weakening changes wait for you;** a session running without Blackbox is a HIGH finding | |
 
@@ -139,7 +139,7 @@ iwr -useb blackbox-w.umanitek.ai | iex
 | Hermes (the host runtime) + the Blackbox plugin | `blackbox` becomes a shortcut for `hermes blackbox`; a Hermes you already have is reused |
 | Blackbox's own DKG node | `@origintrail-official/dkg` **10.1.2**, checked against its published sha512, on DKG mainnet (`mainnet-base`), at `http://127.0.0.1:9320` in its own home; reading needs no funds |
 | The node's store | Blazegraph in Docker when Docker works; otherwise **Oxigraph**, which needs no Docker (`--store oxigraph`) |
-| The verified threat graph | Umanitek's curated graph; the first sync runs in the background (about half an hour) |
+| The verified threat graph | Umanitek's curated graph; the first sync runs in the background (about half an hour; hours on a Linux machine with 4 GB of memory) |
 | Your agents | **"Protect every agent, now and later?"** (yes at Enter); each agent found starts inside the sandbox |
 | The mode | **Audit**, unless you say yes to "Turn on Block mode now?" |
 | The dashboard | `http://127.0.0.1:9700`, this computer only, started at login |
@@ -745,7 +745,7 @@ Start with `blackbox status`: every alarm names what to do.
 
 | Problem | What to do |
 |---|---|
-| `DEGRADED: verified rules cannot be looked up`, or the first sync is slow | right after an install the store is still starting and the first sync still running (about half an hour, longer on a slow machine); follow it on the dashboard's Threat graph panel. Stuck? `blackbox sync --wait --timeout 180`, and include the peer ID and DKG log it shows when you report it |
+| `DEGRADED: verified rules cannot be looked up`, or the first sync is slow | right after an install the store is still starting and the first sync still running (about half an hour, longer on a slow machine, hours on a Linux machine with 4 GB of memory); follow it on the dashboard's Threat graph panel. Stuck? `blackbox sync --wait --timeout 180`, and include the peer ID and DKG log it shows when you report it |
 | "Needs the system protection helper" | run the installer again: it adds the helper. Details: [plugin README → The system protection helper](plugins/blackbox/README.md#the-system-protection-helper) |
 | Codex shows **not protected** | run `codex`, type `/hooks` and trust Blackbox's hooks |
 | An agent is not shown as protected, or shows "hooks only" | press **Protect** on the dashboard's line, or `blackbox attach --all`; open a new terminal and start the agent by name so its sandbox launcher is used; restart a running agent |
@@ -982,27 +982,27 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,140 Python files, 170,672 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,140 Python files, 170,972 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 217 | 30,928 | `████████████████████` |
-| `kernel/` | 153 | 20,495 | `█████████████` |
-| `detection/` | 90 | 15,505 | `██████████` |
+| `shields/` | 217 | 30,945 | `████████████████████` |
+| `kernel/` | 153 | 20,516 | `█████████████` |
+| `detection/` | 90 | 15,552 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 64 | 12,955 | `████████` |
+| `agent_hooks/` | 64 | 12,972 | `████████` |
 | `community/` | 73 | 11,031 | `███████` |
-| `engine/` | 66 | 9,821 | `██████` |
+| `engine/` | 66 | 9,823 | `██████` |
 | `ruleset/` | 49 | 9,236 | `██████` |
 | `dashboard/` | 70 | 8,670 | `██████` |
-| `sdk/` | 70 | 8,521 | `██████` |
+| `sdk/` | 70 | 8,557 | `██████` |
 | `sync/` | 43 | 7,541 | `█████` |
 | `setup/` | 23 | 3,229 | `██` |
-| `attach/` | 17 | 3,107 | `██` |
-| `guard/` | 20 | 2,810 | `██` |
-| `audit/` | 15 | 2,489 | `██` |
+| `attach/` | 17 | 3,110 | `██` |
+| `guard/` | 20 | 2,883 | `██` |
+| `audit/` | 15 | 2,540 | `██` |
 | `approvals/` | 15 | 2,027 | `█` |
-| `notify/` | 12 | 1,844 | `█` |
+| `notify/` | 12 | 1,875 | `█` |
 | `desktop/` | 4 | 922 | `█` |
 | `devtools/` | 4 | 891 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -1019,7 +1019,7 @@ plugins/blackbox/
 Click a module to open its file list.
 
 <details>
-<summary><b><code>guard/</code></b> · 20 files · 2,810 lines · The hooks. Every tool call and model request passes here first.</summary>
+<summary><b><code>guard/</code></b> · 20 files · 2,883 lines · The hooks. Every tool call and model request passes here first.</summary>
 
 | File | What it does |
 |---|---|
@@ -1047,7 +1047,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 90 files · 15,505 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 90 files · 15,552 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1202,7 +1202,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 217 files · 30,928 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 217 files · 30,945 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1559,7 +1559,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 15 files · 2,489 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 15 files · 2,540 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -1660,7 +1660,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>attach/</code></b> · 17 files · 3,107 lines · Finds every local agent and wires protection into it.</summary>
+<summary><b><code>attach/</code></b> · 17 files · 3,110 lines · Finds every local agent and wires protection into it.</summary>
 
 | File | What it does |
 |---|---|
@@ -1816,7 +1816,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 153 files · 20,495 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 153 files · 20,516 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1977,7 +1977,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 64 files · 12,955 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 64 files · 12,972 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2123,7 +2123,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,821 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,823 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2208,7 +2208,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>notify/</code></b> · 12 files · 1,844 lines</summary>
+<summary><b><code>notify/</code></b> · 12 files · 1,875 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2222,7 +2222,7 @@ Click a module to open its file list.
 | `platform/macos/session.py` | macOS: is the person at this Mac — and can they see a banner right now? |
 | `platform/unsupported.py` | An operating system without a notifier yet: nothing is shown, and that is said plainly |
 | `policy.py` | What the person wants to be told: the notification policy (``notifications.*`` in config.yaml) |
-| `sources.py` | Where notices come from: five things Blackbox already records, read and compared each tick |
+| `sources.py` | Where notices come from: six things Blackbox already records, read and compared each tick |
 | `wording.py` | How a notification is worded: WHICH agent, WHAT it did in plain words, and Blackbox's VERDICT |
 
 </details>
@@ -2241,7 +2241,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 70 files · 8,521 lines</summary>
+<summary><b><code>sdk/</code></b> · 70 files · 8,557 lines</summary>
 
 | File | What it does |
 |---|---|

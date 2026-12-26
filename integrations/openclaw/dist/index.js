@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:cc24d095429f2fcb382bafce1aa5fba69ee9d1d0a6d8ef36daf03be97698d1b6 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:8d2c2aacbc5407513e8e26411e1dcb6e72bff3081b59ae84aced34249c712c1e */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -3898,8 +3898,8 @@ function redactCredentials(text2) {
   out = out.replace(BASIC_RE, (whole, value) => basicValue(whole, value));
   out = out.replace(USER_OPTION_RE, (whole, opt, user, pw) => DIGITS.test(user) && DIGITS.test(pw) ? whole : `${opt}${user}:${REDACTED}`);
   out = out.replace(URL_PASSWORD_RE, (_whole, pre) => `${pre}:${REDACTED}@`);
-  for (const kept2 of [COOKIE_HEADER_RE, ...PROGRAM_SECRET_RES, SECRET_OPTION_RE, DB_PASSWORD_RE, SSHPASS_RE]) {
-    out = out.replace(kept2, (_whole, first) => first + REDACTED);
+  for (const kept3 of [COOKIE_HEADER_RE, ...PROGRAM_SECRET_RES, SECRET_OPTION_RE, DB_PASSWORD_RE, SSHPASS_RE]) {
+    out = out.replace(kept3, (_whole, first) => first + REDACTED);
   }
   out = out.replace(QUOTED_SECRET_RE, "$<key>$<sep>$<quote>" + REDACTED + "$<quote>");
   return out.replace(SHORT_SECRET_RE, "$<key>$<sep>" + REDACTED);
@@ -4081,6 +4081,44 @@ function boundedContext(ctx) {
 function isoNow() {
   return (/* @__PURE__ */ new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
 }
+var MAX_PARSED = 1024 * 1024;
+var MAX_TEXT_DEPTH = 5;
+function isRecord(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function textChars(value, depth = 0) {
+  if (typeof value === "string") {
+    let count = 0;
+    for (const _char of value) count += 1;
+    return count;
+  }
+  if (depth > MAX_TEXT_DEPTH || typeof value !== "object" || value === null) return 0;
+  return Object.values(value).reduce((sum, item) => sum + textChars(item, depth + 1), 0);
+}
+function outcomeOf(result, error) {
+  let answer = result;
+  if (typeof result === "string" && result.trimStart().startsWith("{") && result.length <= MAX_PARSED) {
+    try {
+      answer = JSON.parse(result);
+    } catch {
+    }
+  }
+  const parts = isRecord(answer) ? [answer, answer.details].filter(isRecord) : [];
+  const code = parts.flatMap((part) => [part.exit_code, part.exitCode]).find((value) => Number.isInteger(value));
+  const failure = error || parts.map((part) => part.error).find(Boolean);
+  const said = typeof failure === "string" ? failure : typeof answer === "string" ? answer : "";
+  const words2 = said.trimStart().slice(0, 64).toLowerCase();
+  const failed = parts.some((part) => part.isError === true || part.success === false || part.status === "error" || part.status === "failed");
+  let status = result == null ? "" : "ok";
+  if (/^(?:blackbox )?blocked/.test(words2)) status = "blocked";
+  else if (failure || code || failed || /^(?:error|traceback \(most recent call last\))/.test(words2)) status = "error";
+  return { result_status: status, result_chars: textChars(result), ...code === void 0 ? {} : { exit_code: code } };
+}
+function kept(event, detail) {
+  if (event !== "post_tool_call") return detail;
+  const { result, error, ...rest } = detail;
+  return { ...rest, ...outcomeOf(result, error) };
+}
 function recordEvent(home, event, detail = {}) {
   try {
     if (!home) return;
@@ -4094,7 +4132,7 @@ function recordEvent(home, event, detail = {}) {
         event,
         framework: FRAMEWORK,
         workspace: currentWorkspace(),
-        detail: redact(detail)
+        detail: redact(kept(event, detail))
       }) + "\n",
       "utf8"
     );
@@ -4206,6 +4244,8 @@ var EngineStarting = class extends EngineUnavailable {
 var EngineNotRunning = class extends EngineUnavailable {
   static defaultCode = "engine_not_running";
 };
+var OtherProgram = class extends EngineNotRunning {
+};
 var EngineTimeout = class extends EngineUnavailable {
   static defaultCode = "engine_timeout";
 };
@@ -4214,6 +4254,7 @@ var EngineConnectionLost = class extends EngineUnavailable {
 };
 var NOT_CONNECTED_WHY = [
   [EngineStarting, "starting"],
+  [OtherProgram, "another program"],
   [EngineNotRunning, "not running"],
   [EngineTimeout, "timed out"],
   [EngineConnectionLost, "connection lost"]
@@ -4296,7 +4337,7 @@ var BY_STATUS = {
   429: "rate_limited",
   503: "engine_unavailable"
 };
-function isRecord(value) {
+function isRecord2(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function text(envelope, name, fallback) {
@@ -4304,10 +4345,10 @@ function text(envelope, name, fallback) {
   return typeof value === "string" && value ? value : fallback;
 }
 function fromAnswer(status, body, baseUrl, requestId = "", retryAfter = null) {
-  const envelope = isRecord(body) && isRecord(body.error) ? body.error : null;
+  const envelope = isRecord2(body) && isRecord2(body.error) ? body.error : null;
   const fallback = BY_STATUS[status] ?? "internal";
   const code = text(envelope, "code", fallback);
-  const details = isRecord(envelope?.details) ? Object.fromEntries(Object.entries(envelope.details).map(([key, value]) => [key, String(value)])) : {};
+  const details = isRecord2(envelope?.details) ? Object.fromEntries(Object.entries(envelope.details).map(([key, value]) => [key, String(value)])) : {};
   const Class = BY_CODE[code] ?? BY_CODE[fallback] ?? EngineError;
   return new Class(text(envelope, "message", `the engine answered ${status}`), {
     code,
@@ -4509,7 +4550,7 @@ var RECORDED_SLACK_SECONDS = 2;
 var LOOPBACK = "127.0.0.1";
 var ANY = { "0.0.0.0": "127.0.0.1", "::": "::1" };
 var PROOF_TTL_MS = 3e4;
-var kept = /* @__PURE__ */ new Map();
+var kept2 = /* @__PURE__ */ new Map();
 var DASHBOARD_RECORD = "dashboard.json";
 function alive(pid) {
   try {
@@ -4602,11 +4643,11 @@ function proveOnMac(port, record, now, ask) {
     return "could-not-tell";
   const key = `${record.home}\0${port}`;
   const start = record.engineStart ?? record.dashboardStart;
-  const last = kept.get(key);
+  const last = kept2.get(key);
   if (last && last.pid === record.pid && last.start === start && now() - last.at < PROOF_TTL_MS && alive(record.pid)) {
     return "proven";
   }
-  kept.delete(key);
+  kept2.delete(key);
   const found = mac.listenerOf(port, record.home, ask);
   if (found === null)
     return "could-not-tell";
@@ -4614,7 +4655,7 @@ function proveOnMac(port, record, now, ask) {
     return "not-ours";
   const proof = startHolds(record, found.start, found.start);
   if (proof === "proven")
-    kept.set(key, { pid: record.pid, start, at: now() });
+    kept2.set(key, { pid: record.pid, start, at: now() });
   return proof;
 }
 function reachesRecorded(host, where) {
@@ -8359,23 +8400,34 @@ function older(a, b) {
   }
   return false;
 }
-function healthOf(body) {
+async function readHealth(transport, owner) {
+  const other = () => new OtherProgram(`another program, not Blackbox, answers on port ${transport.port}`);
+  let body;
+  try {
+    body = (await transport.send("GET", HEALTH_PATH2, { owner })).body;
+  } catch (error) {
+    if (error instanceof EngineIdentityUnproven && owner) {
+      const bare = await readHealth(transport, null).catch((again) => again);
+      throw bare instanceof OtherProgram ? bare : error;
+    }
+    if (!(error instanceof BlackboxError) || error.enveloped || error instanceof EngineIdentityUnproven || NOT_CONNECTED_WHY.some(([kind]) => error instanceof kind))
+      throw error;
+    if (error.status >= 500)
+      throw new EngineConnectionLost(`the program on port ${transport.port} answered ${error.status} and nothing an engine says`);
+    if (error.status !== 403)
+      throw other();
+    throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); this Blackbox serves no /api/${API}: it is older`);
+  }
   try {
     return decodeHealth(body);
   } catch {
-    return null;
+    throw other();
   }
 }
-async function readHealth(transport, owner) {
-  try {
-    return healthOf((await transport.send("GET", HEALTH_PATH2, { owner })).body);
-  } catch (error) {
-    if (!(error instanceof BlackboxError) || error.status !== 403 || error.enveloped)
-      throw error;
-    throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); this Blackbox serves no /api/${API}: it is older`);
-  }
+function nameRefused(name) {
+  return `. The agent name ${name} is not registered for this program. Register it first: run this program once with the owner's client, connect() without asAgent: true, and make one check under the name. If another program already has the name, free it with \`blackbox forget-agent ${name.split(":")[1] ?? ""}\``;
 }
-function unchecked(decision, reason) {
+function unchecked(decision, reason, why = "") {
   return {
     decision,
     checked: false,
@@ -8384,7 +8436,7 @@ function unchecked(decision, reason) {
     overridden: false,
     ask_id: null,
     doc_url: "",
-    message: "Blackbox could not judge this call" + (decision === "block" ? ": refused" : "")
+    message: "Blackbox could not judge this call" + (decision === "block" ? ": refused" : "") + why
   };
 }
 function settle(options2) {
@@ -8438,7 +8490,7 @@ var Link = class {
     let home = this.home;
     let expected;
     if (!home) {
-      const named = (await readHealth(new Transport("127.0.0.1", this.port, this.options.timeoutMs), null))?.home;
+      const named = (await readHealth(new Transport("127.0.0.1", this.port, this.options.timeoutMs), null)).home;
       if (!named)
         throw new EngineIdentityUnproven(`the program on port ${this.port} does not name an engine home`);
       home = named;
@@ -8459,9 +8511,9 @@ var Link = class {
       console.warn(`blackbox: ${NOT_SUPPORTED}`);
     }
     const owner = key ? { key, port: record.port, instanceId: record.instanceId } : null;
-    const health = await readHealth(transport, owner) ?? {};
-    if (health?.api !== API || older(version(String(health.engine_version ?? "")), version(MIN_ENGINE_VERSION))) {
-      throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); you have ${health?.engine_version || "an unknown version"}`, { baseUrl: transport.baseUrl });
+    const health = await readHealth(transport, owner);
+    if (health.api !== API || older(version(String(health.engine_version ?? "")), version(MIN_ENGINE_VERSION))) {
+      throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); you have ${health.engine_version || "an unknown version"}`, { baseUrl: transport.baseUrl });
     }
     this.home = home;
     this.record = record;
@@ -8591,7 +8643,7 @@ var AgentClient = class {
    *
    * COOPERATIVE, NOT A BOUNDARY (security review S3): it protects a program that calls it and obeys it; a program
    * that skips it is protected only by Blackbox's hooks and sandbox. Without a verdict, `checked` is false
-   * and `reason` says why: nothing listening, or an engine still starting, gives `onUnavailable` (the client's,
+   * and `reason` says why: nothing listening, an ordinary site instead of an engine, or an engine still starting, gives `onUnavailable` (the client's,
    * "allow" by default); an engine that was reached and gave anything but a verdict, connecting or checking (late,
    * an error, a half-formed answer, a connection cut without one) is a block.
    */
@@ -8609,7 +8661,8 @@ var AgentClient = class {
     } catch (error) {
       if (error instanceof EngineNotRunning || error instanceof EngineStarting)
         return unchecked(onUnavailable, error.code);
-      return unchecked("block", error instanceof BlackboxError ? error.code : "internal");
+      const code = error instanceof BlackboxError ? error.code : "internal";
+      return unchecked("block", code, code === "agent_not_trusted" ? nameRefused(options2.agent ?? "") : "");
     }
     const verdict = answer.body;
     if (answer.status !== 200 || !verdict || typeof verdict !== "object" || typeof verdict.decision !== "string" || !DECISIONS.has(verdict.decision) || !Array.isArray(verdict.findings ?? [])) {
@@ -8755,14 +8808,14 @@ var NOT_RUNNING = "ECONNREFUSED";
 var NOT_READ = /* @__PURE__ */ new Set([400, 413]);
 var UNREAD = "unread";
 var UNREAD_MESSAGE = "Blackbox could not read this action in full, so it was refused. Write it more simply, or split it into smaller steps, and try again.";
-function isRecord2(value) {
+function isRecord3(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 function readVerdict(body) {
-  if (!isRecord2(body) || !Array.isArray(body.findings) || !Array.isArray(body.blocked)) return null;
+  if (!isRecord3(body) || !Array.isArray(body.findings) || !Array.isArray(body.blocked)) return null;
   const findings = [];
   for (const row of body.findings) {
-    if (!isRecord2(row)) return null;
+    if (!isRecord3(row)) return null;
     const { identifier, category, severity: severity2, title } = row;
     if (typeof identifier !== "string" || typeof category !== "string" || typeof severity2 !== "string" || typeof title !== "string") return null;
     findings.push(row);
@@ -8851,7 +8904,7 @@ var SOURCE_OF_TIER = {
 var UNKNOWN_TIER_SOURCE = "secret";
 var V1_DECISIONS = /* @__PURE__ */ new Set(["allow", "flag", "ask", "block"]);
 function remoteFinding(row) {
-  if (!isRecord2(row)) return null;
+  if (!isRecord3(row)) return null;
   const { id, category, severity: severity2, title } = row;
   if (typeof id !== "string" || typeof category !== "string" || typeof severity2 !== "string" || typeof title !== "string") return null;
   const text2 = (value) => typeof value === "string" ? value : "";
@@ -8866,7 +8919,7 @@ function remoteFinding(row) {
     confirmed: row.confirmed === true,
     source: SOURCE_OF_TIER[String(row.tier)] ?? UNKNOWN_TIER_SOURCE,
     kind: text2(row.kind) || null,
-    fields: isRecord2(row.fields) ? row.fields : {}
+    fields: isRecord3(row.fields) ? row.fields : {}
   };
 }
 function remoteDecision(decision, overridden) {
@@ -8875,7 +8928,7 @@ function remoteDecision(decision, overridden) {
   return "block";
 }
 function fromV1(body) {
-  if (!isRecord2(body) || !Array.isArray(body.findings) || typeof body.decision !== "string" || !V1_DECISIONS.has(body.decision)) return null;
+  if (!isRecord3(body) || !Array.isArray(body.findings) || typeof body.decision !== "string" || !V1_DECISIONS.has(body.decision)) return null;
   const rows = body.findings;
   const findings = rows.map(remoteFinding);
   if (findings.some((finding) => finding === null)) return null;
@@ -10133,8 +10186,8 @@ function makeAfterToolCall(rt) {
         run_id: event.runId ?? ctx.runId,
         tool_call_id: event.toolCallId,
         tool_name: event.toolName,
-        args: event.params,
         result: event.result,
+        // recordEvent keeps how it ended, never this text (BB-318)
         error: event.error,
         duration_ms: event.durationMs
       });
