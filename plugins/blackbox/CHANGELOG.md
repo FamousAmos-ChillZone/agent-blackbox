@@ -219,8 +219,9 @@ confirmed with your system password instead.
 
 - **`blackbox setup` keeps the threat-graph node you have.** On a machine set up with the one-line
   installer, running `blackbox setup` did not find the installed node and set up a second one on another
-  port. It now finds the node from Blackbox's settings, keeps it on its port and says so. When it can not
-  tell where the node is, it stops and changes nothing.
+  port. It now finds the node from Blackbox's settings, or from the node's service when the settings name
+  none, keeps it on its port and says so. When it can not tell where the node is, it stops and changes
+  nothing.
 - **An install that is rolled back leaves Blackbox running.** After a failed install or `blackbox setup`,
   the threat-graph node, its read front and the dashboard that ran before are started again on their own
   settings, and the rules are compiled again, so package lookups answer. The installer says so only after

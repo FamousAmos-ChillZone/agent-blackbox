@@ -1,7 +1,8 @@
 """The DKG node this machine already has, so ``blackbox setup`` uses it and never starts a second one (BB-249).
 
-Where the node is has ONE source: the ``dkg_home`` and ``dkg_url`` the installer recorded in Blackbox's saved
-settings (``kernel.config``). The one-line installer keeps the node in its checkout, setup keeps it in Blackbox's
+Where the node is comes from the ``dkg_home`` and ``dkg_url`` the installer recorded in Blackbox's saved settings
+(``kernel.config``). When they name no node that is there (a new or replaced config.yaml), the node's service
+definition says it (``sync.node_service.definitions``; not on Windows, where it can not be read). The one-line installer keeps the node in its checkout, setup keeps it in Blackbox's
 home; the installer script works from the folder that HOLDS ``.dkg``, so that folder is what this answers.
 
 Usage::
@@ -15,12 +16,14 @@ then stops before it changes anything, because the other answer would start a se
 
 from __future__ import annotations
 
+import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping, Optional
+from typing import Iterable, Mapping, Optional
 from urllib.parse import urlsplit
 
+from .. import sync
 from ..kernel import config, constants, yaml_files
 
 #: The node folder's name under the folder the installer works from.
@@ -54,7 +57,8 @@ def default_root() -> Path:
 
 
 def find() -> Optional[InstalledNode]:
-    """The node the saved settings name, when it is there and Blackbox set it up.
+    """The node the saved settings name, else the one its service definition names, when it is there and Blackbox
+    set it up.
 
     WHY the file is read plainly: Hermes's own loader writes a ``backups`` folder beside a damaged one, and
     nothing may change before setup knows it can go on."""
@@ -65,15 +69,42 @@ def find() -> Optional[InstalledNode]:
         raise NodeUnclear(f"{settings} can not be read, so it can not be told where Blackbox's DKG node is. "
                           "Nothing was changed. Repair the file, then run setup again.") from exc
     home = config.dkg_home(entry)
-    if not _any_there(home, _STATE_FILES) or _is_left_behind(home):
-        return None
-    if home.name == NODE_FOLDER and _is_ours(home, entry):
-        return InstalledNode(root=home.parent, port=_port(entry))
-    if _same(home, constants.blackbox_home() / "dkg"):
-        return None   # the first releases' place: the installer moves it to the new one itself
+    if not _is_usable(home):
+        return _named_by_service()
+    if _is_ours(home, (str(entry.get("dkg_bin") or "").strip(),)):
+        return InstalledNode(root=home.parent, port=_port(entry) or _own_port(home))
     raise NodeUnclear(f"Blackbox's settings name a DKG node that Blackbox did not set up: {home}. Setup will not start a "
                       "second one beside it. To have Blackbox set up its own, remove dkg_home and dkg_url from "
                       f"plugins.entries.blackbox in {settings}, then run setup again.")
+
+
+def _named_by_service() -> Optional[InstalledNode]:
+    """The node the service definitions name; None when there is none, or its folder holds no node any more."""
+    homes: dict[str, Path] = {}
+    for definition in sync.node_service.definitions() or ():
+        if definition.home is None:
+            raise NodeUnclear(f"{definition.path} runs a DKG node of Blackbox's, and it can not be told where that node is. "
+                              "Setup will not start a second one beside it. Nothing was changed. Run Blackbox's one-line "
+                              "installer again, or remove that file if the node is gone, then run setup again.")
+        if not _is_usable(definition.home):
+            continue
+        if not _is_ours(definition.home, definition.programs):
+            raise NodeUnclear(f"{definition.path} runs a DKG node, and it can not be told whether Blackbox set it up: "
+                              f"{definition.home}. Setup will not start a second one beside it. Nothing was changed. "
+                              "Remove that service if it is not Blackbox's, then run setup again.")
+        homes[os.path.realpath(definition.home)] = definition.home
+    if len(homes) > 1:
+        raise NodeUnclear(f"Two services run a DKG node of Blackbox's: {' and '.join(map(str, homes.values()))}. Nothing was "
+                          "changed. Remove the service of the one you do not use, then run setup again.")
+    for home in homes.values():
+        return InstalledNode(root=home.parent, port=_own_port(home))
+    return None
+
+
+def _is_usable(home: Path) -> bool:
+    """Whether *home* holds a node setup could keep. Not one being moved out of, nor the first releases' place
+    (``<Blackbox home>/dkg``): the installer moves that one to the new place itself."""
+    return _any_there(home, _STATE_FILES) and not _is_left_behind(home) and not _same(home, constants.blackbox_home() / "dkg")
 
 
 def _any_there(folder: Path, names: tuple[str, ...]) -> bool:
@@ -88,11 +119,12 @@ def _any_there(folder: Path, names: tuple[str, ...]) -> bool:
     return False
 
 
-def _is_ours(home: Path, entry: Mapping[str, object]) -> bool:
-    """The installer's marker, or the node program recorded beside it (a node from before the marker)."""
-    program = str(entry.get("dkg_bin") or "").strip()
+def _is_ours(home: Path, programs: Iterable[str]) -> bool:
+    """Whether the installer set the node up: a folder it names, with its marker, or (a node from before the marker)
+    one of the *programs* recorded for it beside the folder."""
     beside = home.parent / "dkg" / "node_modules" / ".bin"
-    return _any_there(home, (OUR_MARKER,)) or (bool(program) and _same(Path(program).expanduser().parent, beside))
+    return home.name == NODE_FOLDER and (_any_there(home, (OUR_MARKER,)) or any(
+        program and _same(Path(program).expanduser().parent, beside) for program in programs))
 
 
 def _is_left_behind(home: Path) -> bool:
@@ -112,6 +144,15 @@ def _port(entry: Mapping[str, object]) -> Optional[int]:
         return url.port if url.hostname in _LOOPBACK else None
     except ValueError:   # not a port number
         return None
+
+
+def _own_port(home: Path) -> Optional[int]:
+    """The port in the node's own config.json (``apiPort``), where the installer put it."""
+    try:
+        port = json.loads((home / "config.json").read_text(encoding="utf-8-sig")).get("apiPort")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return port if type(port) is int and 0 < port < 65536 else None
 
 
 def _same(one: Path, other: Path) -> bool:

@@ -22,7 +22,7 @@ LABELS = ("ai.umanitek.blackbox-dkg", "ai.umanitek.blackbox-read-front", "ai.uma
 UNITS = ("blackbox-dkg", "blackbox-read-front", "blackbox-dashboard")
 
 #: launchd: `bootstrap` loads the file as it is NOW, `bootout` unloads, `print` answers for a loaded one.
-_LAUNCHCTL = """#!/bin/bash
+_LAUNCHCTL = """#!/usr/bin/env bash
 state=@STATE@; echo "launchctl $*" >>"$state/calls"
 name="${2##*/}"
 case "$1" in
@@ -33,7 +33,7 @@ case "$1" in
 esac
 """
 #: systemd's user manager: `restart` / `start` run the definition the last `daemon-reload` read.
-_SYSTEMCTL = """#!/bin/bash
+_SYSTEMCTL = """#!/usr/bin/env bash
 state=@STATE@; echo "systemctl $*" >>"$state/calls"
 [ "$1" = --user ] || exit 3
 shift; verb="$1"; name="${!#}"; units="$HOME/.config/systemd/user"
@@ -47,7 +47,7 @@ case "$verb" in
 esac
 """
 #: The installed hermes: it records its arguments and what this run's node settings look like to it.
-_HERMES = """#!/bin/bash
+_HERMES = """#!/usr/bin/env bash
 echo "$* node=${BLACKBOX_DKG_HOME-restored}" >>@STATE@/hermes
 [ "$3" = recompile ] && exit "${RECOMPILE_EXIT:-0}"
 exit 0
