@@ -1009,8 +1009,8 @@ plugins/blackbox/
 | `killlist/` | 5 | 574 | `█` |
 | `chat/` | 3 | 492 | `█` |
 | `watch/` | 3 | 422 | `█` |
+| `docs/` | 19 | 394 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
-| `docs/` | 19 | 387 | `█` |
 | `semantic/` | 4 | 278 | `█` |
 | `overrides/` | 3 | 188 | `█` |
 
@@ -2082,7 +2082,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>docs/</code></b> · 19 files · 387 lines</summary>
+<summary><b><code>docs/</code></b> · 19 files · 394 lines</summary>
 
 | File | What it does |
 |---|---|
