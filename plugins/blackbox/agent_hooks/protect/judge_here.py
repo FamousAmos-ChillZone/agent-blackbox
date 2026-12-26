@@ -46,9 +46,9 @@ def judge_here(body: dict) -> tuple:
     (None: nothing). ``({}, None)`` when it cannot be loaded."""
     if __package__:   # imported as the plugin's module (tests, the plugin itself)
         from . import events
-        return _judged(events, body)
+        return judged_with(events, body)
     events = load_events()
-    return ({}, None) if events is None else _judged(events, body)
+    return ({}, None) if events is None else judged_with(events, body)
 
 
 def load_events():
@@ -115,10 +115,9 @@ def _where() -> dict:
     return where if isinstance(where, dict) else {}
 
 
-def _judged(events, body: dict) -> tuple:
+def judged_with(events, body: dict) -> tuple:
     answer, judged = getattr(events, "judge_here", events.judge)(body)   # judged here: nobody asked (an older plugin: judge)
     return answer, (None if judged is None else lambda: events.bookkeep(judged))
-
 
 
 #: Events whose answer can stop the action.
@@ -279,7 +278,7 @@ def keep(verdict: Verdict, body: dict, detach: bool = False) -> None:
         (record_detached if detach else _now)(verdict.record)
         return
     decided = str(verdict.answer.get("decision") or "allow")
-    name = _spooled(spool, body, decided, verdict.late) if spool else ""
+    name = _spooled(spool, body, decided, verdict.late, str(verdict.answer.get("mode") or "")) if spool else ""
     if decided == "block":
         _journal_mark(name, body, verdict.late)
 
@@ -307,14 +306,15 @@ def _homes() -> tuple:
     return str(where.get("blackbox_home") or ""), str(where.get(SPOOL_KEY) or "")
 
 
-def _spooled(folder: str, body: dict, decided: str, late: bool) -> str:
-    """Write one event into the spool *folder* (whole or not at all); its name, "" when not written."""
+def _spooled(folder: str, body: dict, decided: str, late: bool, mode: str) -> str:
+    """Write one event into the spool *folder* (whole or not at all), with the *mode* it was decided in ("": it was never
+    judged); its name, "" when not written."""
     import secrets
     body = {**body, "text": ""} if body.get("event") in _PERSONS_WORDS else body
     answers = _answers()
     key = str(body.get(answers.NOTE_KEY) or "")
     body = {name: value for name, value in body.items() if name != answers.NOTE_KEY}   # the agent can read the spool
-    entry = {"body": body, "decided": decided, "late": late, "at": time.time()}
+    entry = {"body": body, "decided": decided, "late": late, "mode": mode, "at": time.time()}   # signed whole, the mode too
     if len(json.dumps(entry, default=str)) > MAX_SPOOLED_BYTES - answers.SIGNATURE_BYTES:
         entry["body"] = {**body, "text": "", "args": {"dropped": "too long to keep"}}
     if key:
@@ -389,5 +389,5 @@ __all__ = [
     "BLOCKING_EVENTS", "BUDGET_SECONDS", "DEFAULT_PAYLOAD_LIMIT_MB", "EVENT_ROUTE", "JOURNAL_SOCKET", "JOURNAL_TAG",
     "JUDGE_HERE_FILE", "LIMIT_KEY", "MAX_SPOOLED", "NOT_CHECKED_IN_TIME", "NOT_READ", "OLD_EVENT_ROUTE",
     "PAYLOAD_LIMITS_MB", "RECORD_SECONDS", "SPOOL_KEY", "TIMEOUT_SECONDS", "UNSPOOLED", "Verdict", "answer_in_time", "ask",
-    "judge_here", "keep", "load_events", "payload_limit_bytes", "record_detached", "records_here",
+    "judge_here", "judged_with", "keep", "load_events", "payload_limit_bytes", "record_detached", "records_here",
 ]

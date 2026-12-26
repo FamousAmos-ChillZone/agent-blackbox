@@ -984,29 +984,29 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,146 Python files, 171,705 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,148 Python files, 172,288 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 217 | 30,946 | `████████████████████` |
-| `kernel/` | 154 | 20,623 | `█████████████` |
-| `detection/` | 90 | 15,631 | `██████████` |
+| `shields/` | 217 | 31,023 | `████████████████████` |
+| `kernel/` | 155 | 20,851 | `█████████████` |
+| `detection/` | 90 | 15,649 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 69 | 13,557 | `█████████` |
+| `agent_hooks/` | 70 | 13,657 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
-| `engine/` | 66 | 9,822 | `██████` |
+| `engine/` | 66 | 9,830 | `██████` |
 | `ruleset/` | 49 | 9,239 | `██████` |
-| `dashboard/` | 70 | 8,669 | `██████` |
-| `sdk/` | 70 | 8,557 | `██████` |
+| `dashboard/` | 70 | 8,670 | `██████` |
+| `sdk/` | 70 | 8,560 | `██████` |
 | `sync/` | 43 | 7,541 | `█████` |
 | `setup/` | 23 | 3,229 | `██` |
-| `attach/` | 17 | 3,104 | `██` |
+| `attach/` | 17 | 3,133 | `██` |
 | `guard/` | 20 | 2,883 | `██` |
-| `audit/` | 15 | 2,517 | `██` |
-| `approvals/` | 15 | 2,000 | `█` |
+| `audit/` | 15 | 2,566 | `██` |
+| `approvals/` | 15 | 2,027 | `█` |
 | `notify/` | 12 | 1,890 | `█` |
-| `desktop/` | 4 | 922 | `█` |
-| `devtools/` | 4 | 891 | `█` |
+| `devtools/` | 4 | 933 | `█` |
+| `desktop/` | 4 | 923 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
 | `chat/` | 3 | 497 | `█` |
@@ -1049,7 +1049,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 90 files · 15,631 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 90 files · 15,649 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1204,7 +1204,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 217 files · 30,946 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 217 files · 31,023 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1561,7 +1561,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 15 files · 2,517 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 15 files · 2,566 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -1584,7 +1584,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 70 files · 8,669 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 70 files · 8,670 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1662,7 +1662,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>attach/</code></b> · 17 files · 3,104 lines · Finds every local agent and wires protection into it.</summary>
+<summary><b><code>attach/</code></b> · 17 files · 3,133 lines · Finds every local agent and wires protection into it.</summary>
 
 | File | What it does |
 |---|---|
@@ -1818,7 +1818,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 154 files · 20,623 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 155 files · 20,851 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1971,6 +1971,7 @@ Click a module to open its file list.
 | `threat_ids/__init__.py` | Deterministic threat identifiers and URIs — the shared naming vocabulary |
 | `threat_ids/address_spellings.py` | An address written another way: a number, hex, short dotted form, a bracketed or IPv4-mapped IPv6 |
 | `threat_ids/ioc.py` | IOC identifiers: the network and crypto indicator types, their canonical spellings and the |
+| `threat_ids/manager_spellings.py` | How a package manager may be spelled in a command: its program, what stands before its verb, and the verb. The ONE |
 | `threat_ids/package_rules.py` | Which of the graph's rules cover a package at a version, and which of them judges it: the ONE definition the hook's |
 | `threat_ids/private_hosts.py` | Names and addresses that belong to a person's own network: never sent in a community report |
 | `threat_ids/versions.py` | Version ranges an install names, and whether a listed version is one the range could install |
@@ -1980,7 +1981,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 69 files · 13,557 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 70 files · 13,657 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2037,7 +2038,7 @@ Click a module to open its file list.
 | `protect/judge_here.py` | The hook runner's answer IN TIME: the dashboard first, then the installed plugin's own |
 | `protect/late_calls/__init__.py` | Calls the engine answered at or after the moment their hook stopped waiting: what is recorded is what became of the call |
 | `protect/late_calls/answered.py` | The answers given to the agents' tool calls, so one call reported twice is answered and recorded once |
-| `protect/own_files.py` | Hooks that are files of Blackbox's own: Copilot CLI's hooks file, Cline's per-event scripts |
+| `protect/own_files.py` | Hooks that are files of Blackbox's own: Copilot CLI's hooks file, Cline's per-event scripts, OpenCode's plugin. Nothing |
 | `protect/platform/linux.py` | Who listens on a loopback TCP port, on Linux: the hook runner's check that the dashboard it asks |
 | `protect/platform/macos.py` | macOS: who holds a loopback socket, and when a process started — read from the kernel (libproc, sysctl) |
 | `protect/recorder.py` | The bookkeeping of hook events, done after the agent has its answer |
@@ -2045,6 +2046,7 @@ Click a module to open its file list.
 | `protect/sandbox_errors.py` | The OS sandbox's refusals as an agent sees them, read from a tool's output |
 | `protect/sandbox_run.py` | What is known of the sandboxed run a tool's output came from, for judging its refusals OUTSIDE |
 | `protect/spool/__init__.py` | The hook spool: events a coding agent's hook could not hand to the dashboard, recorded once the |
+| `protect/spool/judged_again.py` | A spooled note's call judged again, in the mode it was decided in: what:mod:`..spool` records it with |
 | `protect/tool_shapes.py` | Tool calls that need more than a rename to become the guard's — the runner's sibling |
 | `protect/unverified/__init__.py` | Hook events no hook runner was proven to send: answered, never recorded, only counted |
 | `protect/unverified/unplaced.py` | A copy of an agent Blackbox can not place: the hook runner that sent the event is Blackbox's and an agent process ran it |
@@ -2057,7 +2059,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 15 files · 2,000 lines</summary>
+<summary><b><code>approvals/</code></b> · 15 files · 2,027 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2080,7 +2082,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>desktop/</code></b> · 4 files · 922 lines</summary>
+<summary><b><code>desktop/</code></b> · 4 files · 923 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2092,7 +2094,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>devtools/</code></b> · 4 files · 891 lines</summary>
+<summary><b><code>devtools/</code></b> · 4 files · 933 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2131,7 +2133,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,822 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,830 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2249,7 +2251,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 70 files · 8,557 lines</summary>
+<summary><b><code>sdk/</code></b> · 70 files · 8,560 lines</summary>
 
 | File | What it does |
 |---|---|

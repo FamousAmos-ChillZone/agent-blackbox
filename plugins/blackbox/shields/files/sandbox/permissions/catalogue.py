@@ -41,6 +41,11 @@ MACOS = sys.platform == "darwin"
 INTERNET_ELSEWHERE = "this system limits each agent's network its own way"
 #: "this Mac" / "this computer".
 THIS_MACHINE = machine_words()
+#: What an agent reaches while local services are allowed. WHY per OS: macOS's internet limit, on by default, closes every
+#: local port but the listed ones too (``platform/macos/egress_profile``); the Linux limit leaves them open (BB-341).
+LOCAL_SERVICES_COST = ("while the agent's internet is limited (the default) it reaches only the ports you list and Blackbox's "
+                       "dashboard; without that limit it can reach other programs listening on this Mac too. Listing a port lets agents "
+                       "reach whatever runs there" if MACOS else f"the agent can talk to anything listening on {THIS_MACHINE}")
 
 BLOCK_ASK_ALLOW = (Mode.BLOCK, Mode.ASK, Mode.ALLOW)
 BLOCK_ALLOW = (Mode.BLOCK, Mode.ALLOW)
@@ -134,9 +139,10 @@ PERMISSIONS: tuple[Permission, ...] = (
                when_blocked="Codex started by name can not run commands; Blackbox says so when it starts. Read-only and a managed "
                             "policy are never overridden"),
     Permission("local-ports", f"Services on {THIS_MACHINE}", f"connecting to programs listening on {THIS_MACHINE} (databases, dev servers)",
-               f"the agent can talk to anything listening on {THIS_MACHINE}", Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,
+               LOCAL_SERVICES_COST, Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,
                refusal_kinds=(KIND_LOCAL_PORT,), ports=True,
-               when_blocked="connections to databases and dev servers on this machine fail, except the ports you list"),
+               when_blocked="connections to databases and dev servers on this machine fail, except the ports you list. "
+                            "Listing a port lets agents reach whatever runs there"),
     Permission("internet", "Internet without Blackbox's check", "connecting to any address on the internet directly, "
                "not through Blackbox's proxy",
                "the agent can reach any server, known-bad ones too, and send out what it can read",
@@ -157,7 +163,8 @@ PERMISSIONS: tuple[Permission, ...] = (
                "the agent can reach any system service on this Mac that Blackbox does not refuse by name",
                Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW, controllable=MACOS, note="" if MACOS else "macOS only",
                when_blocked="the agent runs in the strict sandbox: a tool that needs an unlisted system service fails, "
-                            "and the refusal names the service"),
+                            "and the refusal names the service. This does not close your keychain: set Keychain to ask or "
+                            "block for that (Codex can not reach its model then)"),
     Permission("clipboard", "Clipboard", "pbpaste and reading what you last copied",
                "what you last copied may be a password or a key (blocking it also stops copy and paste inside an editor "
                "opened in the sandbox)", Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,
@@ -172,7 +179,8 @@ PERMISSIONS: tuple[Permission, ...] = (
                controllable=not LINUX, note=KEYCHAIN_BLOCKED if LINUX else "",
                when_blocked="keychain reads fail: git's keychain helper, gh and agents that keep their sign-in in the "
                             "keychain (Claude Code) are signed out inside the sandbox; use a token in the environment "
-                            "or a file instead (on ask, the agent's own sign-in still works)"),
+                            "or a file instead (on ask, the agent's own sign-in still works). On ask or block Codex can not "
+                            "reach its model on macOS and blames the network: allow this for Codex"),
     Permission("ssh-hosts", "ssh to other machines", "ssh, scp and git over ssh to a host you allowed, one host at a time "
                "(your ssh-agent signs; the key files stay closed)",
                "the agent can log in to that machine and run commands there, outside the sandbox", Route.BROKER, Mode.ASK,
@@ -267,8 +275,9 @@ PERMISSIONS: tuple[Permission, ...] = (
                "vulnerability (it is still flagged on the dashboard)",
                "a vulnerable version stays in the project until someone upgrades it", Route.HOOK, Mode.ALLOW, BLOCK_ALLOW,
                hook_findings=(constants.KIND_VULNERABILITY,),
-               when_blocked="in Block mode the install is refused and the agent is told to pick a fixed version; malware is "
-                            "refused either way"),
+               when_blocked="in Block mode a version the threat graph lists is refused and the agent is told to pick a fixed one; "
+                            "malware is refused either way. The vulnerability database (OSV.dev) is looked up only for Hermes "
+                            "and OpenClaw, and only flags"),
     # FIX-0619: could-not-tell is never "clean" (LES-159); the person decides, once per install, in Block mode.
     Permission("unchecked-packages", "Packages Blackbox could not check", "install a package while Blackbox can not reach the "
                "verified threat graph (its rules are still loading, or its store is slow or down); it is still flagged",

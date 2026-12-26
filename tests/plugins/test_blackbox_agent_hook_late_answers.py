@@ -64,13 +64,13 @@ def _engine_answers(call: str = "c1", late_by: float = 1.0) -> None:
     assert recorder.settle(5.0)
 
 
-def _hook_records(call: str = "c1", decided: str = "block", late: bool = True) -> None:
-    assert judge_here._spooled(str(spool.folder()), _body(call), decided, late)
+def _hook_records(call: str = "c1", decided: str = "block", late: bool = True, mode: str = "") -> None:
+    assert judge_here._spooled(str(spool.folder()), _body(call), decided, late, mode)
 
 
 def _agent_forges(call: str = "c1", decided: str = "block", late: bool = True, **body) -> None:
     """A note any program of the person's can write into the spool; it does not know the hook's key."""
-    assert judge_here._spooled(str(spool.folder()), {**_body(call), "note_key": "00" * 16, **body}, decided, late)
+    assert judge_here._spooled(str(spool.folder()), {**_body(call), "note_key": "00" * 16, **body}, decided, late, "")
 
 
 def _audit(call: str = "c1") -> list[str]:
@@ -227,12 +227,14 @@ def test_the_hooks_own_note_still_counts_after_a_forged_one(engine):
     assert _audit() == ["block"]
 
 
-def test_a_note_changed_after_the_hook_wrote_it_is_not_taken(engine):
+@pytest.mark.parametrize("changed", [{"decided": "block"}, {"decided": "block", "mode": "block"}, {"mode": "audit"}, {"mode": ""}])
+def test_a_note_changed_after_the_hook_wrote_it_is_not_taken(engine, changed):
+    """The mode it was judged in is signed with the rest."""
     _engine_answers(late_by=-3.0)
-    _hook_records(decided="allow", late=False)
+    _hook_records(decided="allow", late=False, mode="block")
     [note] = spool.folder().glob("*.json")
-    note.write_text(json.dumps({**json.loads(note.read_text(encoding="utf-8")), "decided": "block"}), encoding="utf-8")
-    spool.replay()
+    note.write_text(json.dumps({**json.loads(note.read_text(encoding="utf-8")), **changed}), encoding="utf-8")
+    assert spool.replay() == 0
     assert _audit() == ["allow"]
 
 
@@ -333,7 +335,7 @@ def test_the_hooks_own_signed_refusal_carries_no_such_mark(engine):
 def test_the_hook_run_again_for_a_call_that_was_answered_can_not_sign_for_it(engine, first_key):
     _asks(first_key)
     _asks("ab" * 16, late_by=1.0)
-    assert judge_here._spooled(str(spool.folder()), {**_body(), "note_key": "ab" * 16}, "block", True)
+    assert judge_here._spooled(str(spool.folder()), {**_body(), "note_key": "ab" * 16}, "block", True, "")
     spool.replay()
     assert _audit() == ["allow"]
 

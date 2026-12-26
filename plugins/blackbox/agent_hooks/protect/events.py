@@ -36,7 +36,7 @@ from typing import TYPE_CHECKING, Any, Mapping, Optional
 from ... import audit, guard
 from ...kernel import action_context, constants
 from ...kernel.persistence_places import one_snapshot
-from ...kernel.config import one_entry_read
+from ...kernel.config import load_blackbox_config, one_entry_read
 from ...kernel.bounded_files import read_json_object, write_json_object
 from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, NOT_VERIFIED, NOT_VERIFIED_SAID, session_key   # session_key: moved to the kernel, still named here
 from ..observe import Sender, acting_event, origin_of
@@ -196,9 +196,10 @@ class Judged:
 
 def judge_here(body: Any) -> tuple[dict[str, Any], Optional[Judged]]:
     """:func:`judge` made in the agent's hook runner itself (``judge_here``: the engine's verdict could not be had),
-    where no question reaches the person (``kernel.action_context.judging_here``)."""
-    with action_context.judging_here():
-        return judge(body)
+    where no question reaches the person (``kernel.action_context.judging_here``); the answer names the ``mode`` it was judged in."""
+    with action_context.judging_here(), one_entry_read():   # one read: the mode named is the mode judged in
+        answer, judged = judge(body)
+        return {**answer, "mode": load_blackbox_config().mode}, judged
 
 
 def judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], Optional[Judged]]:

@@ -124,7 +124,7 @@ def protect_all() -> models.AgentProtectAll:
 
 
 def update_settings(change: models.SettingsChange, wiring: Optional[Wiring] = None) -> Outcome:
-    from .. import notify, shields
+    from .. import audit, notify, shields
     from ..kernel import settings as saved
     payload = _settings_payload(change)
     problems = notify.policy_problems(payload["notifications"]) if "notifications" in payload else []
@@ -134,7 +134,8 @@ def update_settings(change: models.SettingsChange, wiring: Optional[Wiring] = No
     def apply() -> models.Settings:
         from . import conversation
         was = conversation.serving()
-        result = saved.write_settings(payload, validators=shields.settings_validators())
+        with audit.protection_log.mode_switch("engine"), audit.protection_log.noting_new_agents():
+            result = saved.write_settings(payload, validators=shields.settings_validators())
         if not result.get("ok"):
             raise NotApplied("; ".join(result.get("errors") or ["the settings could not be saved"]))
         if change.conversation_text is not None and not conversation.stamp(was):

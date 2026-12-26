@@ -18,6 +18,7 @@ from typing import Iterable, Mapping, Optional
 # IOC identifiers (network + crypto indicators) live in :mod:`.ioc`; re-exported here so
 # ``threat_ids.ioc_identifier`` and the other names keep working for every caller.
 from ..whole_numbers import plain_digits
+from . import manager_spellings  # how a command may spell a package manager, its options and its verb (BB-330)
 from . import package_rules  # which rules cover a package, and which one judges it
 from . import versions  # version ranges: versions.is_range / versions.admits (FIX-0568)
 from .address_spellings import bracketed_url_hosts, written_address  # an address written another way (E12)
@@ -66,6 +67,7 @@ __all__ = [
     "is_rule_value",
     "is_self_protection",
     "keys_in_ranges",
+    "manager_spellings",
     "names_private_host",
     "normalize_ioc_value",
     "package_rules",

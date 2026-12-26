@@ -15,8 +15,9 @@ write, change or delete files in it. Therefore:
 
 * a note about a call the dashboard was asked about counts only when that call's own hook signed it (:mod:`..late_calls`);
 * any other is marked ``NOT_VERIFIED`` wherever a person reads it, and nothing in it is trusted: each event is judged again here by the same checks
-  (``events.judge``) and only the decision the agent was TOLD is kept from the file — a refusal
-  stays a refusal ("allowed then, refused now" is recorded as too late: the action ran). A forged
+  (``events.judge_here``) and only the decision the agent was TOLD and the mode it was made in are kept from the file — a refusal
+  stays a refusal ("allowed then, refused now" is recorded as too late: the action ran), the mode of NOW changes neither what
+  refused it nor what was let pass and a mode that would not have refused it is not believed (:mod:`.judged_again`). A forged
   file can at most make Blackbox record a judgement of a call the agent could have made anyway;
   nothing of it leaves the machine (agent-hook findings are never shared);
 * a refusal's journal mark whose file is gone before the replay read it is itself recorded, as a
@@ -45,17 +46,14 @@ import threading
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import Any, Optional
 
 from ....kernel import constants
-from ....kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, NOT_VERIFIED
+from ....kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
 from ....kernel.bounded_files import read_json_object, write_json_object
 from .. import late_calls
-from ..late_calls.answered import forget_answer
 from ..judge_here import JOURNAL_TAG, MAX_SPOOLED, MAX_SPOOLED_BYTES, NOT_CHECKED_IN_TIME, UNSPOOLED
-
-if TYPE_CHECKING:
-    from .. import events
+from .judged_again import judged_again
 
 logger = logging.getLogger(__name__)
 
@@ -168,35 +166,6 @@ def _take(where: Folder, name: str) -> Optional[dict[str, Any]]:
     return entry if isinstance(entry, dict) and isinstance(entry.get("body"), dict) else None
 
 
-def _judged(entry: dict[str, Any], refused: bool) -> Optional[events.Judged]:
-    """The judgement to record a spooled note with; None when there is nothing to record.
-
-    The engine was asked about the call: only the hook's own note counts (``late_calls.signed``). It settles the answer held
-    for it, and a *refused* one recorded as anything but a refusal is judged again and recorded after it: the engine's answer
-    never reached the hook. The engine was never asked (it was away): the note is judged, once per call, and that judgement
-    is no answer to the call itself, should its hook still ask: another program could have left the note under its id. For the
-    same reason it is marked ``NOT_VERIFIED``."""
-    from .. import events   # late: events imports the guard
-    body = entry["body"]
-    event, _reported = events.acting_event(events.validate(body))
-    own = late_calls.signed(event, entry)
-    if own is False:
-        logger.warning("blackbox: a spooled note about a call of %s was dropped: its hook did not write it", event["agent"])
-        return None
-    if late_calls.settled(event, own=own is True):
-        return None   # one call, reported through two hook forms
-    held = late_calls.settle(event, own=own is True)
-    if held is not None:
-        return held
-    answer, judged = events.judge(body)
-    if judged is not None and not own:
-        forget_answer(judged.session, (event["tool_call_id"], event["event"]))
-    if judged is None and own and refused and answer.get("decision") != "block":
-        _answer, judged = events.judge({**body, "tool_call_id": ""})   # no id: not taken for the answered call
-        judged = judged and replace(judged, event={**judged.event, "tool_call_id": event["tool_call_id"]})
-    return judged if own or judged is None else replace(judged, event={**judged.event, NOT_VERIFIED: True})
-
-
 def _record_due() -> None:
     """The engine's late answers no hook record came for, but one a hook wrote into the audit itself (outside the sandbox).
     Each is a job of its own, so one that fails loses no other; while the audit can not be read they all stay held."""
@@ -217,7 +186,7 @@ def _record_due() -> None:
 
 
 def _record(entry: dict[str, Any]) -> bool:
-    """Judge a spooled event again and record it with the decision the agent was told."""
+    """Judge a spooled event again, in the mode it was decided in, and record it with the decision the agent was told."""
     from .. import events   # late: events imports the guard
     if "broken" in entry:   # WHY dropped: any process that can write the spool can write one, and the HIGH it would raise
         # mutes that hour's real alert for the same cause. The hook's own news comes over its proven connection instead.
@@ -225,7 +194,7 @@ def _record(entry: dict[str, Any]) -> bool:
         return False
     refused = entry.get("late") is True or entry.get("decided") == "block"   # what the agent was told
     try:
-        judged = _judged(entry, refused)
+        judged = judged_again(entry, refused)
     except ValueError:
         return False   # not an event: nothing to record
     if judged is None:
