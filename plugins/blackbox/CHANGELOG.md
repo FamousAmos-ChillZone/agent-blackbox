@@ -218,6 +218,10 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **`blackbox detach` no longer takes the `blackbox` command away.** Detaching switched the plugin off in
+  Hermes, and the command with it, so `attach`, `status` and `uninstall` stopped working. It now stops
+  the checks only. It asks first (`--yes` skips that), and names what it detached and which agents
+  Blackbox still checks: coding agents keep their hooks.
 - **`blackbox detach --dry-run` says what it would do.** It no longer ends with "Blackbox detached".
 - **Another program on the dashboard's port is said plainly.** `blackbox status`, `sync`, `approve` and
   `stop` crashed when the dashboard was stopped and something else answered on its port. They now say that

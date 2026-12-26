@@ -270,7 +270,7 @@ def test_attach_hermes_dry_run_does_not_claim_missing_plugin_is_protected(fake_e
 
 
 def test_detach_hermes_disables_and_optionally_removes(fake_env):
-    home = fake_env["hermes_default"]
+    home = fake_env["profile"]   # not the home this process runs in, whose files the command needs (BB-244)
     attach.attach_hermes(home)
     assert (home / "plugins" / "blackbox").exists()
 
@@ -667,7 +667,7 @@ def test_excluded_build_artifacts_do_not_trigger_refresh(installed_copy):
 
 
 def _protected(home):
-    return attach.enabled_list_has(yaml.safe_load((home / "config.yaml").read_text(encoding="utf-8")), "blackbox")
+    return attach.is_attached("hermes", home)   # enabled and not detached: a detach keeps the command (BB-244)
 
 
 def test_a_switched_off_hermes_home_is_skipped_by_the_automatic_sweep(fake_env, monkeypatch, tmp_path):
@@ -1042,7 +1042,7 @@ def test_detach_exits_non_zero_when_a_target_failed(monkeypatch, capsys):
 
     report = {"hermes": [{"target": "/h", "error": "config.yaml cannot be read"}], "openclaw": []}
     monkeypatch.setattr(attach, "detach_all", lambda **kw: report)
-    args = argparse.Namespace(openclaw_only=False, hermes_only=False, remove_files=False, dry_run=False)
+    args = argparse.Namespace(openclaw_only=False, hermes_only=False, remove_files=False, dry_run=False, yes=True)
     assert command.cmd_detach(args) == 1
     report["hermes"] = [{"target": "/h", "disabled": True}]
     assert command.cmd_detach(args) == 0
@@ -1082,10 +1082,10 @@ def test_detach_says_what_it_would_do_on_a_dry_run_and_what_it_did_otherwise(fak
     home = fake_env["profile"]
     attach.attach_hermes(home)
     capsys.readouterr()
-    args = argparse.Namespace(openclaw_only=False, hermes_only=True, remove_files=True, dry_run=dry_run)
+    args = argparse.Namespace(openclaw_only=False, hermes_only=True, remove_files=True, dry_run=dry_run, yes=True)
     assert command.cmd_detach(args) == 0
     out = capsys.readouterr().out
     assert (home / "plugins" / "blackbox").exists() is dry_run
-    assert ("Blackbox detached" in out) is not dry_run
+    assert ("no longer checks" in out) is not dry_run
     assert ("files removed" in out) is not dry_run
     assert ("Nothing was written" in out and "would be removed" in out) is dry_run

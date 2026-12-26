@@ -967,12 +967,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,121 Python files, 167,555 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,122 Python files, 167,736 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 211 | 30,423 | `████████████████████` |
-| `kernel/` | 150 | 20,181 | `█████████████` |
+| `kernel/` | 151 | 20,256 | `█████████████` |
 | `detection/` | 89 | 15,247 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 61 | 12,427 | `████████` |
@@ -984,7 +984,7 @@ plugins/blackbox/
 | `sync/` | 42 | 7,282 | `█████` |
 | `setup/` | 22 | 3,055 | `██` |
 | `guard/` | 20 | 2,802 | `██` |
-| `attach/` | 15 | 2,657 | `██` |
+| `attach/` | 15 | 2,760 | `██` |
 | `audit/` | 15 | 2,403 | `██` |
 | `approvals/` | 15 | 2,000 | `█` |
 | `notify/` | 12 | 1,726 | `█` |
@@ -1635,7 +1635,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>attach/</code></b> · 15 files · 2,657 lines · Finds every local agent and wires protection into it.</summary>
+<summary><b><code>attach/</code></b> · 15 files · 2,760 lines · Finds every local agent and wires protection into it.</summary>
 
 | File | What it does |
 |---|---|
@@ -1789,7 +1789,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 150 files · 20,181 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 151 files · 20,256 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1896,6 +1896,7 @@ Click a module to open its file list.
 | `process_guard/platform/unsupported.py` | Every OS without its own module: nothing done, and said |
 | `protected_defaults.py` | The protected paths Blackbox starts with: high-signal credential stores and Blackbox's own files |
 | `protection_stop/__init__.py` | The person's Stop: while the stopped mark is in Blackbox's home, protection is OFF — the coding |
+| `protection_stop/command_only.py` | The Hermes homes the person detached: Hermes loads Blackbox there for its ``blackbox`` command only, with no hook |
 | `public_suffix/__init__.py` | The Public Suffix List — registrable domains and shared-hosting suffixes |
 | `query_values/__init__.py` | Reading the values a caller wrote in a request's query (``?cursor=40``): never trusted, so a value that is not |
 | `rdf_terms.py` | N-Triples terms and quads, with the DKG's literal-size limits enforced |

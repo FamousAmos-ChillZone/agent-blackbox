@@ -258,14 +258,14 @@ def discovered_target(kind: str, target: str | Path) -> Optional[Path]:
 
 
 def is_attached(kind: str, target: str | Path) -> bool:
-    """Whether Blackbox is switched on in this target's own config right now: ``blackbox`` in a
-    Hermes home's ``plugins.enabled``, or an OpenClaw config OpenClaw would load it from
+    """Whether Blackbox is switched on in this target's own config right now: a Hermes home it is
+    enabled in and not detached from (``hermes_homes.is_on``), or an OpenClaw config OpenClaw would load it from
     (``openclaw_discovery.loads_blackbox``). An unreadable config reads as not attached (a sweep
     then leaves it alone)."""
     path = Path(str(target)).expanduser()
     try:
         if kind == "hermes":
-            return hermes_homes.enabled_list_has(yaml_files.load_yaml(path / "config.yaml"), "blackbox")
+            return hermes_homes.is_on(path, yaml_files.load_yaml(path / "config.yaml"))
         config_path = openclaw_discovery._openclaw_config_path(path)
         if not config_path.exists():
             return False
@@ -300,13 +300,15 @@ def automatic_targets(current: Iterable[Target], known: Iterable[Target], *, rec
 
 @serial.serialized
 def detach_all(
-    *, hermes: bool = True, openclaw: bool = True, remove_files: bool = False, dry_run: bool = False
+    *, hermes: bool = True, openclaw: bool = True, remove_files: bool = False, dry_run: bool = False, remove_command: bool = False
 ) -> dict[str, Any]:
-    """Detach Blackbox from every discovered target. Returns a combined report."""
+    """Detach Blackbox from every discovered target. Returns a combined report. *remove_command*: uninstall's, see
+    :func:`hermes_homes.detach_hermes`."""
     report: dict[str, Any] = {"hermes": [], "openclaw": [], "dry_run": dry_run}
     if hermes:
         for home in hermes_homes.discover_hermes_homes():
-            report["hermes"].append(hermes_homes.detach_hermes(home, remove_files=remove_files, dry_run=dry_run))
+            report["hermes"].append(hermes_homes.detach_hermes(home, remove_files=remove_files, dry_run=dry_run,
+                                                              remove_command=remove_command))
     if openclaw:
         for ws in openclaw_discovery.discover_openclaw_workspaces():
             report["openclaw"].append(openclaw_bridge.detach_openclaw(ws, dry_run=dry_run))

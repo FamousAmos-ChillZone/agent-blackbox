@@ -18,6 +18,8 @@ One rule for every reader (:func:`stopped`): a REGULAR file, not a link, at :dat
 The hook runner (standard library only, run as a copy) and the shell launchers check the same name
 by hand; tests hold them to it.
 
+A Hermes the person detached (``command_only``) is the other way hooks stay out, for that Hermes alone.
+
 Usage::
 
     protection_stop.stop()        # the confirmed Stop
@@ -36,6 +38,7 @@ from typing import Optional
 
 from .. import constants
 from ..bounded_files import atomic_write, read_small_text
+from . import command_only
 
 #: The mark's file name, directly in Blackbox's home.
 MARK_NAME = "protection-stopped.json"
@@ -89,3 +92,6 @@ def start(home: Optional[Path] = None) -> None:
 def alarms(is_stopped: bool) -> list[tuple[str, str, str]]:
     """Health's ``(class, message, what to do)`` while stopped (*is_stopped*: :func:`stopped`); [] otherwise."""
     return [("security", STOPPED_MESSAGE, STOPPED_TODO)] if is_stopped else []
+
+
+__all__ = ["MARK_NAME", "STOPPED_MESSAGE", "STOPPED_TODO", "alarms", "command_only", "mark_path", "since", "start", "stop", "stopped"]
