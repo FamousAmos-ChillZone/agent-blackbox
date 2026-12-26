@@ -7,6 +7,7 @@ Every sandbox test runs the REAL Seatbelt on a temporary home folder (the confte
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -16,16 +17,22 @@ from pathlib import Path
 
 import pytest
 
-from plugins.blackbox.agent_hooks.protect import sandbox_errors
-from plugins.blackbox.kernel import config as config_mod
+from plugins.blackbox import agent_hooks, shields
+from plugins.blackbox.agent_hooks.protect import events, sandbox_errors, sandbox_run
+from plugins.blackbox.agent_hooks.protect.judge_here import EVENT_ROUTE
+from plugins.blackbox.dashboard import command as dashboard_command
+from plugins.blackbox.kernel import config as config_mod, constants
+from plugins.blackbox.kernel.agent_hosts import BY_ID
+from plugins.blackbox.kernel.config_values import saved_entry
 from plugins.blackbox.kernel.protected_defaults import HOME_SIGN_INS
 from plugins.blackbox.shields.files import mode as files_mode, sandbox
 from plugins.blackbox.shields.files.sandbox import permissions
-from plugins.blackbox.shields.files.sandbox.permissions import Allowances, catalogue
+from plugins.blackbox.shields.files.sandbox.permissions import Allowances, catalogue, requests
 from plugins.blackbox.shields.files.sandbox.places import build
 from plugins.blackbox.shields.files.sandbox.platform.macos import profile as macos_profile
-from plugins.blackbox.shields.files.sandbox.platform.macos.home import home_lines
+from plugins.blackbox.shields.files.sandbox.platform.macos.home import home_lines, places as home_places
 from plugins.blackbox.shields.files.sandbox.platform.macos.launch import strict_home_script
+from tests.waiting import wait_until
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK),
                           reason="a real Seatbelt sandbox needs macOS")
@@ -110,14 +117,18 @@ def test_git_works_in_the_project_under_strict_home(home):
 def agent(home, monkeypatch):
     """``agent(command, mode)``: *command* run as Claude Code by Blackbox's own launcher, home files on *mode*, Blackbox's
     folder inside the home folder as on every install, and a stand-in dashboard that refuses all it is asked.
-    ``agent.asked``: the paths asked of it."""
+    ``agent.asked``: the paths asked of it; ``agent.events``: the hook events it was sent, answered "recorded"."""
     asked: list[str] = []
+    told: list[dict] = []
 
     class Dashboard(BaseHTTPRequestHandler):
         def _refuse(self):
             asked.append(self.path)
-            self.send_response(400)   # 403 is "wait for the person"
+            body = self.rfile.read(int(self.headers.get("content-length") or 0))
+            told.extend([json.loads(body)] if self.path == EVENT_ROUTE else [])
+            self.send_response(200 if self.path == EVENT_ROUTE else 400)   # 403 is "wait for the person"
             self.end_headers()
+            self.wfile.write(b'{"recorded": true}')
         do_GET = do_POST = _refuse
 
         def log_message(self, *_args):
@@ -129,6 +140,7 @@ def agent(home, monkeypatch):
         (home / "programs").mkdir(exist_ok=True)
         (home / "programs" / name).write_text(f"#!/bin/sh\n{does}\n", encoding="utf-8")
         (home / "programs" / name).chmod(0o755)
+    monkeypatch.setenv("HERMES_HOME", str(home / ".hermes"))
     monkeypatch.setenv("BLACKBOX_HOME", str(home / ".hermes/blackbox"))
     entry: dict = {"dashboard_port": server.server_address[1]}
     monkeypatch.setattr(config_mod, "_blackbox_entry", lambda: entry)
@@ -139,7 +151,7 @@ def agent(home, monkeypatch):
         env = {**os.environ, "HOME": str(home), "PATH": f"{sandbox.launcher_dir()}:{home / 'programs'}:/usr/bin:/bin"}
         env.pop("BLACKBOX_AGENT_SANDBOX", None)
         return subprocess.run(["claude", command], cwd=home / "project", env=env, capture_output=True, text=True, timeout=60, check=False)
-    run.asked = asked
+    run.asked, run.events = asked, told
     yield run
     server.shutdown()
     server.server_close()
@@ -174,13 +186,79 @@ def test_git_init_says_nothing_of_a_missing_template_under_strict_home(agent):
 
 @REAL
 def test_the_rest_of_blackboxs_folder_stays_closed_and_its_commands_unwritable_under_strict_home(agent, home):
-    (home / ".hermes/blackbox").mkdir(parents=True)
-    (home / ".hermes/blackbox/audit.jsonl").write_text("{}", encoding="utf-8")
+    (home / ".hermes/blackbox/agent-hooks/instances").mkdir(parents=True)
+    for record in ("audit.jsonl", "agent-hooks/state.json", "agent-hooks/instances/a.json"):
+        (home / ".hermes/blackbox" / record).write_text("{}", encoding="utf-8")
     (home / ".hermes/config.yaml").write_text("x: 1", encoding="utf-8")
-    for closed in ("cat ~/.hermes/blackbox/audit.jsonl", "cat ~/.hermes/config.yaml", "cat ~/.hermes/blackbox/sandbox/agents.sb",
+    agent_hooks._invocations(BY_ID["claude-code"])
+    for closed in ("cat ~/.hermes/blackbox/audit.jsonl", "cat ~/.hermes/blackbox/agent-hooks/state.json",
+                   "cat ~/.hermes/blackbox/agent-hooks/instances/a.json", "echo x >> ~/.hermes/blackbox/agent-hooks/runner.py",
+                   "echo x > ~/.hermes/blackbox/agent-hooks/dashboard.json", "echo x > ~/.hermes/blackbox/settings-snapshot.json",
+                   "cat ~/.hermes/config.yaml", "cat ~/.hermes/blackbox/sandbox/agents.sb",
                    "echo x > ~/.hermes/blackbox/agent-bin/sandbox-tools/npm", "echo x > ~/.hermes/blackbox/agent-bin/new"):
         done = agent(closed)
         assert done.returncode != 0 and "Operation not permitted" in done.stderr, closed
+
+
+@pytest.fixture
+def hook(agent, home):
+    """``hook(kind, mode, saved, **payload)``: Claude Code's own installed hook command for *kind* events, started inside
+    the sandbox with home files on *mode* and Blackbox saved in mode *saved*."""
+    def run(kind: str, mode: str, saved: str = "block", **payload) -> subprocess.CompletedProcess:
+        (home / ".hermes/blackbox").mkdir(parents=True, exist_ok=True)
+        (home / ".hermes/config.yaml").write_text(
+            f"plugins:\n  enabled: [blackbox]\n  entries:\n    blackbox:\n      mode: {saved}\n", encoding="utf-8")
+        assert saved_entry.read() == {"mode": saved}   # as the dashboard reads it: that keeps the hook's copy current
+        command = next(line for argv, line in agent_hooks._invocations(BY_ID["claude-code"]).values() if argv[3] == kind)
+        body = {"session_id": "s1", "cwd": str(home / "project"), "tool_name": "Bash", "tool_use_id": f"{kind}-{mode}", **payload}
+        (home / "project/payload.json").write_text(json.dumps(body), encoding="utf-8")
+        return agent(f"{command} < payload.json", mode)
+    return run
+
+
+@REAL
+@pytest.mark.parametrize("mode", ["allow", "block"])   # allow: the control
+@pytest.mark.parametrize("saved, command, refused", [
+    ("block", "cat ~/.ssh/id_rsa", True), ("block", "rm -rf ~/.hermes/blackbox", True), ("block", "ls", False),
+    ("audit", "cat ~/.ssh/id_rsa", False)])
+def test_the_hook_starts_and_judges_in_the_saved_mode_under_strict_home(hook, mode, saved, command, refused):
+    """BB-346: strict home closed the folder the hook runs from, so it ended with "Operation not permitted" (exit 126),
+    which an agent takes for "go on": no tool call was checked, in Block mode too. No dashboard is proven here, so the hook
+    judges alone: it must know the saved mode, though the settings file itself stays closed."""
+    done = hook("pre_tool", mode, saved, hook_event_name="PreToolUse", tool_input={"command": command})
+    assert done.returncode == 0 and "judging here" in done.stderr, done.stderr
+    assert ('"deny"' in done.stdout) is refused, done.stdout
+
+
+@REAL
+def test_a_refused_sign_in_asks_the_person_under_strict_home(agent, hook, home, monkeypatch):
+    """BB-346: the question comes from the hook, which reads the refusal in the tool's output and tells the dashboard."""
+    (home / ".netrc").write_text("canary", encoding="utf-8")
+    refusal = agent("cat ~/.netrc")
+    assert refusal.returncode != 0 and "canary" not in refusal.stdout
+    agent_hooks._invocations(BY_ID["claude-code"])   # the hook's folder, as an install leaves it
+    dashboard_command.record_dashboard(config_mod.load_blackbox_config().dashboard_port)   # this process is the dashboard
+    done = hook("post_tool", "block", hook_event_name="PostToolUseFailure", tool_input={"command": "cat ~/.netrc"},
+                error=f"Exit code 1\n{refusal.stderr}")
+    assert [each["event"] for each in agent.events] == ["post_tool"] and agent.events[0]["sandboxed"] is True, done.stderr
+    monkeypatch.setattr(sandbox_run, "_listeners", [lambda seen: shields.permission_refused(
+        seen.kind, seen.name, seen.agent, seen.instance, seen.folder, seen.pid)])
+    requests.reset()
+    try:
+        events.judge(agent.events[0])
+        wait_until(requests.pending)
+        assert [(each.permission, each.agent) for each in requests.pending()] == [("tool-sign-ins", "claude-code")]
+    finally:
+        requests.reset()
+
+
+@MAC
+def test_every_file_of_the_installed_hook_is_opened_by_name(home, monkeypatch):
+    """A file the hook gains later must be added to the list, or strict home stops the hook again."""
+    monkeypatch.setenv("BLACKBOX_HOME", str(home / ".hermes/blackbox"))
+    agent_hooks._invocations(BY_ID["claude-code"])
+    dashboard_command.record_dashboard(9700)
+    assert set(os.listdir(constants.blackbox_home() / "agent-hooks")) == set(home_places.HOOK_FILES)
 
 
 @REAL
