@@ -540,6 +540,12 @@ confirmed with your system password instead.
 - **Linux: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your own
   machine. It now refuses new connections only, and the addresses you allow for SSH keep SSH. End an open session yourself if
   it is not yours.
+- **Listing a local port for agents now waits for your yes.** Opening a port on this machine to agents (a database,
+  a dev server) is a change that turns protection down, so it is held for you — before, it was held only when local
+  services were blocked, but the setting starts open, so listing a port went straight through.
+- **`blackbox status` says when the system protection helper is installed but stopped.** It read "installed" whether
+  or not the helper was running; it now says "installed, but not running" when the service is in place but stopped,
+  so you can tell protection is off.
 
 ### Security
 
