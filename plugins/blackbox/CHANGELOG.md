@@ -218,6 +218,10 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **SDK: a web page on Blackbox's port no longer stops your program.** `connect()` raised when another program
+  answered there. It is now an engine that is not running: `check()` follows your `on_unavailable` choice.
+- **SDK: a refused agent name says why.** The verdict names the agent, how to register it and how to free a name
+  another program has, instead of only "refused".
 - **`blackbox detach --dry-run` says what it would do.** It no longer ends with "Blackbox detached".
 - **Another program on the dashboard's port is said plainly.** `blackbox status`, `sync`, `approve` and
   `stop` crashed when the dashboard was stopped and something else answered on its port. They now say that

@@ -142,7 +142,7 @@ Only two things make `connect()` raise. Both mean something is wrong, not just s
 
 | Error | What it means | What to do |
 |---|---|---|
-| `EngineIdentityUnproven` | Something on the port could not prove it is Blackbox | Do not trust that port. Check what is running on it |
+| `EngineIdentityUnproven` | Something on the port answers like Blackbox and could not prove it is | Do not trust that port. Check what is running on it |
 | `EngineTooOld` | Blackbox is older than this SDK needs | Update Blackbox to the release this SDK ships in, or newer (`MIN_ENGINE_VERSION`) |
 
 Every error has a `code` and a `message`; each code has a [help page](errors/README.md). It may also have a `doc_url` (`docUrl` in TypeScript),

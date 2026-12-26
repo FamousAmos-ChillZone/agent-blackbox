@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:bd0d439c721af1dbeb0ea584b7f5adb4109126111c4decb9a4db3b7ce6048a9f */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:22a1b404b5384c6101ad2cc9de3ae7ea407f8700ccf080b393ba81f5a90c6026 */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -4165,6 +4165,8 @@ var EngineStarting = class extends EngineUnavailable {
 var EngineNotRunning = class extends EngineUnavailable {
   static defaultCode = "engine_not_running";
 };
+var OtherProgram = class extends EngineNotRunning {
+};
 var EngineTimeout = class extends EngineUnavailable {
   static defaultCode = "engine_timeout";
 };
@@ -4173,6 +4175,7 @@ var EngineConnectionLost = class extends EngineUnavailable {
 };
 var NOT_CONNECTED_WHY = [
   [EngineStarting, "starting"],
+  [OtherProgram, "another program"],
   [EngineNotRunning, "not running"],
   [EngineTimeout, "timed out"],
   [EngineConnectionLost, "connection lost"]
@@ -8302,23 +8305,34 @@ function older(a, b) {
   }
   return false;
 }
-function healthOf(body) {
+async function readHealth(transport, owner) {
+  const other = () => new OtherProgram(`another program, not Blackbox, answers on port ${transport.port}`);
+  let body;
+  try {
+    body = (await transport.send("GET", HEALTH_PATH2, { owner })).body;
+  } catch (error) {
+    if (error instanceof EngineIdentityUnproven && owner) {
+      const bare = await readHealth(transport, null).catch((again) => again);
+      throw bare instanceof OtherProgram ? bare : error;
+    }
+    if (!(error instanceof BlackboxError) || error.enveloped || error instanceof EngineIdentityUnproven || NOT_CONNECTED_WHY.some(([kind]) => error instanceof kind))
+      throw error;
+    if (error.status >= 500)
+      throw new EngineConnectionLost(`the program on port ${transport.port} answered ${error.status} and nothing an engine says`);
+    if (error.status !== 403)
+      throw other();
+    throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); this Blackbox serves no /api/${API}: it is older`);
+  }
   try {
     return decodeHealth(body);
   } catch {
-    return null;
+    throw other();
   }
 }
-async function readHealth(transport, owner) {
-  try {
-    return healthOf((await transport.send("GET", HEALTH_PATH2, { owner })).body);
-  } catch (error) {
-    if (!(error instanceof BlackboxError) || error.status !== 403 || error.enveloped)
-      throw error;
-    throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); this Blackbox serves no /api/${API}: it is older`);
-  }
+function nameRefused(name) {
+  return `. The agent name ${name} is not registered for this program. Register it first: run this program once with the owner's client, connect() without asAgent: true, and make one check under the name. If another program already has the name, free it with \`blackbox forget-agent ${name.split(":")[1] ?? ""}\``;
 }
-function unchecked(decision, reason) {
+function unchecked(decision, reason, why = "") {
   return {
     decision,
     checked: false,
@@ -8327,7 +8341,7 @@ function unchecked(decision, reason) {
     overridden: false,
     ask_id: null,
     doc_url: "",
-    message: "Blackbox could not judge this call" + (decision === "block" ? ": refused" : "")
+    message: "Blackbox could not judge this call" + (decision === "block" ? ": refused" : "") + why
   };
 }
 function settle(options2) {
@@ -8381,7 +8395,7 @@ var Link = class {
     let home = this.home;
     let expected;
     if (!home) {
-      const named = (await readHealth(new Transport("127.0.0.1", this.port, this.options.timeoutMs), null))?.home;
+      const named = (await readHealth(new Transport("127.0.0.1", this.port, this.options.timeoutMs), null)).home;
       if (!named)
         throw new EngineIdentityUnproven(`the program on port ${this.port} does not name an engine home`);
       home = named;
@@ -8402,9 +8416,9 @@ var Link = class {
       console.warn(`blackbox: ${NOT_SUPPORTED}`);
     }
     const owner = key ? { key, port: record.port, instanceId: record.instanceId } : null;
-    const health = await readHealth(transport, owner) ?? {};
-    if (health?.api !== API || older(version(String(health.engine_version ?? "")), version(MIN_ENGINE_VERSION))) {
-      throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); you have ${health?.engine_version || "an unknown version"}`, { baseUrl: transport.baseUrl });
+    const health = await readHealth(transport, owner);
+    if (health.api !== API || older(version(String(health.engine_version ?? "")), version(MIN_ENGINE_VERSION))) {
+      throw new EngineTooOld(`this SDK needs Blackbox ${MIN_ENGINE_VERSION} or newer (API ${API}); you have ${health.engine_version || "an unknown version"}`, { baseUrl: transport.baseUrl });
     }
     this.home = home;
     this.record = record;
@@ -8534,7 +8548,7 @@ var AgentClient = class {
    *
    * COOPERATIVE, NOT A BOUNDARY (security review S3): it protects a program that calls it and obeys it; a program
    * that skips it is protected only by Blackbox's hooks and sandbox. Without a verdict, `checked` is false
-   * and `reason` says why: nothing listening, or an engine still starting, gives `onUnavailable` (the client's,
+   * and `reason` says why: nothing listening, an ordinary site instead of an engine, or an engine still starting, gives `onUnavailable` (the client's,
    * "allow" by default); an engine that was reached and gave anything but a verdict, connecting or checking (late,
    * an error, a half-formed answer, a connection cut without one) is a block.
    */
@@ -8552,7 +8566,8 @@ var AgentClient = class {
     } catch (error) {
       if (error instanceof EngineNotRunning || error instanceof EngineStarting)
         return unchecked(onUnavailable, error.code);
-      return unchecked("block", error instanceof BlackboxError ? error.code : "internal");
+      const code = error instanceof BlackboxError ? error.code : "internal";
+      return unchecked("block", code, code === "agent_not_trusted" ? nameRefused(options2.agent ?? "") : "");
     }
     const verdict = answer.body;
     if (answer.status !== 200 || !verdict || typeof verdict !== "object" || typeof verdict.decision !== "string" || !DECISIONS.has(verdict.decision) || !Array.isArray(verdict.findings ?? [])) {
