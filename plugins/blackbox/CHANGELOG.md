@@ -219,7 +219,8 @@ confirmed with your system password instead.
 ### Fixed
 
 - **macOS: agents work in Block mode with "System services Blackbox has not listed" blocked.** Blackbox took such an
-  agent for one outside its sandbox and refused everything it did, and Codex could not check a server's certificate.
+  agent for one outside its sandbox and refused everything it did, and Codex could not reach its model. The keychain
+  follows its own setting there, "Keychain", which is allowed unless you change it.
 - **macOS: agents can install, list processes and ask you with "Files in your home folder" blocked.** That setting
   also closed the folder with Blackbox's own `npm`, `pip`, `ps`, `open`, `osascript` and `sudo`, so each was refused.
 - **macOS: Blackbox's own checks of an agent's actions run with "Files in your home folder" blocked.** That setting closed

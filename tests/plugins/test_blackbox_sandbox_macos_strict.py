@@ -87,6 +87,18 @@ def test_unlisted_services_are_refused_and_the_listed_ones_answer(tmp_path, run)
     assert outside.count("1100") == 0, outside
 
 
+@REAL
+@pytest.mark.parametrize("run", range(3))
+def test_the_security_server_follows_the_keychain_permission_in_the_strict_sandbox(tmp_path, run):
+    """BB-352: Codex asks it before it trusts any server, and reached no model without it. It is the keychain's door too, so
+    it stays closed while the person keeps the keychain closed (on block, or on ask), as in the default profile."""
+    def answer(*refused: str) -> str:
+        allowances = Allowances(refused=frozenset(refused))
+        return _launch(tmp_path / "-".join(refused), allowances, sys.executable, "-c", LOOK_UP, "com.apple.SecurityServer").stdout.strip()
+    assert answer(strict.PERMISSION) == "0"
+    assert answer(strict.PERMISSION, "keychain") == answer("keychain") == "1100"
+
+
 #: Inside the sandbox: open a user client of IOSurfaceRoot (any user may; harmless), print the IOKit return.
 IOKIT_OPEN = """import ctypes
 iokit = ctypes.CDLL("/System/Library/Frameworks/IOKit.framework/IOKit")
@@ -207,10 +219,10 @@ def test_a_strict_agent_carries_its_own_smart_ports_id(agents):
     assert stamp(agents(BLOCKED)) == default
 
 
-def test_the_mach_allow_list_is_the_reviewed_four_and_the_profile_allows_no_other():
+def test_the_mach_allow_list_is_the_reviewed_five_and_the_profile_allows_no_other():
     """Drift (LES-137): a new name is a reviewed change here, and no other line opens Mach."""
     assert strict.STRICT_MACH == ("com.apple.system.opendirectoryd.libinfo", "com.apple.TrustEvaluationAgent",
-                                  "com.apple.trustd.agent", "com.apple.bsd.dirhelper")
+                                  "com.apple.trustd.agent", "com.apple.SecurityServer", "com.apple.bsd.dirhelper")
     text = macos_profile.render(build([], [], [], "/x/canary"), "", STRICT)
     allows = [line for line in text.splitlines() if line.startswith("(allow") and "mach" in line]
     assert allows == ['(allow mach-lookup (global-name ' + " ".join(f'"{name}"' for name in strict.STRICT_MACH) + "))",
