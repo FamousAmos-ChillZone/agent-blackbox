@@ -25,7 +25,6 @@ from pathlib import Path
 from typing import Any, Callable
 from .. import attach
 from ..kernel import settings
-from ..kernel.config import load_blackbox_config, settings_known
 from ..kernel.display_safety import show_hidden
 from ..kernel.protection_stop import command_only
 from ..kernel.terminal_question import ask as _ask_terminal
@@ -187,8 +186,9 @@ def _refresh_copies(named: list[str]) -> int:
 def _save_new_agents(protect: bool, stop: Callable[[], bool] | None) -> bool:
     """Save ``auto_attach`` = *protect*. On is written here; off, unless it is off already, only by *stop*
     (``approvals.stop_new_agents``, handed in by the CLI: ``attach`` may not import it), which asks the person."""
-    if not protect and not (settings_known() and load_blackbox_config().auto_attach is False):
-        if stop is None or not stop():
+    if not protect:
+        now = settings.read_settings()   # "starting": the saved settings are not read yet, so its value is only a default
+        if (now["starting"] or now["auto_attach"]) and (stop is None or not stop()):
             return False
     result = settings.write_settings({"auto_attach": True}) if protect else {"ok": True}
     if not result.get("ok"):
