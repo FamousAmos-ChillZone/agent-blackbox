@@ -30,7 +30,7 @@ import logging
 from pathlib import Path
 from typing import Optional, Sequence
 
-from ....kernel import agent_hosts, engine_link, yaml_files
+from ....kernel import agent_hosts, config, engine_link, yaml_files
 from ....kernel.settings import write_settings
 from ...contract import ShieldMode
 from .. import mode as mode_module
@@ -81,6 +81,12 @@ def apply(default: str = SANDBOX_DEFAULT, home: Optional[Path] = None) -> list[s
     except Exception:   # health: allow BLE001 -- the default never breaks an install; the reason is logged
         logger.warning("blackbox: the agent sandbox default could not be applied", exc_info=True)
         return []
+
+
+def apply_to_new() -> list[str]:
+    """:func:`apply` for the running dashboard's agent sweep: only while "Protect new agents automatically" is on, the same
+    opt-in as the sweep's hooks (``agent_hooks.sweep``). The agents added now."""
+    return apply() if config.load_blackbox_config().auto_attach else []
 
 
 @yaml_files.edits_config   # WHY from the read to the write: an agent the person took out in between was put back, their choice forgotten

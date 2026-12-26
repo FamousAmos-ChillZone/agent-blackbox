@@ -130,12 +130,10 @@ class _Sweeper:
 
 
 def _sandbox_what_is_new() -> None:
-    """The sandbox default, as ``blackbox attach`` applies it, for an agent installed since: the sweep hooked it, and its next
-    start is sandboxed (BB-363). While "Protect new agents automatically" is on, as the sweep itself; never an agent the
-    person took out. An agent already running stays as it started."""
+    """An agent installed since is sandboxed from its next start (BB-363): the sweep has just hooked it. One already running
+    stays as it started."""
     from ... import shields
-    from ...kernel import config
-    if config.load_blackbox_config().auto_attach and (added := shields.apply_sandbox_default()):
+    if added := shields.sandbox_new_agents():
         logger.info("blackbox dashboard: %s will start inside the agent sandbox", ", ".join(added))
 
 

@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from plugins.blackbox import agent_hooks, shields
+from plugins.blackbox import agent_hooks
 from plugins.blackbox.dashboard import agent_hooks_routes as routes, sync_meter
 from plugins.blackbox.kernel import config as kernel_config, settings
 from plugins.blackbox.shields.files import mode as files_mode, sandbox
@@ -37,7 +37,7 @@ def sweeper(monkeypatch):
     monkeypatch.setattr(agent_hooks.tracking, "new_profiles", lambda: False)
     monkeypatch.setattr(sync_meter.lookup_alarm, "check", lambda: None)
     monkeypatch.setattr(kernel_config, "load_blackbox_config", lambda *_: SimpleNamespace(auto_attach=state["auto_attach"]))
-    monkeypatch.setattr(shields, "apply_sandbox_default", lambda: applied.append(state["present"]) or [])
+    monkeypatch.setattr(defaults, "apply", lambda: applied.append(state["present"]) or [])   # shields.sandbox_new_agents is the real one
     return routes._Sweeper().step, applied, state
 
 

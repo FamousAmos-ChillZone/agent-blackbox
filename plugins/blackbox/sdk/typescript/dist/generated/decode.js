@@ -1973,6 +1973,7 @@ const REMOTEACCESS_FIELDS = [
     ["tunnels", () => [], decodeRemoteTool],
     ["listed_kinds", () => []],
     ["endable_kinds", () => []],
+    ["lock_error", () => ""],
 ];
 export function decodeRemoteAccess(body) {
     return decodeWith(body, "RemoteAccess", REMOTEACCESS_FIELDS);

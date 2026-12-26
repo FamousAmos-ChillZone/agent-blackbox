@@ -62,16 +62,7 @@ from .packs import TABLE_MAX_BYTES, ShieldData, load_shield_data, read_json_file
 from .self_test import SELF_TESTS, SelfTest
 from .setting_lists import removals
 from .shield_api import MAX_WRITE_BYTES as API_MAX_WRITE_BYTES, NAME_PATTERN as API_NAME_PATTERN
-from .shield_api import (
-    AssistantAnswer,
-    InstanceRef,
-    Peer,
-    RawAnswer,
-    RunningAgent,
-    ShieldApi,
-    ShieldApiError,
-    ShieldContext,
-)
+from .shield_api import AssistantAnswer, GraphReading, InstanceRef, Peer, RawAnswer, RunningAgent, ShieldApi, ShieldApiError, ShieldContext
 
 logger = logging.getLogger(__name__)
 
@@ -80,13 +71,13 @@ from .front import answer_permission, freeze_status, permission_requests, permis
 from .files.front import card_view, card_write, file_changes, file_refusals, held_back_asks, open_in_sandbox, protect_item, protected_items, sandbox_view, unprotect_item
 
 __all__ = ["AGENT_PERMISSIONS", "AGENT_SANDBOX", "ALWAYS_ON", "API_MAX_WRITE_BYTES", "API_NAME_PATTERN", "ASK_ALLOWED", "ASK_WAITING",
-    "PACKAGE_INSTALLS", "V1_ADDITION_PARAM", "AssistantAnswer", "BrowserRoot", "Capability", "HookPermissions", "InstanceRef", "Pack", "Peer", "RawAnswer", "Registrar",
+    "PACKAGE_INSTALLS", "V1_ADDITION_PARAM", "AssistantAnswer", "BrowserRoot", "Capability", "GraphReading", "HookPermissions", "InstanceRef", "Pack", "Peer", "RawAnswer", "Registrar",
     "RunningAgent", "SelfTest", "Shield", "ShieldAlert", "ShieldApi", "ShieldApiError", "ShieldContext", "ShieldEvent", "ShieldExtension",
     "ShieldMode", "ShieldStatus", "ShieldsSnapshot", "V1Addition", "addon_routes", "agent_sandbox_weakening", "alerts", "all_shields", "allow_lists", "allows", "answer_permission",
     "apply_sandbox_default", "ask_once", "attack_table", "browser_roots", "call_api", "card_view", "card_write", "check", "check_agent_session", "describe_change",
     "enter_hermes_process", "event_id", "events", "file_changes", "file_refusals", "folder_rule_on", "freeze_status", "front", "get", "guard_path_block", "held_back_asks", "helper_link", "hook_permissions", "hosts_in", "judge_git_config_with", "loaded_packs",
     "one_resolution", "open_in_sandbox", "pack_logo", "package_installs_weakening", "permission_refused", "permission_requests", "permission_retry_route", "permissions_view", "prompt_findings", "protect_item", "protected_items",
-    "protection_name", "reload_registry", "removals", "remove_sandbox_placeholders", "request_permission", "run_hides_socket", "sandbox_view", "sandboxed_agents", "self_tests",
+    "protection_name", "reload_registry", "removals", "remove_sandbox_placeholders", "request_permission", "run_hides_socket", "sandbox_new_agents", "sandbox_view", "sandboxed_agents", "self_tests",
     "session_refusal", "set_permission", "settings_validators", "settings_view", "shield_name", "snapshot", "ssh_status", "statuses", "sync_sandbox", "unlocked", "unprotect_item", "v1_additions", "write_weakening"]
 
 #: File Shield's sandbox for the Hermes agent's own shells, at each Hermes session start (fail-open).
@@ -98,10 +89,10 @@ def sandboxed_agents() -> frozenset[str]:
     return frozenset(files.sandbox.chosen(files.mode.current()))
 
 
-#: File Shield's agent sandbox by default, on install, upgrade and attach (gated: ``sandbox.defaults``); and its
+#: File Shield's agent sandbox by default, on install, upgrade and attach (gated: ``sandbox.defaults``), and for agents installed since; and its
 #: profiles, canary and launchers rendered again from the current settings (``blackbox attach``: a config edit
 #: otherwise left a stale profile until something else re-rendered it).
-apply_sandbox_default, sync_sandbox = files.sandbox.defaults.apply, files.sandbox.sync
+apply_sandbox_default, sandbox_new_agents, sync_sandbox = files.sandbox.defaults.apply, files.sandbox.defaults.apply_to_new, files.sandbox.sync
 #: ``agent_packages``: Homebrew installs Blackbox makes for sandboxed agents; loosening it waits (approvals).
 PACKAGE_INSTALLS, package_installs_weakening = files.sandbox.packages.SECTION, files.sandbox.packages.setting_weakening
 #: ``agent_sandbox``: the sandbox permissions per agent and project; loosening them waits (approvals).
