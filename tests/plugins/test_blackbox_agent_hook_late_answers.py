@@ -355,3 +355,14 @@ def test_two_hook_forms_that_ask_together_can_both_sign(engine, monkeypatch):
     late_calls.asked(event, "ab" * 16)   # before the first was answered
     for key in (KEY, "ab" * 16):
         assert late_calls.signed(event, {"body": {}, SIGNATURE: note_signature(key, {"body": {}})}) is True
+
+
+def test_one_bad_note_never_ends_the_look(engine, monkeypatch):
+    """The journal names a refusal whose note is gone; a note with a character UTF-8 can not write is read in the same look."""
+    marks = [{"BLACKBOX_SPOOL_ID": "1-1-deadbeef", "BLACKBOX_AGENT": "claude-code", "BLACKBOX_EVENT": "pre_tool", "BLACKBOX_TOOL": "Bash"}]
+    monkeypatch.setattr(spool, "_journal", lambda: [marks.pop()] if marks else [])
+    _agent_forges(call="bad", args={"command": "x\ud800y"})
+    _hook_records("good")
+    spool.replay()
+    assert _audit("good") == ["block"]
+    assert [row["event"] for row in audit.read_audit(limit=50)].count(spool.REMOVED_EVENT) == 1

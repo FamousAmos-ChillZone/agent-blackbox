@@ -353,8 +353,11 @@ def _replay() -> int:
         try:
             names = sorted(name for name in os.listdir(where) if _NAME.match(name))[:MAX_SPOOLED]
             for name in names:
-                entry = _take(where, name)
-                recorded += bool(entry and _record(entry))
+                try:   # one bad note never ends the look: the marks read above are read only once
+                    entry = _take(where, name)
+                    recorded += bool(entry and _record(entry))
+                except Exception:   # health: allow BLE001 -- fail open: the other notes and the marks are still recorded
+                    logger.warning("blackbox: a spooled note could not be recorded whole", exc_info=True)
         finally:
             if isinstance(where, int):
                 os.close(where)
