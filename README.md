@@ -984,15 +984,15 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,140 Python files, 171,041 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,143 Python files, 171,322 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 217 | 30,946 | `████████████████████` |
-| `kernel/` | 153 | 20,570 | `█████████████` |
+| `kernel/` | 153 | 20,577 | `█████████████` |
 | `detection/` | 90 | 15,618 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 64 | 12,972 | `████████` |
+| `agent_hooks/` | 67 | 13,234 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,822 | `██████` |
 | `ruleset/` | 49 | 9,239 | `██████` |
@@ -1004,7 +1004,7 @@ plugins/blackbox/
 | `guard/` | 20 | 2,883 | `██` |
 | `audit/` | 15 | 2,516 | `██` |
 | `approvals/` | 15 | 2,000 | `█` |
-| `notify/` | 12 | 1,878 | `█` |
+| `notify/` | 12 | 1,890 | `█` |
 | `desktop/` | 4 | 922 | `█` |
 | `devtools/` | 4 | 891 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -1818,7 +1818,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 153 files · 20,570 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 153 files · 20,577 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -2213,7 +2213,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>notify/</code></b> · 12 files · 1,878 lines</summary>
+<summary><b><code>notify/</code></b> · 12 files · 1,890 lines</summary>
 
 | File | What it does |
 |---|---|
