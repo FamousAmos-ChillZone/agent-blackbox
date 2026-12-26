@@ -244,9 +244,9 @@ mod tests {
     #[test]
     fn only_the_protections_that_are_on_have_rules() {
         let none = rules(&Filter { threats: Some(vec![]), ..Default::default() });
-        assert!(none.contains("block drop in quick from <bb_threats>") && !none.contains("bb_cut>\n") && !none.contains("port 22"));
+        assert!(none.contains("block drop in quick on ! lo0 from <bb_threats>") && !none.contains("bb_cut>\n") && !none.contains("port 22"));
         let all = rules(&Filter { threats: None, cut: Some(vec![]), ssh_allow: Some(vec![]), ..Default::default() });
-        assert!(all.contains("block return out quick to <bb_cut>") && !all.contains("to <bb_threats>"));
+        assert!(all.contains("block return out quick on ! lo0 to <bb_cut>") && !all.contains("to <bb_threats>"));
         let lo = all.find("on lo0").unwrap();
         let allow = all.find("from <bb_ssh_allow>").unwrap();
         let refuse = all.find("block return in quick proto tcp to any port 22").unwrap();
@@ -254,17 +254,38 @@ mod tests {
         assert!(Filter::default().is_off());
     }
 
-    /// LES-156 on macOS (review finding 2026-11-26): outbound to a listed address is refused with
-    /// `return` (pf answers a TCP RST / an ICMP unreachable, so the connect fails at once) — a
-    /// `drop` let it hang 5–75 s; inbound from it is still dropped silently.
+    /// BB-349 (LES-156 on macOS): `block return out` alone answers UDP at once, but a TCP connect hung until it timed out
+    /// (measured on macOS 26.6.2). A TCP packet to a listed address is turned to this Mac's own loopback and refused there.
     #[test]
-    fn outbound_to_a_listed_address_is_refused_at_once_and_inbound_is_dropped() {
+    fn a_tcp_connect_to_a_listed_address_is_turned_to_loopback_and_refused_there() {
         let text = rules(&Filter { threats: Some(vec![]), cut: Some(vec![]), ..Default::default() });
         for table in ["bb_threats", "bb_cut"] {
-            assert!(text.contains(&format!("block return out quick to <{table}>\n")), "{text}");
-            assert!(text.contains(&format!("block drop in quick from <{table}>\n")), "{text}");
+            let at = |rule: String| text.find(&rule).unwrap_or_else(|| panic!("{rule}\n{text}"));
+            // `no state`: with state pf turns only a connection's first packet, never one already open.
+            let v4 = at(format!("pass out quick on ! lo0 route-to (lo0 127.0.0.1) inet proto tcp from any to <{table}> no state\n"));
+            let v6 = at(format!("pass out quick on ! lo0 route-to (lo0 ::1) inet6 proto tcp from any to <{table}> no state\n"));
+            let refused = at(format!("block return in quick on lo0 from any to <{table}>\n"));
+            let rest = at(format!("block return out quick on ! lo0 to <{table}>\n"));
+            assert!(v4 < rest && v6 < rest && refused < rest, "{text}");
+            // Off loopback only: the refusal comes back on it with the listed address as its source.
+            at(format!("block drop in quick on ! lo0 from <{table}>\n"));
         }
         assert!(!text.contains("block drop out"), "{text}");
+        assert!(!rules(&Filter { remote_lock: true, ..Default::default() }).contains("route-to"), "only for a list that is on");
+    }
+
+    /// pfctl itself reads every rule (`-n`: parsed, nothing loaded, no root) and lists as many as [`rule_count`] expects.
+    #[test]
+    fn pfctl_reads_the_rules_and_lists_as_many_as_the_intact_check_expects() {
+        use std::io::Write;
+        let text = rules(&Filter { threats: Some(vec![]), cut: Some(vec![]), ssh_allow: Some(vec![]), remote_lock: true,
+                                   remote_block: Some(vec![]), ..Default::default() });
+        let mut child = Command::new(PFCTL).args(["-n", "-v", "-f", "-"]).stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().unwrap();
+        child.stdin.take().unwrap().write_all(text.as_bytes()).unwrap();
+        let done = child.wait_with_output().unwrap();
+        assert!(done.status.success(), "{}", String::from_utf8_lossy(&done.stderr));
+        assert_eq!(rule_count(&String::from_utf8_lossy(&done.stdout)), rule_count(&text));
     }
 
     #[test]
@@ -284,12 +305,16 @@ mod tests {
         let filter = Filter { threats: Some(vec!["203.0.113.7".parse().unwrap(), "203.0.113.8".parse().unwrap()]),
                               cut: Some(vec![]), ssh_allow: Some(vec!["192.168.1.0/24".into()]), ..Default::default() };
         // What `pfctl -a … -s rules` prints for that filter (pf's own spelling of each rule).
-        let listed = "block return out quick to <bb_threats>\nblock drop in quick from <bb_threats>\n\
-                      block return out quick to <bb_cut>\nblock drop in quick from <bb_cut>\n\
+        let list = |table: &str| format!(
+            "pass out quick on ! lo0 route-to (lo0 127.0.0.1) inet proto tcp from any to <{table}> no state\n\
+             pass out quick on ! lo0 route-to (lo0 ::1) inet6 proto tcp from any to <{table}> no state\n\
+             block return in quick on lo0 from any to <{table}>\nblock return out quick on ! lo0 from any to <{table}>\n\
+             block drop in quick on ! lo0 from <{table}> to any\n");
+        let listed = list("bb_threats") + &list("bb_cut") + "\
                       pass in quick on lo0 proto tcp from any to any port = 22 flags S/SA keep state\n\
                       pass in quick proto tcp from <bb_ssh_allow> to any port = 22 flags S/SA keep state\n\
                       block return in quick proto tcp from any to any port = 22\n";
-        assert_eq!(rule_count(listed), rule_count(&rules(&filter)), "an intact anchor");
+        assert_eq!(rule_count(&listed), rule_count(&rules(&filter)), "an intact anchor");
         assert_eq!(rule_count(""), 0, "a flushed anchor (`pfctl -a … -F all`) holds none");
         let locked = rules(&Filter { remote_lock: true, ..Default::default() });
         assert_eq!(rule_count(&locked), 10, "each port of the lock's list is a rule of its own, as pf lists them");
@@ -312,13 +337,17 @@ mod tests {
 
     /// DEC-184 / G32.2 (the review's must-do for wiring the address-and-port pairs): their gate
     /// (`anchor "endpoints" out to <bb_ep_hosts>`) is reached only if no earlier rule passes the
-    /// traffic with `quick`. With every protection on, the anchor holds no outbound pass at all, so
-    /// the gate, appended last, sees every outbound connection.
+    /// traffic with `quick`. With every protection on, the only outbound passes are the turns to
+    /// loopback of addresses refused on every port, so the gate, appended last, sees all the rest.
     #[test]
-    fn no_rule_of_the_anchor_passes_outbound_traffic_before_the_pairs_gate() {
+    fn the_anchor_passes_no_outbound_traffic_before_the_pairs_gate_but_what_it_refuses() {
         let all = rules(&Filter { threats: Some(vec![]), cut: Some(vec![]), ssh_allow: Some(vec![]), remote_lock: true,
                                   remote_block: Some(vec![]), ..Default::default() });
-        // Any pass that is not an inbound one (a `pass quick` with no direction passes outbound too).
-        assert!(all.lines().filter(|line| line.starts_with("pass")).all(|line| line.starts_with("pass in ")), "{all}");
+        for line in all.lines().filter(|line| line.starts_with("pass") && !line.starts_with("pass in ")) {
+            let table = ["<bb_threats>", "<bb_cut>"].into_iter().find(|table| line.ends_with(&format!(" to {table} no state")));
+            assert!(line.contains(" route-to (lo0 "), "{line}");
+            let table = table.unwrap_or_else(|| panic!("an outbound pass to more than a refused list: {line}"));
+            assert!(all.contains(&format!("block return in quick on lo0 from any to {table}\n")), "{line}");
+        }
     }
 }
