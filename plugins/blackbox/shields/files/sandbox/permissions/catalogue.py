@@ -173,7 +173,8 @@ PERMISSIONS: tuple[Permission, ...] = (
                controllable=not LINUX, note=KEYCHAIN_BLOCKED if LINUX else "",
                when_blocked="keychain reads fail: git's keychain helper, gh and agents that keep their sign-in in the "
                             "keychain (Claude Code) are signed out inside the sandbox; use a token in the environment "
-                            "or a file instead (on ask, the agent's own sign-in still works)"),
+                            "or a file instead (on ask, the agent's own sign-in still works). On ask or block Codex can not "
+                            "reach its model on macOS and blames the network: allow this for Codex"),
     Permission("ssh-hosts", "ssh to other machines", "ssh, scp and git over ssh to a host you allowed, one host at a time "
                "(your ssh-agent signs; the key files stay closed)",
                "the agent can log in to that machine and run commands there, outside the sandbox", Route.BROKER, Mode.ASK,

@@ -20,7 +20,7 @@ from plugins.blackbox.kernel import config as config_mod
 from plugins.blackbox.shields.files import mode as files_mode, sandbox
 from plugins.blackbox.shields.files.sandbox import platform
 from plugins.blackbox.shields.files.sandbox import permissions
-from plugins.blackbox.shields.files.sandbox.permissions import Allowances, section
+from plugins.blackbox.shields.files.sandbox.permissions import Allowances, catalogue, section
 from plugins.blackbox.shields.files.sandbox.places import build
 from plugins.blackbox.shields.files.sandbox.platform.macos import launchers, processes, profile as macos_profile, strict
 from plugins.blackbox.shields.files.sandbox.platform.macos.launch import smart_ports
@@ -109,6 +109,12 @@ def test_the_saved_keychain_setting_decides_in_the_strict_sandbox(tmp_path, mode
     allowances = permissions.allowances(saved)
     assert strict.PERMISSION in allowances.refused
     assert _launch(tmp_path, allowances, sys.executable, "-c", LOOK_UP, "com.apple.SecurityServer").stdout.strip() == answered
+
+
+def test_the_keychain_setting_itself_says_what_closing_it_does_to_codex():
+    """BB-361: closed on ask or on block, strict or not, Codex reached no model, and only the strict setting said so."""
+    told = catalogue.BY_ID["keychain"].when_blocked
+    assert "Codex can not reach its model" in told and "ask or block" in told
 
 
 #: Inside the sandbox: open a user client of IOSurfaceRoot (any user may; harmless), print the IOKit return.
