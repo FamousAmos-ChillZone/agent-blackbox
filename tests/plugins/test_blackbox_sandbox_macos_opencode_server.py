@@ -24,6 +24,7 @@ import pytest
 from plugins.blackbox.shields.files.sandbox.permissions import Allowances
 from plugins.blackbox.shields.files.sandbox.places import build
 from plugins.blackbox.shields.files.sandbox.platform.macos import launchers, profile as macos_profile
+from plugins.blackbox.shields.files.sandbox.platform.macos.launch import private_server
 from tests.waiting import wait_until
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profile.SANDBOX_EXEC, os.X_OK),
@@ -148,7 +149,7 @@ def test_the_screen_and_the_two_other_clients_are_pointed_at_it(start, args, giv
 @pytest.mark.parametrize("args", [("models",), ("run", "--server", "http://127.0.0.1:9", "x"), ("--server=http://127.0.0.1:9",), ("run", "--standalone", "x")])
 def test_other_commands_and_a_server_the_person_chose_start_as_they_were(start, args):
     out, said = _done(start(*args))
-    assert out.startswith("args: " + " ".join(args) + "\n") and "server" not in said
+    assert out.startswith("args: " + " ".join(args) + "\n") and private_server.NOT_STARTED not in said
 
 
 @REAL
