@@ -19,6 +19,7 @@ import time
 
 import pytest
 
+from plugins.blackbox.kernel import system_helper
 from plugins.blackbox.shields.network import mode as network_mode
 from plugins.blackbox.shields.shield_api import ShieldApiError
 from plugins.blackbox.shields.network import api
@@ -354,6 +355,38 @@ def test_the_status_says_remote_access_is_locked_only_while_the_helper_reports_i
     assert enforcer_status.summary(now=now)["remote_lock_active"] is True
     stale = now + records.STALE_AFTER_SECONDS + 1
     assert enforcer_status.summary(now=stale)["remote_lock_active"] is False, "a helper that stopped reporting is not a lock"
+
+
+def _lock_read(monkeypatch, *, reported_ago=0.0, installed=True, active=False, error=None):
+    """The remote read with the lock saved, after a helper report made *reported_ago* seconds ago (None: never)."""
+    monkeypatch.setattr(system_helper, "installed", lambda: installed)
+    remote_lock.update({"lock": True})
+    if reported_ago is not None:
+        part = {**_remote(sessions=()), "lock_active": active}
+        results = {"remote_lock": {"applied": active, "error": error}}
+        enforcement.record_report(_report(part, protections=results), now=time.time() - reported_ago)
+    view = api.remote(None, {})
+    return view["lock"], view["lock_active"], view["lock_error"]
+
+
+def test_the_remote_read_says_the_lock_is_in_force_only_from_a_fresh_report(monkeypatch):
+    """BB-375 (LES-166): saved is not in force; a helper that went quiet leaves its last answer behind, never "locked"."""
+    assert _lock_read(monkeypatch, active=True) == (True, True, "")
+    saved, active, why = _lock_read(monkeypatch, active=True, reported_ago=records.STALE_AFTER_SECONDS + 5)
+    assert (saved, active) == (True, False) and "not reporting" in why
+
+
+def test_the_remote_read_says_why_a_saved_lock_is_not_in_force(monkeypatch):
+    assert _lock_read(monkeypatch) == (True, False, ""), "the helper has not taken it yet: no failure to name"
+    assert _lock_read(monkeypatch, error="nft is missing") == (True, False, "nft is missing")
+    assert "not installed" in _lock_read(monkeypatch, installed=False)[2]
+    remote_lock.update({"lock": False})
+    assert api.remote(None, {})["lock_error"] == "", "no lock is wanted: nothing failed"
+
+
+def test_a_helper_that_never_reported_has_not_locked_anything(monkeypatch):
+    saved, active, why = _lock_read(monkeypatch, reported_ago=None)
+    assert (saved, active) == (True, False) and "not reporting" in why
 
 
 def test_a_macos_system_program_is_never_taken_for_a_remote_control_app():

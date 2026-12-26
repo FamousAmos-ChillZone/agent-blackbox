@@ -180,8 +180,25 @@ def test_a_refused_change_stays_on_the_page_after_the_next_read(tmp_path, monkey
     assert "organisation's server" in _text(drawn, "remote-note")
 
 
+@pytest.mark.parametrize(("remote", "says", "locked"), [
+    ({"lock": True, "lock_active": True}, "Remote access is locked:", True),
+    ({"lock": True, "lock_active": False}, "Locking remote access", False),
+    ({"lock": True, "lock_active": False, "lock_error": "nft is missing"}, "Could not lock remote access: nft is missing", False),
+    ({"lock": True, "lock_active": False, "watching": False, "lock_error": "the helper is not reporting"}, "Could not lock", False),
+    ({"lock": False, "lock_active": True}, "Unlocking remote access", False),
+    ({"lock": False, "lock_active": False}, "Remote access is not locked.", False),
+], ids=["in-force", "locking", "failed", "helper-quiet", "unlocking", "off"])
+def test_the_page_says_locked_only_while_the_lock_is_saved_and_in_force(tmp_path, monkeypatch, remote, says, locked):
+    """BB-375 (LES-166): the page read the saved switch and said "locked" while another machine could still connect."""
+    drawn = _text(_remote_page(tmp_path, monkeypatch, remote), "remote-status")
+    assert says in drawn, drawn
+    assert ("Remote access is locked" in drawn) == locked, drawn
+    if remote["lock"] and not locked:
+        assert "can still connect" in drawn, drawn
+
+
 def test_the_locked_page_says_open_sessions_stay(tmp_path, monkeypatch):
-    drawn = _text(_remote_page(tmp_path, monkeypatch, {"lock": True}), "remote-status")
+    drawn = _text(_remote_page(tmp_path, monkeypatch, {"lock": True, "lock_active": True}), "remote-status")
     assert "only this machine can reach" not in drawn
     assert "new connections" in drawn and "already open" in drawn
 
