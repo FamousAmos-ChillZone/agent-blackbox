@@ -3,16 +3,17 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import logging
 import os
 import threading
 import time
-from typing import Any
+from typing import Any, Iterator
 from .. import attach, audit
 from . import platform
 from ..kernel import code_identity, constants, process_guard
-from ..kernel.bounded_files import atomic_write, read_json_object
+from ..kernel.bounded_files import atomic_write, file_lock, read_json_object
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +25,10 @@ DASHBOARD_RECORD_FILE = "dashboard.json"
 
 #: How often the record's watcher looks whether the server holds its port yet.
 SERVING_LOOK_SECONDS = 0.05
+#: The lock one dashboard holds while it looks for another one and writes the record (:func:`_take_the_record`), and how
+#: long that waits. WHY a bound: agents may read this folder, and a read-only handle is enough to hold the lock forever;
+#: past it the dashboard goes on without the lock. Longer than :func:`_stop` can take, which runs under it.
+RECORD_LOCK_FILE, RECORD_LOCK_SECONDS = "dashboard.lock", 10.0
 
 
 def started_ticks(pid: str = "self") -> int | None:
@@ -70,14 +75,52 @@ def record_when_serving(server: Any) -> None:
         pause = threading.Event()
         while not server.started and not server.should_exit:
             pause.wait(SERVING_LOOK_SECONDS)
-        if server.started and (other := _running_elsewhere(int(server.config.port))):   # two started at once (BB-222)
-            print(_already_runs(*other, int(server.config.port)))
-            server.should_exit = True
-        elif server.started:
-            record_dashboard(int(server.config.port), [sock for each in getattr(server, "servers", []) for sock in each.sockets])
-            from . import v1_routes
-            v1_routes.publish(server.config.app, int(server.config.port))   # the key and engine.json, after bind (G2)
+        if server.started:
+            _take_the_record(server)
     threading.Thread(target=watch, name="blackbox-dashboard-record", daemon=True).start()   # health: allow HX012 -- writes one file under Blackbox's home, no profile scope
+
+
+def _take_the_record(server: Any) -> None:
+    """Make *server*, which holds its port, the one dashboard agents and programs find (BB-222): with another one recorded
+    on another port, the main dashboard (:func:`_is_main`) stops that one and any other ends itself.
+
+    WHY the main one wins: an install, an upgrade and the system's service start it; when it gave way, an upgrade beside a
+    dashboard on another port found nothing on its own port and was rolled back. WHY only here, after the bind: a main one
+    that can not have its port (another program holds it) must not end the dashboard the person started on another one."""
+    port = int(server.config.port)
+    with _one_recorder():
+        other = _running_elsewhere(port)
+        if other and not _is_main(port):
+            print(_already_runs(*other, port))
+            server.should_exit = True
+            return
+        if other:
+            print(f"Blackbox's dashboard on http://127.0.0.1:{other[1]} (pid {other[0]}) is stopped: only one runs at a time, "
+                  f"and this is the main one.")
+            _stop({other[0]})
+        record_dashboard(port, [sock for each in getattr(server, "servers", []) for sock in each.sockets])
+        from . import v1_routes
+        v1_routes.publish(server.config.app, port)   # the key and engine.json, after bind (G2)
+
+
+@contextlib.contextmanager
+def _one_recorder() -> Iterator[None]:
+    """One dashboard at a time looks for another one and writes the record: two that both looked first both wrote. Without
+    the lock (held past :data:`RECORD_LOCK_SECONDS`, or its file unusable) the caller goes on, and the log says so."""
+    with contextlib.ExitStack() as stack:
+        try:
+            held = stack.enter_context(file_lock(constants.blackbox_home() / "agent-hooks" / RECORD_LOCK_FILE, timeout_s=RECORD_LOCK_SECONDS))
+        except OSError:
+            held = False
+        if not held:
+            logger.warning("blackbox: the dashboard records itself without its lock, which another program holds or which can not be used")
+        yield
+
+
+def _is_main(port: int) -> bool:
+    """Whether *port* is the configured one: the dashboard an install and the system's service start."""
+    from .. import engine
+    return port == int(engine.Wiring.settings_now().dashboard_port)
 
 
 def serving(server: Any) -> None:
@@ -99,7 +142,7 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     if said == platform.HANDED:
         print(f"Blackbox's dashboard service started it on http://127.0.0.1:{port}")
         return 0
-    if other := _running_elsewhere(port):
+    if port != cfg.dashboard_port and (other := _running_elsewhere(port)):   # the main one takes over instead (_take_the_record)
         print(_already_runs(*other, port))
         return 1
     try:
