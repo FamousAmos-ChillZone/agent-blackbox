@@ -1310,6 +1310,7 @@ Click a module to open its file list.
 | `files/sandbox/platform/macos/launch/grants.py` | The launcher's check of the terminal's privacy grants (the package doc of ``sandbox/terminal_grants.py``) |
 | `files/sandbox/platform/macos/launch/keychains.py` | The launcher refreshes which keychains the person has, at each start |
 | `files/sandbox/platform/macos/launch/own_sandbox.py` | Codex started without its own sandbox on macOS, once the person said yes |
+| `files/sandbox/platform/macos/launch/private_server.py` | OpenCode started with a server of its own inside the sandbox |
 | `files/sandbox/platform/macos/launch/smart_ports.py` | Smart local ports: an agent reaches the |
 | `files/sandbox/platform/macos/launch/strict_home.py` | Strict home's started-in folder: the launcher |
 | `files/sandbox/platform/macos/launch/unlimited.py` | Which running agents the launcher started without their internet limit (``launchers.EGRESS_OFF``), asked of macOS |

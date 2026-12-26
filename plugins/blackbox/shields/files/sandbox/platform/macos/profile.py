@@ -197,9 +197,9 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
     """The Seatbelt profile for *places* with the permissions *allowances* lets through: allow-default, or
     the strict base (:mod:`.strict`). The permission lines come first, then the never-list (:data:`NEVER_MARK`);
     only the ports local-ports keeps reachable follow it (:data:`PORTS_MARK`), never one it closes."""
-    from .launch import disclaim_lines, smart_lines   # lazy: the launch add-ons read PORTS_MARK from here
+    from .launch import disclaim_lines, server_lines, smart_lines   # lazy: the launch add-ons read PORTS_MARK from here
     lines = ["(version 1)", f"; Blackbox agent sandbox — generated, do not edit. {digest_line}".rstrip(), *strict_lines(allowances)]
-    lines += smart_lines(allowances) + disclaim_lines(allowances) + own_sandbox_lines(allowances, ";") + home_lines(allowances)   # launch/ reads the comments
+    lines += smart_lines(allowances) + disclaim_lines(allowances) + own_sandbox_lines(allowances, ";") + server_lines(allowances) + home_lines(allowances)   # launch/ reads the comments
     lines += permission_lines(allowances)
     lines.append(NEVER_MARK)
     ends = store.store_endpoints()
