@@ -196,6 +196,7 @@ impl Helper {
             // any more: their own DNS back, read as off, with the reason. Each later cycle asks again.
             let error = self.set_dns(false).map(|error| format!("{why} (the system's own DNS could not be put back: {error})"));
             self.note(Part::Dns, Some(error.unwrap_or(why)));
+            self.wake.now();   // the page reads on until the next report: the person hears it now
             return;
         }
         self.keep_dns_in_effect();
