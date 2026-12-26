@@ -2034,6 +2034,7 @@ Click a module to open its file list.
 | `protect/spool/__init__.py` | The hook spool: events a coding agent's hook could not hand to the dashboard, recorded once the |
 | `protect/tool_shapes.py` | Tool calls that need more than a rename to become the guard's — the runner's sibling |
 | `protect/unverified/__init__.py` | Hook events no hook runner was proven to send: answered, never recorded, only counted |
+| `protect/unverified/unplaced.py` | A copy of an agent Blackbox can not place: the hook runner that sent the event is Blackbox's and an agent process ran it |
 | `root_watch.py` | An AI agent's programs running as root — the FACT, seen in the process list (read-only) |
 | `state_secrets.py` | An agent saving the person's secrets in its OWN state files: flagged, never refused |
 | `tracking.py` | Tracking: every hook event becomes part of an instance, and the live view knows which agent |
