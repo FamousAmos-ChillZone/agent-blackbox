@@ -55,7 +55,7 @@ def register(app: Any, swr_store: Callable[..., Any]) -> None:
         malformed body can't corrupt config.
         """
         try:
-            with audit.protection_log.noting_new_agents():
+            with audit.protection_log.mode_switch("dashboard"), audit.protection_log.noting_new_agents():
                 result = community.consent.save_settings(payload, validators=shields.settings_validators())   # turning sharing on = opting in
             if result.get("ok"):
                 shields_routes.refresh_after_save(swr_store)
