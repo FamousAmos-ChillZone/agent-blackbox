@@ -984,11 +984,11 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,145 Python files, 172,006 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,146 Python files, 172,115 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 217 | 31,023 | `████████████████████` |
+| `shields/` | 218 | 31,132 | `████████████████████` |
 | `kernel/` | 155 | 20,848 | `█████████████` |
 | `detection/` | 90 | 15,649 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
@@ -997,7 +997,7 @@ plugins/blackbox/
 | `engine/` | 66 | 9,830 | `██████` |
 | `ruleset/` | 49 | 9,239 | `██████` |
 | `dashboard/` | 70 | 8,670 | `██████` |
-| `sdk/` | 70 | 8,560 | `██████` |
+| `sdk/` | 70 | 8,560 | `█████` |
 | `sync/` | 43 | 7,541 | `█████` |
 | `setup/` | 23 | 3,229 | `██` |
 | `attach/` | 17 | 3,133 | `██` |
@@ -1204,7 +1204,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 217 files · 31,023 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 218 files · 31,132 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1306,6 +1306,7 @@ Click a module to open its file list.
 | `files/sandbox/platform/macos/launch/grants.py` | The launcher's check of the terminal's privacy grants (the package doc of ``sandbox/terminal_grants.py``) |
 | `files/sandbox/platform/macos/launch/keychains.py` | The launcher refreshes which keychains the person has, at each start |
 | `files/sandbox/platform/macos/launch/own_sandbox.py` | Codex started without its own sandbox on macOS, once the person said yes |
+| `files/sandbox/platform/macos/launch/private_server.py` | OpenCode started with a server of its own inside the sandbox |
 | `files/sandbox/platform/macos/launch/smart_ports.py` | Smart local ports: an agent reaches the |
 | `files/sandbox/platform/macos/launch/strict_home.py` | Strict home's started-in folder: the launcher |
 | `files/sandbox/platform/macos/launch/unlimited.py` | Which running agents the launcher started without their internet limit (``launchers.EGRESS_OFF``), asked of macOS |
