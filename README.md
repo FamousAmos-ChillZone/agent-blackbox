@@ -2035,6 +2035,8 @@ Click a module to open its file list.
 | `prompt_text.py` | Prompt text in the agent history — OFF unless the person turned it on |
 | `protect/__init__.py` | Coding-agent protection — PROTECT (act): hooks installed into each agent's own config |
 | `protect/answers.py` | What the hook runner prints for each agent, in that agent's own documented hook format |
+| `protect/asked/__init__.py` | The local judgement for a runtime that asks Blackbox for a verdict instead of running its hook runner (OpenClaw) |
+| `protect/asked/verdict_here.py` | The verdict of a runtime that asks (OpenClaw's plugin), made here when Blackbox's service does not answer it |
 | `protect/config_edit.py` | Blackbox's entries in an agent's JSON hook config — added and removed without touching the user's |
 | `protect/event_fields/__init__.py` | One hook event as checked, bounded fields — what:mod:`..events` judges and records |
 | `protect/event_fields/own_prompt.py` | The person's words in a prompt an agent's hook reports: the agent's OWN text set aside |

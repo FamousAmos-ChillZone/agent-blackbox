@@ -364,6 +364,8 @@ confirmed with your system password instead.
   threat graph lists could be installed in Block mode. It now waits, and asks again if the check is stuck. If the check
   still has no answer, the action is refused in Block mode; in Audit it goes on and a finding says Blackbox did not
   check it.
+- **OpenClaw gets Blackbox's full check while the dashboard is not running.** The Blackbox on your computer now
+  judges each action itself then, as it already did for the coding agents. An action it can not check in time is refused.
 - **OpenClaw follows a settings change within seconds.** OpenClaw keeps its own copy of the mode, the block level and the
   protected paths. After a switch from Audit to Block that copy could say Audit for up to a minute.
 - **OpenClaw is no longer called protected when it loads no Blackbox.** An install from the Hermes
