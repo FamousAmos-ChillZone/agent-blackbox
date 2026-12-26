@@ -39,19 +39,21 @@ pub const REMOTE_PORTS: &str = "{ 22 5900 3283 445 3031 }";
 /// The anchor's rules for *filter*: the tables always, the rules of each protection that is on.
 pub fn rules(filter: &Filter) -> String {
     let mut text = format!("table <{THREATS}> persist\ntable <{CUT}> persist\ntable <{SSH_ALLOW}> persist\ntable <{REMOTE_BLOCK}> persist\n");
-    if filter.remote_block.is_some() {
-        text.push_str(&format!("block drop in quick from <{REMOTE_BLOCK}>\n"));
-    }
-    if filter.remote_lock {
-        text.push_str(&format!(
-            "pass in quick on lo0 proto tcp to any port {REMOTE_PORTS}\nblock return in quick proto tcp to any port {REMOTE_PORTS}\n"
-        ));
-    }
+    // First: a turned packet comes in on loopback, where the lock and SSH lockdown below pass their ports.
     if filter.threats.is_some() {
         text.push_str(&refused_at_once(THREATS));
     }
     if filter.cut.is_some() {
         text.push_str(&refused_at_once(CUT));
+    }
+    if filter.remote_block.is_some() {
+        // Off loopback: another machine never comes in there, but the refusal of an address also listed above does.
+        text.push_str(&format!("block drop in quick on ! lo0 from <{REMOTE_BLOCK}>\n"));
+    }
+    if filter.remote_lock {
+        text.push_str(&format!(
+            "pass in quick on lo0 proto tcp to any port {REMOTE_PORTS}\nblock return in quick proto tcp to any port {REMOTE_PORTS}\n"
+        ));
     }
     if filter.ssh_allow.is_some() {
         text.push_str(&format!(
@@ -70,6 +72,9 @@ pub fn rules(filter: &Filter) -> String {
 /// refusal be missing, the packet still only reaches loopback: it fails closed. `no state`: a rule that keeps state
 /// matches a connection's first packet only, so one already open would not be turned. The drop is off loopback
 /// only, where the refusal comes back with the listed address as its source.
+///
+/// Known limit (BB-359, accepted): over IPv6 the connect fails after 1 s. The reset answers the first SYN within 0.1 ms,
+/// but macOS ignores one that answers its ECN-setup SYN there, and takes the second. Only the system-wide ECN setting ends it.
 fn refused_at_once(table: &str) -> String {
     format!(
         "pass out quick on ! lo0 route-to (lo0 127.0.0.1) inet proto tcp from any to <{table}> no state\n\
