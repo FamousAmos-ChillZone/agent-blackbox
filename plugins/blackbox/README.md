@@ -489,12 +489,11 @@ user (being decided). A refusal is shown to the agent ("Blackbox's sandbox refus
 and counted on its session. A running agent keeps the protection it started with: restart it after
 you change the protected list or a permission.
 
-**Protect the folder, not only the file, when programs save to it while agents run.** A protected single file can
-be read for a few milliseconds each time a program saves it by replacing it: the program writes the new text to a
-temporary file beside yours, which is not on your list, and then puts it in your file's place. If that matters,
-protect the folder instead: everything in it is closed, the temporary file too. This holds on macOS and Linux.
+A protected single file can be read for a moment while a program saves it by replacing it: on a Mac under the
+save's temporary name, on Linux under either name. This includes the single files Blackbox protects by default.
+Where you can, protect the folder instead: it has no such gap.
 
-On Linux there is one more moment to know about. When you or another program saves a closed file while an
+On Linux there is one moment to know about. When you or another program saves a closed file while an
 agent runs, most programs replace the file, and Blackbox has to close the new one. It does so at once,
 usually within a millisecond (a few on a busy machine), but in that moment an agent could open the file,
 change it or put another in its place, and what it opened or wrote stays. Blackbox records every such
