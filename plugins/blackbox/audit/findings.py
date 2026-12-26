@@ -221,8 +221,9 @@ def blocked_counts_by_identifier(limit: int = _FIRED_SCAN_LIMIT) -> dict[str, in
     return counts
 
 
-def count_findings() -> int:
-    return len(_all_findings())
+def count_findings(severity: str = "") -> int:
+    """How many findings the logs hold, or only those of *severity* (``"critical"``): exact, from the one cached list."""
+    return sum(1 for row in _all_findings() if not severity or str(row.get("severity") or "").lower() == severity)
 
 
 def readable_findings_count() -> Optional[int]:
