@@ -343,6 +343,12 @@ INSTALLS = [
     "npm install left-pad\nnpm i evil@1.0",
     "cd app &&\n  npm i evil@1.0",
     "gem install rails -v 7.0.0",
+    # the version an option or a colon gives (BB-325); a range given that way is no version
+    "gem install -v7.0.0 rails && gem install rack:3.0.0 'puma:>=6'",
+    "gem install rails --version='= 7.0.0'; gem install rails --vers '~> 7.0'",
+    "cargo install ripgrep --version 14.1.0 --locked",
+    "cargo install ripgrep --vers=14.1.0 && cargo add serde@=1.0.200",
+    "npm install left-pad -v && pip install six --version",
     "cargo add serde -F derive",
     "brew install wget && pip3.12 install rich===13.0",
     "pnpm dlx create-vite my-app",

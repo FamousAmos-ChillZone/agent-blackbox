@@ -54,6 +54,29 @@ def dependency_answer(ruleset: Any, candidates: list[Any]) -> tuple[dict[str, di
     return mark_answered_by(answer), ("" if getattr(answer, "known", True) else str(getattr(answer, "reason", "") or "no answer"))
 
 
+#: How many listed versions of one package a finding names.
+VERSIONS_SHOWN = 5
+
+
+def _version_unknown(tool_name: str, installs: list[dict[str, str]], rules: dict[str, dict[str, Any]]) -> list[Finding]:
+    """The one MEDIUM finding for the *installs* whose version can not be told and could be a listed one (BB-315), or
+    none. It only flags, in every mode: well-known packages have a bad version in their past, and no check sees which
+    version a package manager fetches. An exact version is judged by its own rule."""
+    shown = []
+    for dep in installs:
+        listed = threat_ids.package_rules.possible(rules, dep["ecosystem"].lower(), dep["name"], dep.get("version") or "")
+        if listed:
+            more = f" and {len(listed) - VERSIONS_SHOWN} more" if len(listed) > VERSIONS_SHOWN else ""
+            asked = f"@{dep['version']}" if dep.get("version") else ""
+            shown.append(f"{dep['ecosystem']}:{dep['name']}{asked} (listed: {', '.join(listed[:VERSIONS_SHOWN])}{more})")
+    evidence, unknown = ", ".join(shown), threat_ids.package_rules.VERSION_UNKNOWN
+    return [Finding(identifier=f"blackbox:{unknown}", category="dependency", severity="medium",
+                    title="This package has known-bad versions, and Blackbox can not tell which version would be installed",
+                    tool_name=tool_name or "", matched=unknown, source=unknown, confirmed=False,
+                    evidence=evidence if len(evidence) <= 300 else evidence[:297] + "…", fields={"packages": len(shown)},
+                    advice="Name an exact version that is not listed.")] if shown else []
+
+
 def _unchecked(tool_name: str, installs: list[dict[str, str]], reason: str, command: str = "") -> Finding:
     """The MEDIUM finding for installs the verified graph could not answer for (FIX-0619): flagged in
     every mode, never shared; in Block mode the guard holds the call for the person's OK. ``fields
@@ -85,7 +108,7 @@ def dependency_rules(ruleset: Any, candidates: list[Any]) -> dict[str, dict[str,
     compiled = getattr(ruleset, "dependency", {}) or {}
     keys = [threat_ids.dependency_key(ecosystem, name, version) for ecosystem, name, version in candidates]
     ranges = threat_ids.version_ranges(candidates)   # a range admits every listed version it could install
-    keys += [key for key in (compiled if ranges else ()) if threat_ids.in_version_range(key, ranges)]
+    keys += threat_ids.keys_in_ranges(compiled, ranges)
     return {key: compiled[key] for key in keys if key in compiled}
 
 
@@ -152,9 +175,9 @@ def _dependency_finding(tool_name: str, dep: dict[str, str], key: str, rule: dic
 def detect_dependency(tool_name: str, args: Any, ruleset: Any) -> list[Finding]:
     """Parse install commands, then look each package up in the ruleset.
 
-    Only pinned installs (``name@version`` / ``name==version``) can match a
-    ``dep:{eco}:{name}@{version}`` rule; unpinned installs have no version to
-    key on and are skipped here (they surface as advisories elsewhere).
+    A pinned install (``name@version`` / ``name==version``) is matched by that version's rule and the whole
+    package's. One whose version can not be told is matched by the whole package's, and flagged when any
+    version of it is listed (:func:`_version_unknown`).
     """
     command = shell_shapes.command_from_args(tool_name, args, any_tool=True)
     if not command:
@@ -162,14 +185,14 @@ def detect_dependency(tool_name: str, args: Any, ruleset: Any) -> list[Finding]:
     installs = action_parsing.parse_dependency_installs(command)
     named = [(dep["ecosystem"].lower(), dep["name"], dep.get("version") or "") for dep in installs]
     # One round trip asks for every candidate of every install at once.
-    rules, could_not_tell = dependency_answer(ruleset, [c for one in named for c in threat_ids.package_rules.candidates(*one)])
+    rules, could_not_tell = dependency_answer(ruleset, [c for one in named for c in threat_ids.package_rules.asked(*one)])
     out: list[Finding] = []
-    for keys in threat_ids.package_rules.judged(rules, named):
+    for keys in threat_ids.package_rules.judged(rules, named, in_command=True):
         first, *others = [_dependency_finding(tool_name, installs[index], key, rules[key]) for key, index in keys.items()]
         first.others = others
         out.append(first)
     # Every install, a listed one too: whether its rule blocks is the guard's to say, and only that lifts the hold.
-    return out + ([_unchecked(tool_name, installs, could_not_tell, command)] if could_not_tell and installs else [])
+    return out + _version_unknown(tool_name, installs, rules) + ([_unchecked(tool_name, installs, could_not_tell, command)] if could_not_tell and installs else [])
 
 
 def detect_fileaccess(tool_name: str, args: Any, ruleset: Any) -> list[Finding]:

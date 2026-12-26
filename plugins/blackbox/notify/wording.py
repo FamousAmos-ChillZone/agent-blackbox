@@ -93,6 +93,9 @@ def _reason(row: Mapping[str, Any], what: str, why: str) -> tuple[str, str]:
     kind, fields = _kind(row), row.get("fields") or {}
     if kind == constants.UNCHECKED_PACKAGE:
         return "tried to install a package Blackbox could not check against the threat graph", "Blackbox could not check it"
+    if kind == threat_ids.package_rules.VERSION_UNKNOWN:
+        return ("tried to install a package with known-bad versions without naming a version",
+                "Blackbox can not tell which version would be installed")
     if kind == OUTSIDE_SANDBOX:
         return ("acted without being proven to run inside Blackbox's sandbox",
                 "an agent here runs inside the sandbox, and this one could not be shown to")
