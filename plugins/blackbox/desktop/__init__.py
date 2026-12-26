@@ -239,7 +239,8 @@ def set_mode(mode: str) -> dict[str, Any]:
     if wanted not in MODES:
         return {"ok": False, "mode": load_blackbox_config().mode, "errors": [f"mode must be one of {', '.join(MODES)}"]}
     if wanted == STRONGEST_MODE:
-        result = settings.write_settings({"mode": wanted})
+        with audit.protection_log.mode_switch("hermes-desktop"):
+            result = settings.write_settings({"mode": wanted})
         return {"ok": bool(result.get("ok")), "mode": load_blackbox_config().mode, "errors": list(result.get("errors") or [])}
     answer = dashboard_link().forward("POST", "api/settings", "", {"mode": wanted})
     body = answer.body if isinstance(answer.body, dict) else {}

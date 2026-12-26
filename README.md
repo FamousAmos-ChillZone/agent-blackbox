@@ -1002,11 +1002,11 @@ plugins/blackbox/
 | `setup/` | 23 | 3,229 | `██` |
 | `attach/` | 17 | 3,110 | `██` |
 | `guard/` | 20 | 2,883 | `██` |
-| `audit/` | 15 | 2,540 | `██` |
+| `audit/` | 15 | 2,565 | `██` |
 | `approvals/` | 15 | 2,027 | `█` |
 | `notify/` | 12 | 1,890 | `█` |
 | `devtools/` | 4 | 933 | `█` |
-| `desktop/` | 4 | 922 | `█` |
+| `desktop/` | 4 | 923 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
 | `chat/` | 3 | 497 | `█` |
@@ -1561,7 +1561,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 15 files · 2,540 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 15 files · 2,565 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -2079,7 +2079,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>desktop/</code></b> · 4 files · 922 lines</summary>
+<summary><b><code>desktop/</code></b> · 4 files · 923 lines</summary>
 
 | File | What it does |
 |---|---|

@@ -18,7 +18,7 @@ from .snapshot_config import SnapshotSyncConfig, snapshot_fields
 from dataclasses import dataclass, field
 from typing import Any, Iterator, Mapping, Optional
 
-from . import constants, protected_defaults
+from . import action_context, constants, protected_defaults
 from .config_values import install_roots, node_home, saved_entry, schema
 from .config_values import (_as_bool, _as_int, _as_float, _env_or, _first_env,
                             _default_dkg_url, _is_default_dkg_home, _fallback_mode)
@@ -26,14 +26,14 @@ from .config_values.semantic import SemanticConfig, semantic_config
 from .host_secrets import read_host_secret, reviewer_key
 from .protected_defaults import default_protected_paths
 
-#: Re-exported: callers (and tests) read these here: the category list, the one install-root rule, the default protected paths.
+#: Re-exported: callers (and tests) read these here: the category list, the modes, the one install-root rule, the default protected paths.
 DETECTION_CATEGORIES = schema.DETECTION_CATEGORIES
+Mode = schema.Mode
 source_roots, DEFAULT_PROTECTED_PATHS = install_roots.source_roots, protected_defaults.DEFAULT_PROTECTED_PATHS
 
 logger = logging.getLogger(__name__)
 
 _DASHBOARD_PORT = constants.DEFAULT_DASHBOARD_PORT
-
 
 
 @dataclass(frozen=True)
@@ -284,7 +284,7 @@ def load_blackbox_config(*, entry: dict[str, Any] | None = None) -> BlackboxConf
     """Resolve the saved or proposed entry with the same environment precedence (in a hook call, its one read)."""
     entry = shield_entry() if entry is None else entry   # G4.2: a slow call's mid-call refreshes re-read the file
     _note_retired_community_settings(entry)
-    mode = schema.choice(schema.Mode, _env_or(entry, env="BLACKBOX_MODE", key="mode", default="")) or saved_entry.mode_when_unset(entry)
+    mode = action_context.decided_mode() or schema.choice(schema.Mode, _env_or(entry, env="BLACKBOX_MODE", key="mode", default="")) or saved_entry.mode_when_unset(entry)
     block_severity = schema.severity(_env_or(entry, env="BLACKBOX_BLOCK_SEVERITY", key="block_severity", default="")) or "critical"
     report_min_severity = schema.severity(_env_or(entry, env="BLACKBOX_REPORT_MIN_SEVERITY", key="report_min_severity",
                                                   default="")) or "high"

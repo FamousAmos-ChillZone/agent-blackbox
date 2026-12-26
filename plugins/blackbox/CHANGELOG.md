@@ -500,6 +500,14 @@ confirmed with your system password instead.
 - **Stopping and starting protection is written down.** `blackbox stop` and `blackbox start`, and the same from the
   dashboard or an app, now add an entry to the protection log and tell you with a notification: when, and that a
   person confirmed the stop. Before, nothing showed later that Blackbox had been off.
+- **Switching between Audit and Block is written down.** The protection log now gets an entry when the mode is
+  switched from the dashboard, Hermes Desktop or an app: the new mode, whether a person confirmed it, and where it
+  came from. A mode changed by editing the config file by hand or by the installer is not in it.
+- **An action checked while the dashboard was not running keeps the mode it was checked in.** Refused in Block and
+  written down after a switch to Audit, it was missing from the protection log. Allowed in Audit and written
+  down after a switch to Block, it was announced as one Blackbox could not stop in time.
+- **A refusal made by Blackbox's hook on its own no longer says you were asked.** With the dashboard not running
+  nobody can be asked, and the message now says that the package could not be checked.
 - **A notification says what really happened.** When the sandbox refused one access by a program an
   agent started, the notification said "Blackbox stopped Claude Code" although the agent went on. It now
   says that one access was refused, to what, and that the agent itself was not stopped. A prompt that

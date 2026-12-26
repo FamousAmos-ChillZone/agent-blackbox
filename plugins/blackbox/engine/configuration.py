@@ -134,7 +134,7 @@ def update_settings(change: models.SettingsChange, wiring: Optional[Wiring] = No
     def apply() -> models.Settings:
         from . import conversation
         was = conversation.serving()
-        with audit.protection_log.noting_new_agents():
+        with audit.protection_log.mode_switch("engine"), audit.protection_log.noting_new_agents():
             result = saved.write_settings(payload, validators=shields.settings_validators())
         if not result.get("ok"):
             raise NotApplied("; ".join(result.get("errors") or ["the settings could not be saved"]))
