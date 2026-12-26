@@ -4,8 +4,33 @@ domain), its public receipt, and the person's key folder (``~/Library/Applicatio
 from __future__ import annotations
 
 import os
+import subprocess
 from pathlib import Path
 from typing import Optional
+
+#: How long the read-only `launchctl print` query may take (it starts nothing).
+_PRINT_SECONDS = 5.0
+
+
+def running() -> Optional[bool]:
+    """Whether the helper's LaunchDaemon is loaded and its process up right now, read-only (``launchctl print``,
+    which starts nothing): True when it names a running state or a pid, False when it is clearly loaded but not
+    running, None when it can not be told (``launchctl`` missing, the query refused, or its answer not understood).
+    For ``blackbox status`` to say "installed, but not running" (BB-225). Only a confident reading answers False, so
+    an uncertain one leaves the line at "installed" rather than cry wolf."""
+    try:
+        done = subprocess.run(["launchctl", "print", f"system/{LABEL}"], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace", timeout=_PRINT_SECONDS, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None   # not loaded, or the read was refused (may need root): can not be told from here
+    text = done.stdout
+    if "state = running" in text or "\tpid = " in text or "\tpid =" in text:
+        return True
+    if "state = " in text:   # loaded, a state named, but not running
+        return False
+    return None
 
 HOME = Path("/Library/Application Support/Blackbox/netd")
 BINARY = HOME / "blackbox-netd"

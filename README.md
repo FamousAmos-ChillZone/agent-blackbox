@@ -984,12 +984,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,145 Python files, 172,006 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,145 Python files, 172,057 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 217 | 31,023 | `████████████████████` |
-| `kernel/` | 155 | 20,848 | `█████████████` |
+| `shields/` | 217 | 31,025 | `████████████████████` |
+| `kernel/` | 155 | 20,897 | `█████████████` |
 | `detection/` | 90 | 15,649 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 67 | 13,379 | `█████████` |
@@ -1204,7 +1204,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 217 files · 31,023 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 217 files · 31,025 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1818,7 +1818,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 155 files · 20,848 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 155 files · 20,897 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|

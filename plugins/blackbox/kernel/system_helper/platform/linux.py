@@ -5,9 +5,28 @@ root-only folder, its program, its systemd unit, its public receipt, and the per
 from __future__ import annotations
 
 import os
+import shutil
 import stat
+import subprocess
 from pathlib import Path
 from typing import Optional
+
+#: How long the read-only `systemctl is-active` query may take (it starts nothing).
+_IS_ACTIVE_SECONDS = 5.0
+
+
+def running() -> Optional[bool]:
+    """Whether the helper's systemd unit is active right now, read-only (``systemctl is-active``, which starts
+    nothing): True active, False inactive / failed / not loaded, None when it can not be told (no ``systemctl``
+    on this machine, or the query failed). For ``blackbox status`` to say "installed, but not running" (BB-225)."""
+    systemctl = shutil.which("systemctl")
+    if not systemctl:
+        return None
+    try:
+        done = subprocess.run([systemctl, "is-active", "--quiet", LABEL], timeout=_IS_ACTIVE_SECONDS, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.returncode == 0
 
 HOME = Path("/var/lib/blackbox/netd")
 BINARY = Path("/usr/local/libexec/blackbox/blackbox-netd")
