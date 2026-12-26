@@ -189,11 +189,18 @@ def read_recovery_backlog(dkg_home: str, context_graph_id: str) -> Optional[Reco
 WHOLE_GRAPH_SHARE = 0.95
 
 
+def graph_size(dkg_home: str, context_graph_id: str) -> Optional[int]:
+    """How many verified assets the graph has on chain, from the node's own log; None when it states no size (a node
+    that follows nothing logs no pass): could not tell."""
+    backlog = read_recovery_backlog(dkg_home, context_graph_id)
+    return backlog.head if backlog is not None else None
+
+
 def checked_against_graph(dkg_home: str, context_graph_id: str, result: dict[str, Any]) -> dict[str, Any]:
     """A completed snapshot job's *result* (or the sync record that kept its counts), with ``current`` False and why under ``short`` when it covers far fewer
     assets than the node's own log says the graph has on chain (BB-221: 810 of 2,815 read as the whole graph).
     Unchanged when the log states no size: the job's own counts then stand."""
-    backlog = read_recovery_backlog(dkg_home, context_graph_id)
-    if backlog is None or backlog.head is None or result["assets"] >= backlog.head * WHOLE_GRAPH_SHARE:
+    size = graph_size(dkg_home, context_graph_id)
+    if size is None or result["assets"] >= size * WHOLE_GRAPH_SHARE:
         return result
-    return {**result, "current": False, "short": f"the job covered {result['assets']} of the graph's {backlog.head} assets"}
+    return {**result, "current": False, "short": f"the job covered {result['assets']} of the graph's {size} assets"}

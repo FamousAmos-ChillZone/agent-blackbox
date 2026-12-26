@@ -13,7 +13,7 @@ import psutil
 
 from ..kernel import constants
 from ..kernel.bounded_files import atomic_write, read_json_object
-from .progress import checked_against_graph
+from .progress import checked_against_graph, graph_size
 
 _STALE_RUNNING_SECONDS = 3_600
 
@@ -168,8 +168,9 @@ def note_completion(record: dict[str, Any], *, dkg_home: Optional[str]) -> None:
     completions were recorded (review of BB-PENDING-702925: "done" is positive, LES-159).
 
     *dkg_home*: the node's folder, for a record READ BACK: an older build may have written "810 of 810" for a graph of
-    2,815, so its count is held against the graph's size in the node's log as a new job's is (BB-221). None: a record
-    being written now, whose route made that check."""
+    2,815, so its count is held against the graph's size in the node's log as a new job's is (BB-221). A log that states
+    no size proves nothing either way: the download stays unfinished until the node logs one, a minute or two after it
+    follows the graph (again). None: a record being written now, whose route made that check."""
     assets, committed, finished = record.get("assets"), record.get("committed"), finished_at(record)
     if record.get("status") != "done" or not isinstance(finished, (int, float)) or not record.get("context_graph_id"):
         return
@@ -183,7 +184,8 @@ def note_completion(record: dict[str, Any], *, dkg_home: Optional[str]) -> None:
     graph = str(record["context_graph_id"])
     if not ruleset.live.first_load.still_loading(graph):
         return   # nothing to end: a settled machine's beat never reads the node's log for this
-    if dkg_home is not None and assets is not None and checked_against_graph(dkg_home, graph, record).get("short"):
+    if dkg_home is not None and assets is not None and (
+            graph_size(dkg_home, graph) is None or checked_against_graph(dkg_home, graph, record).get("short")):
         return
     ruleset.live.first_load.mark_completed(graph, finished_at=float(finished),
                                            held=committed if isinstance(committed, int) else 0)
