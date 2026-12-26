@@ -501,6 +501,12 @@ your git, tmux, window-manager and REPL settings, systemd's, and your shell hist
 read the settings, but not add a file beside them). An agent you allow sandboxes of its own (off by default)
 can keep a newly saved file open to itself.
 
+**On Linux, protect the folder, not only the file, if programs save to it while agents run.** Such a program
+often writes the new text to a temporary file beside yours first, then puts it in the file's place. File Shield
+closes the names on your list, so an agent could read that temporary file until it takes your file's name, and
+an agent that keeps trying can also catch the moment above. When the folder is on File Shield's list, everything
+in it is closed, the temporary file too.
+
 If this computer refuses to close a place when an agent starts, the agent is **not started** when the place
 is one it must never reach: Blackbox's own files, an agent's hooks and settings, or something you protect.
 For any other place it starts, and Blackbox says so on screen and raises a HIGH alert. On an unusual
