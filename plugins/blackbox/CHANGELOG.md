@@ -234,6 +234,8 @@ confirmed with your system password instead.
 - **Network Shield says remote access is locked only while it is.** The page read the saved switch and said "locked" while
   the rules were not in force and another machine could still connect. It now says "Locking…" until the system protection
   helper reports the rules in force, and "Could not lock" with the reason when they can not be.
+- **macOS: blocking an address also stops what your Mac is still sending it.** An SSH session already open from that
+  address went on receiving output for about 20 seconds. The session now ends the next time your Mac sends it anything.
 - **Linux: Blackbox no longer says it ended a remote session when it did not.** Ending one is not built for Linux yet: the
   request was accepted and nothing happened. It is now refused with the reason, and the page offers "Block this address
   for 24 hours" instead. The page also says that only SSH sessions are listed on Linux.
