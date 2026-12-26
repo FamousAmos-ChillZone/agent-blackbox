@@ -335,6 +335,10 @@ pub fn kill_states(ip: &IpAddr) -> Result<u64, String> {
 }
 
 #[cfg(test)]
+#[path = "nft_lock_tests.rs"]
+mod lock_tests;
+
+#[cfg(test)]
 pub(super) mod tests {
     use super::*;
 
