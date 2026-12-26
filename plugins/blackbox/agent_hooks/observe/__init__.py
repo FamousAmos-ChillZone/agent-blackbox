@@ -31,7 +31,7 @@ from functools import lru_cache
 from pathlib import Path, PurePath
 from typing import Mapping, Optional
 
-from ...kernel.agent_hosts import HOSTS, Host, is_agents_program
+from ...kernel.agent_hosts import HOSTS, Host, installs, is_agents_program
 from .. import permission_risks
 from ..instances.model import Running
 from .. import profiles
@@ -56,7 +56,10 @@ _HEADLESS = {"claude-code": ("-p", "--print"), "gemini-cli": ("-p", "--prompt"),
 _MODEL_OPTIONS = {"claude-code": ("--model",), "gemini-cli": ("-m", "--model"), "codex": ("-m", "--model"),
                   "copilot-cli": ("--model",), "cursor": ("--model",), "opencode": ("-m", "--model"), "cline": ("-m", "--model"),
                   "devin": ("--model",)}
-_SERVER = {"codex": ("app-server", "mcp-server", "mcp"), "opencode": ("serve",), "claude-code": ("mcp",)}
+#: Claude Code's helpers that it starts from its own program and leaves idle (2.1.358): Chrome's side of its extension, its
+#: background sessions' daemon, terminal and the spare one kept ready. A session one of them takes runs its hooks.
+_CLAUDE_HELPERS = ("--chrome-native-host", "--daemon-worker", "--bg-pty-host", "--bg-spare")
+_SERVER = {"codex": ("app-server", "mcp-server", "mcp"), "opencode": ("serve",), "claude-code": ("mcp", *_CLAUDE_HELPERS)}
 #: The flag of a server an agent starts for its own sessions and leaves running after they end
 #: (``background``), and the words that name it. WHY (Linux round L8, BB-LINUX-PENDING-d53bcb):
 #: Codex 0.172's TUI starts ``~/.codex/packages/app-server-daemon/…/codex app-server --listen unix://
@@ -65,7 +68,7 @@ _SERVER = {"codex": ("app-server", "mcp-server", "mcp"), "opencode": ("serve",),
 #: Blackbox". Every turn the daemon serves runs Codex's hooks, so idle it is like an open editor: it
 #: is named unseen only for a reason its hooks would not run — trust missing, hooks switched off —
 #: which is read from Codex's own config, never from these words (a run that names them gains nothing).
-_DAEMON_WORDS = {"codex": ("--managed-daemon", "daemon")}
+_DAEMON_WORDS = {"codex": ("--managed-daemon", "daemon"), "claude-code": _CLAUDE_HELPERS}
 #: An agent's own setup commands, run as the FIRST word: they install, update or check the agent and
 #: never start a session, so no hook event ever comes from them (``maintenance``). WHY (FIX-0613, BB-001, clean
 #: VM 2026-11-26): Claude Code's installer runs ``claude install``, which was reported HIGH "running
@@ -189,15 +192,16 @@ def classify(command: str) -> Optional[Host]:
     """The agent a command line is, judged by its PROGRAM (:func:`_split`: argv[0], or the script
     or module a runtime runs): its file name — as run and as its real file — against each
     agent's ``programs``, and its real path against each agent's ``packages`` (an npm-installed
-    agent's ``…/node_modules/@openai/codex/bin/codex.js``). Never a substring of the line, so
+    agent's ``…/node_modules/@openai/codex/bin/codex.js``), or a version file of its native install (BB-368). Never a substring of the line, so
     ``vim claude.md`` is not Claude Code."""
     program, _args = _split(_words(command))
     if not program:
         return None
     real = _real_path(program)
     names = {PurePath(program).name, PurePath(real).name if real else ""} - {""}
+    versioned = installs.version_file_agent(real)
     for host in HOSTS:
-        if names & set(host.programs) or any(f"/node_modules/{package}/" in real for package in host.packages):
+        if names & set(host.programs) or host.id == versioned or any(f"/node_modules/{package}/" in real for package in host.packages):
             return host
     return None
 

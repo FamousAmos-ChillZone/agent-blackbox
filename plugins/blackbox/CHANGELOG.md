@@ -237,6 +237,8 @@ confirmed with your system password instead.
 - **Linux: Blackbox no longer says it ended a remote session when it did not.** Ending one is not built for Linux yet: the
   request was accepted and nothing happened. It is now refused with the reason, and the page offers "Block this address
   for 24 hours" instead. The page also says that only SSH sessions are listed on Linux.
+- **Claude Code started by its version file is seen.** Started from its `versions` folder instead of by the name `claude`, its
+  actions left no history and no notice, and Block mode did not refuse it outside the sandbox.
 - **macOS: a connection to an address the Threat Firewall blocks fails at once.** It was blocked, but the program waited
   until its own time limit ran out. The same goes for an address you cut, and for a connection already open to one.
 - **macOS: OpenCode 2 starts inside Blackbox's sandbox.** It runs its tools in a shared server outside the sandbox, which
