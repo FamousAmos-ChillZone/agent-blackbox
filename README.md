@@ -967,12 +967,12 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,121 Python files, 167,432 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,121 Python files, 167,468 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 211 | 30,352 | `████████████████████` |
-| `kernel/` | 150 | 20,163 | `█████████████` |
+| `kernel/` | 150 | 20,181 | `█████████████` |
 | `detection/` | 89 | 15,247 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 61 | 12,427 | `████████` |
@@ -981,18 +981,18 @@ plugins/blackbox/
 | `ruleset/` | 48 | 9,074 | `██████` |
 | `dashboard/` | 69 | 8,526 | `██████` |
 | `sdk/` | 70 | 8,498 | `██████` |
-| `sync/` | 42 | 7,279 | `█████` |
+| `sync/` | 42 | 7,282 | `█████` |
 | `setup/` | 22 | 3,055 | `██` |
 | `guard/` | 20 | 2,802 | `██` |
-| `attach/` | 15 | 2,656 | `██` |
+| `attach/` | 15 | 2,657 | `██` |
 | `audit/` | 15 | 2,403 | `██` |
-| `approvals/` | 15 | 2,001 | `█` |
+| `approvals/` | 15 | 2,000 | `█` |
 | `notify/` | 12 | 1,726 | `█` |
 | `desktop/` | 4 | 913 | `█` |
 | `devtools/` | 4 | 891 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
-| `chat/` | 3 | 477 | `█` |
+| `chat/` | 3 | 492 | `█` |
 | `watch/` | 3 | 422 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
 | `docs/` | 19 | 387 | `█` |
@@ -1485,7 +1485,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 42 files · 7,279 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 42 files · 7,282 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -1635,7 +1635,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>attach/</code></b> · 15 files · 2,656 lines · Finds every local agent and wires protection into it.</summary>
+<summary><b><code>attach/</code></b> · 15 files · 2,657 lines · Finds every local agent and wires protection into it.</summary>
 
 | File | What it does |
 |---|---|
@@ -1778,7 +1778,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>chat/</code></b> · 3 files · 477 lines · The Blackbox operator chat.</summary>
+<summary><b><code>chat/</code></b> · 3 files · 492 lines · The Blackbox operator chat.</summary>
 
 | File | What it does |
 |---|---|
@@ -1789,7 +1789,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 150 files · 20,163 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 150 files · 20,181 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -2016,7 +2016,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 15 files · 2,001 lines</summary>
+<summary><b><code>approvals/</code></b> · 15 files · 2,000 lines</summary>
 
 | File | What it does |
 |---|---|

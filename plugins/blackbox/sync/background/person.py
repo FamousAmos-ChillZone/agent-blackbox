@@ -61,6 +61,9 @@ def _through_engine(args: argparse.Namespace) -> Optional[int]:
         bb = bundled_sdk.connect()
     except sdk.errors.EngineTooOld:   # an engine older than this command: sync here, as with no engine
         return None
+    except sdk.errors.BlackboxError as stranger:   # another program on the engine's port (BB-201): the same, and said
+        print(f"Blackbox's engine: {bundled_sdk.why_unusable(stranger)}. Syncing here instead.")
+        return None
     if not bb.running or bb.scope != "owner":
         return None
     try:

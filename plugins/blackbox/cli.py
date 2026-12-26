@@ -214,8 +214,8 @@ def _print_engine() -> Any:
     sdk = bundled_sdk.client()
     try:
         bb = bundled_sdk.connect()
-    except sdk.errors.EngineTooOld as old:
-        print(f"  engine:            running, but older than this command ({old.message}); restart it after an upgrade")
+    except sdk.errors.BlackboxError as unusable:   # too old, or another program on its port (BB-201)
+        print(f"  engine:            {bundled_sdk.why_unusable(unusable)}")
         return None
     if not bb.running:
         state = ("starting — run `blackbox status` again in a moment" if bb.why_not_running == "starting"   # WHY not health():
@@ -379,8 +379,8 @@ def _print_coding_agents(only_unseen: bool = False, named_only: bool = False) ->
     hooks waited for the person's trust): just those, under a heading. Last, except for attach (an install's first
     attach would name an agent its next step protects), each agent found without Blackbox's hooks (``available``) is
     NAMED with the one command that protects it (``kernel.agent_hosts.not_protected``; LES-067: an install with no
-    terminal leaves them, so it says so; one the person switched off is their choice); *named_only*: just that.
-    Fail-open: neither command crashes on an agent's config."""
+    terminal leaves them, so it says so; one the person switched off is their choice); *named_only*: these two
+    lists only. Fail-open: neither command crashes on an agent's config."""
     from . import agent_hooks   # late: only status and attach read the agents
     try:
         rows = agent_hooks.rows()
@@ -388,7 +388,7 @@ def _print_coding_agents(only_unseen: bool = False, named_only: bool = False) ->
         logger.debug("blackbox status: coding agents skipped", exc_info=True)
         return
     unseen = [row for row in rows if row.state in _UNSEEN_STATES]
-    if only_unseen and unseen:
+    if (only_unseen or named_only) and unseen:   # hooked but not running is not protected (Codex before its trust)
         print("  NOT protected yet — Blackbox's hooks are in place but do not run until you act:")
         for row in unseen:
             print(f"      - !! {row.name}: {row.state} — {row.detail}")
