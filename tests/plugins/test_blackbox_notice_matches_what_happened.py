@@ -4,6 +4,8 @@
   work that went on. It now says that one access was refused and the agent itself was not stopped, and when macOS named no file, that.
 * BB-227: a prompt that NAMES a protected item read "Claude Code did something … Flagged, not stopped" beside the refusal of
   the read itself. It is now said as the prompt it was.
+* A place the Linux sandbox could not keep closed is a lost cover, not a refusal: its identifier starts the same way, and
+  "one access was refused" was said of a place an agent had open.
 * Blackbox's own hook, run inside the sandbox, no longer tries to write Python's cache beside itself: that was most of the
   live round's refusals (65 of 86 in its stored evidence).
 
@@ -12,6 +14,7 @@ Every row is written by the product's own writer and read back by its reader (LE
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -25,6 +28,7 @@ from plugins.blackbox.notify import wording
 from plugins.blackbox.shields import files
 from plugins.blackbox.shields.files import protect, refusals
 from plugins.blackbox.shields.files import mode as files_mode
+from plugins.blackbox.shields.files.sandbox.platform.linux import cover_events
 
 HOOKS = Path(protect.__file__).resolve().parents[2] / "agent_hooks" / "protect"
 
@@ -64,6 +68,34 @@ def test_refusals_the_helper_held_back_are_said_as_their_count_and_a_nameless_pr
     [row] = audit.read_findings(limit=1)
     body = wording.finding(row).body
     assert "refused a program in Blackbox's agent sandbox 312 accesses to the internet" in body and "one access" not in body, body
+
+
+def _lost_covers(home: Path, events: list[dict]) -> dict[str, str]:
+    """What each finding of the launcher's *events* is announced as, through the real writer and reader."""
+    folder = home / "sandbox" / cover_events.FOLDER
+    folder.mkdir(parents=True)
+    for number, event in enumerate(events):
+        (folder / f"{number}.json").write_text(json.dumps(event), encoding="utf-8")
+    assert cover_events.collect(home / "sandbox") == len(events)
+    said = {}
+    for row in audit.read_findings(limit=50):
+        notice = wording.finding(row)
+        said[row["identifier"]] = f"{notice.title}. {notice.body}"
+        assert row["title"] in notice.body, notice.body
+    return said
+
+
+def test_a_place_the_sandbox_could_not_keep_closed_is_never_said_as_a_refusal(tmp_path):
+    fixture = HOOKS.parents[1] / "helper/src/platform/linux/fixtures/cover_events.json"   # what the launcher writes
+    events = json.loads(fixture.read_text(encoding="utf-8"))
+    saved = {**events[0], "place": "/home/me/.ssh/id_x", "cover": "hidden"}
+    said = _lost_covers(tmp_path / "bb", [*events, {**saved, "content": "changed"}, {**saved, "content": "could-not-tell"}])
+    ids = {getattr(cover_events, name) for name in cover_events.__all__ if name.endswith("_ID")}
+    assert set(said) == ids == set(wording.LOST_COVER), "every lost cover has words of its own"
+    for text in said.values():
+        assert "refused" not in text and "Flagged" not in text and "dangerous command" not in text and "/home/me" not in text and "~/" not in text, text
+    assert "has a protected place open" in said[cover_events.OPENED_ID] and "runs with a place open" in said[cover_events.LEFT_OPEN_ID]
+    assert "was stopped" in said[cover_events.STOPPED_ID] and "was not started" in said[cover_events.NOT_STARTED_ID]
 
 
 def test_a_refusal_of_a_protected_item_is_still_said_as_a_stop(tmp_path):
