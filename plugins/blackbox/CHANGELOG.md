@@ -415,6 +415,14 @@ confirmed with your system password instead.
   shortened npm or gem command (`npm upd`, `gem ins`), `npm link name`, and an option with a value in front
   (`pip --proxy URL install name`) were not read as installs, so a listed package went through in Block mode with no
   record. The same holds for lockfile installs: `npm clean-install`, `npm ins`, `cargo +nightly build`.
+- **An install that names no version is flagged when some versions are listed.** When the threat graph lists only
+  certain versions of a package, `npm install name`, `name@latest` or `pip install 'name>=0.9'` went through
+  without a word. Blackbox now flags it, names the listed versions and advises naming an exact one. It does not
+  stop it, in Block mode either, also when one graph record lists several versions (that one was refused): many well-known packages have a bad version in their past, and Blackbox can not
+  see which version would be installed. An exact version that is listed is refused as before, now
+  also when an option or a colon gives it (`gem install name -v 1.2.3`, `gem install name:1.2.3`,
+  `cargo install name --version 1.2.3`, `cargo add name@=1.2.3`), and
+  in every spelling RubyGems reads as one version (`1.0` is `1.0.0`).
 - **"Not checked" stays "not checked".** When the threat graph can not answer, a rule that only flags no longer
   lets the install through in Block mode. An install from a lockfile (`npm ci`) now says that its packages were
   not checked, and the next one asks the graph again.

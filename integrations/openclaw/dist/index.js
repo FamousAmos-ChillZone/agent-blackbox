@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:618d3c520727909f62eac09aef5557eeb3e657ad316ca43f960ec045fac391fb */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:9f5847a5b8484b151ec613d4ec2495576fbb75b10b58e0d99915a46190c86a7b */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -1812,8 +1812,6 @@ var VALUE_OPTIONS2 = /* @__PURE__ */ new Set([
   "--include",
   "--install-strategy",
   "--source",
-  "--version",
-  "-v",
   "--install-dir",
   "--bindir",
   "--features",
@@ -1827,17 +1825,43 @@ var VALUE_OPTIONS2 = /* @__PURE__ */ new Set([
   "--path",
   "--system"
 ]);
-var ECOSYSTEM_ONLY = { "--system": "rubygems", "-v": "rubygems", "--version": "rubygems", "-p": "pypi", "-F": "cargo", "-C": "npm" };
+var ECOSYSTEM_ONLY = { "--system": "rubygems", "-p": "pypi", "-F": "cargo", "-C": "npm" };
 var REQUIREMENT = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)\s*(?:\[[^\]]*\])?\s*((?:===|==|~=|!=|>=|<=|<|>|@|;).*)?(?=\n?$)/;
 var EXACT_PIN = /^===?\s*([A-Za-z0-9._+!-]+)\s*(?:;.*)?(?=\n?$)/;
+var EXACT_VERSION = /^=?\s*v?(\d[A-Za-z0-9._+-]*)$/;
 var NOT_A_NAME = ["http://", "https://", "/", ".", "~", "git+", "file:", "@git"];
 var ARCHIVE_ENDINGS = [".whl", ".tar.gz", ".tgz", ".zip", ".gem"];
 var NPM_NAME = /^(?:@[A-Za-z0-9._-]+\/)?[A-Za-z0-9._-]+$/;
 var OTHER_NAME = /^[A-Za-z0-9._+/-]+$/;
+function exact(version2) {
+  return EXACT_VERSION.exec(version2.trim())?.[1] ?? "";
+}
+function versionOption(word, ecosystem) {
+  if (ecosystem !== "rubygems" && ecosystem !== "cargo") return null;
+  const equals = word.indexOf("=");
+  const option = equals < 0 ? word : word.slice(0, equals);
+  if (option.length >= "--vers".length && "--version".startsWith(option)) {
+    return { value: equals < 0 ? "" : word.slice(equals + 1), next: equals < 0 };
+  }
+  return ecosystem === "rubygems" && word.startsWith("-v") ? { value: word.slice(2), next: word === "-v" } : null;
+}
+function versionGiven(words2, start, ecosystem) {
+  let given = "";
+  for (let index = start; index < words2.length && !SEPARATORS.has(words2[index]) && words2[index] !== "--"; index += 1) {
+    const option = versionOption(words2[index], ecosystem);
+    if (option) given = exact(option.next ? words2[index + 1] ?? "" : option.value);
+  }
+  return given;
+}
 function packageOf(raw, ecosystem) {
   const token2 = raw.trim();
   if (!token2 || NOT_A_NAME.some((prefix) => token2.startsWith(prefix)) || ARCHIVE_ENDINGS.some((end) => token2.toLowerCase().endsWith(end))) {
     return null;
+  }
+  const colon = ecosystem === "rubygems" ? token2.indexOf(":") : -1;
+  if (colon >= 0) {
+    const name = token2.slice(0, colon);
+    return REQUIREMENT.test(name) ? { name, version: exact(token2.slice(colon + 1)) } : null;
   }
   if (ecosystem === "pypi" || ecosystem === "rubygems") {
     const found = REQUIREMENT.exec(token2);
@@ -1846,7 +1870,10 @@ function packageOf(raw, ecosystem) {
     return { name: found[1], version: pin ? pin[1] : "" };
   }
   const at = token2.lastIndexOf("@");
-  if (at > 0) return { name: token2.slice(0, at), version: token2.slice(at + 1) };
+  if (at > 0) {
+    const version2 = token2.slice(at + 1);
+    return { name: token2.slice(0, at), version: ecosystem === "cargo" ? exact(version2) || version2 : version2 };
+  }
   return (ecosystem === "npm" ? NPM_NAME : OTHER_NAME).test(token2) ? { name: token2, version: "" } : null;
 }
 function managerAt(words2, index) {
@@ -1883,15 +1910,18 @@ function parseDependencyInstalls(command) {
       continue;
     }
     index = start;
+    const given = versionGiven(words2, start, ecosystem);
     while (index < words2.length && !SEPARATORS.has(words2[index])) {
       const word = words2[index];
       index += 1;
       if (word.startsWith("-")) {
-        if (VALUE_OPTIONS2.has(word) && (ECOSYSTEM_ONLY[word] ?? ecosystem) === ecosystem) index += 1;
+        const version2 = versionOption(word, ecosystem);
+        if (version2 ? version2.next : VALUE_OPTIONS2.has(word) && (ECOSYSTEM_ONLY[word] ?? ecosystem) === ecosystem) index += 1;
         continue;
       }
       const parsed2 = packageOf(word, ecosystem);
       if (!parsed2) continue;
+      parsed2.version ||= given;
       const key = `${ecosystem}:${parsed2.name.toLowerCase()}:${parsed2.version}`;
       if (!seen.has(key)) {
         seen.add(key);
