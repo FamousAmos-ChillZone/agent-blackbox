@@ -17,9 +17,10 @@ Usage::
 from __future__ import annotations
 
 import os
+import time
 from typing import Any, Mapping, Optional
 
-from ..audit import SANDBOX_RECORDER, UNIDENTIFIED_RECORDER
+from ..audit import SANDBOX_RECORDER, UNIDENTIFIED_RECORDER, protection_log
 from ..kernel import constants, persistence_places, threat_ids
 from ..kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
 from .model import Notice
@@ -28,6 +29,8 @@ ELEVATION_ID = "agent:elevation-request"
 ROOT_ID = "agent:running-as-root"
 #: An agent run with no Blackbox session (``agent_hooks.unguarded.UNGUARDED_ID``; notify does not import agent_hooks).
 UNGUARDED_ID = "agent:unguarded-run"
+#: The owner key used by a program Blackbox could not place (``dashboard.v1_routes.scope.record_unplaced``): refused.
+OWNER_KEY_UNPLACED_ID = "blackbox-owner-key-from-unplaced-process"
 #: What a finding of each category is, in the person's words.
 WHAT = {
     "injection": "met a prompt-injection attempt", "escalation": "tried a dangerous command",
@@ -55,6 +58,25 @@ AGENT_ENTRY_IDS = ("self-protection:agent-entry-removed", "self-protection:agent
 GRAPH_UNAVAILABLE = "threat-graph-unavailable"
 #: Whose rule protected a path (``detection``'s protected-path finding, ``fields["protected_by"]``): Blackbox's default.
 PROTECTED_BY_DEFAULT = "default"
+
+
+#: A sandbox refusal of one access outside the person's own items (``shields.files.protect.sandbox_refusal_hit``):
+#: ``files:sandbox-<what was refused>``. A refusal only with its fields (:func:`_is_refused_access`): the same prefix
+#: starts :data:`LOST_COVER`'s.
+SANDBOX_ACCESS = "files:sandbox-"
+#: What such a refusal was of, by the sandbox's own label; any other label is said as the plain access it is.
+SANDBOX_ACCESS_WORDS = {"protected": "something Blackbox keeps closed to agents", "keychain": "the keychain", "internet": "the internet",
+                        "docker": "Docker", "clipboard": "the clipboard", "screen": "the screen", "camera-mic": "the camera or microphone",
+                        "local-ports": "a service on this computer"}
+#: The findings of a place the Linux sandbox should close and could not, or closed again late
+#: (``shields.files.sandbox.platform.linux.cover_events``, its six ids), each with its notice's title. Nothing was refused
+#: there: an agent may HAVE the place open. The body is the finding's own title, a fixed sentence that names no path.
+LOST_COVER = {"files:sandbox-place-left-open": "A place is open to an agent", "files:sandbox-cover-opened": "A protected place is open to an agent",
+              "files:sandbox-cover-stopped": "Blackbox stopped an agent", "files:sandbox-place-not-closed": "Blackbox did not start an agent",
+              "files:sandbox-cover-changed": "A protected place was open for a moment",
+              "files:sandbox-cover-not-told": "A protected place was open for a moment"}
+#: A prompt that names an item the person protects (``shields.files.protect.MENTION_ID``).
+MENTION_ID = "files:protected-mention"
 
 
 def _kind(row: Mapping[str, Any]) -> str:
@@ -128,10 +150,37 @@ def ask(waiting: Any, now: float = 0.0) -> Notice:
                   project=project)
 
 
+#: The kinds of :func:`switched`'s notices.
+SWITCH_KINDS = ("protection-stopped", "protection-started")
+#: Where a start came from (``audit.protection_log.start_protection``), in the person's words.
+_STARTED_FROM = {"dashboard": "from the dashboard", "engine": "through Blackbox's engine", "terminal": "from a terminal"}
+
+
+def switched(entry: Mapping[str, Any], stopped_at: float = 0.0) -> Notice:
+    """Protection switched off or on (one of ``audit.protection_log.switches``): when, and by whom or from where;
+    *stopped_at*: when the Stop a start ends was made (0: not known). A stop is critical: quiet hours show it too."""
+    at = float(entry["at"])
+    common = {"id": f"protection:{entry.get('seq')}:{at:.3f}", "ts": at, "category": "security"}
+    if entry.get("what") == protection_log.STOPPED:
+        return Notice(kind=SWITCH_KINDS[0], level="critical", title="Blackbox's protection was stopped",
+                      body=f"Stopped at {_clock(at)}, after a person confirmed it. Agents are not checked or sandboxed until "
+                           "you start it again. If that was not you, start it now.", **common)
+    came = _STARTED_FROM.get(str(entry.get("agent") or ""), "")
+    off = f" It had been off since {_clock(stopped_at)}." if stopped_at else ""
+    return Notice(kind=SWITCH_KINDS[1], level="info", title="Blackbox's protection is on again",
+                  body=f"Started at {_clock(at)}{' ' + came if came else ''}.{off} Agents started while it was stopped run "
+                       "outside the sandbox until you restart them.", **common)
+
+
+def _clock(at: float) -> str:
+    return time.strftime("%H:%M", time.localtime(at))
+
+
 def _about_the_agent(identifier: str, key: str, name: str, subject: str, project: str, row: Mapping[str, Any],
                      common: dict[str, Any]) -> Notice:
     """The notice of a finding about the agent itself: a program it runs as root, a run Blackbox
-    does not see, a request for root, Blackbox's own entry gone from its settings."""
+    does not see, a request for root, Blackbox's own entry gone from its settings, the owner key from a program no one
+    could place."""
     if identifier in AGENT_ENTRY_IDS:   # not something the agent is known to have done: Blackbox's own words, no "tried to"
         return Notice(id=key, kind="agent-entry", level="critical", title=str(row.get("title") or "")[:200],
                       body=str(row.get("advice") or "")[:400], **common)
@@ -143,9 +192,49 @@ def _about_the_agent(identifier: str, key: str, name: str, subject: str, project
         return Notice(id=key, kind="unguarded-run", level="critical", title=f"{name} is running without Blackbox{_where(project)}",
                       body=f"Blackbox sees none of what this {name} session does: "
                            f"{str(row.get('evidence') or 'it sent no hook event')[:300]}. Open Blackbox to see it.", **common)
+    if identifier == OWNER_KEY_UNPLACED_ID:
+        return Notice(id=key, kind="owner-key-unplaced", level="warning", title=f"Blackbox refused {name}",
+                      body="A program used Blackbox's owner key, and Blackbox could not read which program started it, so it did "
+                           "not accept the key. Open Blackbox to see what to do if the program is yours.", **common)
     return Notice(id=key, kind="elevation-request", level="warning", title=f"{name} asked for administrator rights",
                   body=f"{subject}{_where(project)} ran a command that asks for root (sudo). Blackbox let it run and recorded it.",
                   **common)
+
+
+def _is_refused_access(identifier: str, row: Mapping[str, Any]) -> bool:
+    """Whether the row is an access the sandbox REFUSED, by the fields both of its writers set (``sandbox_refusal_hit``,
+    ``sandbox_held_hit``), never by its identifier alone: a lost cover's starts the same way, and "was refused" was said
+    of a place an agent had open (review of BB-226)."""
+    fields = row.get("fields") or {}
+    return identifier.startswith(SANDBOX_ACCESS) and fields.get("route") == "sandbox" and bool(fields.get("refused"))
+
+
+def _refused_access(identifier: str, key: str, row: Mapping[str, Any], common: dict[str, Any]) -> Notice:
+    """What the sandbox refused a program the agent started: one access, or the count it held back. WHY its own words
+    (BB-226): the kernel refused that access only, and "Blackbox stopped Claude Code" was said of work that finished."""
+    label, fields = identifier[len(SANDBOX_ACCESS):], row.get("fields") or {}
+    what = SANDBOX_ACCESS_WORDS.get(label, "something outside what the sandbox allows")
+    held = str(fields.get("held_back") or "")
+    unnamed = " The system did not say which file." if label == "protected" and not held and not fields.get("path") else ""
+    name, known = common["agent_name"], common["agent"] != SANDBOX_RECORDER
+    who = f"a program {name} started" if known else name
+    went_on = f"{name} itself was not stopped." if known else "The program itself was not stopped."
+    return Notice(id=key, kind="refused-access", level="warning",
+                  title=("Accesses" if held else "One access") + f" by {name} " + ("were" if held else "was") + " refused",
+                  body=f"Blackbox's sandbox refused {who}{_where(common['project'])} {held or 'one'} access{'es' if held else ''} to "
+                       f"{what}.{unnamed} {went_on}", **common)
+
+
+def _by_the_sandbox(identifier: str, key: str, row: Mapping[str, Any], common: dict[str, Any]) -> Optional[Notice]:
+    """The notice of what the sandbox itself did or could not do: an access it refused, a place it could not keep closed;
+    None for any other finding."""
+    if _is_refused_access(identifier, row):
+        return _refused_access(identifier, key, row, common)
+    if identifier not in LOST_COVER:
+        return None
+    what = str(row.get("title") or LOST_COVER[identifier])[:200]
+    return Notice(id=key, kind="lost-cover", level="warning", title=LOST_COVER[identifier],
+                  body=f"{what}. Open Blackbox to see which place, and what to do.", **common)
 
 
 def finding(row: Mapping[str, Any]) -> Optional[Notice]:
@@ -164,8 +253,15 @@ def finding(row: Mapping[str, Any]) -> Optional[Notice]:
     detail = " — ".join(part for part in (str(row.get("title") or ""), str(row.get("evidence") or "")) if part)[:400]
     common = dict(ts=ts, category="security", agent=agent, agent_name=name, instance=instance, project=project, detail=detail)
     key = f"finding:{identifier}:{ts:.6f}:{row.get('tool_call_id') or ''}"
-    if identifier in (ROOT_ID, UNGUARDED_ID, ELEVATION_ID, *AGENT_ENTRY_IDS):
+    if identifier in (ROOT_ID, UNGUARDED_ID, ELEVATION_ID, OWNER_KEY_UNPLACED_ID, *AGENT_ENTRY_IDS):
         return _about_the_agent(identifier, key, name, subject, project, row, common)
+    if said := _by_the_sandbox(identifier, key, row, common):
+        return said
+    if identifier == MENTION_ID and not stopped:
+        # The PROMPT, not an action (BB-227: it read "Flagged, not stopped" beside the refusal of the read itself).
+        return Notice(id=key, kind="protected-mention", level="warning", title=f"A prompt to {name} names something you protect",
+                      body=f"A prompt{_where(project)} names an item you protect. The prompt itself opened nothing. "
+                           "File Shield refuses an agent that reaches for the item, and tells you when it does.", **common)
     what = WHAT.get(str(row.get("category") or ""), "did something Blackbox watches for")
     why = WHY.get(str(row.get("source") or ""), "a Blackbox rule covers it")
     what, why = _reason(row, what, why)

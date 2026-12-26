@@ -65,6 +65,13 @@ def _approved(value: Any) -> Optional[bool]:
     return value if isinstance(value, bool) else None
 
 
+def _keys_read(inventory: Mapping[str, Any]) -> tuple[bool, str]:
+    """Whether *inventory* holds every key that can log in, and why not: only a list that says so itself does (LES-159)."""
+    readable = isinstance(inventory.get("keys"), (list, tuple))
+    complete = readable and inventory.get("complete") is True
+    return complete, str(inventory.get("reason") or "") or ("" if complete else "the list of keys could not be read")
+
+
 def ssh_record(view: Mapping[str, Any]) -> models.SshAccessStatus:
     """The SSH access view. *enabled*: the helper reports SSH control in effect now (LES-166: measured, never the saved
     setting); *sessions*: live sessions into this machine; *keys_waiting*: keys that can log in and are not approved."""
@@ -74,6 +81,7 @@ def ssh_record(view: Mapping[str, Any]) -> models.SshAccessStatus:
                                approved=bool(key.get("approved")), cert_authority=bool(key.get("cert_authority")),
                                file=str(key.get("file") or ""))
                  for key in map(json_map, json_list(inventory.get("keys"))))
+    keys_complete, keys_reason = _keys_read(inventory)
     logins = json_rows(lambda row: models.SshLogin(direction="out" if row.get("direction") == "out" else "in",
                                    remote_ip=str(row.get("remote_ip") or ""), user=str(row.get("user") or ""),
                                    program=str(row.get("program") or ""), method=str(row.get("method") or ""),
@@ -96,7 +104,7 @@ def ssh_record(view: Mapping[str, Any]) -> models.SshAccessStatus:
         refused=str(view.get("refused") or ""),
         control=models.SshControl(supported=bool(control.get("supported")), error=str(control.get("error") or ""),
                                   in_effect=_approved(control.get("in_effect")), fresh=bool(control.get("fresh"))),
-        keys_complete=bool(inventory.get("complete", True)), keys_reason=str(inventory.get("reason") or ""),
+        keys_complete=keys_complete, keys_reason=keys_reason,
         keys_read_at=moment_or(inventory.get("read_at")) or None, keys=keys, approved=approved,
         own_approvals=tuple(str(entry.get("fingerprint") or "") for entry in map(json_map, json_list(view.get("local")))),
         unreadable=json_rows(lambda row: models.SshUnreadable(shown=str(row.get("shown") or ""), why=str(row.get("why") or ""),

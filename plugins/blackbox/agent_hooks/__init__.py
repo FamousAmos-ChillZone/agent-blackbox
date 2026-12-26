@@ -42,10 +42,9 @@ from .. import audit
 from ..kernel.config import hook_payload_limit_mb, load_blackbox_config
 from . import judge_python, owners, process_facts, profiles, prompt_text, tracking, versions
 from .instances import entry_id, instance_of
-from .observe import hook_trust
+from .observe import Sender, hook_trust
 from .observe.launched import SandboxedProcess, still_sandboxed
 from .observe.asker import Asker, launch_folder, process_asker, process_started, who_asks
-from .observe.sender import Sender
 from .protect import config_edit, foreign_hooks, hook_watch, own_files, recorder, spool, unverified
 from .protect.identity import LOOKUP_FILE, LOOKUP_SOURCES
 from .protect.judge_here import INTERPRETERS_KEY, JUDGE_HERE_FILE, LIBRARY_KEY, LIMIT_KEY, SPOOL_KEY
@@ -289,9 +288,8 @@ def _invalid(host: Host) -> list[str]:
 
 def _state_of(host: Host, hooked: bool, runnable: bool, record: dict[str, Any], invalid: tuple[str, ...] = (),
               trust: Optional[hook_trust.HookTrust] = None) -> tuple[str, str]:
-    """The honest state of *host* and why. *trust*: what the agent itself makes of Blackbox's
-    hooks (``observe.hook_trust``; None for an agent with no trust step) — a hook the agent will
-    not run is never "hooked" or "connected", whatever events an earlier run sent (L7: Codex)."""
+    """The honest state of *host* and why. *trust*: what the agent itself makes of Blackbox's hooks (``observe.hook_trust``; None
+    for an agent with no trust step) — a hook the agent will not run is never "hooked" or "connected", whatever an earlier run sent."""
     last, last_error = record.get("last_event") or 0, record.get("last_error") or 0
     if record.get("disabled"):
         return "off", "You stopped protecting it."
@@ -305,6 +303,8 @@ def _state_of(host: Host, hooked: bool, runnable: bool, record: dict[str, Any], 
         return ("degraded" if trust.state == hook_trust.DISABLED else "trust-required"), trust.detail
     if last_error > last:
         return "degraded", "Its latest hook event could not be checked."
+    if outside := unverified.unplaced.recent(record, host.name, CONNECTED_SECONDS):   # never "connected" for it (BB-057)
+        return "degraded", outside
     if last and time.time() - last < CONNECTED_SECONDS:
         return "connected", "Blackbox checked its actions in the last 15 minutes."
     if not last and host.trust_note and trust is None:   # a trust step Blackbox cannot read: unproven until an event

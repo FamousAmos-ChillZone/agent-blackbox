@@ -7058,6 +7058,10 @@
     blocked: "Threat blocked",
   };
   function evtLabel(ev) { return EVT_LABEL[ev] || (ev || "event").replace(/_/g, " "); }
+  // A finding's row reads "flagged" in the feed whatever was decided: its label follows the decision stored with it.
+  function threatEvent(entry) {
+    return entry.event === "flagged" && (entry.detail || {}).decision === "block" ? "blocked" : entry.event;
+  }
 
   // Format timestamps: "3:46:07 PM" for today, "Jul 5, 3:46 PM" otherwise.
   function fmtTime(ts, iso) {
@@ -7219,7 +7223,7 @@
       fwIcon(fw) +
       '<span>' + esc(agentName(fw, entry.workspace, (entry.detail || {}).agent)) + '</span>' +
       '</span>';
-    var eventCell = '<span class="au-event ev-' + grp + '">' + esc(evtLabel(entry.event)) + '</span>' +
+    var eventCell = '<span class="au-event ev-' + grp + '">' + esc(evtLabel(threatEvent(entry))) + '</span>' +
       (entry.sandbox ? ' <span class="sb-tag">SANDBOX</span>' : '');
     return '<tr class="' + (isThreat ? "threat-row" : "") + '" data-idx="' + idx + '">' +
       '<td>' + fmtTime(entry.ts, entry.iso) + '</td>' +
@@ -7413,6 +7417,19 @@
     return kv + '<div class="ad-json">' + esc(raw) + '</div>';
   }
 
+  function criticalsIn(rows) { return rows.filter(function (f) { return sevClass(f.severity) === "critical"; }).length; }
+  // "N critical" of every finding the audit holds (/api/graph-status counts them; the table loads only the newest).
+  // Before that has answered, "N+": at least the loaded ones. *duplicates*: critical rows the table merged into another.
+  function criticalText(list, duplicates, loadedAll) {
+    var loaded = criticalsIn(list);
+    var stored = lastStatus && lastStatus.findings_critical;
+    if (loadedAll || typeof stored !== "number") {
+      return loaded > 0 ? (loaded + (loadedAll ? "" : "+") + " critical") : "across all sessions";
+    }
+    var count = Math.max(loaded, stored - duplicates);
+    return count > 0 ? (count + " critical") : "across all sessions";
+  }
+
   function renderFindings(data) {
     if (data !== undefined) findingsCache = data;   // cache latest fetch
     data = findingsCache;
@@ -7427,11 +7444,7 @@
     var duplicateCount = rawList.length - list.length;
     var openCount = (total != null) ? Math.max(list.length, total - duplicateCount) : list.length;
     $("stat-findings").textContent = num(openCount);
-    var crit = 0;
-    for (var i = 0; i < list.length; i++) {
-      if (sevClass(list[i].severity) === "critical") crit++;
-    }
-    $("stat-findings-meta").textContent = crit > 0 ? (crit + " critical") : "across all sessions";
+    $("stat-findings-meta").textContent = criticalText(list, criticalsIn(rawList) - criticalsIn(list), list.length >= openCount);
 
     var onboarding = $("findings-onboarding");
     var findingsPanel = $("findings-panel");

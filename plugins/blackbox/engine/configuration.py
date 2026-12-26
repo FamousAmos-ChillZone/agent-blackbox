@@ -259,14 +259,14 @@ def protection_state() -> models.ProtectionState:
 def set_protection(change: models.ProtectionChange) -> Outcome:
     """The person's Stop (``kernel.protection_stop``, FIX-0617), judged as the dashboard's: a Stop is held for the
     person, a Start applies at once."""
-    from ..kernel import protection_stop
+    from .. import audit
     payload = {"stopped": bool(change.stopped)}
 
     def apply() -> models.ProtectionState:
         if change.stopped:
-            protection_stop.stop()
+            audit.protection_log.stop_protection()
         else:
-            protection_stop.start()
+            audit.protection_log.start_protection("engine")
         return protection_state()
     return through_approvals(judged_as("protection.set"), payload, apply)
 

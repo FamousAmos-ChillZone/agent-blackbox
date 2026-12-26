@@ -142,7 +142,8 @@ not been through the real-agent test rounds.
 - **Codex needs your `/hooks` approval** once before Blackbox protects it.
 - **The first sync is heavy.** The first download of the verified graph takes about half an hour,
   longer on a slow machine or network, at a lower priority than your own work. The built-in rules
-  protect meanwhile.
+  protect meanwhile. If the computer restarts part-way, the download can take up to an hour to go on;
+  `blackbox sync` starts it sooner.
 
 How each protection is enforced and tested: [the threat model](docs/THREAT_MODEL.md).
 
@@ -236,10 +237,11 @@ hermes blackbox setup
 
 The one-line install does these two steps for you when it finds a Hermes it did not install
 (Hermes Desktop, or Hermes's own installer): Blackbox goes into that Hermes, and no second Hermes is
-installed. `BLACKBOX_USE_EXISTING_HERMES=0` keeps the standalone install. Until setup has run, the
-built-in rules (protected paths, secrets) already protect, and `blackbox status` says setup is still
-needed. Crypto wallets are protected only once you switch on Trader Shield or add their folders to
-File Shield.
+installed. `BLACKBOX_USE_EXISTING_HERMES=0` keeps the standalone install. **A catalog install does not
+include the OpenClaw plugin:** OpenClaw is not protected there, and `blackbox status` says so. Until
+setup has run, the built-in rules (protected paths, secrets) already protect, and `blackbox status`
+says setup is still needed. Crypto wallets are protected only once you switch on Trader Shield or add
+their folders to File Shield.
 
 **What the installer sets up**
 
@@ -372,6 +374,15 @@ Read this before installing. Blackbox sends **no telemetry or usage data**.
 - **Network calls.**
   - Blackbox's own DKG node keeps a copy of the public verified threat graph
     current by syncing with DKG network peers.
+  - Installing and running that node also contacts two kinds of outside services, sharing on or off.
+    Neither is sent your prompts, commands, files or findings:
+    - **npm's registry** (`registry.npmjs.org`), when Blackbox is installed or updated, to download the
+      node's software. The node itself contacts it only if you turned the node's updates on: Blackbox
+      switches them off. npm sees your IP address.
+    - **Three public services for the Base blockchain** (`mainnet.base.org`, `base-rpc.publicnode.com`,
+      `base.drpc.org`), to check the threat graph against its record on chain. They see your IP address, which
+      public records the node asks about, and the node's own blockchain address. That address was made for the
+      node and holds no name, but it is also the reporter address on your reports if you turn sharing on.
   - **Community sharing is opt-in: off until you turn it on.** Turned on with
     `blackbox report --enable-sharing` or the dashboard toggle (either records
     your agreement to the reporter terms; nothing else does), Blackbox shares
@@ -518,6 +529,9 @@ applies at once.
 | Docker | ask | `docker` and `colima`: the engine's socket | a container can mount any folder, protected ones too |
 | Services on this computer | allow | connect to databases and dev servers listening locally | the agent can talk to anything listening here |
 | Clipboard | allow | `pbpaste`, reading what you last copied | what you copied may be a password |
+
+**An agent running without its internet limit (macOS).** `blackbox status` and File Shield's page name
+any running agent that is without its internet limit. Quit that agent and start it again.
 
 What no permission unlocks: Blackbox's own files, Hermes's `config.yaml` and `.env`, hook settings,
 startup places, your protected items, `ssh` into this machine, signals to
@@ -1058,7 +1072,9 @@ plugins:
 prompt injection from a model you choose (OpenAI or Anthropic), reusing a key
 Hermes already has for that provider when you agree, or one you paste. It is
 off by default, only flags, and its verdicts never leave the machine.
-`blackbox setup-llm --disable` turns it off.
+A key you paste is kept in its own file in Blackbox's home, which agents may not
+read (`llm_reviewer_key.txt`; delete the file to remove the key).
+`blackbox setup-llm --disable` turns it off and keeps the key.
 
 ## Files it keeps
 
@@ -1127,7 +1143,8 @@ blackbox sync --wait
 
 Right after an install the node's store is still starting and the first sync is still running
 (about half an hour, longer on a slow machine). Meanwhile the built-in rules protect and verified
-lookups wait. Follow the progress on the dashboard's Threat graph panel. If it does not finish, run
+lookups wait. Follow the progress on the dashboard's Threat graph panel. After a restart part-way the
+download can take up to an hour to go on; `blackbox sync` starts it sooner. If it does not finish, run
 `blackbox sync --wait --timeout 180` and include the peer ID and the DKG log it shows when you
 report the problem. A store that stays down raises the "Threat graph unavailable" finding (see
 [When the threat graph cannot answer](#when-the-threat-graph-cannot-answer)).

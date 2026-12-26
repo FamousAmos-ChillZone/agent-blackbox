@@ -25,6 +25,7 @@ import os
 from ......kernel import protected_defaults
 from ...permissions import Allowances
 from ...places import Places
+from ..codex_start import own_sandbox_lines
 from . import closing, placeholders, sysfs_identity
 
 #: The launcher, installed root-owned beside the system protection helper (no agent can replace it).
@@ -332,8 +333,7 @@ def render(places: Places, digest_line: str = "", allowances: Allowances = Allow
     home, runtime = home or os.path.realpath(os.path.expanduser("~")), runtime or runtime_dir()
     places = closing.shell_startup_open(places, allowances.lifted, home)   # DEC-261: open when let through
     lines = [HEADER, f"# Blackbox agent sandbox — generated, do not edit. {digest_line}".rstrip()]
-    lines += permission_lines(allowances, home, runtime)
-    lines.append(NEVER_MARK)
+    lines += permission_lines(allowances, home, runtime) + own_sandbox_lines(allowances, "#") + [NEVER_MARK]
     whole = closing.read_only_folders(home)
     lines += closing.apart(_never(places, home, runtime), whole, places.startup_folders)
     lines += [_line(directive, path) for directive, path in closing.whole(home)]

@@ -5,7 +5,7 @@ from a file — see :mod:`.discovery`) and asks before using it; keys are masked
 
 KI-371: a key that lives in an environment variable Hermes loads (``~/.hermes/.env``)
 is saved as that variable's NAME (``llm.api_key_env``), never copied into config.yaml;
-only a key typed or pasted here is stored as itself. Nothing is switched on without
+only a key typed or pasted here is stored, in Blackbox's own closed key file. Nothing is switched on without
 the operator's yes: an unattended run (no terminal) only says how to turn it on.
 """
 
@@ -15,7 +15,7 @@ import argparse
 from typing import Any, Optional
 
 from ...kernel import settings
-from ...kernel.host_secrets import read_host_secret
+from ...kernel.host_secrets import read_host_secret, reviewer_key
 from .. import reviewer as llm
 from ...kernel.config import load_blackbox_config
 from .discovery import (_LLM_KEY_ENV_VARS, _env_key, _hermes_llm_candidate, copied_key_env, reachable_key_env,
@@ -105,12 +105,12 @@ def _operator_agrees(candidate: dict[str, str]) -> bool:
 
 
 def _replace_copied_key(candidate: dict[str, str]) -> None:
-    """KI-371 clean-up: a key an earlier setup copied into config.yaml becomes its variable's name."""
-    if read_host_secret("BLACKBOX_LLM_API_KEY") or not stored_llm_entry().get("api_key"):
+    """KI-371 clean-up: a key an earlier setup copied becomes its variable's name."""
+    if read_host_secret("BLACKBOX_LLM_API_KEY") or not (stored_llm_entry().get("api_key") or reviewer_key.read()):
         return
     name = copied_key_env(candidate["provider"], candidate["api_key"])
     if name and settings.write_settings({"llm": {"api_key_env": name}}).get("ok"):
-        print(f"The reviewer's key is now read from {name}; the copy in config.yaml was removed.")
+        print(f"The reviewer's key is now read from {name}; Blackbox's own copy was removed.")
 
 
 def _reuse_found_config() -> Optional[int]:

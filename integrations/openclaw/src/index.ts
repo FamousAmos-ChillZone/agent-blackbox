@@ -53,7 +53,7 @@ import {
 import { DkgClient, DkgError } from "./dkgClient.js";
 import { recordEvent, recordFinding, type ConvTurn, type FindingContext, type FindingOutcome } from "./audit.js";
 import { nestedPastLimit, undecodableQuoting } from "./shellFiles.js";
-import { LATE, LATE_MESSAGE, UNREAD, UNREAD_MESSAGE, VerdictClient, type RemoteFinding } from "./verdictClient.js";
+import { LATE, LATE_MESSAGE, UNPROVEN_IN_TIME, UNREAD, UNREAD_MESSAGE, VerdictClient, type RemoteFinding } from "./verdictClient.js";
 import { OUTAGE_MESSAGE, OWN_RULE, ownCoreTouched } from "./selfProtection.js";
 import { BlackboxConfig, categoryAllows, resolveConfig } from "./config.js";
 import { RulesetCache } from "./ruleset.js";
@@ -528,19 +528,34 @@ interface Judged {
 
 /**
  * Judge one tool call. Blackbox's own service is asked first — the same judgement a Hermes agent gets (verified threat
- * graph, shields, local overrides). A call it did not answer in time, or could not read, is refused. When the service
- * is not running or broken, the plugin's own checks decide, and the log says so: detectAll + the protected paths, then
- * policy (flagWorthy) and the block rule (meetsBlock), plus the stand-in that keeps Blackbox's own core shut.
+ * graph, shields, local overrides). A call it did not answer in time, or could not read, is refused. One it was not
+ * asked about, because this busy computer could not prove in time that it is Blackbox (BB-208), is refused in Block
+ * mode; in Audit the plugin's own checks decide and a finding says Blackbox did not check it. When the service is not
+ * running or broken, the plugin's own checks decide, and the log says so.
  */
 async function judgeToolCall(rt: BlackboxRuntime, toolName: string, params: Record<string, unknown>, ruleset: Ruleset): Promise<Judged> {
   const remote = await rt.verdicts.ask(toolName, params);
   if (remote === LATE) return refused(toolName, "no answer in time", LATE_MESSAGE);
   if (remote === UNREAD) return refused(toolName, "could not be read", UNREAD_MESSAGE);
+  if (remote === UNPROVEN_IN_TIME) {
+    const unchecked = refused(toolName, "Blackbox could not be reached safely in time", LATE_MESSAGE);
+    if (rt.cfg.mode === "block") return unchecked;
+    const own = ownChecks(rt, toolName, params, ruleset);
+    return { ...own, findings: [...own.findings, ...unchecked.findings] };
+  }
   if (remote) {
     const findings = remote.findings.map((row) => findingFromRemote(row, toolName));
     const blocked = new Set(remote.blocked);
     return { findings, blocking: findings.filter((f) => blocked.has(f.identifier)), message: remote.message };
   }
+  return ownChecks(rt, toolName, params, ruleset);
+}
+
+/**
+ * The plugin's own checks, for a call Blackbox's service did not judge (the log says so): detectAll + the protected
+ * paths, then policy (flagWorthy) and the block rule (meetsBlock), plus the stand-in that keeps Blackbox's own core shut.
+ */
+function ownChecks(rt: BlackboxRuntime, toolName: string, params: Record<string, unknown>, ruleset: Ruleset): Judged {
   rt.log("warn", "blackbox: the service did not judge this call; the plugin's own checks did");
   const command = typeof params.command === "string" ? params.command : "";
   if (command && nestedPastLimit(command)) return refused(toolName, "nested too deep to read", UNREAD_MESSAGE);

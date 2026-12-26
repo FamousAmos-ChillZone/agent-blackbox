@@ -39,8 +39,9 @@ against code whose behaviour is decided at run time.
   changed, moved or deleted by any agent, by any route Blackbox can see.
 - **G3. Weakening waits for the person.** Any change that lowers protection is held until the
   person confirms it with a proof an agent cannot produce. Strengthening applies at once.
-- **G4. Nothing leaves the machine without opt-in consent.** Community sharing is off by default.
-  Reports never carry prompts, commands, file contents or secrets. There is no telemetry.
+- **G4. No report leaves the machine without opt-in consent.** Community sharing is off by default.
+  Reports never carry prompts, commands, file contents or secrets. There is no telemetry. Blackbox's
+  installer and DKG node do contact outside services to do their work: they are named under T12.
 - **G5. Fail-open.** If Blackbox itself breaks, the agent keeps working, and the trail says that a
   call passed unchecked.
 - **G6. Only verified rules may block.** Rules from the verified graph may block. Community rules
@@ -335,6 +336,21 @@ Blackbox itself sends something the person did not agree to, or a report carries
   `tests/plugins/test_blackbox_model_request_secrets.py`.
 - **Residual:** the agent's own network use is the agent's. Blackbox checks model requests and
   links but does not proxy all traffic.
+- **Residual, services contacted to install and run Blackbox's DKG node, sharing on or off.** None is sent prompts,
+  commands, files or findings, but each learns that this IP address runs a DKG node:
+  - npm's registry (`registry.npmjs.org`), when Blackbox is installed or updated, to download the
+    node's software. The node itself contacts it only if the person turned the node's updates on: the
+    installer switches them off, and its version check with them. It sees the IP address.
+  - Three public services for the Base blockchain (`mainnet.base.org`, `base-rpc.publicnode.com`,
+    `base.drpc.org`), to check the graph against its record on chain. They see the IP address, which
+    public records the node asks about, and the node's own blockchain address. With sharing on, that
+    address is also the reporter address on the person's reports, so such a service could tie those
+    reports to the IP address.
+
+  (checked: `tests/plugins/test_blackbox_outbound_services_named.py` holds that every blockchain
+  service the installer sets is named here, and `tests/test_blackbox_install_dkg_auto_update.py` that
+  the installer switches the node's updates and version check off. What the services see comes from reading the node's
+  release and from a network capture, not from a test.)
 
 ### T13. A malicious community report
 
@@ -433,6 +449,8 @@ These are known limits, stated plainly. They are not secret; they are why Layer 
   and the kernel checks only that both run as the same user), and environments can hold keys and
   tokens. The sandbox's own `ps` will not show environments, but a program can make the call
   itself. Only running each agent as its own user id closes it (decision pending, DEC-172).
+  A running agent can be without its internet limit. `blackbox status` and File Shield's page name
+  each such agent; quit it and start it again. Tests: `tests/plugins/test_blackbox_sandbox_internet_limit_shown.py`.
 - **U3. Linux.** The sandbox's Linux port (`blackbox-sandbox`: namespaces, seccomp, Landlock) is
   newer than macOS's and less proven on real machines. It needs kernel support (Landlock at a
   recent ABI) and falls back to hooks only where that is missing. Some network rules depend on
@@ -456,7 +474,8 @@ Blackbox works best when the person does their part.
 - Keep the sandbox on where it is available. Take an agent out only when a tool you need fails,
   and put it back after.
 - Start agents through Blackbox's launchers, so they run inside the sandbox.
-- Restart running agents after you change the protected list or a permission.
+- Restart running agents after you change the protected list or a permission, and any agent
+  `blackbox status` names as running without its internet limit.
 - Keep the dashboard on loopback. Do not expose it to a network.
 - Install the system protection helper if you want real-time watching and network enforcement.
 - Leave community sharing off unless you have read the reporter terms and want to share.

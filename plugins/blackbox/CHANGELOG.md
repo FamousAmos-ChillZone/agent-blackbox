@@ -220,6 +220,9 @@ confirmed with your system password instead.
 
 - **`blackbox attach --no-auto` asks you first.** It stopped protecting the agents you add later at once. It now
   waits for your confirmation, as the same switch in the dashboard does, and both are written on the protection log.
+- **macOS: Remote Login is no longer reported switched off and on when nobody touched it.** Network Shield
+  took one reading without the SSH listener as "off". It now says "off" after two readings in a row, and
+  "on" at the first reading that shows it.
 - **`blackbox detach` no longer takes the `blackbox` command away.** Detaching switched the plugin off in
   Hermes, and the command with it, so `attach`, `status` and `uninstall` stopped working. It now stops
   the checks only. It asks first (`--yes` skips that), and names what it detached and which agents
@@ -230,12 +233,19 @@ confirmed with your system password instead.
   it did not prove it is Blackbox and is not trusted, and `status` goes on with the rest of its checks.
   Nothing that program wrote in an error is printed, and `blackbox lookup` shows an answer as plain
   characters, so it cannot send control codes to your terminal.
+- **An agent running without its internet limit is named (macOS).** `blackbox status` and File Shield's page now name
+  each such running agent and say to quit it and start it again.
 - **A freeze on a Mac can be lifted.** A Mac can not close its network for a freeze yet, but a freeze still pauses every
   AI agent. Once the system protection helper held it, nothing could lift it: not the person's yes, not its timer. It
   now lifts, and removing the helper clears it too. This needs the new helper.
 - **A freeze lifted while the system protection helper is silent or removed is really lifted.** Blackbox kept saying
   frozen, and the next freeze then paused no agent. Known limit: a full freeze (one only its organisation or a release
   code can lift) stays until the helper runs again; install the helper again to lift it.
+- **Refusals by the agent sandbox on a Mac are no longer lost while the dashboard is stopped.** The sandbox still
+  stopped the agent, but nothing was recorded. The system protection helper now keeps each refusal and delivers it when
+  the dashboard is back, listed at the time it happened. If the helper itself was stopped, or had to drop some because too
+  many were waiting, the history says so; it is a HIGH finding when an agent may have been running in the sandbox while
+  nothing was read. This needs the new helper.
 - **A freeze says what it really does.** Every answer about a freeze now says, apart, whether the AI agents are paused
   and whether the network is closed, not supported here, or not confirmed. The Network Shield page shows it, and
   `blackbox status` says when the computer is frozen and where to lift it.
@@ -247,6 +257,56 @@ confirmed with your system password instead.
   help when the action itself takes too long to read. It now says so, and to run it in smaller steps if it is refused again.
 - **A `*` in ordinary work is no longer called a startup item.** `git add *`, `rm *` or `chmod +x *` in a project, and a script
   that prints a text such as "3 * 4", were refused in every mode. A wildcard that names a startup place is still refused.
+- **macOS: agents no longer slow down when the Mac is busy.** macOS ran Blackbox's background services
+  below ordinary programs, so with every CPU busy each command an agent ran could wait about ten
+  seconds for its check. They now run at the same priority as an app. An update applies it to an
+  existing install.
+- **A second dashboard no longer cuts agents and programs off.** Starting one on another port took over
+  the record they find Blackbox by, so they lost it when that one ended. The second one now says where
+  the first runs and does not start. The main dashboard, the one an install or an upgrade starts, always
+  wins: it stops one on another port and takes its place.
+- **`blackbox setup` keeps the threat-graph node you have.** On a machine set up with the one-line
+  installer, running `blackbox setup` did not find the installed node and set up a second one on another
+  port. It now finds the node from Blackbox's settings, or from the node's service when the settings name
+  none, keeps it on its port and says so. When it can not tell where the node is, it stops and changes
+  nothing.
+- **An install that is rolled back leaves Blackbox running.** After a failed install or `blackbox setup`,
+  the threat-graph node, its read front and the dashboard that ran before are started again on their own
+  settings, and the rules are compiled again, so package lookups answer. The installer says so only after
+  the node and a lookup answered, and otherwise says what to run.
+- **`blackbox status` says "live" only while the graph store answers.** It asks the store now, instead of
+  repeating how the last lookup went. Rules compiled while the store was away are refreshed after two
+  minutes, not after an hour.
+- **A refused SDK program is told why.** When Blackbox can not read which program started yours (for
+  example one started directly over SSH), it still refuses the owner key and records a high finding.
+  The error, the finding and the notification now say that, and how to start the program instead.
+- **Codex can run commands inside Blackbox's sandbox, once you allow it (macOS and Linux).** Codex's own
+  sandbox can not start inside Blackbox's, so Codex started by name could run no command. The terminal
+  now says why and how to allow it: the sandbox permission *Codex without its own sandbox*, off by default, which says
+  what you lose. Read-only and a policy your organisation manages are never overridden.
+- **Claude Code inside VS Code is monitored, and refused in Block mode.** The extension brings its own
+  copy of Claude Code, which Blackbox did not recognise, so it recorded nothing that copy did and did
+  not refuse it as an agent outside the sandbox. Its actions are now checked and recorded, Block mode
+  refuses them while Claude Code is set to run in the sandbox (start it from a new terminal window
+  instead) unless the system shows that copy running inside the sandbox, and Blackbox's status no longer says "connected" for it.
+- **OpenClaw on a busy computer no longer skips Blackbox.** OpenClaw makes sure it is talking to Blackbox before it
+  takes an answer. When that check took over 2 seconds, OpenClaw went on with only its own checks, so a package the
+  threat graph lists could be installed in Block mode. It now waits, and asks again if the check is stuck. If the check
+  still has no answer, the action is refused in Block mode; in Audit it goes on and a finding says Blackbox did not
+  check it.
+- **OpenClaw follows a settings change within seconds.** OpenClaw keeps its own copy of the mode, the block level and the
+  protected paths. After a switch from Audit to Block that copy could say Audit for up to a minute.
+- **OpenClaw is no longer called protected when it loads no Blackbox.** An install from the Hermes
+  plugin catalog does not include the OpenClaw plugin, yet `blackbox status`, `blackbox attach` and
+  the dashboard counted OpenClaw as attached. They now say it is not protected, and why.
+- **The audit keeps the decision beside a redacted seed phrase.** "flag", "ask" and "allow" are seed-list
+  words, so the redaction of a phrase in a call ran on into Blackbox's own decision. The phrase stays redacted.
+- **The Protection page no longer calls a log it could not read "Damaged".** A browser that is not
+  paired yet is told to sign in, and no counts or rules are claimed.
+- **The threat-graph node no longer asks npm for a newer version.** Blackbox had switched the node's
+  updates off, but the node still asked npm's registry every 30 minutes whether there was one. A new
+  install and an upgrade now switch that check off too. If you turned the node's updates on yourself,
+  they stay on.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but
@@ -256,11 +316,23 @@ confirmed with your system password instead.
   previous launcher back.
 - **Sync status is accurate.** A failed or running sync no longer blanks when the last finished sync
   ended, and the threat-graph status and the automatic-sync log no longer show "0 community" rules.
+- **The threat-graph node no longer freezes on a 4 GB Linux machine.** During the first download a memory
+  limit slowed the node and its store almost to a stop until the node was restarted. The hard memory cap
+  stays. The node also reads community data from one peer at a time there, so that the verified download is
+  not kept waiting. Run the installer again to update a node that is already set up.
 - **The first sync finishes on slow machines.** A first download of the verified graph that runs past
   the threat-graph node's one-hour job limit is picked up again at once instead of backing off every
   hour, and its failures are counted in the sync record. `threats.status` says syncing, not synced,
   while that first download is still arriving, and it counts as done only once its completion is
-  recorded.
+  recorded. A sync that had nothing it could do (the graph's store was busy) no longer counts as a
+  finished one, which had stopped the download part-way: the next sync goes on with it,
+  `blackbox sync --wait` says "not finished", and a lookup says it could not tell, not "not listed".
+  If the threat-graph node restarts and no longer follows the verified graph, the next sync subscribes
+  it again and says so, also before the first record has arrived. `blackbox status` says while the first download is not
+  complete, and `blackbox sync --wait --timeout` returns when its time is up.
+  A computer restarted during the first download goes on with it, and one where an earlier 1.10.0 test
+  build had recorded that download as complete too early checks again and finishes it.
+  A sync that covers far fewer assets than the graph has on chain no longer counts as the whole graph.
 - **OpenClaw keeps its own plugin settings.** Attaching never creates a plugin allow-list in
   OpenClaw's config: Blackbox is added only to a list you already have. Detaching removes a list that
   is left empty.
@@ -299,6 +371,9 @@ confirmed with your system password instead.
   package; the Security page's always-on and never-allowed lists no longer go empty after a few
   seconds; an agent's "Show more" no longer appears with nothing more to load; the read-only view
   says changes are off when you press Engage.
+- **SSH keys that can log in are listed again.** The SSH access view, in the dashboard and the SDK, showed no key and
+  called the list complete while keys could log in. It now lists each key and counts those not approved, and a list that
+  can not be read is never called complete.
 - **Network Shield.** Your organisation's server can not be blocked by hand (a freeze keeps it
   reachable), now also when written in IPv6 forms some networks use; one malformed row no longer
   fails the whole Network Shield read.
@@ -314,6 +389,24 @@ confirmed with your system password instead.
   covers the same install when the agent tries it again with harmless shell around it (an `echo` of the
   exit status, output sent to `/dev/null`). Another package, registry, folder or variable still asks
   again.
+- **The main page says what was blocked, and counts every critical finding.** The activity list called a
+  refused call "Threat flagged", and "critical" counted only the findings loaded so far.
+- **An npm version is read as npm reads it.** `3.3.6+build`, `=v3.3.6` and `3.03.6` all install 3.3.6, and each
+  is now checked as 3.3.6: in an install command, a lockfile, a `package.json`, a lookup and both SDKs.
+- **The strongest rule judges a package.** When several rules cover one install, the one that protects most
+  now decides, for an install command and for a lockfile. An npm range is also refused by a rule that lists a
+  version it could install, and a lockfile is no longer refused for a version such a rule does not list.
+  Your settings count: with vulnerable packages on Block, or one rule switched off, any other rule that blocks
+  still refuses the install, also when a lockfile holds more than ten listed packages.
+- **"Not checked" stays "not checked".** When the threat graph can not answer, a rule that only flags no longer
+  lets the install through in Block mode. An install from a lockfile (`npm ci`) now says that its packages were
+  not checked, and the next one asks the graph again.
+- **A lookup with a version sees every rule that covers it.** `blackbox lookup npm:name@1.0.0`, and the
+  same in both SDKs, said "not listed" for a package whose every version is listed; the install itself was
+  refused. Another spelling of a listed version, an npm range that could install one, and a tag such as
+  `@latest` are now checked too. So are `name@1.0.0` with no ecosystem, in every one, and a PyPI name with
+  `[extras]`. A value nothing was checked for, an email address for one or a name copied with a stray
+  character or a sentence's full stop, is now "could not tell", with exit code 3 and the reason, never "not listed".
 - **Words in a script are not read as commands.** A script that prints "at least one file changed", or
   a JavaScript template such as `${size / 1024} KB`, was refused as a scheduled job or as a change to
   Blackbox's settings. Real commands inside a script are still caught.
@@ -333,6 +426,20 @@ confirmed with your system password instead.
   `open(".env").read()` matched a verified rule when an agent read the file, and Block mode refused to let one write it.
 - **A warning is no longer called a block.** When an agent has already seen a tool's output (Claude Code and others whose
   hook cannot hold it back), Blackbox now records and announces a match there as flagged, not stopped.
+- **A slash that only cuts or compares text is not a folder.** A script that ran `url.split('/')` and wrote
+  any file was refused as a change to Blackbox's settings, in Audit too. Code that changes the root folder,
+  the home folder or a place Blackbox guards is still refused. Nor is the word `at` in code
+  (`text.slice(at + 1)`) a scheduled job.
+- **Stopping and starting protection is written down.** `blackbox stop` and `blackbox start`, and the same from the
+  dashboard or an app, now add an entry to the protection log and tell you with a notification: when, and that a
+  person confirmed the stop. Before, nothing showed later that Blackbox had been off.
+- **A notification says what really happened.** When the sandbox refused one access by a program an
+  agent started, the notification said "Blackbox stopped Claude Code" although the agent went on. It now
+  says that one access was refused, to what, and that the agent itself was not stopped. A prompt that
+  names something you protect is now said as that, not as an action that was "flagged, not stopped".
+  On Linux, a place the sandbox could not keep closed to an agent is said as exactly that.
+- **Blackbox's own hook no longer adds refusals to the record.** Run inside the sandbox, it tried to save
+  Python's cache in a folder the sandbox keeps closed, and each try was recorded as a refusal.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
 
@@ -347,6 +454,10 @@ confirmed with your system password instead.
   graph node's home and the local rule map are refused to agents in every mode and closed by every
   sandbox, including code that builds such a name in pieces. An agent's script that read those files
   should use `blackbox lookup` or the SDK instead.
+- **The AI reviewer's key has a file of its own.** A key you paste into `blackbox setup-llm` is kept in
+  one of Blackbox's key files, which agents may not read, instead of Hermes' `config.yaml`. A key an
+  earlier version saved there is moved when the dashboard starts, and Hermes' own backups of that file
+  are closed to agents too.
 - **Your credential only goes to the real Blackbox.** Clients talk only to 127.0.0.1. Before an owner
   client sends anything secret, the engine proves it is the Blackbox recorded on this machine; the
   owner key itself is never sent. An owner key used from an agent's process, or from a child process

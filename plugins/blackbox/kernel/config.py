@@ -23,7 +23,7 @@ from .config_values import install_roots, node_home, saved_entry, schema
 from .config_values import (_as_bool, _as_int, _as_float, _env_or, _first_env,
                             _default_dkg_url, _is_default_dkg_home, _fallback_mode)
 from .config_values.semantic import SemanticConfig, semantic_config
-from .host_secrets import read_host_secret
+from .host_secrets import read_host_secret, reviewer_key
 from .protected_defaults import default_protected_paths
 
 #: Re-exported: callers (and tests) read these here: the category list, the one install-root rule, the default protected paths.
@@ -222,16 +222,16 @@ def _resolve_dkg_home(entry: Mapping[str, Any]) -> str:
     return str(_configured_dkg_home(entry) or _first_env("BLACKBOX_DKG_HOME") or constants.blackbox_dkg_home()).strip()
 
 
-def dkg_home() -> Path:
+def dkg_home(entry: Optional[Mapping[str, Any]] = None) -> Path:
     """Where THIS install's DKG node keeps its state (``daemon.pid``, ``config.json``, the store).
 
-    Cheap — reads only the Blackbox config entry, never credentials — so a page can ask on every
-    read. Use this, not :func:`constants.blackbox_dkg_home`: the installer puts the node beside the
+    Cheap — reads only the Blackbox config entry (or the *entry* a caller read), no credentials — for every
+    page read. Use this, not :func:`constants.blackbox_dkg_home`: the installer puts the node beside the
     install (``<install root>/.dkg``) and records it as ``dkg_home``; the constant is only the
     fallback when nothing was recorded (E2E recheck 2026-11-21: the node's own port was rated high
     because its pid file was looked for in the fallback folder).
     """
-    return Path(_resolve_dkg_home(shield_entry())).expanduser()   # a hook call's one read (one_entry_read)
+    return Path(_resolve_dkg_home(shield_entry() if entry is None else entry)).expanduser()   # a hook call's one read (one_entry_read)
 
 
 def node_homes() -> tuple[str, ...]:
@@ -294,7 +294,7 @@ def load_blackbox_config(*, entry: dict[str, Any] | None = None) -> BlackboxConf
     llm_provider = schema.choice(schema.Provider, _env_or(llm_entry, env="BLACKBOX_LLM_PROVIDER", key="provider", default="")) or ""
     llm_model = str(_env_or(llm_entry, env="BLACKBOX_LLM_MODEL", key="model", default="")).strip()
     referenced_key = read_host_secret(str(llm_entry.get("api_key_env") or "").strip())   # KI-371: a variable's name
-    llm_api_key = (read_host_secret("BLACKBOX_LLM_API_KEY") or str(llm_entry.get("api_key") or "").strip() or referenced_key)
+    llm_api_key = (read_host_secret("BLACKBOX_LLM_API_KEY") or str(llm_entry.get("api_key") or "").strip() or reviewer_key.read() or referenced_key)
     llm_enabled = _as_bool(_env_or(llm_entry, env="BLACKBOX_LLM_ENABLED", key="enabled", default=False), False)
     context_graph_id = str(_env_or(entry, env="BLACKBOX_CONTEXT_GRAPH_ID", key="context_graph_id",
                                    default=constants.DEFAULT_CONTEXT_GRAPH_ID))
