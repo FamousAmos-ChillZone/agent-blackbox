@@ -1147,7 +1147,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 49 files · 9,239 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 49 files · 9,240 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1584,7 +1584,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 70 files · 8,670 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 71 files · 8,757 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1638,6 +1638,7 @@ Click a module to open its file list.
 | `settings_routes/__init__.py` | The person's Blackbox settings: ``GET /api/settings`` (the detection policy with its defaults, the shields' |
 | `shields_routes/__init__.py` | The dashboard's side of shields: the settings each shield adds, and ``GET /api/shields`` |
 | `shields_routes/api_routes.py` | ``GET`` / ``POST /api/shields/{shield_id}/api/{name}`` — a shield's own endpoints |
+| `shields_routes/plan_graph.py` | What the root helper's network plan knows of the threat graph, read beside the helper's requests, never inside one |
 | `shields_routes/viewer_cards.py` | ``GET /api/shields``'s cards as the dashboard's read-only view reads them |
 | `sync_meter/__init__.py` | The dashboard's verified-sync meter route: ``GET /api/verified-sync``, one cached reading per |
 | `sync_meter/lookup_alarm.py` | The finding that says the threat graph cannot answer — never silent, never a flood |
