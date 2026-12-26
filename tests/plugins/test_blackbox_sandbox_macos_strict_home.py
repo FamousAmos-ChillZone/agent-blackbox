@@ -10,12 +10,16 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
 
 from plugins.blackbox.agent_hooks.protect import sandbox_errors
+from plugins.blackbox.kernel import config as config_mod
 from plugins.blackbox.kernel.protected_defaults import HOME_SIGN_INS
+from plugins.blackbox.shields.files import mode as files_mode, sandbox
 from plugins.blackbox.shields.files.sandbox import permissions
 from plugins.blackbox.shields.files.sandbox.permissions import Allowances, catalogue
 from plugins.blackbox.shields.files.sandbox.places import build
@@ -100,6 +104,83 @@ def test_git_works_in_the_project_under_strict_home(home):
     done = _run(home, STRICT, f"GIT_TEMPLATE_DIR={home.parent}/template git init -q . && git add a.txt && git commit -qm one "
                 "&& git log --oneline", home / "project")
     assert done.returncode == 0 and "one" in done.stdout, done.stderr
+
+
+@pytest.fixture
+def agent(home, monkeypatch):
+    """``agent(command, mode)``: *command* run as Claude Code by Blackbox's own launcher, home files on *mode*, Blackbox's
+    folder inside the home folder as on every install, and a stand-in dashboard that refuses all it is asked.
+    ``agent.asked``: the paths asked of it."""
+    asked: list[str] = []
+
+    class Dashboard(BaseHTTPRequestHandler):
+        def _refuse(self):
+            asked.append(self.path)
+            self.send_response(400)   # 403 is "wait for the person"
+            self.end_headers()
+        do_GET = do_POST = _refuse
+
+        def log_message(self, *_args):
+            pass
+    server = HTTPServer(("127.0.0.1", 0), Dashboard)   # never 9700: a real dashboard may answer there
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    programs = {"claude": 'exec /bin/sh -c "$1"', "codex": "echo the real codex", "npm": "echo the real npm"}
+    for name, does in programs.items():
+        (home / "programs").mkdir(exist_ok=True)
+        (home / "programs" / name).write_text(f"#!/bin/sh\n{does}\n", encoding="utf-8")
+        (home / "programs" / name).chmod(0o755)
+    monkeypatch.setenv("BLACKBOX_HOME", str(home / ".hermes/blackbox"))
+    entry: dict = {"dashboard_port": server.server_address[1]}
+    monkeypatch.setattr(config_mod, "_blackbox_entry", lambda: entry)
+
+    def run(command: str, mode: str = "block") -> subprocess.CompletedProcess:
+        entry["agent_sandbox"] = {"permissions": [{"permission": "home-files", "mode": mode}]}
+        sandbox.sync(files_mode.build(enabled=True, sandboxed=("claude-code", "codex")))
+        env = {**os.environ, "HOME": str(home), "PATH": f"{sandbox.launcher_dir()}:{home / 'programs'}:/usr/bin:/bin"}
+        env.pop("BLACKBOX_AGENT_SANDBOX", None)
+        return subprocess.run(["claude", command], cwd=home / "project", env=env, capture_output=True, text=True, timeout=60, check=False)
+    run.asked = asked
+    yield run
+    server.shutdown()
+    server.server_close()
+
+
+@REAL
+@pytest.mark.parametrize("mode", ["allow", "block"])   # allow: the control
+@pytest.mark.parametrize("command, says", [
+    ("ps -p 1 -o pid=", "1"), ("npm --version", "the real npm"), ("codex", "the real codex"),
+    ("crontab -l", "macOS doesn't allow setuid programs")])
+def test_blackboxs_own_commands_run_under_strict_home(agent, mode, command, says):
+    """BB-347: they come first on the agent's PATH and lie in Blackbox's folder in the home folder, which strict home
+    closed: every npm, pip, ps, open, osascript and sudo ended with "Operation not permitted"."""
+    done = agent(command, mode)
+    assert says in done.stdout + done.stderr and "not permitted" not in done.stderr, done.stderr
+
+
+@REAL
+@pytest.mark.parametrize("mode", ["allow", "block"])
+def test_what_blackbox_asks_the_person_about_still_reaches_it_under_strict_home(agent, mode):
+    for command in ("open https://example.org", "osascript -e 1", "sudo true", "npm install -g left-pad"):
+        before = len(agent.asked)
+        agent(command, mode)
+        assert len(agent.asked) > before, command
+
+
+@REAL
+def test_git_init_says_nothing_of_a_missing_template_under_strict_home(agent):
+    done = agent("git init -q fresh")
+    assert done.returncode == 0 and "templates" not in done.stderr, done.stderr
+
+
+@REAL
+def test_the_rest_of_blackboxs_folder_stays_closed_and_its_commands_unwritable_under_strict_home(agent, home):
+    (home / ".hermes/blackbox").mkdir(parents=True)
+    (home / ".hermes/blackbox/audit.jsonl").write_text("{}", encoding="utf-8")
+    (home / ".hermes/config.yaml").write_text("x: 1", encoding="utf-8")
+    for closed in ("cat ~/.hermes/blackbox/audit.jsonl", "cat ~/.hermes/config.yaml", "cat ~/.hermes/blackbox/sandbox/agents.sb",
+                   "echo x > ~/.hermes/blackbox/agent-bin/sandbox-tools/npm", "echo x > ~/.hermes/blackbox/agent-bin/new"):
+        done = agent(closed)
+        assert done.returncode != 0 and "Operation not permitted" in done.stderr, closed
 
 
 @REAL
