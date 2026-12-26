@@ -1000,7 +1000,7 @@ plugins/blackbox/
 | `sdk/` | 70 | 8,557 | `██████` |
 | `sync/` | 43 | 7,541 | `█████` |
 | `setup/` | 23 | 3,229 | `██` |
-| `attach/` | 17 | 3,104 | `██` |
+| `attach/` | 17 | 3,110 | `██` |
 | `guard/` | 20 | 2,883 | `██` |
 | `audit/` | 15 | 2,516 | `██` |
 | `approvals/` | 15 | 2,000 | `█` |
@@ -1561,7 +1561,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 15 files · 2,516 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 15 files · 2,540 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -1584,7 +1584,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 70 files · 8,669 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 70 files · 8,670 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1662,7 +1662,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>attach/</code></b> · 17 files · 3,104 lines · Finds every local agent and wires protection into it.</summary>
+<summary><b><code>attach/</code></b> · 17 files · 3,110 lines · Finds every local agent and wires protection into it.</summary>
 
 | File | What it does |
 |---|---|
@@ -2055,7 +2055,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 15 files · 2,000 lines</summary>
+<summary><b><code>approvals/</code></b> · 15 files · 2,027 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2129,7 +2129,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,822 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,823 lines</summary>
 
 | File | What it does |
 |---|---|

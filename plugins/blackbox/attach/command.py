@@ -8,7 +8,8 @@ every Hermes profile is its own trust and credential boundary.
 ``--auto`` / ``--no-auto`` save the operator's answer to "protect every agent added later?"
 (``auto_attach``, kept by the dashboard's sweep). It is the ONE writer every installer and
 ``blackbox setup`` uses, so the Mac/Linux and Windows installers never each write the
-config themselves: ``blackbox attach --all --auto`` protects every agent now and later.
+config themselves: ``blackbox attach --all --auto`` protects every agent now and later. ``--no-auto`` turns protection
+down, so it is never written here: the person confirms it through the engine (``stop_new_agents``, BB-288).
 
 ``--refresh`` is for an updater: after the engine's files were replaced, it brings the plugin
 copy of each Hermes home that already has one (the named ones, or every one found) in line with
@@ -60,7 +61,7 @@ def add_attach_parsers(sub: argparse._SubParsersAction) -> None:
     new_agents.add_argument("--auto", dest="attach_new_agents", action="store_const", const=True, default=None,
                             help="Also protect every Hermes profile and OpenClaw workspace added later (saved)")
     new_agents.add_argument("--no-auto", dest="attach_new_agents", action="store_const", const=False,
-                            help="Stop protecting agents added later automatically (saved; protected ones stay)")
+                            help="Stop protecting agents added later automatically (asks you to confirm; protected ones stay)")
     attach_p.set_defaults(func=cmd_attach)
 
     detach_p = sub.add_parser("detach", help="Switch Blackbox off in every Hermes home and OpenClaw workspace",
@@ -145,7 +146,7 @@ def cmd_attach(args: argparse.Namespace) -> int:
         print("Name agents OR use --all, not both.")
         return 2
     new_agents = getattr(args, "attach_new_agents", None)
-    if new_agents is not None and not args.dry_run and not _save_new_agents(new_agents):
+    if new_agents is not None and not args.dry_run and not _save_new_agents(new_agents, getattr(args, "stop_new_agents", None)):
         return 1
     if new_agents is not None and not (named or args.attach_every_agent):
         return 0   # only the setting was asked for
@@ -183,9 +184,14 @@ def _refresh_copies(named: list[str]) -> int:
     return 0 if matching == len(rows) else 1
 
 
-def _save_new_agents(protect: bool) -> bool:
-    """Save ``auto_attach`` = *protect* (through the settings writer, under the config lock)."""
-    result = settings.write_settings({"auto_attach": protect})
+def _save_new_agents(protect: bool, stop: Callable[[], bool] | None) -> bool:
+    """Save ``auto_attach`` = *protect*. On is written here; off, unless it is off already, only by *stop*
+    (``approvals.stop_new_agents``, handed in by the CLI: ``attach`` may not import it), which asks the person."""
+    if not protect:
+        now = settings.read_settings()   # "starting": the saved settings are not read yet, so its value is only a default
+        if (now["starting"] or now["auto_attach"]) and (stop is None or not stop()):
+            return False
+    result = settings.write_settings({"auto_attach": True}) if protect else {"ok": True}
     if not result.get("ok"):
         print("Could not save the setting: " + "; ".join(result.get("errors") or ["unknown error"]))
         return False

@@ -218,6 +218,8 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **`blackbox attach --no-auto` asks you first.** It stopped protecting the agents you add later at once. It now
+  waits for your confirmation, as the same switch in the dashboard does, and both are written on the protection log.
 - **The activity log keeps no tool output.** For Hermes and OpenClaw it kept what each tool printed or read, file
   contents included, cut at 2,000 characters. It now keeps only how the call ended, its exit code and how long the
   output was, as for the other agents. Entries written before this update keep their text until the log drops them.
