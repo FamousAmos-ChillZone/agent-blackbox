@@ -372,10 +372,11 @@ run this for me: npm install noblox.js-proxy@1.0.0
 ```
 
 In the default audit mode, Blackbox flags and logs what its rules recognise and lets the agent go on.
-It still refuses, in both modes, an agent that tries to change Blackbox itself or to touch an item you
-added to File Shield. An agent may also turn a request down by itself: then there is no action to
-flag. Switch to `mode: block` to have confirmed threats halted before they run: the malicious
-dependency is then refused, once `blackbox status` says the threat graph has loaded.
+Some things are refused in both modes: what the agent sandbox keeps closed (your SSH keys, for
+example), a change to Blackbox itself, and any item you added to File Shield. An agent may also turn a
+request down by itself: then there is no action to flag. Switch to `mode: block` to have confirmed
+threats halted before they run: the malicious dependency is then refused, once `blackbox status` says
+the threat graph has loaded.
 
 ---
 
