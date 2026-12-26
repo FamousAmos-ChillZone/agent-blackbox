@@ -333,6 +333,12 @@ _PORT_READERS = frozenset({"lsof", "ss", "netstat"})
 #: NOT one of these, so it is never exempt (BB-393 review); only the bare name or an absolute system path is.
 _SYSTEM_BINS = ("/bin", "/sbin", "/usr/bin", "/usr/sbin")
 _PORT_READER_PROGRAMS = _PORT_READERS | frozenset(f"{folder}/{name}" for folder in _SYSTEM_BINS for name in _PORT_READERS)
+#: A cheap gate, run BEFORE :func:`_words`, that is True only when *text* begins with a port reader — the bare name
+#: or an absolute system path (:data:`_PORT_READER_PROGRAMS`), after an optional ``sudo`` / ``sudo -n``. WHY: splitting
+#: a command into words marks a script whose quotes do not close (and that holds a ``$'…'``) as unread, which Block
+#: refuses; the exemption must never reach :func:`_words` for an ordinary script, only for one that could be a plain
+#: read (BB-393 review). It is at least as wide as :func:`_plain_port_read`, which stays the authority.
+_PORT_READER_START = re.compile(r"^\s*(?:sudo\s+(?:-n\s+)?)?(?:(?:/usr)?/s?bin/)?(?:lsof|ss|netstat)(?![\w./])")
 
 
 def _plain_port_read(text: str) -> bool:
@@ -362,9 +368,11 @@ def uses_control_api(text: str, ports: Iterable[int]) -> bool:
     the port is left alone (:func:`_plain_port_read`, BB-393)."""
     if _DESKTOP_ROUTE.search(text):
         return True
-    if _plain_port_read(text):
-        return False
     if not any(re.search(rf":{int(port)}(?!\d)", text) for port in ports):
+        return False
+    # Only a command that could be a plain port read is split into words (:func:`_words`), and only after the port
+    # was found: splitting an ordinary unbalanced-quote script marks it unread, which Block refuses (BB-393 review).
+    if _PORT_READER_START.match(text) and _plain_port_read(text):
         return False
     bare = re.sub(r"[\"']", "", text)   # ``curl "-XPOST"``: the quotes are the shell's, the flag is the same
     return bool(_WRITES_OVER_HTTP.search(text) or _WRITES_OVER_HTTP.search(bare)) or not _READER.search(text)

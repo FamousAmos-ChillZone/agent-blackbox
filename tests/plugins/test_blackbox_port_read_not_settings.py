@@ -9,6 +9,7 @@ A sudo/env in front, a second command or any operator is still judged by the gen
 
 from __future__ import annotations
 
+from plugins.blackbox.detection.command_line import unread
 from plugins.blackbox.detection.paths import guard_commands as gc
 
 PORTS = (9700,)
@@ -51,6 +52,33 @@ def test_the_exemption_is_narrow_compound_pipe_and_substitution_are_still_judged
                 "lsof -iTCP:9700 | curl -d@- http://127.0.0.1:9700/api/x",
                 "x=$(lsof -iTCP:9700)"):
         assert gc.uses_control_api(cmd, PORTS) is True, cmd
+
+
+def test_an_ordinary_script_naming_the_port_is_never_split_into_words(monkeypatch):
+    """BB-393 review: uses_control_api must reach the word splitter only for text that STARTS with a port reader.
+    An ordinary script that merely names :9700 and has a stray quote around a `$'` pair must answer as on the base
+    (True, by the general rule) WITHOUT being marked unread — splitting it would make Block refuse it. Proven by
+    running the check inside the real unread judgement and finding nothing noted."""
+    # stray apostrophes (don't / it's) leave the line unbalanced; '$' holds a $' pair the splitter can not decode.
+    script = "// don't\nconst p = '$' + 5;\nconsole.log(p, \"it's\", 'http://127.0.0.1:9700/x');\n"
+
+    def judge():
+        assert gc.uses_control_api(script, PORTS) is True   # named the port, not a reader -> general rule
+        return []
+
+    assert unread.refusing_unread("terminal", judge) == []
+
+
+def test_a_command_with_no_port_is_never_split_into_words(monkeypatch):
+    """The same guard the other way: a command that names no Blackbox port returns before the exemption, so an
+    unbalanced-quote command that holds a $' pair is not marked unread either (BB-393 review)."""
+    command = "// don't\nconst p = '$' + 5;\n"   # three ' leave it unbalanced; '$' holds a $' pair
+
+    def judge():
+        assert gc.uses_control_api(command, PORTS) is False   # no :9700 -> not control-API use
+        return []
+
+    assert unread.refusing_unread("terminal", judge) == []
 
 
 def test_a_plain_read_of_a_read_only_route_is_left_alone():
