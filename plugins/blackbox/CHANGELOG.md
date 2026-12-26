@@ -438,6 +438,9 @@ confirmed with your system password instead.
   record. So did one with a flag another manager gives a value (`npm i -f name`, `gem install -r name`,
   `pnpm add -w name`), and a package named by an option (`npx --package name cmd`). The limits section of the user page
   lists the ways to install that are still not read. The same holds for lockfile installs: `npm clean-install`, `npm ins`, `cargo +nightly build`.
+- **The pages say what some settings really do.** A protected single file can be read for a moment while it is being saved; a
+  notice about new files in watched folders needs an add-on that scans them; the vulnerability database is looked up only for
+  Hermes and OpenClaw; and on a Mac, agents reach only the local ports you list while their internet is limited.
 - **An install that names no version is flagged when some versions are listed.** When the threat graph lists only
   certain versions of a package, `npm install name`, `name@latest` or `pip install 'name>=0.9'` went through
   without a word. Blackbox now flags it, names the listed versions and advises naming an exact one. It does not
