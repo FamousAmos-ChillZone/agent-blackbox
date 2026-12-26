@@ -555,6 +555,9 @@ confirmed with your system password instead.
   through `/api/v1` or the SDK, Blackbox took the intruder's session for your own, refused, and told you to approve that
   key. It now sees which connection asked. When it still can't tell (a browser through an SSH tunnel), it refuses, but says
   not to approve a login you don't know and how to raise the level.
+- **Linux: removing an SSH key takes it out of the account's `authorized_keys`.** The system protection helper could not write
+  to home folders, so the key stayed. It now opens that one home for that one write. When a key can't be removed, Blackbox
+  says why and what to do by hand, and never that it worked when it found no key; before, it said something else had changed SSH.
 - **Linux: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your own
   machine. It now refuses new connections only, and the addresses you allow for SSH keep SSH. End an open session yourself if
   it is not yours.
