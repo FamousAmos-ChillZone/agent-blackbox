@@ -163,6 +163,7 @@ def _cmd_status(args: argparse.Namespace) -> int:
     if reads_graph_directly(cfg):
         print("  protection source: live local graph queries (no ruleset export)")
         print("  counts below:      confirmed graph entities; not a full-coverage proof")
+    _print_freeze()
     settings = _engine_settings(engine := _print_engine()) or cfg   # the engine's own (and its section) when it answers
     print(f"  mode:              {settings.mode}")
     print(f"  block severity:    {settings.block_severity}")
@@ -192,6 +193,12 @@ def _cmd_status(args: argparse.Namespace) -> int:
     _print_attached_targets()
     _print_coding_agents()
     return 0
+
+
+def _print_freeze() -> None:
+    """A freeze in force, loudly: every AI agent is refused while it holds, so status is where a person looks first."""
+    if (freeze := shields.freeze_status())["frozen"]:
+        print(f"  !! FROZEN:         {freeze['detail']} Lift it on the dashboard's Network Shield page.")
 
 
 def _counts_text(counts: dict[str, int]) -> str:
@@ -355,17 +362,10 @@ def _print_shield_warnings() -> None:
 
 
 def _print_attached_targets() -> None:
-    """List which local Hermes homes / OpenClaw workspaces have Blackbox attached, by
-    attach's own check (``attach.is_attached``) — the one a sweep and the dashboard use."""
-    attached_hermes = [str(home) for home in attach.discover_hermes_homes() if attach.is_attached("hermes", home)]
-    attached_openclaw = [str(target) for target in attach.discover_openclaw_workspaces()
-                         if attach.is_attached("openclaw", target)]
-    print(f"  attached (hermes): {len(attached_hermes)}")
-    for path in attached_hermes:
-        print(f"      - {path}")
-    print(f"  attached (openclaw): {len(attached_openclaw)}")
-    for path in attached_openclaw:
-        print(f"      - {path}")
+    """Which local agents have Blackbox attached, by attach's own check, the one a sweep and the dashboard use."""
+    for kind, found in (("hermes", attach.discover_hermes_homes()), ("openclaw", attach.discover_openclaw_workspaces())):
+        attached = [str(target) for target in found if attach.is_attached(kind, target)]
+        print(f"  attached ({kind}): {len(attached)}", *(f"      - {path}" for path in attached), sep="\n")
 
 
 #: Coding-agent states where Blackbox's hooks are installed but do NOT run (said loudly).

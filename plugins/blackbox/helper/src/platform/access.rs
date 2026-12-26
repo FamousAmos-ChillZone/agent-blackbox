@@ -78,9 +78,13 @@ pub trait AccessControl {
     fn freeze_supported(&self) -> bool {
         false
     }
-    /// Loads the freeze firewall for *freeze* (None: removes it).
-    fn freeze_apply(&self, _freeze: Option<&FreezeRecord>) -> Result<(), String> {
-        Err(FREEZE_NOT_SUPPORTED.into())
+    /// Loads the freeze firewall for *freeze* (None: removes it). Not supported here: nothing is loaded, so
+    /// removing it is done. WHY never an error: a freeze that could not end kept every AI agent paused for good.
+    fn freeze_apply(&self, freeze: Option<&FreezeRecord>) -> Result<(), String> {
+        match freeze {
+            Some(_) => Err(FREEZE_NOT_SUPPORTED.into()),
+            None => Ok(()),
+        }
     }
     /// Whether the freeze firewall still holds what *freeze* loaded (None when it cannot be read).
     fn freeze_intact(&self, _freeze: &FreezeRecord) -> Option<bool> {
