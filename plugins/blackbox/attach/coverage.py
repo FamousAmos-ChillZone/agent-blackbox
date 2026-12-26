@@ -175,3 +175,15 @@ def protect_all() -> dict[str, Any]:
               for kind in ("hermes", "openclaw") for row in report.get(kind, []) if row.get("error") or row.get("ok") is False]
     return {"saved": True, "protected": int(report.get("count") or 0), "errors": failed}
 
+
+def attached_lines(found: Iterable[tuple[str, Iterable[Path]]]) -> list[str]:
+    """What ``blackbox status`` says of the agents *found* (each kind with its folders): the ones that load Blackbox, by
+    attach's own check (:func:`is_loaded`); one switched on with no plugin to load is said NOT protected (BB-215)."""
+    lines = []
+    for kind, targets in found:
+        switched_on = [target for target in targets if is_attached(kind, target)]
+        loaded = [target for target in switched_on if is_loaded(kind, target)]
+        lines += [f"  attached ({kind}): {len(loaded)}", *(f"      - {path}" for path in loaded)]
+        lines += [f"  !! NOT protected:  {path} (switched on, but there is no Blackbox plugin for it to load)"
+                  for path in switched_on if path not in loaded]
+    return lines
