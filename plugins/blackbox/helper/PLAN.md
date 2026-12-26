@@ -121,6 +121,17 @@ helper reads the sandbox's deny messages for the same paths from the system log
 log gives). The plugin keeps only changes inside its current items and folders (a denial only inside
 a protected item). FSEvents cannot say which program made a change, and the helper never reads a file.
 
+A refusal (`denied`, `sandbox_refusal`) carries the time it was READ and waits in a root-only file
+(`src/spool.rs`, `sandbox-refusals.jsonl` in the helper's folder, at most 2,000 events and 1 MiB) until the
+plugin answers 2xx, so it arrives, oldest first, after the dashboard or the helper was away
+(`platform/macos/refusals_kept.rs`). A file change does not wait: it is news only now. Two event kinds, sent
+only when the plan's `event_kinds` names them, say what could not be kept:
+`{"kind": "sandbox_refusals_dropped", "ts", "refused": "<label>", "count": n}` — the file was full; the label
+that filled it most lost its oldest — and
+`{"kind": "sandbox_refusals_gap", "since", "ts", "agents": "running|none|unknown"}` — no refusal was read from
+`since` to `ts`, because the helper was stopped or the system log's reader ended, and whether a sandboxed agent
+ran then (`platform/macos/refusal_reading.rs`).
+
 ## SSH access and the freeze — plan `ssh_access` / `freeze`, report `ssh_access`
 
 The plugin's `shields/network/ssh_access/plan_part.py` documents both plan parts; its

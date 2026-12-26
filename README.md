@@ -1221,6 +1221,7 @@ Click a module to open its file list.
 | `files/mode.py` | File Shield's setting: on or off, the files and folders the person protected from every AI |
 | `files/mounts.py` | The host folders a container command mounts (``docker run -v ~/Documents/Taxes:/x …``) |
 | `files/protect.py` | File Shield inside Blackbox's guard: no AI agent touches an item the person protected |
+| `files/refusal_gaps.py` | Sandbox refusals the helper could not keep, said as that |
 | `files/refusals.py` | Every Blackbox sandbox refusal the system protection helper reports live |
 | `files/sandbox/__init__.py` | File Shield, Layer 2: AI agents run inside an operating-system sandbox built from the person's |
 | `files/sandbox/addon_places.py` | The add-on places the agent sandbox keeps closed to writes, as it keeps the plugin's own |
