@@ -289,3 +289,23 @@ def _paths_in_code(interpreter: str, code: str, argv: tuple[str, ...] = ()) -> l
             relative = literal.removeprefix("./")   # keep ".config"'s own dot
             found.append(ShellFileArg(path="~/" + relative, command=interpreter, recursive=recursive))
     return list({(arg.path, arg.recursive): arg for arg in found}.values())   # one per path
+
+
+#: A quoted ``/`` or ``~`` that code only cuts or compares text with: the first argument of a text method whose answer never
+#: holds it, or one side of a comparison. Not among them: ``partition`` (it answers the mark itself), ``join`` (it builds a
+#: path), and ``replace`` with one argument (``Path(x).replace('/')`` moves a file).
+_TEXT_MARK = re.compile(
+    r"""(?P<before>\.(?:r?split|[lr]?strip|startswith|endswith|startsWith|endsWith|count|r?find|r?index|indexOf|lastIndexOf|includes"""
+    r"""|removeprefix|removesuffix)\(\s*[bru]?|[=!]==?\s*[bru]?)(?P<quote>['"])[/~](?P=quote)"""
+    r"""|(?P<replaces>\.replace(?:All)?\(\s*[bru]?)(?P<old>['"])[/~](?P=old)(?=\s*,)"""
+    r"""|(?P<side>['"])[/~](?P=side)(?=\s*(?:[=!]==?|(?:not\s+)?in\s))""")
+
+
+def without_text_marks(code: str) -> str:
+    """*code* with every ``/`` and ``~`` it only cuts or compares text with taken out (``url.split('')``), for a reader of
+    the folders code names. WHY (BB-265): ``url.split('/')`` read as the root folder, which holds every guarded place, so a
+    script that also wrote a report was refused. Every other spelling and use of either stays as written, and is judged.
+
+        without_text_marks("n = u.split('/'); rmtree('/')")   # -> "n = u.split(''); rmtree('/')"
+    """
+    return _TEXT_MARK.sub(lambda found: (found["before"] or found["replaces"] or "") + 2 * (found["quote"] or found["old"] or found["side"]), code)

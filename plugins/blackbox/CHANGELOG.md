@@ -284,6 +284,9 @@ confirmed with your system password instead.
 - **Words in a script are not read as commands.** A script that prints "at least one file changed", or
   a JavaScript template such as `${size / 1024} KB`, was refused as a scheduled job or as a change to
   Blackbox's settings. Real commands inside a script are still caught.
+- **A slash that only cuts or compares text is not a folder.** A script that ran `url.split('/')` and wrote
+  any file was refused as a change to Blackbox's settings, in Audit too. Code that changes the root folder,
+  the home folder or a place Blackbox guards is still refused.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
 
