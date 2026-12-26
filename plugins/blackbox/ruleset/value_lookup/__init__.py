@@ -36,7 +36,7 @@ EXACT_HINT = "give ecosystem:name@version for an exact check"
 MAX_VALUE_CHARS = 2048
 #: Why a value was not looked up.
 TOO_LONG = f"the value is longer than {MAX_VALUE_CHARS} characters, so it was not read"
-NO_KIND = "nothing was checked: this is no domain, address, URL, hash or wallet, and no package written ecosystem:name@version"
+NO_KIND = threat_ids.NOTHING_CHECKED
 
 
 @dataclass(frozen=True)

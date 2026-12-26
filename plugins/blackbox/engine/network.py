@@ -56,7 +56,9 @@ def freeze_record(view: Mapping[str, Any]) -> models.FreezeStatus:
                                level=str(view.get("level") or "") if frozen else "",
                                organisation=str(view.get("organisation") or "") if frozen else "",
                                in_effect=bool(view.get("in_effect")) if frozen else False,
-                               auto_release_at=moment_or(view.get("auto_release_at")) or None if frozen else None)
+                               auto_release_at=moment_or(view.get("auto_release_at")) or None if frozen else None,
+                               agents_paused=bool(view.get("agents_paused")), network=str(view.get("network") or ""),
+                               detail=str(view.get("detail") or ""))
 
 
 def _approved(value: Any) -> Optional[bool]:

@@ -245,7 +245,7 @@ def cmd_detach(args: argparse.Namespace) -> int:
         elif row.get("already") and not row.get("removed"):
             print(f"  - {row['target']} (hermes): already detached")
         else:
-            extra = ", files removed" if row.get("removed") else ""
+            extra = f", files {'would be ' if args.dry_run else ''}removed" if row.get("removed") else ""
             print(f"  {prefix} {row['target']} (hermes){extra}")
     for row in report.get("openclaw", []):
         if row.get("error"):
@@ -255,7 +255,8 @@ def cmd_detach(args: argparse.Namespace) -> int:
         else:
             note = f"  note: {row['note']}" if row.get("note") else ""
             print(f"  {prefix} {row['target']} (openclaw){note}")
-    print("\nBlackbox detached. Restart any running agent to apply.")
+    print("\nDry run: nothing was detached. Nothing was written." if args.dry_run
+          else "\nBlackbox detached. Restart any running agent to apply.")
     failed = any(row.get("error") for group in ("hermes", "openclaw") for row in report.get(group, []))
     return 1 if failed else 0   # like `attach`: a target that failed is a failed command
 

@@ -43,6 +43,7 @@ __all__ = [
     "HEX64_PATTERN",
     "IOC_TYPES",
     "MAX_IOC_VALUE_CHARS",
+    "NOTHING_CHECKED",
     "PACKAGE_ECOSYSTEMS",
     "PRIVATE_NAME_SUFFIXES",
     "SELF_PROTECTION",
@@ -189,6 +190,8 @@ def canonical_package_name(ecosystem: str, name: str) -> str:
 #: person's package watch rule names one, a graph lookup reads ``ecosystem:name@version`` only for one of these): the ONE
 #: vocabulary (LES-137).
 PACKAGE_ECOSYSTEMS = ("npm", "pypi", "cargo", "rubygems", "homebrew", "go", "nuget", "maven", "composer")
+#: Why a looked-up value could not be told when no check covers it; the lookup command knows the answer by it.
+NOTHING_CHECKED = "nothing was checked: this is no domain, address, URL, hash or wallet, and no package written ecosystem:name@version"
 
 
 def dependency_key(ecosystem: str, name: str, version: str) -> str:

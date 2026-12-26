@@ -184,7 +184,7 @@ def test_the_command_says_listed_and_exits_1(engine, monkeypatch, capsys):
         assert (code, "LISTED in the verified graph" in said, "not listed" in said) == ((1, True, False) if rule else (0, False, True)), said
     for value in UNREAD:
         code, said = command.cmd_lookup(SimpleNamespace(value=value)), capsys.readouterr().out
-        assert (code, "could not tell" in said, "not listed" in said) == (3, True, False), said
+        assert (code, "could not tell — nothing was checked" in said, "not listed" in said) == (3, True, False), said
 
 
 @pytest.mark.skipif(TSX is None, reason="tsx runs the SDK's TypeScript (npm install in the main checkout)")

@@ -131,8 +131,9 @@ PERMISSIONS: tuple[Permission, ...] = (
                "not through Blackbox's proxy",
                "the agent can reach any server, known-bad ones too, and send out what it can read",
                Route.PROFILE, Mode.BLOCK, BLOCK_ALLOW, controllable=MACOS or LINUX, note="" if MACOS or LINUX else INTERNET_ELSEWHERE,
-               when_blocked="the agent reaches the internet only through Blackbox's proxy, which refuses known-bad hosts; "
-                            "tools that ignore proxy settings can not connect"),
+               when_blocked="the agent reaches the internet only through Blackbox's proxy. While DNS Shield is on, the proxy "
+                            "refuses the domains on its lists; listed IP addresses need the Threat Firewall. Tools that "
+                            "ignore proxy settings can not connect"),
     Permission("terminal-permissions", "Your terminal's privacy permissions",
                "the agent uses what you allowed your terminal app: Full Disk Access, ~/Documents, ~/Desktop, ~/Downloads, "
                "the camera and the others in Privacy & Security, without asking you again",
@@ -272,8 +273,7 @@ BY_ID: dict[str, Permission] = {permission.id: permission for permission in PERM
 NEVER: tuple[Never, ...] = (
     Never("blackbox", "Blackbox's own files", "its settings, keys, canary, rendered profiles and project index"),
     Never("settings", "Hermes' config.yaml and .env", "they hold every Blackbox setting"),
-    Never("hooks", "Every agent's hook settings, and your shell startup files from inside the sandbox",
-          "they keep later agents inside the sandbox (outside it, see Editing your shell startup files)"),
+    Never("hooks", "Every agent's hook settings", "they are how every tool call reaches Blackbox"),
     Never("persistence", "Places something starts from by itself, from inside the sandbox",
           ("systemd units, autostart entries, cron and at, ~/.ssh login files, Homebrew's folders" if LINUX else
            "launchd jobs, login items, cron and at, ~/.ssh login files, Homebrew's folders") + ": a job left there runs outside the sandbox"),

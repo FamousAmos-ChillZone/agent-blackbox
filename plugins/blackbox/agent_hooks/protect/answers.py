@@ -17,6 +17,10 @@ from __future__ import annotations
 
 import json
 
+#: The agents whose hook after a tool REPLACES its output with the reason (:func:`post_output`). Every other agent's model
+#: sees the output all the same, so a refusal there is recorded and explained as a warning, never as a block (BB-184).
+REPLACES_OUTPUT = frozenset({"codex", "gemini-cli", "opencode"})
+
 
 def deny_output(agent: str, reason: str) -> tuple[str, int]:
     """(stdout, exit code) that make *agent* refuse the tool call, in its documented format."""

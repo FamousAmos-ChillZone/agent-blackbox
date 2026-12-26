@@ -107,6 +107,10 @@ The helper's agent guard (`platform/linux/agent_guard.rs`) keeps one nftables ta
 `inet blackbox_agents`, with a chain per running scope: ssh to this computer refused always, Docker's
 TCP ports while `docker_tcp`, every local TCP port but `allow` and DNS while `local_ports`; then it
 writes `/run/blackbox-netd/agents/<scope>.ready`, which the launcher waits for (at most 2 s: `sandbox/scope.rs` `READY_WAIT`, raised from 500 ms for BB-LINUX-011).
+A running agent keeps the rules it started with until its scope ends, whatever a later plan says: they are
+saved in `/var/lib/blackbox/netd/agent-rules.json` (root's, 0600, tied to the scope and the boot), so a
+restarted helper has them before any plan (`platform/linux/agent_guard/kept.rs`). A scope with no rules kept
+and none in the plan gets no internet, no local DNS and no proxy port.
 
 Report — `POST /api/shields/file-shield/api/file-report`, signed like every report, within about a
 second of a change (changes are gathered for 300 ms): `{"at": <unix s>, "events": [{"path": "/abs",
@@ -142,6 +146,12 @@ record and its release check, the judgements) and `src/daemon/access.rs` (the cy
   the helper reports no other (LES-226: one unknown kind refuses the whole part). A plugin that
   names none is sent only the first eight (`FIRST_EVENT_KINDS` in `src/daemon/access.rs`). An event
   held back is logged (`a <kind> event was not reported`) and counted per kind; nothing else changes.
+- **Short logins.** On Linux every login sshd logs as accepted is judged too (the journal, root's
+  sshd only), so one that is over between two looks is still told, once, with when it came in
+  (BB-230). It is told only: never ended, never a freeze trigger. How far the log was read is saved
+  with each delivered report, so a restart loses none and repeats none. When the log can not be read
+  (the journal not kept, sshd's `LogLevel` below INFO, an open session it does not show) the helper
+  says so: `ssh_log_unreadable`, once per reason, after a second look.
 - **Sessions.** Live unapproved sessions are flagged once; at `strict`, `maximum` and while frozen
   they are ENDED (a freeze also ends every session it can not prove approved). The plugin refuses
   to raise the level while the asking person's OWN SSH session is unapproved, naming its key.

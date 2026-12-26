@@ -163,6 +163,7 @@ def _cmd_status(args: argparse.Namespace) -> int:
     if reads_graph_directly(cfg):
         print("  protection source: live local graph queries (no ruleset export)")
         print("  counts below:      confirmed graph entities; not a full-coverage proof")
+    _print_freeze()
     settings = _engine_settings(engine := _print_engine()) or cfg   # the engine's own (and its section) when it answers
     print(f"  mode:              {settings.mode}")
     print(f"  block severity:    {settings.block_severity}")
@@ -194,6 +195,12 @@ def _cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_freeze() -> None:
+    """A freeze in force, loudly: every AI agent is refused while it holds, so status is where a person looks first."""
+    if (freeze := shields.freeze_status())["frozen"]:
+        print(f"  !! FROZEN:         {freeze['detail']} Lift it on the dashboard's Network Shield page.")
+
+
 def _counts_text(counts: dict[str, int]) -> str:
     return ", ".join(f"{counts[kind]} {kind}" for kind in ("injection", "escalation", "dependency", "fileaccess", "skill", "ioc"))
 
@@ -214,8 +221,8 @@ def _print_engine() -> Any:
     sdk = bundled_sdk.client()
     try:
         bb = bundled_sdk.connect()
-    except sdk.errors.EngineTooOld as old:
-        print(f"  engine:            running, but older than this command ({old.message}); restart it after an upgrade")
+    except sdk.errors.BlackboxError as unusable:   # too old, or another program on its port (BB-201)
+        print(f"  engine:            {bundled_sdk.why_unusable(unusable)}")
         return None
     if not bb.running:
         state = ("starting — run `blackbox status` again in a moment" if bb.why_not_running == "starting"   # WHY not health():
@@ -355,17 +362,10 @@ def _print_shield_warnings() -> None:
 
 
 def _print_attached_targets() -> None:
-    """List which local Hermes homes / OpenClaw workspaces have Blackbox attached, by
-    attach's own check (``attach.is_attached``) — the one a sweep and the dashboard use."""
-    attached_hermes = [str(home) for home in attach.discover_hermes_homes() if attach.is_attached("hermes", home)]
-    attached_openclaw = [str(target) for target in attach.discover_openclaw_workspaces()
-                         if attach.is_attached("openclaw", target)]
-    print(f"  attached (hermes): {len(attached_hermes)}")
-    for path in attached_hermes:
-        print(f"      - {path}")
-    print(f"  attached (openclaw): {len(attached_openclaw)}")
-    for path in attached_openclaw:
-        print(f"      - {path}")
+    """Which local agents have Blackbox attached, by attach's own check, the one a sweep and the dashboard use."""
+    for kind, found in (("hermes", attach.discover_hermes_homes()), ("openclaw", attach.discover_openclaw_workspaces())):
+        attached = [str(target) for target in found if attach.is_attached(kind, target)]
+        print(f"  attached ({kind}): {len(attached)}", *(f"      - {path}" for path in attached), sep="\n")
 
 
 #: Coding-agent states where Blackbox's hooks are installed but do NOT run (said loudly).
@@ -379,8 +379,8 @@ def _print_coding_agents(only_unseen: bool = False, named_only: bool = False) ->
     hooks waited for the person's trust): just those, under a heading. Last, except for attach (an install's first
     attach would name an agent its next step protects), each agent found without Blackbox's hooks (``available``) is
     NAMED with the one command that protects it (``kernel.agent_hosts.not_protected``; LES-067: an install with no
-    terminal leaves them, so it says so; one the person switched off is their choice); *named_only*: just that.
-    Fail-open: neither command crashes on an agent's config."""
+    terminal leaves them, so it says so; one the person switched off is their choice); *named_only*: these two
+    lists only. Fail-open: neither command crashes on an agent's config."""
     from . import agent_hooks   # late: only status and attach read the agents
     try:
         rows = agent_hooks.rows()
@@ -388,7 +388,7 @@ def _print_coding_agents(only_unseen: bool = False, named_only: bool = False) ->
         logger.debug("blackbox status: coding agents skipped", exc_info=True)
         return
     unseen = [row for row in rows if row.state in _UNSEEN_STATES]
-    if only_unseen and unseen:
+    if (only_unseen or named_only) and unseen:   # hooked but not running is not protected (Codex before its trust)
         print("  NOT protected yet — Blackbox's hooks are in place but do not run until you act:")
         for row in unseen:
             print(f"      - !! {row.name}: {row.state} — {row.detail}")

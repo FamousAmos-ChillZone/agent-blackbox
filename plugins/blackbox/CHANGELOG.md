@@ -213,10 +213,34 @@ confirmed with your system password instead.
   `--leave-switched-off` option, so an upgrade leaves an agent you switched off alone.
 - **An install says what it left unprotected.** The installer's last lines and `blackbox status` name
   each coding agent found that Blackbox does not protect yet, with the one command that protects them.
-  `blackbox status --unprotected` prints only that.
+  `blackbox status --unprotected` prints only that, and an agent whose hooks are in place but do not
+  run yet (Codex until you trust them) with its next step.
 
 ### Fixed
 
+- **`blackbox detach --dry-run` says what it would do.** It no longer ends with "Blackbox detached".
+- **Another program on the dashboard's port is said plainly.** `blackbox status`, `sync`, `approve` and
+  `stop` crashed when the dashboard was stopped and something else answered on its port. They now say that
+  it did not prove it is Blackbox and is not trusted, and `status` goes on with the rest of its checks.
+  Nothing that program wrote in an error is printed, and `blackbox lookup` shows an answer as plain
+  characters, so it cannot send control codes to your terminal.
+- **A freeze on a Mac can be lifted.** A Mac can not close its network for a freeze yet, but a freeze still pauses every
+  AI agent. Once the system protection helper held it, nothing could lift it: not the person's yes, not its timer. It
+  now lifts, and removing the helper clears it too. This needs the new helper.
+- **A freeze lifted while the system protection helper is silent or removed is really lifted.** Blackbox kept saying
+  frozen, and the next freeze then paused no agent. Known limit: a full freeze (one only its organisation or a release
+  code can lift) stays until the helper runs again; install the helper again to lift it.
+- **A freeze says what it really does.** Every answer about a freeze now says, apart, whether the AI agents are paused
+  and whether the network is closed, not supported here, or not confirmed. The Network Shield page shows it, and
+  `blackbox status` says when the computer is frozen and where to lift it.
+- **Reading `~/.zshrc` through `bash -lc "…"` is no longer refused.** Codex can wrap every shell command so; `cat ~/.zshrc` in
+  the wrapper was called a change to Blackbox's settings. The wrapped command is now judged as the command it is.
+- **Adding a line to `~/.zshrc` and checking it in one command is no longer refused.** `echo … >> ~/.zshrc && ls` was called a
+  change to Blackbox's settings; the line is now judged by itself, and everything else on it as before.
+- **A check that ran out of time says what to do.** The refusal named a busy computer first and said to try again, which can not
+  help when the action itself takes too long to read. It now says so, and to run it in smaller steps if it is refused again.
+- **A `*` in ordinary work is no longer called a startup item.** `git add *`, `rm *` or `chmod +x *` in a project, and a script
+  that prints a text such as "3 * 4", were refused in every mode. A wildcard that names a startup place is still refused.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but
@@ -252,6 +276,9 @@ confirmed with your system password instead.
 - **New startup and hook places are caught at once.** A startup or hook place that appears is matched
   straight away (there was a gap of a few seconds); on macOS, many hook calls at once no longer stall
   long enough for agents to stop waiting.
+- **Short SSH logins on Linux are reported.** A login with a key that is not approved was usually missed when it
+  ended within a second. Each one is now reported once, also when the system protection helper restarts in between.
+  If the system's log of logins can not be read, Blackbox says so. This needs the new helper.
 - **System protection helper.** It stops at once even while waiting for a slow plan, and installs,
   upgrades and uninstalls wait until the old helper is really gone, so an upgrade no longer keeps the
   old helper and DNS is no longer left on a stopped resolver. If its plan reader keeps failing, it
@@ -300,11 +327,31 @@ confirmed with your system password instead.
 - **Words in a script are not read as commands.** A script that prints "at least one file changed", or
   a JavaScript template such as `${size / 1024} KB`, was refused as a scheduled job or as a change to
   Blackbox's settings. Real commands inside a script are still caught.
+- **An apostrophe in a script no longer gets it refused.** With a file or folder protected in File Shield, a script
+  that prints "it's done" is not refused as unreadable. A stray quote in one of a script's strings also no longer
+  keeps Blackbox from reading the commands beside it.
+- **`hermes chat -Q` keeps its answer.** When Blackbox recorded a finding during a one-shot Hermes chat, the answer went
+  to the error stream, so a script that captured it got nothing. It stays on the normal output now.
+- **A folder rule is named when it is why.** When the sandbox refused a file because of your own folder rule, the agent
+  was told it was "a protected item, or a file that keeps Blackbox's hook". It is now told that your folder rule keeps
+  the folder out of reach or read only.
+- **Blackbox's own hooks no longer fill the refusals list.** Inside the sandbox each hook call tried to save Python's
+  compiled files in Blackbox's closed folders, and each try was listed as a refusal. They no longer try.
+- **A refusal a script reports is counted on its session.** When the sandbox refused a file to a Node, Ruby, Perl or PHP
+  script, the agent's session could show no refusal. Blackbox now reads those languages' own error words.
+- **Reading a script that opens its own `.env` is no longer a known threat.** Ordinary code such as
+  `open(".env").read()` matched a verified rule when an agent read the file, and Block mode refused to let one write it.
+- **A warning is no longer called a block.** When an agent has already seen a tool's output (Claude Code and others whose
+  hook cannot hold it back), Blackbox now records and announces a match there as flagged, not stopped.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
 
 ### Security
 
+- **Blackbox's entry in Hermes's and OpenClaw's settings is watched.** When it disappears other than through Blackbox's own
+  switch, Blackbox puts it back within seconds (also with "protect every agent" off), records a HIGH finding and tells you
+  to restart the sessions started in between. Settings it can't read are reported and never written.
+  A Hermes folder you deleted is no longer an agent: nothing is reported, and Blackbox no longer makes the folder again.
 - **Agents can not read Blackbox's own records.** Blackbox's findings, activity logs, events and
   timelines, kept prompt text, the files and packages it recorded, the notifications feed, the threat
   graph node's home and the local rule map are refused to agents in every mode and closed by every

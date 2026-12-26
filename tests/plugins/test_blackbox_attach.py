@@ -1070,3 +1070,22 @@ def test_one_dispatch_switches_protection_by_agent_kind(fake_env, monkeypatch, t
     assert off["ok"] and not _protected(profile)
     assert attach.set_protection("unknown-kind", str(profile), True) is None
     assert attach.is_protected({"already": True}) and not attach.is_protected({"protected": False, "already": True})
+
+
+@pytest.mark.parametrize("dry_run", [True, False])
+def test_detach_says_what_it_would_do_on_a_dry_run_and_what_it_did_otherwise(fake_env, capsys, dry_run):
+    """`blackbox detach --dry-run` ended with "Blackbox detached." (and "files removed") having changed nothing."""
+    import argparse
+
+    from plugins.blackbox.attach import command
+
+    home = fake_env["profile"]
+    attach.attach_hermes(home)
+    capsys.readouterr()
+    args = argparse.Namespace(openclaw_only=False, hermes_only=True, remove_files=True, dry_run=dry_run)
+    assert command.cmd_detach(args) == 0
+    out = capsys.readouterr().out
+    assert (home / "plugins" / "blackbox").exists() is dry_run
+    assert ("Blackbox detached" in out) is not dry_run
+    assert ("files removed" in out) is not dry_run
+    assert ("Nothing was written" in out and "would be removed" in out) is dry_run

@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:a4c9836cdcae4aea1c7790582147ce1d49800b7d920288a15b42dc84fc768813 */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:bd0d439c721af1dbeb0ea584b7f5adb4109126111c4decb9a4db3b7ce6048a9f */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -4908,7 +4908,10 @@ var FREEZESTATUS_FIELDS = [
   ["level", () => ""],
   ["organisation", () => ""],
   ["in_effect", () => false],
-  ["auto_release_at", () => null]
+  ["auto_release_at", () => null],
+  ["agents_paused", () => false],
+  ["network", () => ""],
+  ["detail", () => ""]
 ];
 function decodeFreezeStatus(body) {
   return decodeWith(body, "FreezeStatus", FREEZESTATUS_FIELDS);
@@ -7883,14 +7886,17 @@ var NetworkFreeze = class extends Namespace {
     return this.fetchOne(op("shields.network.freeze"));
   }
   /** Freeze this machine now (at once): only approved SSH keys and the organisation's addresses stay reachable.
-   * `reason` is shown with the freeze; `autoReleaseSeconds` lifts it by itself after that long (0 never). */
+   * `reason` is shown with the freeze; `autoReleaseSeconds` lifts it by itself after that long (0 never).
+   * `applied` means the freeze was asked: the answer's `agents_paused` and `network` say what it does now (a Mac can
+   * not close its network yet: `not_supported`). */
   start(options2 = {}) {
     return this.change(op("shields.network.freeze_machine"), {
       reason: options2.reason ?? "",
       auto_release_seconds: options2.autoReleaseSeconds ?? 0
     });
   }
-  /** Lift the freeze: with the organisation's release code, or the person's own yes (that waits for them). */
+  /** Lift the freeze: with the organisation's release code, or the person's own yes (that waits for them). While the
+   * system protection helper holds the freeze the answer is still `frozen`: read `get()` until it is not. */
   lift(options2 = {}) {
     return this.change(op("shields.network.unfreeze"), options2.releaseCode ? { by: "code", release_code: options2.releaseCode } : { by: "local" });
   }

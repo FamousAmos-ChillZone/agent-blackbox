@@ -122,10 +122,17 @@ def enabled_list_has(data: dict[str, Any], name: str) -> bool:
     return isinstance(enabled, list) and name in enabled
 
 
+def loads_blackbox(data: dict[str, Any]) -> bool:
+    """Whether Hermes, reading the config *data*, loads Blackbox: ``plugins.enabled`` names it and ``plugins.disabled``,
+    which wins in Hermes, does not."""
+    plugins = data.get("plugins")
+    disabled = plugins.get("disabled") if isinstance(plugins, dict) else None
+    return enabled_list_has(data, "blackbox") and not (isinstance(disabled, list) and "blackbox" in disabled)
+
+
 # ---------------------------------------------------------------------------
 # Hermes attach / detach
 # ---------------------------------------------------------------------------
-
 
 
 def _enable_in(data: dict[str, Any]) -> None:
@@ -180,7 +187,7 @@ def attach_hermes(home: Path, *, dry_run: bool = False) -> AttachReport:
 
         config_path = home / "config.yaml"
         data = yaml_files.load_for_edit(config_path)   # unreadable: reported below, never rewritten
-        config_enabled = enabled_list_has(data, "blackbox")
+        config_enabled = loads_blackbox(data)
         if config_enabled and files_ready:
             report["already"] = True
         elif not config_enabled:
