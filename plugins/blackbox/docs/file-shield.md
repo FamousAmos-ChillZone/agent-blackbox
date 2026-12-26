@@ -125,6 +125,10 @@ sandbox with real agents).
   open, copy, list, change, move, link or delete a protected item, or rename a folder above one,
   or change Blackbox itself. The kernel refuses it; no hook is needed and none can be skipped.
   Each refusal is shown with the program's name and counts as a File Shield hit.
+- **Virtual machine tools and your ssh settings.** Lima writes `~/.lima/<name>/ssh.config` at every start and stops when it
+  can not. If your `~/.ssh/config` includes that file, it is closed to agents, so an agent's `limactl start` fails with
+  Lima's own error: start the machine yourself, or take the `Include` line out. Colima only notes that it could not write
+  `~/.colima/ssh_config` and starts; `ssh colima` can point at an old port until you start Colima yourself.
 - **Nothing is left to start by itself later — for every agent, sandboxed or not.** The places
   something starts from on its own or that you run later — launchd jobs (`~/Library/LaunchAgents`
   and the system's), login and background items, cron and `at`, OpenSSH's login files

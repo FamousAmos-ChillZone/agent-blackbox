@@ -564,6 +564,9 @@ confirmed with your system password instead.
 - **SSH settings your own settings include are kept from agents too.** An agent can read, but no longer change, the files your
   `~/.ssh/config` includes, wherever they are, and the public keys you have (`~/.ssh/*.pub`), as it already could not change
   `~/.ssh/config`. Making a new key, reading them, `ssh -F`, `ssh-keygen -l` and choosing a signing key in git work as before.
+  If your settings include a file of Lima's (`~/.lima/<name>/ssh.config`), an agent's `limactl start` now fails, because Lima
+  writes that file at every start: start the machine yourself, or take the `Include` line out. Colima still starts for an
+  agent; if `ssh colima` then points at an old port, start Colima once yourself.
 - **Blackbox's entry in Hermes's and OpenClaw's settings is watched.** When it disappears other than through Blackbox's own
   switch, Blackbox puts it back within seconds (also with "protect every agent" off), records a HIGH finding and tells you
   to restart the sessions started in between. Settings it can't read are reported and never written.
