@@ -166,8 +166,12 @@ def ask(waiting: Any, now: float = 0.0) -> Notice:
 SWITCH_KINDS = ("protection-stopped", "protection-started")
 #: The kinds of :func:`graph_paused` and :func:`graph_resumed`.
 PAUSE_KINDS = ("graph-checks-paused", "graph-checks-resumed")
+#: The notice kind of a freeze that is in force now (a Network Shield shield-alert, so ``shield:``-prefixed; keyed on
+#: the freeze id, told once). A freeze can begin while no dashboard runs and outlast an upgrade, so a dashboard that
+#: starts while the machine is still frozen must say so — like a pause still on (BB-411).
+FREEZE_KINDS = ("shield:freeze-started",)
 #: What a dashboard that starts tells although it began before: each can happen while none runs.
-TOLD_AT_START = SWITCH_KINDS + PAUSE_KINDS
+TOLD_AT_START = SWITCH_KINDS + PAUSE_KINDS + FREEZE_KINDS
 #: Where a start came from (``audit.protection_log.start_protection``), in the person's words.
 _STARTED_FROM = {"dashboard": "from the dashboard", "engine": "through Blackbox's engine", "terminal": "from a terminal"}
 
