@@ -15,7 +15,7 @@ import logging
 from typing import Any, Optional
 import time
 from . import attach, audit, community, ruleset, shields, sync
-from .approvals import add_terminal_parsers
+from .approvals import add_terminal_parsers, stop_new_agents
 from .kernel import agent_hosts, health, system_helper
 from .kernel.config import load_blackbox_config, reads_graph_directly
 from .kernel.dkg_client import DkgClient, DkgError
@@ -84,7 +84,7 @@ def setup_cli(parser: argparse.ArgumentParser) -> None:
 
 def _add_attach_parsers(sub) -> None:
     add_attach_parsers(sub)
-    sub.choices["attach"].set_defaults(func=_cmd_attach)
+    sub.choices["attach"].set_defaults(func=_cmd_attach, stop_new_agents=stop_new_agents)
     sub.choices["detach"].set_defaults(find_coding_agents=_coding_agents)
 
 

@@ -982,7 +982,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,126 Python files, 168,383 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,126 Python files, 168,443 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -992,16 +992,16 @@ plugins/blackbox/
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 61 | 12,468 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
-| `engine/` | 66 | 9,804 | `██████` |
+| `engine/` | 66 | 9,805 | `██████` |
 | `ruleset/` | 48 | 9,074 | `██████` |
-| `dashboard/` | 70 | 8,580 | `██████` |
+| `dashboard/` | 70 | 8,581 | `██████` |
 | `sdk/` | 70 | 8,504 | `██████` |
 | `sync/` | 42 | 7,282 | `█████` |
+| `attach/` | 17 | 3,057 | `██` |
 | `setup/` | 22 | 3,055 | `██` |
-| `attach/` | 17 | 3,051 | `██` |
 | `guard/` | 20 | 2,804 | `██` |
-| `audit/` | 15 | 2,403 | `██` |
-| `approvals/` | 15 | 2,000 | `█` |
+| `audit/` | 15 | 2,428 | `██` |
+| `approvals/` | 15 | 2,027 | `█` |
 | `notify/` | 12 | 1,731 | `█` |
 | `desktop/` | 4 | 922 | `█` |
 | `devtools/` | 4 | 891 | `█` |
@@ -1551,7 +1551,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 15 files · 2,403 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 15 files · 2,428 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -1574,7 +1574,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 70 files · 8,580 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 70 files · 8,581 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1652,7 +1652,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>attach/</code></b> · 17 files · 3,051 lines · Finds every local agent and wires protection into it.</summary>
+<summary><b><code>attach/</code></b> · 17 files · 3,057 lines · Finds every local agent and wires protection into it.</summary>
 
 | File | What it does |
 |---|---|
@@ -2036,7 +2036,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>approvals/</code></b> · 15 files · 2,000 lines</summary>
+<summary><b><code>approvals/</code></b> · 15 files · 2,027 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2110,7 +2110,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,804 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,805 lines</summary>
 
 | File | What it does |
 |---|---|

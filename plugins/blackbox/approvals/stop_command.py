@@ -9,6 +9,9 @@ script or an agent can not answer: the question is on ``/dev/tty`` and the proof
 ``start`` turns protection back on. It only strengthens, so it applies at once — through the engine when it answers,
 else by removing the mark directly (``kernel.protection_stop.start``): protection never waits for a running engine.
 
+``blackbox attach --no-auto`` (stop protecting the agents added later) is held and confirmed the same way
+(:func:`stop_new_agents`, BB-288); ``attach`` is handed the function by the CLI, as it may not import this package.
+
 Usage::
 
     blackbox stop
@@ -47,6 +50,30 @@ def stop(tty: TextIO, bb: Any = None, confirm: Approve = confirm_held) -> int:
     print("Blackbox is stopped: agents are not checked or sandboxed. Agents already running in the sandbox "
           "stay in it until you restart them. `blackbox start` turns protection back on.", file=tty)
     return 0
+
+
+#: What blackbox attach --no-auto says when no engine answers.
+NEW_AGENTS_NOT_RUNNING = ("Not changed: Blackbox is not running, and this is confirmed through it. Start it with "
+                          "`blackbox dashboard`, then run `blackbox attach --no-auto` again.")
+
+
+def stop_new_agents(open_tty: Callable[[], TextIO] = open_terminal, bb: Any = None, confirm: Approve = confirm_held) -> bool:
+    """Stop protecting the agents added later, once the person confirmed it on their own terminal: the change goes to
+    the engine, which holds it as it does the dashboard's. True when it is off (*open_tty*, *bb*: tests pass fakes)."""
+    try:
+        tty = open_tty()
+    except OSError:
+        print("Not changed: blackbox attach --no-auto needs your own terminal (it asks you there, and sudo asks for your password).")
+        return False
+    with tty:
+        bb = bb if bb is not None else _owner_client(tty, NEW_AGENTS_NOT_RUNNING)
+        saved = held_change(bb, tty, lambda: bb.settings.set(auto_attach=False), confirm=confirm,
+                            asking="No longer protecting the agents you add later needs your confirmation.",
+                            declined="Not changed: agents added later are still protected automatically.",
+                            not_done="Not changed") if bb is not None else None
+        if saved is not None and saved.auto_attach is not False:   # saved, yet the environment's value wins over it
+            print("Saved, but BLACKBOX_AUTO_ATTACH still turns it on: agents added later are protected.", file=tty)
+    return saved is not None and saved.auto_attach is False
 
 
 def start(bb: Any = None) -> int:

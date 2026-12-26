@@ -218,6 +218,8 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **`blackbox attach --no-auto` asks you first.** It stopped protecting the agents you add later at once. It now
+  waits for your confirmation, as the same switch in the dashboard does, and both are written on the protection log.
 - **`blackbox detach` no longer takes the `blackbox` command away.** Detaching switched the plugin off in
   Hermes, and the command with it, so `attach`, `status` and `uninstall` stopped working. It now stops
   the checks only. It asks first (`--yes` skips that), and names what it detached and which agents

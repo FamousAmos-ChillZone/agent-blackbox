@@ -7,6 +7,9 @@ the same length (``drift``). Blackbox checks it itself (:func:`verify`), and an 
 add-on can send :func:`head` elsewhere, where a head that went BACK shows what a local check can not:
 someone who rewrote both the log and the head.
 
+A confirmed change that stops protecting the agents added later is an entry too:
+``{"kind": "setting", "what": "new-agents-off", "agent": "person"}`` (:func:`noting_new_agents`, BB-288).
+
 Entries hold no prompt, command, path or file content: a kind (``tamper``), a category, the agent's
 catalogue id and a time (the details stay in the audit log, which is redacted and size-capped).
 
@@ -30,12 +33,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 from ..kernel import constants
+from ..kernel.config import load_blackbox_config
 from ..kernel.bounded_files import (
     atomic_write,
     file_lock,
@@ -44,7 +50,11 @@ from ..kernel.bounded_files import (
     write_json_object,
 )
 
+logger = logging.getLogger(__name__)
+
 GENESIS = "0" * 64
+#: The entry of a person's confirmed "do not protect the agents added later": its kind, what, and who.
+SETTING_KIND, NEW_AGENTS_OFF, PERSON = "setting", "new-agents-off", "person"
 #: Entries kept; an older one is dropped from the front, its link kept as the base.
 MAX_ENTRIES = 5000
 #: The largest log read (an entry is about 200 bytes); past this the log counts as broken.
@@ -178,3 +188,18 @@ def append(kind: str, what: str, *, agent: str = "") -> LogHead:
                           what="Blackbox's protection log head")
     return LogHead(seq=entry["seq"], hash=entry["hash"], state=OK if last.state in (OK, EMPTY) else last.state,
                    first_bad=last.first_bad)
+
+
+@contextmanager
+def noting_new_agents() -> Iterator[None]:
+    """Around the save of a settings change the approval gate let through: when it turned ``auto_attach`` off, that is
+    written down. WHY after the save and never raising: a log that can not be written must not undo or refuse what the
+    person confirmed."""
+    was = load_blackbox_config().auto_attach
+    yield
+    if was and not load_blackbox_config().auto_attach:
+        try:
+            append(SETTING_KIND, NEW_AGENTS_OFF, agent=PERSON)
+        except OSError as exc:
+            logger.warning("blackbox: new agents are no longer protected automatically, but that could not enter the "
+                           "protection log: %s", exc)
