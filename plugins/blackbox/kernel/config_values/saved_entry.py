@@ -19,11 +19,11 @@ from __future__ import annotations
 
 import copy
 import logging
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
-from .. import constants, yaml_files
+from .. import action_context, constants, yaml_files
 from ..host_command.hermes_root import home_deleted
-from . import entry_snapshot
+from . import entry_snapshot, schema
 
 logger = logging.getLogger(__name__)
 
@@ -147,6 +147,13 @@ def problem() -> str:
 def known(entry: dict[str, Any]) -> bool:
     """True when *entry* (what :func:`read` answered) holds the person's settings."""
     return not isinstance(entry, UnreadEntry)
+
+
+def mode_when_unset(entry: Mapping[str, Any]) -> str:
+    """The mode when *entry* names none: Audit; Block for a hook that judges alone where the settings file is closed to it (an
+    agent's sandbox) and no copy of them was kept: it can not know the person's mode, so it takes the protective one (LES-159)."""
+    closed = isinstance(entry, UnreadEntry) and entry.reason == UNREADABLE_PERMISSION
+    return (schema.Mode.BLOCK if closed and action_context.judged_here() else schema.Mode.AUDIT).value
 
 
 def forget() -> None:

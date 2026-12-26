@@ -163,7 +163,8 @@ PERMISSIONS: tuple[Permission, ...] = (
                "the agent can reach any system service on this Mac that Blackbox does not refuse by name",
                Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW, controllable=MACOS, note="" if MACOS else "macOS only",
                when_blocked="the agent runs in the strict sandbox: a tool that needs an unlisted system service fails, "
-                            "and the refusal names the service"),
+                            "and the refusal names the service. This does not close your keychain: set Keychain to ask or "
+                            "block for that (Codex can not reach its model then)"),
     Permission("clipboard", "Clipboard", "pbpaste and reading what you last copied",
                "what you last copied may be a password or a key (blocking it also stops copy and paste inside an editor "
                "opened in the sandbox)", Route.PROFILE, Mode.ALLOW, BLOCK_ALLOW,
@@ -178,7 +179,8 @@ PERMISSIONS: tuple[Permission, ...] = (
                controllable=not LINUX, note=KEYCHAIN_BLOCKED if LINUX else "",
                when_blocked="keychain reads fail: git's keychain helper, gh and agents that keep their sign-in in the "
                             "keychain (Claude Code) are signed out inside the sandbox; use a token in the environment "
-                            "or a file instead (on ask, the agent's own sign-in still works)"),
+                            "or a file instead (on ask, the agent's own sign-in still works). On ask or block Codex can not "
+                            "reach its model on macOS and blames the network: allow this for Codex"),
     Permission("ssh-hosts", "ssh to other machines", "ssh, scp and git over ssh to a host you allowed, one host at a time "
                "(your ssh-agent signs; the key files stay closed)",
                "the agent can log in to that machine and run commands there, outside the sandbox", Route.BROKER, Mode.ASK,
