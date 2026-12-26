@@ -302,11 +302,22 @@ confirmed with your system password instead.
   previous launcher back.
 - **Sync status is accurate.** A failed or running sync no longer blanks when the last finished sync
   ended, and the threat-graph status and the automatic-sync log no longer show "0 community" rules.
+- **The threat-graph node no longer freezes on a 4 GB Linux machine.** During the first download a memory
+  limit slowed the node and its store almost to a stop until the node was restarted. The hard memory cap
+  stays. The node also reads community data from one peer at a time there, so that the verified download is
+  not kept waiting. Run the installer again to update a node that is already set up.
 - **The first sync finishes on slow machines.** A first download of the verified graph that runs past
   the threat-graph node's one-hour job limit is picked up again at once instead of backing off every
   hour, and its failures are counted in the sync record. `threats.status` says syncing, not synced,
   while that first download is still arriving, and it counts as done only once its completion is
-  recorded.
+  recorded. A sync that had nothing it could do (the graph's store was busy) no longer counts as a
+  finished one, which had stopped the download part-way: the next sync goes on with it,
+  `blackbox sync --wait` says "not finished", and a lookup says it could not tell, not "not listed".
+  If the threat-graph node restarts and no longer follows the verified graph, the next sync subscribes
+  it again and says so, also before the first record has arrived. `blackbox status` says while the first download is not
+  complete, and `blackbox sync --wait --timeout` returns when its time is up.
+  A computer restarted during the first download goes on with it, and one where an earlier 1.10.0 test
+  build had recorded that download as complete too early checks again and finishes it.
 - **OpenClaw keeps its own plugin settings.** Attaching never creates a plugin allow-list in
   OpenClaw's config: Blackbox is added only to a list you already have. Detaching removes a list that
   is left empty.

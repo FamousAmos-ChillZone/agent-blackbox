@@ -510,8 +510,9 @@ blackbox_helper() {
 }
 
 # The node unit's memory lines below 8 GB (empty on 8 GB and up): Oxigraph runs as the node's child,
-# so the cap holds both; MemoryHigh reclaims first, MemoryMax keeps a kill inside Blackbox's cgroup.
-# The cap is the backstop; two lines make a kill both rarer and cheaper (BB-028, round 6):
+# so the cap holds both and MemoryMax keeps a kill inside Blackbox's cgroup. No MemoryHigh: over it the
+# kernel stalls node and store together until the node's supervisor kills the node (BB-LINUX-158,
+# sync/process_limits.py). The cap is the backstop; the other lines make a kill rarer and cheaper (BB-028, round 6):
 #   MALLOC_ARENA_MAX - the pinned Oxigraph (0.5.8, linux_gnu) allocates through glibc malloc, which
 #     gives each of RocksDB's busy threads its own arena (up to 8 per core); freed memory stays in
 #     them as anonymous memory. Two arenas hold the store's anonymous growth to what it uses.
@@ -519,11 +520,17 @@ blackbox_helper() {
 #     it, so a store killed at the cap took the node down and its sync with it. With continue the
 #     node lives, respawns its store (DKG's Oxigraph supervisor) and its durable sync resumes from
 #     its checkpoints. A killed node still restarts (Restart=on-failure).
+#   DKG_CATCHUP_MAX_CONCURRENT_PEERS - how many peers the node reads the graph's shared memory from at once.
+#     The node reads it ONLY from the environment (default 4). Without this line the service ran 3 at a time:
+#     they filled its sync slots, re-read up to 1.4 million rows into memory and timed out, while the verified
+#     download waited with nothing running: about 120 of 2,815 assets an hour (4 GB, 2026-12-25). Holding shared
+#     memory back is no way out: after a restart the node itself starts a catch-up that includes it.
 blackbox_dkg_memory_cap_lines() {
     local malloc_arenas=2
-    [ -n "${BLACKBOX_DKG_MEMORY_HIGH_MB:-}" ] && [ -n "${BLACKBOX_DKG_MEMORY_MAX_MB:-}" ] || return 0
-    printf 'MemoryHigh=%sM\nMemoryMax=%sM\nOOMPolicy=continue\nEnvironment=MALLOC_ARENA_MAX=%s\n' \
-        "$BLACKBOX_DKG_MEMORY_HIGH_MB" "$BLACKBOX_DKG_MEMORY_MAX_MB" "$malloc_arenas"
+    [ -n "${BLACKBOX_DKG_MEMORY_MAX_MB:-}" ] || return 0
+    printf 'MemoryMax=%sM\nOOMPolicy=continue\nEnvironment=MALLOC_ARENA_MAX=%s\n' \
+        "$BLACKBOX_DKG_MEMORY_MAX_MB" "$malloc_arenas"
+    printf 'Environment=DKG_CATCHUP_MAX_CONCURRENT_PEERS=%s\n' "${BLACKBOX_DKG_CATCHUP_MAX_CONCURRENT_PEERS:-1}"
 }
 
 blackbox_store_port_tool() {
@@ -558,10 +565,9 @@ prepare_blackbox_dkg_process_environment() {
     # The node's memory cap below 8 GB (sync/process_limits.memory_cap, BB-PENDING-980c58): the
     # systemd unit carries it, so the store's growth in a first sync is held inside Blackbox's cgroup.
     local cap=""
-    BLACKBOX_DKG_MEMORY_HIGH_MB="" BLACKBOX_DKG_MEMORY_MAX_MB=""
-    if cap="$("$VENV_DIR/bin/python" "$helper" memory-cap)" && [[ "$cap" =~ ^[1-9][0-9]*\ [1-9][0-9]*$ ]]; then
-        BLACKBOX_DKG_MEMORY_HIGH_MB="${cap%% *}"
-        BLACKBOX_DKG_MEMORY_MAX_MB="${cap##* }"
+    BLACKBOX_DKG_MEMORY_MAX_MB=""
+    if cap="$("$VENV_DIR/bin/python" "$helper" memory-cap)" && [[ "$cap" =~ ^[1-9][0-9]*$ ]]; then
+        BLACKBOX_DKG_MEMORY_MAX_MB="$cap"
     fi
     # Record them so Blackbox's own node restarts (blackbox sync, the dashboard)
     # relaunch with the same limits (sync/process_limits.py). Not fatal: without
@@ -5564,7 +5570,7 @@ register_boot_service() {
             if ! unplain="$(blackbox_unit_values_plain "$node_bin_dir" "$BLACKBOX_DKG_OXIGRAPH_PATH_DIR" "$BLACKBOX_SERVICE_SYSTEM_PATH" \
                     "$BLACKBOX_DKG_HOME" "$BLACKBOX_DKG_BIN" "${BLACKBOX_DKG_NODE_OPTIONS// /}" "$BLACKBOX_DKG_STORE_QUEUE_LIMIT" \
                     "$BLACKBOX_DKG_EXACT_BATCH_STREAM_ENABLED" "$BLACKBOX_DKG_VM_RECOVERY_PREFETCH_ENABLED" \
-                    "${BLACKBOX_DKG_MEMORY_HIGH_MB:-}" "${BLACKBOX_DKG_MEMORY_MAX_MB:-}")"; then
+                    "${BLACKBOX_DKG_MEMORY_MAX_MB:-}")"; then
                 warn "The DKG node's boot service was not written: a value it needs holds a character a systemd unit would read as syntax ($(printf '%q' "$unplain")). Install from a folder whose path is ASCII letters, digits and - _ . / only (no space)."
                 return 0
             fi

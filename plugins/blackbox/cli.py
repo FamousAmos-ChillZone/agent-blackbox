@@ -124,7 +124,7 @@ def _add_sync_parser(sub) -> None:
                              "empty to download the graph again")
     parser.add_argument("--wait", action="store_true", help="Wait for DKG catch-up before refreshing the Blackbox cache")
     parser.add_argument("--timeout", type=int, default=3600,
-                        help="Seconds to wait for complete curator catch-up with --wait (default: 3600)")
+                        help="Seconds to wait with --wait (default: 3600); with no engine running, a download still moving is watched on")
     parser.add_argument("--require-rules", action="store_true",
                         help="Return non-zero if the refreshed ruleset is empty (used by installers)")
     parser.add_argument("--node-profile-only", action="store_true",
@@ -309,14 +309,14 @@ def _print_verified_progress(cfg: Any, rs: Any) -> None:
     if not done or not done.get("assets_total"):
         return
     scope = getattr(rs, "verified_scope", None)
-    live = scope is not None and scope.ready and not ruleset.live.HEALTH.read().degraded \
-        and not ruleset.live.first_load.still_loading(getattr(rs, "context_graph_id", ""))   # the meter's "live"
+    loading = ruleset.live.first_load.still_loading(getattr(rs, "context_graph_id", ""))
+    live = scope is not None and scope.ready and not ruleset.live.HEALTH.read().degraded and not loading   # the meter's "live"
     older = ruleset.verified_older_full_read(done.get("assets_compiled"), len(scope.assertion_graphs) if live else None,
                                              done.get("at"), lookups_live=live)
     if older:
         print(f"  verified graph:    {older} (verified checks are answered live from the graph)")
         return
-    line = f"  verified graph:    {done['assets_compiled']} of {done['assets_total']} assets compiled into rules"
+    line = f"  verified graph:    {done['assets_compiled']} of {done['assets_total']} assets{' that have arrived so far' if loading else ''} compiled into rules"
     if done.get("stopped_early"):
         line += f" ({done['stopped_early']})"
     print(line)
@@ -338,7 +338,7 @@ def _print_health(cfg: Any, rs: Any, client: DkgClient, reachable: bool) -> None
                                                  verified_lookup_problem=lookups.problem(), verified_lookup_store_answers=lookups.store_answers,
                                                  node_starting=not reachable and sync.node_starting(cfg),
                                                  store_damage="" if reachable else sync.store_damage(cfg), store_open=sync.store_open(cfg),
-                                                 graph_sync_problem=sync.unfinished_reason(cfg)))
+                                                 graph_sync_problem=sync.unfinished_reason(cfg), first_download=ruleset.live.first_load.still_loading(cfg.context_graph_id)))
     items += status_health_items(time.time())   # a curator node's own alarms: self-test suspension, halted quorum
     if cfg.context_graph_id:   # who curates, who is trusted, what is confirmed (the dashboard's trust panel shows the same)
         for line in community.trust_status_lines(community.trust_panel(read)):
