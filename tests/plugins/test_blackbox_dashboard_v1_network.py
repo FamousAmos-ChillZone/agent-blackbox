@@ -124,6 +124,18 @@ def test_a_write_that_does_not_turn_protection_down_applies_at_once_with_the_pag
     assert v1.sent == [(name, sent)]
 
 
+def test_the_ssh_settings_write_is_told_which_connection_asked(v1, monkeypatch):
+    """BB-234: without the connection the cut-off guard can not tell the asker's own SSH session from an intruder's on
+    the same account, and refused every raise to strict while the intruder stayed in."""
+    api = load_blackbox("shields.network.api")
+    asked = []
+    monkeypatch.setitem(api.API.writes, "ssh-settings", lambda context, body: asked.append(context.peer) or SSH_VIEW)
+    answer = _send(v1, "POST", "ssh/settings", {"level": "strict"})
+    assert answer.status_code == 200, answer.text
+    [peer] = asked
+    assert peer is not None and peer.port == 50000   # the test client's own end of the connection
+
+
 @pytest.mark.parametrize(("path", "body", "name", "words"), [
     ("ssh/keys/approve", {"fingerprint": "SHA256:k1", "users": ["me"]}, "ssh-key-approve", "SHA256:k1"),
     ("remote/unblock", {"ip": "203.0.113.9"}, "unblock-address", "203.0.113.9"),
