@@ -1,0 +1,78 @@
+"""The guide "Protect your own agent" (``docs/sdk/protect-your-agent.md``) works for a new developer on the REAL engine,
+as the page says it (BB-298: its sample was refused on every fresh install, because no page said a name is registered
+first). ``-m integration``: it serves Blackbox's own app, so the test VM only. The FakeEngine trusts every name, so the
+docs' own test (``test_blackbox_sdk_docs``) can not see this.
+
+Contracts, for the page's guard sample in both languages, run as its own program on a fresh Blackbox home:
+- before ``--register`` the guarded call is refused, and nothing is registered;
+- ``--register`` prints "registered"; from then on the same file's guarded call is judged and runs;
+- the same code in another file is refused, so the page's "your bot's own file" is a real condition.
+
+Every caller is placed by the engine's own process lookup: who is asking is never faked (the
+``browser_pairing`` mark: without it the test folder's conftest stands a paired browser in for every caller).
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+SDK = REPO / "plugins" / "blackbox" / "sdk"
+SAMPLES = REPO / "plugins" / "blackbox" / "docs" / "sdk" / "samples"
+#: The first Node that runs a .ts file with no flag, as the quickstart says.
+NODE_RUNS_TYPESCRIPT = (22, 18)
+RUN_SECONDS = 60
+
+pytestmark = [pytest.mark.integration, pytest.mark.browser_pairing]
+
+
+def _node_runs_typescript() -> bool:
+    node = shutil.which("node")
+    if node is None:
+        return False
+    version = subprocess.run([node, "--version"], capture_output=True, text=True, check=True).stdout
+    return tuple(int(part) for part in version.strip().lstrip("v").split(".")[:2]) >= NODE_RUNS_TYPESCRIPT
+
+
+@pytest.fixture()
+def engine_home(tmp_path, monkeypatch, request) -> Path:
+    from _real_engine import ServedApp
+    from plugins.blackbox.dashboard import server, v1_routes
+    home = tmp_path / "blackbox"
+    home.mkdir()
+    monkeypatch.setenv("BLACKBOX_HOME", str(home))
+    with ServedApp(server.create_app(), v1_routes.publish, request):
+        yield home
+
+
+@pytest.mark.parametrize("language", ["python", pytest.param("typescript", marks=pytest.mark.skipif(
+    not _node_runs_typescript(), reason="node 22.18+ not installed"))])
+def test_the_guides_bot_is_refused_until_its_own_file_registers_the_name(language, engine_home, tmp_path):
+    project = tmp_path / "project"
+    (project / "node_modules" / "@umanitek").mkdir(parents=True)
+    (project / "node_modules" / "@umanitek" / "blackbox").symlink_to(SDK / "typescript")
+    (project / "package.json").write_text('{"type": "module"}\n', encoding="utf-8")
+    suffix, program = (".py", sys.executable) if language == "python" else (".ts", "node")
+    for name in ("bot", "another"):
+        shutil.copy(SAMPLES / language / "guides" / f"agent_guard{suffix}", project / f"{name}{suffix}")
+    env = {name: os.environ[name] for name in ("PATH", "HOME", "TMPDIR", "LANG") if name in os.environ}
+    env |= {"PYTHONPATH": str(SDK / "python"), "BLACKBOX_HOME": str(engine_home)}
+
+    def run(name: str, *words: str) -> str:
+        done = subprocess.run([program, f"{name}{suffix}", *words], cwd=project, env=env, capture_output=True, text=True,
+                              timeout=RUN_SECONDS, check=False)
+        assert done.returncode == 0, done.stdout + done.stderr
+        return done.stdout.strip()
+
+    assert run("bot").startswith("Refused:")
+    assert not (engine_home / "custom-agents.json").exists()
+    assert run("bot", "--register") == "registered"
+    assert run("bot") == "ran: rm -rf build"
+    assert run("another").startswith("Refused:")
+    assert run("another", "--register") == "not registered: agent_not_trusted"
