@@ -561,6 +561,9 @@ confirmed with your system password instead.
 
 ### Security
 
+- **SSH settings your own settings include are kept from agents too.** An agent can read, but no longer change, the files your
+  `~/.ssh/config` includes, wherever they are, and your public keys (`~/.ssh/*.pub`), as it already could not change
+  `~/.ssh/config`. Reading them, `ssh -F`, `ssh-keygen -l` and choosing a signing key in git work as before.
 - **Blackbox's entry in Hermes's and OpenClaw's settings is watched.** When it disappears other than through Blackbox's own
   switch, Blackbox puts it back within seconds (also with "protect every agent" off), records a HIGH finding and tells you
   to restart the sessions started in between. Settings it can't read are reported and never written.

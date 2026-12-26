@@ -1,0 +1,149 @@
+"""The files a person's ssh settings include, and their public keys, are startup places in every layer.
+
+``~/.ssh/config`` was closed to an agent's writes; a file it includes, which ssh reads the same way, was not, nor was an
+existing ``.pub`` file. Both layers read the one list (``kernel.persistence_places.ssh_files``, LES-137), and that list
+follows the person's own ``Include`` lines. Red on 59837c0dca.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+
+import pytest
+
+from plugins.blackbox import guard
+from plugins.blackbox.kernel import persistence_places, remote_hosts
+from plugins.blackbox.kernel.persistence_places import ssh_files
+from plugins.blackbox.shields.files import changes, mode as files_mode, sandbox
+from plugins.blackbox.shields.files.sandbox.places import build
+from plugins.blackbox.shields.files.sandbox.platform.linux import placeholders
+
+SETTINGS = """Include config.d/*
+Match host web
+  include = "~/own/team hosts" ~/dot/*.conf  # the team's
+INCLUDE %d/percent ${SSH_TEAM}/env
+Host web
+"""
+#: Closed in every layer: the usual names, and what :data:`SETTINGS` includes (``own/more`` through an included file).
+CLOSED = (".ssh/config.d/new", ".ssh/config.d/old", ".orbstack/ssh/config", ".colima/ssh_config", ".ssh/id_rsa.pub",
+          "own/team hosts", "own/more", "dot/a.conf", "dot/new.conf", "percent", "team/env")
+OPEN = ("own/notes", "dot/notes.txt", "project/config", "project/id.pub", ".ssh/known_hosts")
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    root = tmp_path.resolve()
+    monkeypatch.setenv("HOME", str(root))
+    monkeypatch.setenv("HERMES_HOME", str(root / ".hermes"))
+    monkeypatch.setenv("BLACKBOX_HOME", str(root / ".hermes" / "blackbox"))
+    monkeypatch.setenv("SSH_TEAM", str(root / "team"))
+    for folder in (".ssh/config.d", ".orbstack/ssh", ".colima", "own", "dot", "team", "project", ".hermes/blackbox"):
+        (root / folder).mkdir(parents=True)
+    (root / ".ssh/config").write_text(SETTINGS, encoding="utf-8")
+    for name in (".ssh/config.d/old", ".orbstack/ssh/config", ".colima/ssh_config", ".ssh/id_rsa.pub", "dot/a.conf"):
+        (root / name).write_text("# old\n", encoding="utf-8")
+    (root / "own/team hosts").write_text("Include ~/own/more\n", encoding="utf-8")
+    return root
+
+
+def _decision(home, tool: str, args: dict) -> str:
+    return guard.tool_call_verdict(tool, args, cwd=str(home / "project"))["decision"] or ""
+
+
+@pytest.mark.parametrize("mode", ["audit", "block"])
+def test_the_hooks_refuse_a_write_to_every_one(home, monkeypatch, mode):
+    monkeypatch.setenv("BLACKBOX_MODE", mode)
+    for name in CLOSED:
+        assert _decision(home, "terminal", {"command": f"echo x >> '{home / name}'"}) == "block", name
+        assert _decision(home, "write_file", {"path": str(home / name), "content": "x"}) == "block", name
+        code = f"python3 -c \"open('{home / name}', 'w').write('x')\""
+        assert _decision(home, "terminal", {"command": code}) == "block", name
+    for command in ("cp a ~/.ssh/config.d/b", "ln -sf /tmp/a ~/.ssh/id_rsa.pub", "mv ~/.ssh/config.d ~/x",
+                    "ssh-keygen -y -f k > ~/.ssh/id_rsa.pub", "ssh-keygen -t rsa -f ~/.ssh/config.d/k",
+                    "ssh -F ~/.orbstack/ssh/config vm ls > ~/.ssh/config.d/b", "ssh -E ~/.ssh/config.d/b vm"):
+        assert _decision(home, "terminal", {"command": command}) == "block", command
+    for name in OPEN:
+        assert _decision(home, "terminal", {"command": f"echo x >> '{home / name}'"}) != "block", name
+
+
+def test_reading_them_is_no_change(home, monkeypatch):
+    monkeypatch.setenv("BLACKBOX_MODE", "audit")   # Block refuses some of these for the person's own ~/.ssh/* item
+    for command in ("cat ~/.ssh/config.d/old", "ls ~/.ssh/config.d", "ssh -F ~/.orbstack/ssh/config vm ls", "ssh -i ~/.ssh/id_rsa.pub vm ls",
+                    "ssh-keygen -lf ~/.ssh/id_rsa.pub", "ssh-copy-id -i ~/.ssh/id_rsa.pub u@192.0.2.1", "cp ~/.ssh/id_rsa.pub .",
+                    "git config --global user.signingkey ~/.ssh/id_rsa.pub", "git -c user.signingkey=~/.ssh/id_rsa.pub commit -m x",
+                    "gh ssh-key add ~/.ssh/id_rsa.pub", "cat < ~/.ssh/id_rsa.pub"):
+        found = guard.tool_call_verdict("terminal", {"command": command}, cwd=str(home / "project"))["findings"]
+        assert not [finding for finding in found if finding["identifier"].endswith(persistence_places.STARTUP_ITEM)], command
+
+
+def test_an_include_the_person_adds_is_read_at_the_next_call(home):
+    write = {"command": f"echo x >> '{home / 'later/hosts'}'"}
+    assert _decision(home, "terminal", write) != "block"
+    with open(home / "own/more", "w", encoding="utf-8") as settings:   # an included file includes another
+        settings.write("Include ~/later/hosts\n")
+    assert _decision(home, "terminal", write) == "block"
+
+
+def test_an_include_that_leads_to_itself_ends(home):
+    (home / "own/more").write_text("Include ~/.ssh/config ~/own/more ~other/x\n", encoding="utf-8")
+    assert str(home / "own/more") in ssh_files.included(str(home)).files
+
+
+def test_a_broad_include_never_closes_the_home_or_the_ssh_folder(home):
+    (home / ".ssh/config").write_text("Include * ~/* /*\n", encoding="utf-8")
+    assert not {str(home), str(home / ".ssh"), "/"} & set(ssh_files.included(str(home)).folders)
+
+
+def test_an_alias_in_an_included_file_named_with_quotes_points_here(home):
+    """One reader of ``Include`` for the places and for ``remote_hosts``: a quoted path was split at its space there."""
+    (home / "own/team hosts").write_text("Host box\n  HostName 127.0.0.1\n", encoding="utf-8")
+    assert not remote_hosts.is_remote("box", str(home)) and remote_hosts.is_remote("other.example", str(home))
+
+
+def test_both_layers_close_the_same_ssh_places(home):
+    """Drift (LES-137): each ssh place in the one list reaches the hooks and each OS's sandbox."""
+    found, judged = ssh_files.included(str(home)), persistence_places.hook_places(str(home)).starts
+    fixed = [place.replace("{home}", str(home)) for place in (*ssh_files.LOGIN_FILES, *ssh_files.FILES, *ssh_files.FOLDERS)]
+    listed = {*found.folders, *found.files, *found.globs, *fixed}
+    assert listed <= set(judged)
+    for system in ("darwin", "linux"):
+        assert listed <= {place for places in persistence_places.startup_places(str(home), (), system) for place in places}, system
+    assert str(home / ".ssh/*.pub") in judged and str(home / ".ssh/id_rsa.pub") in found.files
+
+
+def test_the_folders_that_hold_them_stay_in_place(home):
+    kept = sandbox.policy(files_mode.build(enabled=True, protected=(), sandboxed=("codex",))).no_rename
+    assert {str(home / name) for name in (".ssh", ".orbstack", ".orbstack/ssh", ".colima", "own", "dot", "team")} <= set(kept)
+    (home / ".colima/ssh_config").unlink()
+    (home / ".colima").rmdir()
+    assert str(home / ".colima") not in ssh_files.holders(str(home)), "Colima can make its own folder"
+
+
+def test_linux_gives_a_missing_included_file_a_placeholder(home):
+    places = build((), (), (), str(home / "canary"), startup=persistence_places.startup_places(str(home), (), "linux"))
+    (home / ".colima/ssh_config").unlink()
+    _folders, files = placeholders.wanted(places, str(home))
+    assert str(home / "own/more") in files
+    assert str(home / ".colima/ssh_config") not in files, "not included: no placeholder makes the tool's file"
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="the macOS sandbox")
+def test_the_real_sandbox_refuses_every_write_and_swap(home, tmp_path):
+    changes.reset()
+    sandbox.sync(files_mode.build(enabled=True, protected=(), sandboxed=("codex",)))
+    real = home / "real-bin"
+    real.mkdir()
+    refused = [f"echo x >> '{home / name}'" for name in CLOSED]
+    refused += [f"mv '{home / folder}' '{home}/project/away'" for folder in (".ssh/config.d", ".orbstack/ssh", ".orbstack", ".colima", "dot")]
+    allowed = [f"echo x >> '{home / name}'" for name in OPEN] + ["cat ~/.ssh/config.d/old ~/.ssh/id_rsa.pub"]
+    lines = "\n".join(f'if bash -c "{command}" >/dev/null 2>&1; then echo "{index} yes"; else echo "{index} no"; fi'
+                      for index, command in enumerate([*refused, *allowed]))
+    (real / "codex").write_text("#!/usr/bin/env bash\n" + lines + "\n", encoding="utf-8")
+    (real / "codex").chmod(0o755)
+    ran = subprocess.run([str(sandbox.launcher_dir() / "codex")], capture_output=True, text=True, timeout=60, check=False, encoding="utf-8",
+                         env={"PATH": f"{sandbox.launcher_dir()}:{real}:/usr/bin:/bin", "HOME": str(home), "SSH_TEAM": os.environ["SSH_TEAM"]})
+    answers = dict(line.split() for line in ran.stdout.splitlines())
+    assert [command for index, command in enumerate(refused) if answers[str(index)] != "no"] == []
+    assert [command for index, command in enumerate(allowed, len(refused)) if answers[str(index)] != "yes"] == []

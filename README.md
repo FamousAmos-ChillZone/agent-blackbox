@@ -984,13 +984,13 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,146 Python files, 172,148 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,148 Python files, 172,333 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 217 | 31,064 | `████████████████████` |
-| `kernel/` | 155 | 20,848 | `█████████████` |
-| `detection/` | 90 | 15,649 | `██████████` |
+| `shields/` | 217 | 31,067 | `████████████████████` |
+| `kernel/` | 156 | 20,978 | `██████████████` |
+| `detection/` | 91 | 15,701 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
 | `agent_hooks/` | 67 | 13,379 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
@@ -1049,7 +1049,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 90 files · 15,649 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 91 files · 15,701 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1133,6 +1133,7 @@ Click a module to open its file list.
 | `secrets_handled/sending.py` | How a secret leaves the machine: commands that send, web addresses, network-calling scripts |
 | `shell_shapes.py` | Escalation shapes: turn a shell tool call into a stable arg-shape signature |
 | `skill_detection.py` | Skill detection: known-bad skill versions from the graph, and dangerous |
+| `ssh_words/__init__.py` | The words of a command that name a file it only READS, for the tools people hand their ssh files to |
 | `transactions/__init__.py` | What a transaction the agent is about to send would do (:mod:`.approvals`, which |
 | `transactions/amounts.py` | How much an approval gives away: "unlimited" in every spelling an agent writes it |
 | `transactions/approval_calls.py` | What an approval is, and the contract calls that make one — shared by every form parser |
@@ -1204,7 +1205,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 217 files · 31,064 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 217 files · 31,067 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1819,7 +1820,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 155 files · 20,848 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 156 files · 20,978 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1920,6 +1921,7 @@ Click a module to open its file list.
 | `persistence_places/run_later.py` | The settings files the person's tools run code from later, and what DEC-080 decided for each group |
 | `persistence_places/schedules.py` | The commands that leave a job in a persistence place without naming its file — the half of |
 | `persistence_places/shell_lines.py` | Which lines written into a shell startup file deserve a second look |
+| `persistence_places/ssh_files.py` | OpenSSH's files in a person's home that an agent may read and never change: the login files, the settings, every file |
 | `persistence_places/tool_start.py` | The person's tool start files: Vim, Neovim and Emacs run theirs as code each |
 | `persistence_places/xdg_homes.py` | The person's moved config and data folders: systemd's user |
 | `process_guard/__init__.py` | Blackbox's own long-running processes kept out of reach of other programs of the same user |
