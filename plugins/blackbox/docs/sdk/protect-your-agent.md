@@ -16,8 +16,8 @@ There is no separate call for it. The first check made under the name with the *
 blackbox.connect().agent("my-bot").check("bash", {"command": "ls"})
 ```
 
-A name is registered for one program: the Python or Node that runs, and the script file it was given.
-So this check must be made by your bot's **own file**. From any other file, it would register that
+A name is registered for one program: the Python or Node that runs, the script file it was given, and
+every other argument that is an existing file. So this check must be made by your bot's **own file**. From any other file, it would register that
 file, and your bot would stay refused. The sample below does it when you start it with `--register`.
 
 Save the sample as `bot.py` (or `bot.ts`), then, in your own terminal:
@@ -30,6 +30,12 @@ python bot.py                 # from now on                   (or: node bot.ts)
 - Do it yourself, not through a coding agent: an agent can not register a name.
 - Start the bot the same way both times, with the same Python or Node and the same file. `python -c` and
   `python -m` name no file, so they can not register or use a name.
+- If you start the bot with a file as an argument, register it with that same argument:
+  `python bot.py config.json --register`, then `python bot.py config.json`. Registered without it, the bot is
+  refused as another program when you add it. Or pass the file as `--config=config.json`: an argument that starts
+  with a dash is not part of the registration. Keep the `=`: in `--config config.json` the file is an argument again.
+- To change the files of a name that is already registered, free the name first with `blackbox forget-agent`, then
+  register it again.
 - On Windows the owner's client is not supported yet ([Connect](connect.md)), so a name can not be
   registered there.
 - The [test engine](testing.md) does not ask for this step.

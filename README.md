@@ -967,7 +967,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,121 Python files, 167,373 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,121 Python files, 167,397 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -980,7 +980,7 @@ plugins/blackbox/
 | `engine/` | 66 | 9,794 | `██████` |
 | `ruleset/` | 48 | 9,074 | `██████` |
 | `dashboard/` | 69 | 8,526 | `██████` |
-| `sdk/` | 70 | 8,498 | `██████` |
+| `sdk/` | 70 | 8,515 | `██████` |
 | `sync/` | 42 | 7,279 | `█████` |
 | `setup/` | 22 | 3,055 | `██` |
 | `guard/` | 20 | 2,802 | `██` |
@@ -994,8 +994,8 @@ plugins/blackbox/
 | `killlist/` | 5 | 574 | `█` |
 | `chat/` | 3 | 477 | `█` |
 | `watch/` | 3 | 422 | `█` |
+| `docs/` | 19 | 394 | `█` |
 | `model_connect/` | 3 | 393 | `█` |
-| `docs/` | 19 | 387 | `█` |
 | `semantic/` | 4 | 278 | `█` |
 | `overrides/` | 3 | 188 | `█` |
 
@@ -2063,7 +2063,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>docs/</code></b> · 19 files · 387 lines</summary>
+<summary><b><code>docs/</code></b> · 19 files · 394 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2208,7 +2208,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sdk/</code></b> · 70 files · 8,498 lines</summary>
+<summary><b><code>sdk/</code></b> · 70 files · 8,515 lines</summary>
 
 | File | What it does |
 |---|---|
