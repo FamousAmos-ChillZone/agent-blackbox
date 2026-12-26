@@ -27,6 +27,7 @@ from ..kernel import settings
 from ..kernel.display_safety import show_hidden
 from ..kernel.protection_stop import command_only
 from ..kernel.terminal_question import ask as _ask_terminal
+from .coverage import attached_lines
 
 #: What a bare ``blackbox attach`` tells an operator it could not ask.
 _HOW_TO_CHOOSE = ("Name the agents to protect:  blackbox attach <hermes-home-or-openclaw-workspace> ...\n"
@@ -323,9 +324,12 @@ def _print_still_checked(coding: list[str], attached: list[str]) -> None:
         print("Detach leaves coding agents' hooks in place. Switch one off on the dashboard, under Local agents.")
 
 
-def print_detached_homes() -> None:
-    """``blackbox status``: the Hermes homes that run Blackbox's command and none of its checks (``command_only``)."""
-    homes = [home for home in attach.discover_hermes_homes() if command_only.holds(home)]
+def print_attached_targets() -> None:
+    """``blackbox status``: the Hermes homes and OpenClaw workspaces that load Blackbox (:func:`~.coverage.attached_lines`),
+    then the Hermes homes that run Blackbox's command and none of its checks (``command_only``)."""
+    hermes = attach.discover_hermes_homes()
+    print(*attached_lines((("hermes", hermes), ("openclaw", attach.discover_openclaw_workspaces()))), sep="\n")
+    homes = [home for home in hermes if command_only.holds(home)]
     if homes:
         print("  detached (hermes): not checked by Blackbox; protect again with `blackbox attach <home>`")
     for home in homes:
