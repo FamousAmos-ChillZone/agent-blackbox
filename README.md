@@ -967,7 +967,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,122 Python files, 167,506 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
+1,123 Python files, 167,590 lines, counted from the code on 2026-12-25 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -978,10 +978,10 @@ plugins/blackbox/
 | `agent_hooks/` | 61 | 12,427 | `████████` |
 | `community/` | 73 | 11,005 | `███████` |
 | `engine/` | 66 | 9,794 | `██████` |
-| `ruleset/` | 48 | 9,074 | `██████` |
+| `ruleset/` | 48 | 9,076 | `██████` |
 | `dashboard/` | 69 | 8,526 | `██████` |
 | `sdk/` | 70 | 8,498 | `██████` |
-| `sync/` | 42 | 7,279 | `█████` |
+| `sync/` | 43 | 7,361 | `█████` |
 | `setup/` | 23 | 3,188 | `██` |
 | `guard/` | 20 | 2,802 | `██` |
 | `attach/` | 15 | 2,656 | `██` |
@@ -1129,7 +1129,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>ruleset/</code></b> · 48 files · 9,074 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
+<summary><b><code>ruleset/</code></b> · 48 files · 9,076 lines · Compiles graph rows into O(1) lookups and keeps them fresh.</summary>
 
 | File | What it does |
 |---|---|
@@ -1485,7 +1485,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>sync/</code></b> · 42 files · 7,279 lines · Runs the local DKG node and catches up the verified graph.</summary>
+<summary><b><code>sync/</code></b> · 43 files · 7,361 lines · Runs the local DKG node and catches up the verified graph.</summary>
 
 | File | What it does |
 |---|---|
@@ -1521,6 +1521,7 @@ Click a module to open its file list.
 | `read_front/command.py` | ``blackbox read-front``: the read front's service entry and the installer's proof step, run through Blackbox's |
 | `read_front/keywords.py` | What the SPARQL parser reads as keywords in a query: a small lexer for the read front's SERVICE check |
 | `read_front/policy.py` | What the read front lets through: one SPARQL query, and nothing else |
+| `read_front/recompile.py` | Lookups answer again after the front was away: ``blackbox read-front recompile`` |
 | `read_front/server.py` | The read front's relay and its supervision |
 | `read_front/service.py` | The read front as a service: put it in service, find the store, run it |
 | `read_front/shapes.py` | The read front relays a query only when it has the shape of one Blackbox's readers send |

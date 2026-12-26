@@ -221,6 +221,13 @@ confirmed with your system password instead.
   installer, running `blackbox setup` did not find the installed node and set up a second one on another
   port. It now finds the node from Blackbox's settings, keeps it on its port and says so. When it can not
   tell where the node is, it stops and changes nothing.
+- **An install that is rolled back leaves Blackbox running.** After a failed install or `blackbox setup`,
+  the threat-graph node, its read front and the dashboard that ran before are started again on their own
+  settings, and the rules are compiled again, so package lookups answer. The installer says so only after
+  the node and a lookup answered, and otherwise says what to run.
+- **`blackbox status` says "live" only while the graph store answers.** It asks the store now, instead of
+  repeating how the last lookup went. Rules compiled while the store was away are refreshed after two
+  minutes, not after an hour.
 - **A paused verified check resumes by itself.** When the graph store stopped answering, verified
   checks paused until an agent acted. Blackbox now checks the store every community poll (20 seconds
   by default) and resumes once the store answers with its verified assets; a store that answers but

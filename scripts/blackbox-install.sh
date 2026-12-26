@@ -4827,6 +4827,25 @@ release_install_lock() {
     return 0
 }
 
+# Blackbox's services that run now, one "<manager> <name>" a line, asked of the service manager itself.
+# WHY not of the node's port (BB-249): a run that looks for the node in another folder or on another port
+# finds none there, and its rollback then left the person's node and read front stopped for good.
+install_services_running() {
+    local label name
+    if command -v launchctl >/dev/null 2>&1; then
+        for label in $BLACKBOX_LAUNCHD_LABELS; do
+            launchctl print "gui/$(id -u)/$label" >/dev/null 2>&1 && printf 'launchd %s\n' "$label"
+        done
+    fi
+    if command -v systemctl >/dev/null 2>&1; then
+        for name in $BLACKBOX_SERVICE_NAMES; do
+            systemctl is-active --quiet "$name" 2>/dev/null && printf 'systemd %s\n' "$name"
+            systemctl --user is-active --quiet "$name" 2>/dev/null && printf 'systemd-user %s\n' "$name"
+        done
+    fi
+    return 0
+}
+
 install_record_begin() {
     local path
     INSTALL_RECORD_DIR="$(mktemp -d)"
@@ -4873,6 +4892,7 @@ install_record_begin() {
     if blackbox_has_dkg_state && blackbox_dkg_answers 2>/dev/null; then
         : >"$INSTALL_RECORD_DIR/node-was-running"
     fi
+    install_services_running >"$INSTALL_RECORD_DIR/services-running"
     if [ -n "${USER:-}" ] && [ -e "$BLACKBOX_LINGER_DIR/$USER" ]; then
         : >"$INSTALL_RECORD_DIR/linger-was-on"
     fi
@@ -5061,7 +5081,9 @@ rollback_install() {
     rollback_repo_head
     rollback_checkout_layout
     rollback_restart_previous
+    rollback_restart_services
     rollback_restart_dashboard
+    rollback_confirm_services
     # Said only after looking (KI-609's lesson: a check mark is a check, never an assumption).
     local left
     left="$(rollback_leftovers)"
@@ -5320,14 +5342,106 @@ rollback_checkout_layout() {
     return 0
 }
 
+# Whether the service UNIT (blackbox-dkg …) ran before this run, under any manager: a launchd label ends in
+# the systemd unit's name (ai.umanitek.blackbox-dkg).
+rollback_ran_before() {
+    grep -qE -- "[ .]$1\$" "$INSTALL_RECORD_DIR/services-running" 2>/dev/null
+}
+
 # An upgrade whose node was running before runs again on its restored settings: its service
 # re-reads the definition rollback_files put back (a restart would run the failed attempt's).
 rollback_restart_previous() {
-    [ -e "$INSTALL_RECORD_DIR/node-was-running" ] || return 0
-    blackbox_dkg_control reload >/dev/null 2>&1 || blackbox_dkg start >/dev/null 2>&1 ||
-        warn "Could not restart the Blackbox DKG node that was running before."
+    if [ -e "$INSTALL_RECORD_DIR/node-was-running" ]; then
+        blackbox_dkg_control reload >/dev/null 2>&1 || blackbox_dkg start >/dev/null 2>&1 ||
+            warn "Could not restart the Blackbox DKG node that was running before."
+    elif rollback_ran_before blackbox-dkg; then
+        # Its service ran, but not in the folder this run used (BB-249): through the service only. `dkg start`
+        # would start a node in this run's folder, the second one this rollback has just taken away.
+        blackbox_dkg_control reload >/dev/null 2>&1 ||
+            warn "Could not restart the Blackbox DKG node that was running before."
+    fi
     return 0
 }
+
+# Every other service that ran before runs again. The read front is reloaded, not only started: it runs the
+# definition it was loaded with, and this run may have pointed that at a folder that is gone (BB-249). The rest
+# (a curator node's own units) are started when they no longer run; one still running is not interrupted.
+rollback_restart_services() {
+    local manager name action
+    [ -s "$INSTALL_RECORD_DIR/services-running" ] || return 0
+    while read -r manager name; do
+        case "$name" in
+            *blackbox-dkg | *blackbox-dashboard) continue ;;   # rollback_restart_previous, rollback_restart_dashboard
+            blackbox-read-front) action=restart ;;
+            *) action=start ;;
+        esac
+        case "$manager" in
+            launchd) blackbox_launchd_reload "$name" ;;
+            systemd) systemctl daemon-reload; systemctl "$action" "$name" || systemctl is-active --quiet "$name" ;;
+            systemd-user) systemctl --user daemon-reload; systemctl --user "$action" "$name" ;;
+        esac </dev/null >/dev/null 2>&1 || warn "Could not start $name again; it ran before this install attempt."
+    done <"$INSTALL_RECORD_DIR/services-running"
+    return 0
+}
+
+# The URL of the node the restored service definition runs: its DKG_HOME's own port. WHY not this run's
+# BLACKBOX_DKG_DAEMON_URL alone: a run that made a second node carries that one's port (BB-249).
+rollback_node_url() {
+    local file home="" port=""
+    for file in "$HOME/Library/LaunchAgents/$BLACKBOX_DKG_LAUNCHD_LABEL.plist" \
+        "$BLACKBOX_SYSTEMD_DIR/blackbox-dkg.service" "$HOME/.config/systemd/user/blackbox-dkg.service"; do
+        [ -f "$file" ] || continue
+        home="$(sed -nE -e 's/^Environment="?DKG_HOME=([^"]*)"?$/\1/p' \
+            -e 's/.*<key>DKG_HOME<\/key>[[:space:]]*<string>([^<]*)<\/string>.*/\1/p' "$file" |
+            sed -e 's/&lt;/</g' -e 's/&gt;/>/g' -e 's/&amp;/\&/g' | head -n 1)"
+        [ -z "$home" ] || break
+    done
+    if [ -n "$home" ] && [ -f "$home/config.json" ]; then
+        port="$(sed -nE 's/.*"apiPort"[[:space:]]*:[[:space:]]*([0-9]+).*/\1/p' "$home/config.json" | head -n 1)"
+    fi
+    if [ -n "$port" ]; then printf 'http://127.0.0.1:%s' "$port"; else printf '%s' "$BLACKBOX_DKG_DAEMON_URL"; fi
+}
+
+# What ran before is said to run again only after it answered: the node, then a lookup through the read front.
+# The rules are compiled again on the way: a generation compiled while the front was away has no store to ask,
+# and every lookup stayed "could not tell" after the front was back (BB-249).
+rollback_confirm_services() {
+    local url hermes
+    [ -e "$INSTALL_RECORD_DIR/node-was-running" ] || rollback_ran_before blackbox-dkg || return 0
+    url="$(rollback_node_url)"
+    step "Waiting for the DKG node that ran before to answer again (up to $BLACKBOX_DKG_RUNTIME_WAIT_SECONDS seconds) ..."
+    if ! BLACKBOX_DKG_DAEMON_URL="$url" blackbox_answers_within "$BLACKBOX_DKG_RUNTIME_WAIT_SECONDS" blackbox_dkg_answers; then
+        warn "The DKG node that ran before does not answer at $url yet, so packages are not checked against the threat graph. Look again with: blackbox status"
+        return 0
+    fi
+    ok "The DKG node that ran before answers again at $url."
+    rollback_ran_before blackbox-read-front || return 0
+    hermes="${HERMES_BIN:-}"
+    [ -x "$hermes" ] || hermes="$HOME/.local/bin/hermes"
+    if [ -x "$hermes" ] && rollback_compile_rules "$hermes"; then
+        ok "Lookups in the threat graph answer again."
+    else
+        warn "Lookups in the threat graph do not answer yet. Compile the rules again with: blackbox sync"
+    fi
+    return 0
+}
+
+# Compiles the rules again with the restored Blackbox ($1: its hermes). An older Blackbox has no `recompile`
+# (exit 2, its usage): its `sync` compiles them.
+rollback_compile_rules() {
+    local code=0
+    rollback_run_restored "$1" blackbox read-front recompile --wait "$BLACKBOX_READ_FRONT_PROOF_WAIT_SECONDS" || code=$?
+    [ "$code" -eq 2 ] || return "$code"
+    rollback_run_restored "$1" blackbox sync
+}
+
+# Runs a command on the restored settings: this run's node folder and address are taken out of its environment,
+# where they would win over config.yaml.
+rollback_run_restored() (
+    unset BLACKBOX_DKG_HOME BLACKBOX_DKG_URL BLACKBOX_DKG_DAEMON_URL BLACKBOX_DKG_PORT DKG_HOME
+    export HERMES_HOME BLACKBOX_HOME
+    "$@" </dev/null >/dev/null 2>&1
+)
 
 # A dashboard service that existed before this run is restarted once the files are back:
 # it may have loaded this run's code, and would keep running it beside the restored plugin
