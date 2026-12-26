@@ -14,7 +14,7 @@ Security, said plainly: the spool folder is one the sandbox leaves writable, so 
 write, change or delete files in it. Therefore:
 
 * a note about a call the dashboard was asked about counts only when that call's own hook signed it (:mod:`..late_calls`);
-* nothing in any other spooled file is trusted: each event is judged again here by the same checks
+* any other is marked ``NOT_VERIFIED`` wherever a person reads it, and nothing in it is trusted: each event is judged again here by the same checks
   (``events.judge``) and only the decision the agent was TOLD is kept from the file — a refusal
   stays a refusal ("allowed then, refused now" is recorded as too late: the action ran). A forged
   file can at most make Blackbox record a judgement of a call the agent could have made anyway;
@@ -48,7 +48,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
 from ....kernel import constants
-from ....kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
+from ....kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, NOT_VERIFIED
 from ....kernel.bounded_files import read_json_object, write_json_object
 from .. import late_calls
 from ..late_calls.answered import forget_answer
@@ -174,7 +174,8 @@ def _judged(entry: dict[str, Any], refused: bool) -> Optional[events.Judged]:
     The engine was asked about the call: only the hook's own note counts (``late_calls.signed``). It settles the answer held
     for it, and a *refused* one recorded as anything but a refusal is judged again and recorded after it: the engine's answer
     never reached the hook. The engine was never asked (it was away): the note is judged, once per call, and that judgement
-    is no answer to the call itself, should its hook still ask: another program could have left the note under its id."""
+    is no answer to the call itself, should its hook still ask: another program could have left the note under its id. For the
+    same reason it is marked ``NOT_VERIFIED``."""
     from .. import events   # late: events imports the guard
     body = entry["body"]
     event, _reported = events.acting_event(events.validate(body))
@@ -193,7 +194,7 @@ def _judged(entry: dict[str, Any], refused: bool) -> Optional[events.Judged]:
     if judged is None and own and refused and answer.get("decision") != "block":
         _answer, judged = events.judge({**body, "tool_call_id": ""})   # no id: not taken for the answered call
         judged = judged and replace(judged, event={**judged.event, "tool_call_id": event["tool_call_id"]})
-    return judged
+    return judged if own or judged is None else replace(judged, event={**judged.event, NOT_VERIFIED: True})
 
 
 def _record_due() -> None:

@@ -984,15 +984,15 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,146 Python files, 171,668 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,146 Python files, 171,689 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 217 | 30,946 | `████████████████████` |
-| `kernel/` | 154 | 20,620 | `█████████████` |
+| `kernel/` | 154 | 20,623 | `█████████████` |
 | `detection/` | 90 | 15,618 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 69 | 13,537 | `█████████` |
+| `agent_hooks/` | 69 | 13,554 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,822 | `██████` |
 | `ruleset/` | 49 | 9,239 | `██████` |
@@ -1002,7 +1002,7 @@ plugins/blackbox/
 | `setup/` | 23 | 3,229 | `██` |
 | `attach/` | 17 | 3,104 | `██` |
 | `guard/` | 20 | 2,883 | `██` |
-| `audit/` | 15 | 2,516 | `██` |
+| `audit/` | 15 | 2,517 | `██` |
 | `approvals/` | 15 | 2,000 | `█` |
 | `notify/` | 12 | 1,890 | `█` |
 | `desktop/` | 4 | 922 | `█` |
@@ -1561,7 +1561,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>audit/</code></b> · 15 files · 2,516 lines · What Blackbox saw, kept locally and redacted.</summary>
+<summary><b><code>audit/</code></b> · 15 files · 2,517 lines · What Blackbox saw, kept locally and redacted.</summary>
 
 | File | What it does |
 |---|---|
@@ -1818,7 +1818,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 154 files · 20,620 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 154 files · 20,623 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1980,7 +1980,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 69 files · 13,537 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 69 files · 13,554 lines</summary>
 
 | File | What it does |
 |---|---|

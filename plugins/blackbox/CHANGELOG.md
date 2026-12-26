@@ -428,7 +428,8 @@ confirmed with your system password instead.
 - **On a busy computer, an action that was refused is recorded as refused.** When Blackbox's answer came after an agent's hook
   had stopped waiting and refused the action, the audit kept the late answer, often "allow". It now keeps what the agent was
   told. Such an action can show up a few seconds later than others.
-  A note about an action counts only when the agent's own hook wrote it, so another program can not change the record.
+  A note about an action counts only when the agent's own hook wrote it. One Blackbox can not check, such as a refusal while
+  its dashboard was not running, is kept and marked "not verified".
 - **An install that names no version is flagged when some versions are listed.** When the threat graph lists only
   certain versions of a package, `npm install name`, `name@latest` or `pip install 'name>=0.9'` went through
   without a word. Blackbox now flags it, names the listed versions and advises naming an exact one. It does not

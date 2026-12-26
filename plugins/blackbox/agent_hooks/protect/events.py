@@ -38,7 +38,7 @@ from ...kernel import action_context, constants
 from ...kernel.persistence_places import one_snapshot
 from ...kernel.config import one_entry_read
 from ...kernel.bounded_files import read_json_object, write_json_object
-from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, session_key   # session_key: moved to the kernel, still named here
+from ...kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, NOT_VERIFIED, NOT_VERIFIED_SAID, session_key   # session_key: moved to the kernel, still named here
 from ..observe import Sender, acting_event, origin_of
 from ..observe import session_start
 from . import late_calls, recorder, sandbox_errors, unverified
@@ -289,7 +289,7 @@ def _judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], 
 def bookkeep(judged: Judged) -> None:
     """Record a judged event: the agent's audit log, its per-agent state and its instance."""
     event, session, verdict, decision = judged.event, judged.session, judged.verdict, judged.decision
-    detail: dict[str, Any] = {"session_id": session, **({unplaced.FIELD: True} if unplaced.FIELD in event else {})}
+    detail: dict[str, Any] = {"session_id": session, **{mark: True for mark in (unplaced.FIELD, NOT_VERIFIED) if mark in event}}
     if event["event"] in ("pre_tool", "post_tool"):
         detail.update(tool_name=event["tool_name"], tool_call_id=event["tool_call_id"] or f"{session}:{time.time()}")
     if event["event"] == "pre_tool":
@@ -310,8 +310,9 @@ def bookkeep(judged: Judged) -> None:
     _record_dependency_results(judged)
     _remember(event, session, decision)
     from .. import tracking   # late: tracking imports this package's editors
+    reason = reason_of(verdict, judged.findings)
     tracking.track(event, session, decision=decision, findings=len(judged.findings) + len(judged.landed),
-                   reason=reason_of(verdict, judged.findings),
+                   reason=f"{NOT_VERIFIED_SAID} {reason}" if NOT_VERIFIED in event else reason,
                    text=event["text"] if event["event"] == "prompt" else "",   # kept only if the person turned that on
                    process=judged.process)
     if event["event"] == "post_tool" and event["sandboxed"]:   # a refusal the kernel made during that call (KI-568)

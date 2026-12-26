@@ -16,7 +16,9 @@ from plugins.blackbox import agent_hooks, audit, guard
 from plugins.blackbox.agent_hooks import observe, tracking
 from plugins.blackbox.agent_hooks.instances import store
 from plugins.blackbox.agent_hooks.protect import events, judge_here, late_calls, recorder, runner, spool
-from plugins.blackbox.kernel.agent_hosts import DECISION_TOO_LATE
+from plugins.blackbox.agent_hooks.protect.answers import SIGNATURE, note_signature
+from plugins.blackbox.kernel.agent_hosts import DECISION_TOO_LATE, NOT_VERIFIED, NOT_VERIFIED_SAID
+from plugins.blackbox.notify import wording
 
 #: The one-time key a hook sends with its question, and signs its note with.
 KEY = "5f" * 16
@@ -269,3 +271,87 @@ def test_the_hook_signs_its_note_with_the_key_it_sent_and_never_writes_the_key(e
     events.answer_event({**asked, "answer_by": time.time() - 1}, sender=object())
     spool.replay()
     assert _audit() == ["block"]
+
+
+# -- what a note no hook signed can still say (security review) ---------------------------------------------------------
+
+def _rows() -> list[dict]:
+    assert recorder.settle(5.0)
+    return [row["detail"] for row in reversed(audit.read_audit(limit=200)) if row["event"] in ("pre_tool_call", "post_tool_call")]
+
+
+def _asks(key: str, late_by: float = -3.0) -> None:
+    events.answer_event({**_body(), "note_key": key, "answer_by": round(time.time() - late_by, 3)}, sender=object())
+
+
+@pytest.mark.parametrize("spelled", ["c1\x00", "c1\u200b", "\x7fc1"])
+def test_a_call_id_the_audit_writes_the_same_is_the_same_call(engine, spelled):
+    _engine_answers(late_by=-3.0)
+    _agent_forges(call=spelled)
+    spool.replay()
+    assert _audit() == ["allow"]
+
+
+def test_a_session_that_reads_as_the_same_one_is_the_same_session(engine):
+    """A call with no session is filed under its folder and day: a note that names those as its session."""
+    events.answer_event({**_body(), "session": "", "answer_by": time.time() + 3}, sender=object())
+    _agent_forges(session=f"/w/shop|{time.strftime('%Y-%m-%d')}")
+    spool.replay()
+    assert _audit() == ["allow"]
+
+
+@pytest.mark.parametrize("note", [{"event": "post_tool"}, {"call": ""}, {"call": "invented"}, {"session": "other"}])
+def test_a_note_the_engine_can_not_place_is_marked_not_verified(engine, note):
+    _engine_answers(late_by=-3.0)
+    _agent_forges(**note)
+    spool.replay()
+    asked, left = _rows()
+    assert (asked["decision"], NOT_VERIFIED in asked) == ("allow", False)
+    assert (left["decision"], left[NOT_VERIFIED]) == ("block", True)
+
+
+def test_a_refusal_while_the_engine_was_away_is_kept_and_marked_where_the_person_reads_it(engine):
+    engine("block")
+    _hook_records()   # signed, but the engine never got the key
+    spool.replay()
+    assert [(row["decision"], row[NOT_VERIFIED]) for row in _rows()] == [("block", True)]
+    [instance] = store.all_instances()
+    assert store.actions(instance.key)[-1].reason.startswith(NOT_VERIFIED_SAID)
+    [finding] = audit.read_findings(limit=5)
+    notice = wording.finding(finding)
+    assert notice.title.endswith("(not verified)") and NOT_VERIFIED_SAID in notice.body
+
+
+def test_the_hooks_own_signed_refusal_carries_no_such_mark(engine):
+    _engine_answers()
+    _hook_records()
+    spool.replay()
+    assert [(row["decision"], NOT_VERIFIED in row) for row in _rows()] == [("block", False)]
+
+
+@pytest.mark.parametrize("first_key", [KEY, ""])   # "": a hook older than these keys
+def test_the_hook_run_again_for_a_call_that_was_answered_can_not_sign_for_it(engine, first_key):
+    _asks(first_key)
+    _asks("ab" * 16, late_by=1.0)
+    assert judge_here._spooled(str(spool.folder()), {**_body(), "note_key": "ab" * 16}, "block", True)
+    spool.replay()
+    assert _audit() == ["allow"]
+
+
+def test_later_questions_never_push_the_first_hooks_key_out(engine, monkeypatch):
+    _engine_answers()
+    _hook_records()
+    for number in range(6):
+        _asks(f"{number:02d}" * 16)
+    spool.replay()
+    _time_passes(monkeypatch)
+    spool.replay()
+    assert _audit() == ["block"]
+
+
+def test_two_hook_forms_that_ask_together_can_both_sign(engine, monkeypatch):
+    event = {"agent": "cline", "session": "s1", "cwd": "/w", "tool_call_id": "c1", "event": "pre_tool", "answer_by": time.time() + 3}
+    late_calls.asked(event, KEY)
+    late_calls.asked(event, "ab" * 16)   # before the first was answered
+    for key in (KEY, "ab" * 16):
+        assert late_calls.signed(event, {"body": {}, SIGNATURE: note_signature(key, {"body": {}})}) is True
