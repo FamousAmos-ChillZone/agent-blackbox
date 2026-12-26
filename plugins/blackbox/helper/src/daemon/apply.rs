@@ -10,6 +10,13 @@ pub(super) struct PlanRead {
     body: Option<Vec<u8>>,
 }
 
+/// Puts *lists* in the *resolver*.
+fn swap_lists(resolver: &dns::Resolver, lists: dns::Blocklists, _active: bool, _forget: impl FnOnce()) {
+    if let Ok(mut current) = resolver.lists.write() {
+        *current = lists;
+    }
+}
+
 impl Helper {
     /// Reads the plan (it may wait up to `PLAN_TIMEOUT` on a busy dashboard): the main loop runs
     /// this on its own thread ([`super::plan_read`]) and hands the answer to [`Helper::take_plan`].
@@ -73,9 +80,7 @@ impl Helper {
         }
         let plan = &plan;
         let mut errors = vec![];
-        if let Ok(mut current) = self.resolver.lists.write() {
-            *current = lists;
-        }
+        swap_lists(&self.resolver, lists, self.state.lock().map(|state| state.dns_active).unwrap_or(false), || {});
         self.dns_wanted.store(plan.dns.enabled, Ordering::SeqCst);
         let dns_error = self.set_dns(plan.dns.enabled);
         let filter_error = self.set_filter(plan);
@@ -350,5 +355,43 @@ enum Part {
 fn keep_originals(state: &mut State, found: platform::SavedDns) {
     for (service, servers) in found {
         state.saved_dns.entry(service).or_insert(servers);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dns::{Blocklists, Names, Resolver};
+    use std::cell::Cell;
+
+    fn blocking(names: &[&str]) -> Blocklists {
+        Blocklists { block: names.iter().map(|name| Box::from(*name)).collect::<Names>(), ..Default::default() }
+    }
+
+    /// How often [`swap_lists`] had the system's cached answers forgotten, *active* being DNS Shield on.
+    fn forgotten(resolver: &Resolver, lists: Blocklists, active: bool, refused: &str) -> u32 {
+        let times = Cell::new(0);
+        swap_lists(resolver, lists, active, || {
+            assert!(resolver.lists.read().unwrap().verdict(refused).is_some(), "forgotten before the resolver refuses it: cached again");
+            times.set(times.get() + 1);
+        });
+        times.get()
+    }
+
+    /// BB-350: a name looked up shortly before it was blocked went on resolving from the system's own cache for minutes.
+    #[test]
+    fn a_newly_blocked_name_has_the_systems_cached_answers_forgotten() {
+        let resolver = Resolver::new(vec![]);
+        assert_eq!(forgotten(&resolver, blocking(&["bad.example"]), true, "bad.example"), 1);
+        assert_eq!(forgotten(&resolver, blocking(&["bad.example", "worse.example"]), true, "worse.example"), 1);
+        let graph = Blocklists { verified: Arc::new(["listed.example"].into_iter().map(Box::from).collect()), ..blocking(&["bad.example"]) };
+        assert_eq!(forgotten(&resolver, graph, true, "listed.example"), 1, "a sync's new name too");
+    }
+
+    #[test]
+    fn a_plan_with_the_same_names_or_with_dns_shield_off_leaves_the_cache() {
+        let resolver = Resolver::new(vec![]);
+        assert_eq!(forgotten(&resolver, blocking(&["bad.example"]), false, "bad.example"), 0, "off: pointing DNS here forgets them");
+        assert_eq!(forgotten(&resolver, blocking(&["bad.example"]), true, "bad.example"), 0, "a plan that changed something else");
     }
 }
