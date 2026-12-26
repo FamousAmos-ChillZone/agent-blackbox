@@ -613,7 +613,11 @@ tiers: verified-listed blocks (in block mode), community-listed flags.
 - **Named installs** — the packages written in the command: `npm install
   express`, `pip install requests==2.32.3`, `uv add`, `cargo add`, `gem
   install`, and the runners `npx`, `pnpm dlx`, `bunx`, `yarn dlx`, `pipx run`,
-  also inside `sh -c`. Checked before it runs.
+  also inside `sh -c`. Checked before it runs. When only certain versions of a
+  package are listed and the command names none (`npm install name`,
+  `name@latest`, `pip install 'name>=0.9'`), Blackbox can't tell which one would
+  be installed: Block mode holds the install and asks you once (Hermes refuses
+  it), Audit mode flags it. Name an exact version to have that one checked.
 - **Lockfiles and manifests** — an install that names no package
   (`npm install`, `npm ci`, `pnpm install`, `yarn`, `bun install`, `pip install
   -r`, `pip install .`, `uv sync`, `uv pip sync`, `poetry install`, `pipenv

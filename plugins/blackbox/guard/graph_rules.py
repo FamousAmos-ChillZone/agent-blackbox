@@ -27,7 +27,7 @@ Usage::
 """
 import logging
 from .. import audit, detection, ruleset, shields
-from ..kernel import action_context, agent_hosts, constants
+from ..kernel import action_context, agent_hosts, threat_ids
 from ..kernel.config import reads_graph_directly
 
 logger = logging.getLogger(__name__)
@@ -86,32 +86,39 @@ WAITING_ADVICE = ("Blackbox asked the person to allow this install once; tell th
 REFUSED_ADVICE = "Run it again once the check is back, or ask the person to install it themselves."
 #: What the agent is told when the hook's own runner judged the install (nobody there can be asked; decided 2026-12-24).
 HERE_ADVICE = "Blackbox could not check this install right now; run it again once Blackbox answers."
+#: The same three for an install that names no version of a package with listed ones (BB-315): waiting for a check ends nothing.
+VERSION_WAITING_ADVICE = ("Name an exact version that is not listed and run it again. Blackbox also asked the person to allow "
+                          "this install once, as it is.")
+VERSION_REFUSED_ADVICE = "Name an exact version that is not listed and run it again, or ask the person to install it themselves."
 
 
 def held(findings: list[detection.Finding], permissions: shields.HookPermissions, agent: str, folder: str) -> list[detection.Finding]:
-    """The ``package-unchecked`` findings among *findings* that refuse this call in Block mode (the
-    ones a permission on ``allow`` let through are already gone). One the person allowed once is
-    marked with that permission and passes."""
+    """The findings among *findings* that hold an install (``threat_ids.package_rules.HELD_PACKAGES``: not checked, or its version not
+    known) and so refuse this call in Block mode (the ones a permission on ``allow`` let through are already gone).
+    One the person allowed once is marked with that permission and passes."""
     out = []
     for finding in findings:
-        if finding.matched != constants.UNCHECKED_PACKAGE:
+        if finding.matched not in threat_ids.package_rules.HELD_PACKAGES:
             continue
+        unknown = finding.matched == threat_ids.package_rules.VERSION_UNKNOWN
+        refused = VERSION_REFUSED_ADVICE if unknown else REFUSED_ADVICE
         if action_context.judged_here():   # the hook's own runner: no question reaches the person from here
-            finding.advice = HERE_ADVICE
+            finding.advice = refused if unknown else HERE_ADVICE
             out.append(finding)
             continue
         permission = permissions.asking(finding.matched)
         if permission and agent != agent_hosts.HERMES_ID:
             # The request names every package and is bound to THIS command (its digest): one "allow once"
             # can not let a longer list or another registry through (pentest 2026-12-03).
-            what = f"install {finding.evidence} (not checked) #{finding.fields.get('call', '')}"
+            what = f"install {finding.evidence} ({'version not known' if unknown else 'not checked'}) #{finding.fields.get('call', '')}"
             decision = shields.ask_once(permission, agent, agent, folder, what, show_whole=True)
             if decision == shields.ASK_ALLOWED:
                 finding.fields[ALLOWED_BY_PERMISSION] = permission
                 continue
-            finding.advice = WAITING_ADVICE if decision == shields.ASK_WAITING else REFUSED_ADVICE
+            waiting = VERSION_WAITING_ADVICE if unknown else WAITING_ADVICE
+            finding.advice = waiting if decision == shields.ASK_WAITING else refused
         else:
-            finding.advice = REFUSED_ADVICE
+            finding.advice = refused
         out.append(finding)
     return out
 
