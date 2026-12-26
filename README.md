@@ -1891,6 +1891,7 @@ Click a module to open its file list.
 | `host_command/agent_model.py` | Does a Hermes agent have an AI model it can use? Hermes answers; Blackbox only asks |
 | `host_command/hermes_root.py` | The machine's MAIN Hermes home — where the one Blackbox for every profile lives |
 | `host_secrets/__init__.py` | Reading a credential the way Hermes hands it out — the one route for secrets |
+| `host_secrets/reviewer_key.py` | The AI reviewer's TYPED key, in a key file of its own in Blackbox's home (``key_files.REVIEWER``, mode 0600) |
 | `identity.py` | This node's reporting identity — the agent address it speaks for |
 | `json_values/__init__.py` | Reading numbers and lists out of JSON another component sent (a shield's endpoint, the system protection helper) |
 | `key_files/__init__.py` | The names of the key files Blackbox keeps in its home: ONE list, read by every module that writes one and by |
