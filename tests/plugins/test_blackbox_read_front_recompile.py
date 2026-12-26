@@ -140,3 +140,14 @@ def test_a_generation_compiled_while_the_front_was_away_is_refreshed_soon_not_af
     machine.refresh()
     refresh_cycle._schedule_next_refresh(machine.rules, machine.cfg, False)
     assert machine.rules.refresh_due_at == 0.0
+
+
+def test_status_says_live_only_while_the_store_answers(machine):
+    from plugins.blackbox import cli
+    machine.start_front()
+    machine.refresh()
+    assert cli._verified_lookups_text(machine.rules).startswith("live against ")
+    machine.front.stop()
+    live.network_lists._reachable["url"] = None   # its short memory of the last answer
+    said = cli._verified_lookups_text(machine.rules)
+    assert said.startswith("NOT answering now") and "not being checked" in said

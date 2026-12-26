@@ -283,8 +283,8 @@ def _verified_lookups_text(rs: Any) -> str:
     where = f"live against {scope.store_url} ({len(scope.assertion_graphs)} verified assets)"
     if not state.degraded and ruleset.live.first_load.still_loading(getattr(rs, "context_graph_id", "")):
         return f"NOT live yet — {ruleset.live.first_load.STATUS_TEXT}"   # BB-020
-    if not state.degraded:
-        return where
+    if not state.degraded:   # that is the last lookup; whether the store answers NOW is asked (BB-249)
+        return where if ruleset.live.graph_reachable(scope) is not False else f"NOT answering now ({scope.store_url}): packages are not being checked against the threat graph"
     if state.store_answers:   # BB-095: the store answers; only some assets are not believed
         answering = "verified checks still run and flag what they match, but clear no package until this ends"
     elif scope.fallback == "index":
