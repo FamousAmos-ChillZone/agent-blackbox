@@ -31,7 +31,7 @@ REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access(macos_profil
 #: The documented behaviour: `serve` answers with HTTP Basic auth (user `opencode`) and prints its password; a client given
 #: --server asks it, one without asks the shared server ($SHARED).
 OPENCODE = r'''
-import base64, http.server, os, sys, urllib.error, urllib.request
+import base64, http.server, os, subprocess, sys, urllib.error, urllib.request
 args = sys.argv[1:]
 if "--help" in args:
     print("--standalone" if os.environ.get("CASE") == "old" else "--server <url>  --standalone"); sys.exit()
@@ -46,6 +46,7 @@ class Server(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_): pass
 if args[:1] == ["serve"]:
     if os.environ.get("CASE") == "broken": sys.exit(3)
+    if os.environ.get("CASE") == "npm": sys.exit(subprocess.call([sys.executable, *sys.argv], env={**os.environ, "CASE": ""}))
     print("server password", os.environ["OPENCODE_PASSWORD"], flush=True)
     http.server.HTTPServer((args[args.index("--hostname") + 1], int(args[args.index("--port") + 1])), Server).serve_forever()
 print("args:", *args); print(f"client-pid={os.getpid()}")
@@ -169,8 +170,9 @@ def test_a_server_that_does_not_come_up_is_said_and_opencode_still_starts(start)
 
 
 @REAL
-def test_the_server_ends_when_the_client_is_killed(start):
-    process = start("run", "wait")
+@pytest.mark.parametrize("case", ["", "npm"])   # npm's `opencode` is a small program that starts the real one
+def test_the_server_ends_when_the_client_is_killed(start, case):
+    process = start("run", "wait", case=case)
     said = [process.stdout.readline() for _ in range(4)]   # its arguments, its pid, the two answers; then it waits
     process.kill()
     process.wait()
