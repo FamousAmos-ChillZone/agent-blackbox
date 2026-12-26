@@ -227,7 +227,8 @@ def address(_context: ShieldContext, params: Mapping[str, str]) -> dict[str, Any
 
 def remote(_context: ShieldContext, _params: Mapping[str, str]) -> dict[str, Any]:
     require_remote_on()
-    return {**remote_access.view(), **remote_lock.settings(), "auto_block": remote_lock.auto_block()}
+    return {**remote_access.view(), **remote_lock.settings(), "auto_block": remote_lock.auto_block(),
+            "endable_kinds": list(remote_lock.ENDABLE)}
 
 
 def public_lists(_context: Any = None, _params: Any = None) -> list[dict[str, Any]]:
