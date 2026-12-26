@@ -175,6 +175,9 @@ impl Helper {
     /// servers), and if the resolver died, put the Mac's own DNS back at once and say so — the
     /// next plan turns it on again only when the resolver answers.
     pub(super) fn keep_dns_safe(&self) {
+        if self.resolver_coming_up() {
+            return;   // not a dead resolver: the system's own DNS would answer for every blocked name
+        }
         let (active, partly) = self.state.lock().map(|state| (state.dns_active, !state.dns_active && !state.saved_dns.is_empty()))
             .unwrap_or((false, false));
         let wanted = self.dns_wanted.load(Ordering::SeqCst);

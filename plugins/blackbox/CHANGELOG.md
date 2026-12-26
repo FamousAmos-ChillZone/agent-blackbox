@@ -540,6 +540,7 @@ confirmed with your system password instead.
 - **A site you blocked stays blocked when the system protection helper restarts while the threat graph downloads.** The helper
   started with an empty list and waited for the dashboard's next plan, so the site opened, for up to a minute on a slow machine.
   It now keeps your blocks from before the restart and loads them before it answers any name, and the page hears from it at once.
+  On a busy machine it waits for its own name service to start instead of handing names back to the system meanwhile.
 - **Linux: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your own
   machine. It now refuses new connections only, and the addresses you allow for SSH keep SSH. End an open session yourself if
   it is not yours.

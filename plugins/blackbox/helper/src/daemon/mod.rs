@@ -80,6 +80,7 @@ struct Helper {
     /// The engine's incident collection asked and answered ([`incident`]).
     incident: Mutex<incident::Incident>,
     wake: Wake,
+    resolver_start: start::ResolverStart,
 }
 
 static STOPPING: AtomicBool = AtomicBool::new(false);
@@ -149,8 +150,6 @@ fn endpoints(state: &State, failures: &Failures, in_effect: InEffect, supported:
 /// Why the endpoint list is not refused on this OS.
 const ENDPOINTS_NOT_SUPPORTED: &str = "address-and-port refusal is not supported on this system yet";
 
-/// Why the helper is stopping.
-
 /// How long the resolver has to answer its self-test.
 const DNS_SELF_TEST_TIMEOUT: Duration = Duration::from_secs(1);
 /// How long the forwarding proof waits: two upstreams tried in turn, each for the resolver's own
@@ -207,6 +206,7 @@ pub fn run() -> Result<(), String> {
         access: Mutex::new(access::Access::default()),
         incident: Mutex::new(incident::Incident::default()),
         wake: Wake::default(),
+        resolver_start: start::ResolverStart::default(),
     });
 
     let saved = helper.load_saved_lists();   // before the resolver answers anything ([`start`])
