@@ -4,7 +4,8 @@
 //!
 //! * **Resolved** (systemd-resolved owns `/etc/resolv.conf`): a drop-in
 //!   `/etc/systemd/resolved.conf.d/90-blackbox-dns-shield.conf` gives resolved the global server
-//!   127.0.0.1 for every domain (`Domains=~.`), and each link loses its default route
+//!   127.0.0.1, and no other (the person's own are forwarded to: [`super::resolved_settings`]), for every
+//!   domain (`Domains=~.`), and each link loses its default route
 //!   (`resolvectl default-route <link> false`) so no query also goes to the link's own servers; a
 //!   link's routing domains (a VPN's split DNS) keep working. Restore: the drop-in removed,
 //!   resolved restarted, each link's default route put back as it was.
@@ -27,6 +28,7 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::process::Command;
 
+use super::resolved_settings;
 use crate::platform::SavedDns;
 
 pub const RESOLV_CONF: &str = "/etc/resolv.conf";
@@ -42,7 +44,9 @@ pub const NMCLI: &str = "nmcli";
 pub const RESOLVER: &str = "127.0.0.1";
 /// The first line of every file Blackbox writes here: how a setting already ours is told.
 pub const MARK: &str = "# Blackbox DNS Shield";
-pub const RESOLVED_TEXT: &str = "# Blackbox DNS Shield — removed when DNS Shield is turned off.\n[Resolve]\nDNS=127.0.0.1\nDomains=~.\n";
+/// The empty `DNS=` forgets the servers of the files read before it: without it resolved keeps asking those
+/// ([`super::resolved_settings`]). `Domains=` only adds, so the person's search domains keep working.
+pub const RESOLVED_TEXT: &str = "# Blackbox DNS Shield — removed when DNS Shield is turned off.\n[Resolve]\nDNS=\nDNS=127.0.0.1\nDomains=~.\n";
 pub const NM_TEXT: &str = "# Blackbox DNS Shield — removed when DNS Shield is turned off.\n[global-dns-domain-*]\nservers=127.0.0.1\n";
 pub const PLAIN_TEXT: &str = "# Blackbox DNS Shield — the original comes back when DNS Shield is turned off.\nnameserver 127.0.0.1\n";
 /// Saved-state keys (each maps to a list of strings).
@@ -250,7 +254,7 @@ pub fn in_effect(view: &DnsView) -> Option<bool> {
 /// Whether DNS no longer points at the resolver in *view* (someone changed it under DNS Shield).
 pub fn drifted(view: &DnsView) -> bool {
     match mode(view) {
-        Mode::Resolved => !view.resolved_drop_in || view.links.iter().any(|link| !link.servers.is_empty() && link.default_route == "yes"),
+        Mode::Resolved => !view.resolved_drop_in || view.global != [RESOLVER] || view.links.iter().any(|link| !link.servers.is_empty() && link.default_route == "yes"),
         // The drop-in is only asked for: what NetworkManager really wrote is resolv.conf (LES-166).
         Mode::NetworkManager => !view.nm_drop_in || nameservers(&String::from_utf8_lossy(&view.resolv)) != [RESOLVER],
         Mode::Plain => nameservers(&String::from_utf8_lossy(&view.resolv)) != [RESOLVER],
@@ -374,8 +378,20 @@ pub fn current_upstreams() -> Vec<SocketAddr> {
     let view = read_view();
     let source = if mode(&view) == Mode::Resolved { text(RESOLVED_UPSTREAMS) } else { String::from_utf8_lossy(&view.resolv).into_owned() };
     let mut servers = nameservers(&source);
+    let resolved = mode(&view) == Mode::Resolved;
     servers.extend(view.links.into_iter().flat_map(|link| link.servers));
-    upstreams(servers)
+    let servers = upstreams(servers);
+    if resolved { resolved_settings::read().first(servers) } else { servers }
+}
+
+/// *network*, the person's own servers in systemd-resolved's settings before it while DNS Shield's drop-in stands there.
+pub fn with_own_servers(network: Vec<SocketAddr>) -> Vec<SocketAddr> {
+    if Path::new(RESOLVED_DROP_IN).exists() { resolved_settings::read().first(network) } else { network }
+}
+
+/// Why DNS Shield can not be switched on with the settings of *view*'s machine, None when it can.
+pub fn refusal(view: &DnsView) -> Option<String> {
+    (mode(view) == Mode::Resolved).then(|| resolved_settings::read().refusal()).flatten()
 }
 
 /// The servers this network handed out (NetworkManager's, else systemd-networkd's leases).

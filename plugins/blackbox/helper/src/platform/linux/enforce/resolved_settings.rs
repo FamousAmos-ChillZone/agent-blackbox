@@ -14,7 +14,7 @@
 
 use std::net::{IpAddr, SocketAddr};
 
-use super::dns::{output, RESOLVED_DROP_IN, STUBS};
+use super::dns::{output, RESOLVED_DROP_IN, RESOLVER, STUBS};
 
 const DROP_INS: &str = "/resolved.conf.d/";
 /// Every name goes to the servers this `Domains=` entry stands beside, never to a link's.
@@ -32,18 +32,74 @@ pub struct OwnSettings {
     pub set_after_ours: Option<String>,
 }
 
+/// The settings now; none when `systemd-analyze` could not print them (systemd before 240).
+pub fn read() -> OwnSettings {
+    OwnSettings::parse(&output(&["systemd-analyze", "cat-config", "systemd/resolved.conf"]).unwrap_or_default())
+}
+
 impl OwnSettings {
-    pub fn parse(_merged: &str) -> OwnSettings {
-        OwnSettings::default()
+    /// Reads *merged*: every file in the order systemd reads it, each after a `# /its/path.conf` line.
+    pub fn parse(merged: &str) -> OwnSettings {
+        let mut own = OwnSettings::default();
+        let mut file = "";
+        for line in merged.lines().map(str::trim) {
+            if let Some(path) = line.strip_prefix("# ").filter(|path| path.starts_with('/') && path.ends_with(".conf") && !path.contains(' ')) {
+                file = path;
+            }
+            let Some((key, value)) = line.split_once('=').filter(|_| !line.starts_with(['#', ';']) && file != RESOLVED_DROP_IN) else { continue };
+            let value = value.trim();
+            match key.trim() {
+                "DNS" => {
+                    if value.is_empty() { own.servers.clear(); }
+                    own.servers.extend(value.split_whitespace().filter_map(server));
+                    if read_after_ours(file) { own.set_after_ours = Some(file.into()); }
+                }
+                "Domains" => own.only_these = !value.is_empty() && (own.only_these || value.split_whitespace().any(|domain| domain == EVERY_NAME)),
+                "DNSOverTLS" => own.must_encrypt = matches!(value.to_ascii_lowercase().as_str(), "yes" | "y" | "true" | "t" | "on" | "1"),
+                _ => {}
+            }
+        }
+        own
     }
 
+    /// Why DNS Shield can not be switched on beside these settings, None when it can.
     pub fn refusal(&self) -> Option<String> {
-        None
+        if self.must_encrypt {
+            // Pointed at Blackbox's resolver, which speaks plain DNS on this machine, resolved would resolve nothing.
+            return Some("DNS Shield stays off: this computer's systemd-resolved settings allow only encrypted DNS (DNSOverTLS=yes), \
+                         which DNS Shield can not use yet".into());
+        }
+        // WHY refused, not repaired: pointed again each cycle, resolved would restart every few seconds for nothing.
+        self.set_after_ours.as_ref().map(|file| format!(
+            "DNS Shield stays off: {file} sets another DNS server after Blackbox's own setting; give that file a name that sorts before 90-"))
     }
 
+    /// The servers to forward to: the person's own, then *network*'s (none of them when the person sends every name to
+    /// their own only), each once.
     pub fn first(&self, network: Vec<SocketAddr>) -> Vec<SocketAddr> {
-        network
+        let mut servers = self.servers.clone();
+        if servers.is_empty() || !self.only_these {
+            servers.extend(network.into_iter().filter(|address| !self.servers.contains(address)));
+        }
+        servers
     }
+}
+
+/// Whether systemd reads *file* after Blackbox's drop-in: it sorts drop-ins by file name, whatever their folder.
+fn read_after_ours(file: &str) -> bool {
+    let name = |path: &str| path.rsplit('/').next().unwrap_or_default().to_string();
+    file.contains(DROP_INS) && name(file) > name(RESOLVED_DROP_IN)
+}
+
+/// One word of `DNS=`: `address[%link][#name]` or `address:port[#name]`. None for what can not be read, and for this
+/// machine's own two resolvers (Blackbox's and resolved's), which would ask each other for ever. Another resolver on
+/// this machine (dnscrypt-proxy, unbound) is a real way out.
+fn server(word: &str) -> Option<SocketAddr> {
+    let address = word.split('#').next()?;
+    let plain = address.split('%').next()?.parse::<IpAddr>().ok().map(|ip| SocketAddr::new(ip, 53));
+    let found = plain.or_else(|| address.parse().ok())?;
+    let ip = found.ip().to_string();
+    (found.port() != 53 || (ip != RESOLVER && !STUBS.contains(&ip.as_str()))).then_some(found)
 }
 
 #[cfg(test)]
