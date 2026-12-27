@@ -2066,6 +2066,7 @@ Click a module to open its file list.
 | `protect/sandbox_run.py` | What is known of the sandboxed run a tool's output came from, for judging its refusals OUTSIDE |
 | `protect/spool/__init__.py` | The hook spool: events a coding agent's hook could not hand to the dashboard, recorded once the |
 | `protect/spool/judged_again.py` | A spooled note's call judged again, in the mode it was decided in: what:mod:`..spool` records it with |
+| `protect/spool/waiting.py` | Signed notes that came before the engine was asked about their call: they wait until they can be checked |
 | `protect/tool_shapes.py` | Tool calls that need more than a rename to become the guard's — the runner's sibling |
 | `protect/unverified/__init__.py` | Hook events no hook runner was proven to send: answered, never recorded, only counted |
 | `protect/unverified/unplaced.py` | A copy of an agent Blackbox can not place: the hook runner that sent the event is Blackbox's and an agent process ran it |

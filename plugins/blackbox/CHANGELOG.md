@@ -527,7 +527,8 @@ confirmed with your system password instead.
   still refuses the install, also when a lockfile holds more than ten listed packages.
 - **On a busy computer, an action that was refused is recorded as refused.** When Blackbox's answer came after an agent's hook
   had stopped waiting and refused the action, the audit kept the late answer, often "allow". It now keeps what the agent was
-  told. Such an action can show up a few seconds later than others.
+  told, once. Such an action can show up some seconds later than others; one its hook decided in time then says "decided in
+  time, recorded late".
   A note about an action counts only when the agent's own hook wrote it. One Blackbox can not check, such as a refusal while
   its dashboard was not running, is kept and marked "not verified".
 - **An install is read in every spelling its manager accepts.** `gem i name`, `cargo +nightly install name`, a
