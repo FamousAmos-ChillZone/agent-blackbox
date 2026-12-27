@@ -4,8 +4,10 @@ top of them, and Blackbox alone protects coding agents too."""
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
+from plugins.blackbox import agent_hooks
 from plugins.blackbox.dashboard import server
 
 
@@ -26,6 +28,18 @@ def test_a_hook_event_is_judged_by_the_core(tmp_path):
     answer = _client().post("/api/agent-hooks/event", json={"agent": "claude-code", "event": "pre_tool", "session": "s",
                                                             "cwd": str(tmp_path), "tool_name": "terminal", "args": {"command": command}})
     assert answer.status_code == 200 and answer.json()["decision"] in ("allow", "block")
+
+
+@pytest.mark.parametrize("route", ["/api/agent-hooks/event", "/api/v1/hooks/event"])
+def test_a_check_whose_hook_gave_up_answers_with_an_error_and_is_no_fault_of_the_engines(monkeypatch, route):
+    """Read as "allow", an answer that still reached the hook would let the unchecked call run (BB-259)."""
+    def gave_up(*_asked):
+        raise agent_hooks.NotAnswered("the hook stopped waiting before its call was checked")
+    faults: list[str] = []
+    monkeypatch.setattr(agent_hooks, "answer_event", gave_up)
+    monkeypatch.setattr(agent_hooks, "note_error", faults.append)
+    answer = _client().post(route, json={"agent": "claude-code", "event": "pre_tool"})
+    assert answer.status_code == 503 and "decision" not in answer.json() and faults == []
 
 
 def test_an_event_needs_no_change_token_but_a_web_page_is_still_refused():

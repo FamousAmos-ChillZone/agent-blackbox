@@ -46,14 +46,18 @@ import threading
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 from ....kernel import constants
 from ....kernel.agent_hosts import BY_ID, DECISION_TOO_LATE
 from ....kernel.bounded_files import read_json_object, write_json_object
 from .. import late_calls
 from ..judge_here import JOURNAL_TAG, MAX_SPOOLED, MAX_SPOOLED_BYTES, NOT_CHECKED_IN_TIME, UNSPOOLED
+from ..late_calls.unanswered import checked_now
 from .judged_again import judged_again
+
+if TYPE_CHECKING:
+    from .. import events
 
 logger = logging.getLogger(__name__)
 
@@ -181,8 +185,14 @@ def _record_due() -> None:
         # A row of an unsigned note is no record of this call: another program could have left it to hide this one.
         unsigned = late_calls.settled(event, own=False) and not late_calls.settled(event, own=True)
         if unsigned or (event["agent"], events.AUDIT_EVENT[event["event"]], event["tool_call_id"]) not in written:
-            recorder.submit(partial(events.bookkeep, judged))
+            recorder.submit(partial(_bookkeep_checked, judged))
         late_calls.done(judged)
+
+
+def _bookkeep_checked(judged: events.Judged) -> None:
+    """Record a late answer no hook spoke for; a call whose check ended early is checked to its end first."""
+    from .. import events   # late: events imports the guard
+    events.bookkeep(checked_now(judged))
 
 
 def _record(entry: dict[str, Any]) -> bool:

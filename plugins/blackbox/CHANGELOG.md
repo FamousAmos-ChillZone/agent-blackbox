@@ -363,6 +363,9 @@ confirmed with your system password instead.
   change to Blackbox's settings; the line is now judged by itself, and everything else on it as before.
 - **A check that ran out of time says what to do.** The refusal named a busy computer first and said to try again, which can not
   help when the action itself takes too long to read. It now says so, and to run it in smaller steps if it is refused again.
+- **Trying again after "could not check this action in time" is no longer slowed by the first try.** Blackbox went on checking
+  the refused action beside the new one, so on a small computer the second try was refused too. The check now ends when the
+  agent stops waiting. An action that takes longer to check than an agent waits is still refused.
 - **A `*` in ordinary work is no longer called a startup item.** `git add *`, `rm *` or `chmod +x *` in a project, and a script
   that prints a text such as "3 * 4", were refused in every mode. A wildcard that names a startup place is still refused.
 - **macOS: agents no longer slow down when the Mac is busy.** macOS ran Blackbox's background services

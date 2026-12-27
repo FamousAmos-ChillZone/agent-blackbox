@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Hashable, Iterable, Optional, TypeVar
 
 from ..finding import Finding
-from ...kernel import threat_ids
+from ...kernel import action_context, threat_ids
 
 logger = logging.getLogger(__name__)
 Answer = TypeVar("Answer")
@@ -77,6 +77,7 @@ def once_a_judgement(also: Callable[[], Hashable] = lambda: None) -> Callable[[C
     def decorated(reader: Callable[..., Answer]) -> Callable[..., Answer]:
         @functools.wraps(reader)
         def once(*asked: Hashable) -> Answer:
+            action_context.still_waited_for()   # asked thousands of times in a long judgement: where one nobody waits for ends
             answers, question = kept().setdefault(reader, {}), (also(), asked)
             if question not in answers:
                 answers[question] = reader(*asked)
@@ -109,6 +110,7 @@ def run_call_check(label: str, check: Callable[[str, Any], Iterable[Finding]], t
                    *, every_mode: bool = False, plain: str = PLAIN_COMMAND) -> list[Finding]:
     """*check*'s findings for the call; none, and a :func:`note`, when it raises. *every_mode*: what it finds is
     refused in every mode, so is a call it could not read. *plain*: the plain command that tells whether it works."""
+    action_context.still_waited_for()
     try:
         return list(check(tool_name, args))
     except Exception as exc:   # health: allow BLE001 -- the isolation boundary: one check never ends the others

@@ -16,6 +16,7 @@ from ....kernel.agent_hosts import NOT_VERIFIED
 from ....kernel.config import Mode
 from .. import late_calls
 from ..late_calls.answered import forget_answer
+from ..late_calls.unanswered import checked_now
 
 if TYPE_CHECKING:
     from .. import events
@@ -57,6 +58,8 @@ def judged_again(entry: dict[str, Any], refused: bool) -> Optional[events.Judged
     if late_calls.settled(event, own=own is True):
         return None   # one call, reported through two hook forms
     held = late_calls.settle(event, own=own is True)
+    if held is not None and held.unchecked and entry.get("late") is not True:   # the engine's check ended early, the hook's did not
+        return checked_now(replace(held, unchecked=mode or held.unchecked))
     if held is not None:
         return held
     answer, judged = _judged_in(mode, body)

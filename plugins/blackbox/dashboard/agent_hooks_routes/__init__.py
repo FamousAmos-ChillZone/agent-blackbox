@@ -241,6 +241,8 @@ def register(app: Any, swr: Cache) -> None:
             return JSONResponse(answer, headers=NO_CACHE)
         except (ValueError, RecursionError) as exc:
             return JSONResponse({"error": str(exc)[:200]}, status_code=400, headers=NO_CACHE)
+        except agent_hooks.NotAnswered as late:   # its hook gave up: no fault of the engine's, and nobody reads this
+            return JSONResponse({"error": str(late)}, status_code=503, headers=NO_CACHE)
         except Exception:   # health: allow BLE001 -- "could not judge": 503, the runner judges it locally
             agent = body.get("agent") if isinstance(body, dict) else ""
             if agent in agent_hooks.KINDS:

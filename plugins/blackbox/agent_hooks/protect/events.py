@@ -44,6 +44,8 @@ from ..observe import session_start
 from . import late_calls, recorder, sandbox_errors, unverified
 from .answers import NOTE_KEY, REPLACES_OUTPUT
 from .late_calls.answered import MAX_ANSWERED_PER_SESSION, MAX_ANSWERED_SESSIONS, _answered, answered_before, note_answer   # the first two and the store: moved, still named here
+from .late_calls import unanswered
+from .late_calls.unanswered import NotAnswered
 from .unverified import unplaced
 from .event_fields import validate
 from .tool_shapes import patch_sections
@@ -192,6 +194,7 @@ class Judged:
     decision: str = ""   # what is RECORDED: the verdict's, or DECISION_TOO_LATE for a stop the agent never got
     landed: tuple[dict[str, Any], ...] = ()   # after the call: listed packages an install added (critical when verified)
     notes: tuple[str, ...] = ()               # what could not be checked ("dependencies not checked: …")
+    unchecked: str = ""                       # the mode of a call whose check ended when its hook gave up (no verdict); "" when judged
 
 
 def judge_here(body: Any) -> tuple[dict[str, Any], Optional[Judged]]:
@@ -207,6 +210,8 @@ def judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], O
     judged, a refusal: that call was not checked (``guard.refused_unjudged``). Raises when Blackbox itself is broken."""
     try:
         return _judge(body, sender)
+    except NotAnswered:
+        raise
     except Exception as exc:
         agent = body.get("agent") if isinstance(body, dict) else None
         if not isinstance(agent, str) or agent not in BY_ID or body.get("event") != "pre_tool":
@@ -236,6 +241,17 @@ def _recorded_decision(event: dict[str, Any], verdict: dict[str, Any], blocked: 
     return str(verdict.get("decision") or "")
 
 
+def _verdict_while_waited_for(event: dict[str, Any], session: str) -> dict[str, Any]:
+    """:func:`_verdict`, ended when the hook that asked stops waiting (:mod:`.late_calls.unanswered`; raises NotAnswered). Only for
+    a tool call with an id: its hook's own note is told by that id, so ending the check loses no record."""
+    try:
+        with action_context.waited_for(event["answer_by"] if event["event"] == "pre_tool" and event["tool_call_id"] else 0.0):
+            return _verdict(event)
+    except action_context.NobodyWaits:
+        from .. import tracking   # late: tracking imports this package's editors
+        unanswered.give_up(Judged(event, session, dict(_EMPTY), [], False, tracking.capture(event, session), unchecked=load_blackbox_config().mode))
+
+
 def _judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], Optional[Judged]]:
     """The answer to one hook event — and what is left to record (None: nothing); a ValueError for a
     malformed one. Only what the answer needs runs here: the checks, the verdict, the hook's ancestry
@@ -261,7 +277,7 @@ def _judge(body: Any, sender: Optional[Sender] = None) -> tuple[dict[str, Any], 
         again = answered_before(session, call_key)
         if again is not None:
             return {**again, "recorded": False}, None   # the same call, reported through a second hook form
-    verdict = _verdict(event)
+    verdict = _verdict(event) if sender is None else _verdict_while_waited_for(event, session)
     landed = _landed(event)
     findings = [{**finding, "tool_name": event["tool_name"]} for finding in verdict.get("findings") or []]
     blocked = verdict.get("decision") == "block"
@@ -363,7 +379,8 @@ def record_event(body: Any) -> dict[str, Any]:
 
 def answer_event(body: Any, sender: Optional[Sender] = None) -> dict[str, Any]:
     """Answer one hook event now and record it right after, on the recorder thread (:mod:`.recorder`) —
-    what ``POST /api/agent-hooks/event`` calls with its *sender*; a ValueError for a malformed event (KI-552).
+    what ``POST /api/agent-hooks/event`` calls with its *sender*; a ValueError for a malformed event (KI-552),
+    :class:`NotAnswered` when its hook stopped waiting first.
     A session start then runs every :func:`on_session_start` listener there too."""
     answer, judged = judge(body, sender)
     if judged is not None:

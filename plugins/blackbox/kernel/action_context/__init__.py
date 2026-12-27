@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import contextlib
 import contextvars
+import time
 from typing import Iterator
 
 #: The longest folder kept (the hooks bound theirs the same).
@@ -42,6 +43,14 @@ _HERE: contextvars.ContextVar[bool] = contextvars.ContextVar("blackbox_judged_he
 
 #: The mode an action was DECIDED in, while it is judged again later (the hook spool's replay); "" otherwise.
 _DECIDED_MODE: contextvars.ContextVar[str] = contextvars.ContextVar("blackbox_decided_mode", default="")
+#: When whoever asked for the judgement stops waiting for it (epoch seconds); 0 when it is always wanted.
+_WAITED_UNTIL: contextvars.ContextVar[float] = contextvars.ContextVar("blackbox_waited_until", default=0.0)
+
+
+class NobodyWaits(BaseException):
+    """A judgement went on past the moment its asker stopped waiting (:func:`waited_for`), and ends here. Not an
+    ``Exception``, as a cancelled task's is not: each check is isolated by ``except Exception``, which would read this
+    as a check that failed and go on to the next one."""
 
 
 @contextlib.contextmanager
@@ -96,6 +105,25 @@ def decided_in(mode: str) -> Iterator[None]:
         _DECIDED_MODE.reset(token)
 
 
+@contextlib.contextmanager
+def waited_for(until: float) -> Iterator[None]:
+    """The checks inside this block are wanted *until* then (epoch seconds; 0: always): the first :func:`still_waited_for`
+    after it raises :class:`NobodyWaits`. WHY: checks run on threads that share one processor, so one nobody waits for
+    any more slows the next, most of all the same call asked again (BB-259, LES-380)."""
+    token = _WAITED_UNTIL.set(until)
+    try:
+        yield
+    finally:
+        _WAITED_UNTIL.reset(token)
+
+
+def still_waited_for() -> None:
+    """Raises :class:`NobodyWaits` once the asker of the judgement under way stopped waiting; cheap enough for every step."""
+    until = _WAITED_UNTIL.get()
+    if until and time.time() > until:
+        raise NobodyWaits
+
+
 def decided_mode() -> str:
     """The mode the action being judged was decided in (:func:`decided_in`); "" when the saved one counts."""
     return _DECIDED_MODE.get()
@@ -116,4 +144,5 @@ def acting_agent() -> str:
     return _AGENT.get()
 
 
-__all__ = ["acting_agent", "decided_in", "decided_mode", "judged_here", "judging_here", "sandbox_profile", "sandboxed_in", "working_folder", "working_in"]
+__all__ = ["NobodyWaits", "acting_agent", "decided_in", "decided_mode", "judged_here", "judging_here", "sandbox_profile", "sandboxed_in",
+           "still_waited_for", "waited_for", "working_folder", "working_in"]

@@ -14,10 +14,15 @@ So such an answer is HELD, not recorded. The hook's record settles the call when
 by :data:`SETTLE_SECONDS` after the hook's limit, no agent waits any more, and the engine's own outcome is recorded: an
 event is never lost to the wait. Held in memory only, as an event that waits for the recorder is.
 
+A tool call's check ENDS when its hook stops waiting (``kernel.action_context.waited_for``): the call is held without a
+verdict (:func:`given_up`, ``Judged.unchecked``). When the hook's note says it was refused unchecked, that is the record; else
+the call is checked to its end then (:mod:`.unanswered`), so nothing found is lost.
+
 Usage::
 
     late_calls.asked(event, key)                      # the engine, asked over the hook's proven connection
     late_calls.hold(judged) or recorder.submit(...)   # the engine, once it answered
+    late_calls.given_up(judged)                       # the engine, when it ended the check of a call nobody waits for
     late_calls.signed(event, entry)                   # a note: True the hook's own, False not, None never asked here
     held = late_calls.settle(event, own=True)         # the hook's own note came: what the engine had judged, or None
     late_calls.settled(event, own=True)               # a note of that call came before
@@ -106,6 +111,13 @@ def hold(judged: Judged) -> bool:
     return True
 
 
+def given_up(judged: Judged) -> None:
+    """*judged* is a call whose check ended with its hook's patience: held for the hook's note, unless one came."""
+    with _lock:
+        if not _settled.get(_key(judged.event)):
+            _held[_key(judged.event)] = judged
+
+
 def settle(event: Mapping[str, Any], own: bool) -> Optional[Judged]:
     """A note about *event*'s call is recorded. The hook's *own* one: what the engine held for it is answered (None:
     nothing) and held no more. Any other settles nothing for the engine: a program could have left it."""
@@ -150,4 +162,4 @@ def reset() -> None:
         _keys.clear()
 
 
-__all__ = ["HOLD_MARGIN_SECONDS", "MAX_CALLS", "SETTLE_SECONDS", "asked", "done", "due", "hold", "reset", "settle", "settled", "signed"]
+__all__ = ["HOLD_MARGIN_SECONDS", "MAX_CALLS", "SETTLE_SECONDS", "asked", "done", "due", "given_up", "hold", "reset", "settle", "settled", "signed"]

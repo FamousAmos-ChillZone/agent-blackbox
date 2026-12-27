@@ -988,19 +988,19 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,163 Python files, 174,135 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,164 Python files, 174,261 lines, counted from the code on 2026-12-27 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 221 | 31,709 | `████████████████████` |
-| `kernel/` | 155 | 20,937 | `█████████████` |
-| `detection/` | 96 | 16,371 | `██████████` |
+| `kernel/` | 155 | 20,966 | `█████████████` |
+| `detection/` | 96 | 16,373 | `██████████` |
 | `curate/` | 88 | 14,848 | `█████████` |
-| `agent_hooks/` | 73 | 13,786 | `█████████` |
+| `agent_hooks/` | 74 | 13,879 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,836 | `██████` |
 | `ruleset/` | 49 | 9,240 | `██████` |
-| `dashboard/` | 71 | 8,773 | `██████` |
+| `dashboard/` | 71 | 8,775 | `██████` |
 | `sdk/` | 70 | 8,561 | `█████` |
 | `sync/` | 43 | 7,541 | `█████` |
 | `setup/` | 23 | 3,229 | `██` |
@@ -1053,7 +1053,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 96 files · 16,371 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 96 files · 16,373 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1598,7 +1598,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 71 files · 8,773 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 71 files · 8,775 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1834,7 +1834,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 155 files · 20,937 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 155 files · 20,966 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1997,7 +1997,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 73 files · 13,786 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 74 files · 13,879 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2057,6 +2057,7 @@ Click a module to open its file list.
 | `protect/judge_here.py` | The hook runner's answer IN TIME: the dashboard first, then the installed plugin's own |
 | `protect/late_calls/__init__.py` | Calls the engine answered at or after the moment their hook stopped waiting: what is recorded is what became of the call |
 | `protect/late_calls/answered.py` | The answers given to the agents' tool calls, so one call reported twice is answered and recorded once |
+| `protect/late_calls/unanswered.py` | A tool call whose check ended because its hook stopped waiting: held without a verdict, and what is recorded of it |
 | `protect/own_files.py` | Hooks that are files of Blackbox's own: Copilot CLI's hooks file, Cline's per-event scripts, OpenCode's plugin. Nothing |
 | `protect/platform/linux.py` | Who listens on a loopback TCP port, on Linux: the hook runner's check that the dashboard it asks |
 | `protect/platform/macos.py` | macOS: who holds a loopback socket, and when a process started — read from the kernel (libproc, sysctl) |
