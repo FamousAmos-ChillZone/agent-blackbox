@@ -230,6 +230,15 @@ confirmed with your system password instead.
   could lift it: a local unfreeze never drops an organisation's full freeze. A freeze lifted while the helper was
   away is remembered, so if the helper comes back still holding it the unfreeze is sent again until it lifts; and the
   agents' pause is never left off while any freeze still stands.
+- **A freeze now tells you when it starts and ends.** Freezing this computer cut the network and paused AI agents
+  as it should, but you were told only on Network Shield's page — no notification when it began, ended, or when
+  something tampered with it. These now reach the notifier with a lock-screen-safe message (the trigger, the
+  released-by and the changed rule stay inside Blackbox), whether or not Network Shield is switched on — a freeze
+  runs either way. A freeze that is only being applied says the network is not yet confirmed closed, until the helper
+  confirms it. On a Mac, where freezing pauses AI agents but does not close the network, the notice and the Network
+  Shield record say that — the agents are paused and the network stays open — instead of waiting to confirm a close
+  that never comes. A freeze that began while the dashboard was not running is told when it starts; one older than 10
+  minutes is kept in the history only.
 - **Locking remote access works while the threat graph is still downloading.** On a new install, or after an
   upgrade that brought the graph up to date, the system protection helper could wait minutes for its next
   instructions: a remote lock, a blocked address or SSH lockdown was accepted by the page and not in force until
