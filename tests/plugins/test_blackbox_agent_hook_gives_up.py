@@ -15,6 +15,7 @@ from plugins.blackbox import agent_hooks, audit, guard
 from plugins.blackbox.agent_hooks import observe, tracking
 from plugins.blackbox.agent_hooks.instances import store
 from plugins.blackbox.agent_hooks.protect import events, judge_here, late_calls, recorder, spool
+from plugins.blackbox.agent_hooks.protect.spool import waiting
 from plugins.blackbox.detection.command_line import unread
 from plugins.blackbox.kernel import action_context
 from plugins.blackbox.kernel.agent_hosts import DECISION_TOO_LATE
@@ -59,6 +60,7 @@ def check(monkeypatch, tmp_path):
     store.reset()
     events._answered.clear()
     late_calls.reset()
+    waiting.reset()
     monkeypatch.setattr(observe.platform, "process_table", lambda: "")
     monkeypatch.setattr(observe.platform, "process_ancestry", lambda pid, limit: [])
     monkeypatch.setattr(agent_hooks, "_home", lambda: tmp_path)
@@ -68,6 +70,7 @@ def check(monkeypatch, tmp_path):
     recorder.settle(5.0)
     store.reset()
     late_calls.reset()
+    waiting.reset()
 
 
 def _body(**fields) -> dict:
@@ -118,6 +121,17 @@ def test_refused_unchecked_is_recorded_as_that_and_not_checked_again(check):
     assert row["detail"]["decision"] == "block" and check.judged == 1
     [session] = [item for item in store.all_instances() if item.kind == "session"]
     assert (session.refused, session.too_late) == (1, 0)
+
+
+def test_a_question_read_only_after_its_hook_gave_up_costs_one_step_and_is_one_row(check):
+    """The engine was busy: the hook refused the call and left its note before the question was read (BB-421)."""
+    _hook_notes("block", late=True)
+    spool.replay()
+    check.gives_up_at = 1
+    _given_up(check)
+    spool.replay()
+    [row] = _rows()
+    assert row["detail"]["decision"] == "block" and "not_verified" not in row["detail"] and check.steps == 1
 
 
 @pytest.mark.parametrize("decided, recorded", [("block", "block"), ("allow", DECISION_TOO_LATE)])
