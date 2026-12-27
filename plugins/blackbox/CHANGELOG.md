@@ -219,6 +219,8 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **Linux: fewer false alerts about your paired browser.** A browser that was starting a helper process at the moment Blackbox
+  looked could read as "could not be placed", with a HIGH alert. Blackbox now looks at the helper again before it judges.
 - **File Shield off: your own items say so, instead of reading as protected.** With File Shield off, the list and
   its page showed the files and folders you added as refused in Audit and Block mode, while nothing in fact refused
   them. Each now reads "Not protected while File Shield is off", the page says File Shield is off whenever it is, and
