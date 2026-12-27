@@ -278,7 +278,7 @@ Detail for each: [plugin README → The protection layers](plugins/blackbox/READ
 | Shield | What it protects | Needs the helper for |
 |---|---|---|
 | **File Shield** | the files and folders you choose, from every agent, by every route, in every mode | real-time watching |
-| **Network Shield** | Off until you switch it on in Settings → Shields. Agent network lockdown (allowed hosts only), your block list, live system and connection status; **DNS Shield** (malicious domains refused for every program that uses this machine's DNS settings; one with its own secure DNS is not covered), the **Threat Firewall** (pf on macOS, nftables on Linux), cutting malicious connections, SSH lockdown — each repairs itself within seconds with a HIGH alert | DNS Shield, the Threat Firewall, cutting connections, SSH lockdown |
+| **Network Shield** | Off until you switch it on in Settings → Shields. Agent network lockdown (in Block mode, a tool call that names a host you haven't allowed is refused) and your block list, which both check what an agent's tool call names, not a script or program that builds the address itself, or reads the site's name from somewhere else, such as a file; live system and connection status; **DNS Shield** (malicious domains refused for every program that uses this machine's DNS settings; one with its own secure DNS is not covered), the **Threat Firewall** (pf on macOS, nftables on Linux), cutting malicious connections, SSH lockdown — each repairs itself within seconds with a HIGH alert | DNS Shield, the Threat Firewall, cutting connections, SSH lockdown |
 | **Trader Shield** | Off until you switch it on in Settings → Shields. Wallets (11 supported), seed phrases, private keys, exchange API keys, drainer approvals | — |
 
 Detail: [plugin README → Shields](plugins/blackbox/README.md#shields).
@@ -1352,7 +1352,7 @@ Click a module to open its file list.
 | `json_records.py` | How every shield record becomes plain JSON (moved out of ``contract.py`` unchanged) |
 | `local_only.py` | Which source a shield finding carries so it never leaves the machine |
 | `modes.py` | How the shields' registry reads one shield's mode (split from the package entry by the size alarm), and what a |
-| `network/__init__.py` | Network Shield — the second shield: this machine's network watched and guarded, and AI agents |
+| `network/__init__.py` | Network Shield — the second shield: this machine's network watched and guarded, and an AI agent's |
 | `network/addresses.py` | Which addresses a threat list may act on here: the publicly routable ones |
 | `network/alert_words.py` | Network Shield's words for each kind of alert: a short headline and what to do, both safe on a lock screen (never |
 | `network/api.py` | Network Shield's API — the core: what the shield decides, detects and is told |
