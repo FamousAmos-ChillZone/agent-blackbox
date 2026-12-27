@@ -141,6 +141,59 @@ def test_past_a_limit_in_the_ssh_folder_ssh_still_keeps_its_known_hosts(home):
     assert not {str(home), str(home / ".ssh")} & set(found.folders)
 
 
+@pytest.fixture(params=["by its mode", "by the reader"])
+def deny(request, monkeypatch):
+    """``deny(path)``: the settings file stays there and this process can not read it, as when a file is closed to the
+    agent a hook runs in: by the file's own mode (nothing to an account that reads everything), and by the readers' answer."""
+    if request.param == "by its mode":
+        if os.geteuid() == 0:
+            pytest.skip("root reads a file of any mode; the other case covers it")
+        return lambda path: path.chmod(0)
+    denied: set[str] = set()
+    for module in (ssh_files, remote_hosts):
+        read = module.read_small_text
+        monkeypatch.setattr(module, "read_small_text",
+                            lambda path, *rest, _read=read, **kw: None if str(path) in denied else _read(path, *rest, **kw))
+
+    def close(path) -> None:
+        denied.add(str(path))
+        os.utime(path, ns=(0, 0))   # a new mode gives the file a new stamp, and a kept reading is made again: so here
+    return close
+
+
+@pytest.mark.parametrize("mode", ["audit", "block"])
+def test_settings_the_hooks_process_can_not_read_are_never_read_as_including_nothing(home, monkeypatch, deny, mode):
+    """LES-PENDING-3f6a7e: a file closed to the agent is closed to the hook that runs in it. Could not tell closes the
+    folder of the unread file; in ``~/.ssh``, each file but the hosts ssh writes there."""
+    monkeypatch.setenv("BLACKBOX_MODE", mode)
+    (home / ".ssh/team").write_text("Host web\n", encoding="utf-8")
+    (home / ".ssh/known_hosts").write_text("", encoding="utf-8")
+
+    deny(home / "own/team hosts")   # only this file names own/more
+    found = ssh_files.included(str(home))
+    assert str(home / "own") in found.folders
+    for name in ("own/more", "own/new"):
+        assert _decision(home, "write_file", {"path": str(home / name), "content": "x"}) == "block", name
+
+    deny(home / ".ssh/config")
+    found = ssh_files.included(str(home))
+    assert {str(home / name) for name in (".ssh/config", ".ssh/team", ".ssh/config.d/old", ".ssh/id_rsa.pub")} <= set(found.files)
+    for name in (".ssh/config", ".ssh/team", ".ssh/config.d/new", ".ssh/id_rsa.pub"):
+        assert _decision(home, "write_file", {"path": str(home / name), "content": "x"}) == "block", name
+    for name in (".ssh/known_hosts", "project/config"):
+        assert str(home / name) not in found.files
+        assert _decision(home, "terminal", {"command": f"echo x >> '{home / name}'"}) != "block", name
+
+
+@pytest.mark.parametrize("unread", [".ssh/config", "own/team hosts"])
+def test_with_settings_it_can_not_read_no_host_is_called_remote(home, deny, unread):
+    """The same for the other reader: any alias could lead back here, so a command run there is judged as run here."""
+    (home / "own/team hosts").write_text("Host box\n  HostName 192.0.2.1\n", encoding="utf-8")   # one level, which it reads
+    assert remote_hosts.is_remote("other.example", str(home))
+    deny(home / unread)
+    assert not remote_hosts.is_remote("other.example", str(home)) and not remote_hosts.is_remote("web", str(home))
+
+
 def test_an_alias_in_an_included_file_named_with_quotes_points_here(home):
     """One reader of ``Include`` for the places and for ``remote_hosts``: a quoted path was split at its space there."""
     (home / "own/team hosts").write_text("Host box\n  HostName 127.0.0.1\n", encoding="utf-8")
