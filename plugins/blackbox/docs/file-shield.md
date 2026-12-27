@@ -157,6 +157,9 @@ sandbox with real agents).
   restarts. Reading them, and
   running a program from Homebrew's folders, stays allowed. If you meant it, add the job, key or
   line yourself in your own terminal.
+- **Your editors' settings, tasks and MCP files are on that list too**, in the main folder and in every profile (VS Code,
+  VSCodium, Cursor, Windsurf). On Linux a file an existing profile doesn't have gets an empty one, so an agent can't add it.
+  Not covered there: a profile made while an agent runs, until that agent starts again.
 - **Your own program folders are closed to writes** (`~/.local/bin`, `~/.cargo/bin`, `~/go/bin`,
   `~/bin`, `~/.npm-global`, `~/Library/Python/*/bin` and every PATH folder inside your home that you
   own): a program an agent left there would run outside the sandbox the next time you type its
