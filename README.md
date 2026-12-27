@@ -693,7 +693,7 @@ package of either name is not ours.
 
 | Client | Install it | Then |
 |---|---|---|
-| Python 3.9 or newer | `pip install plugins/blackbox/sdk/python` | `import blackbox` |
+| Python 3.9 or newer | `python3 -m pip install plugins/blackbox/sdk/python`, in a virtual environment (`python3 -m venv`) | `import blackbox` |
 | TypeScript, Node 20 or newer | `npm install plugins/blackbox/sdk/typescript` | `import * as blackbox from "@umanitek/blackbox"` |
 
 The paths are the checkout's: run the commands in it, or put the checkout's path in front of them
