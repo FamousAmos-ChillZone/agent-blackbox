@@ -240,7 +240,8 @@ confirmed with your system password instead.
 - **Claude Code started by its version file is seen.** Started from its `versions` folder instead of by the name `claude`, its
   actions left no history and no notice, and Block mode did not refuse it outside the sandbox.
 - **An idle agent program is no longer called "running without Blackbox".** An open editor, or a helper an agent leaves
-  running, does nothing Blackbox could see, but a notification said so after 20 seconds. The finding already left them out.
+  running (Claude Code's background service, its side of the Chrome extension), does nothing Blackbox could see, but a
+  notification said so after 20 seconds. A background session whose own hooks are switched off is still named.
 - **macOS: a connection to an address the Threat Firewall blocks fails at once.** It was blocked, but the program waited
   until its own time limit ran out. The same goes for an address you cut, and for a connection already open to one.
 - **macOS: OpenCode 2 starts inside Blackbox's sandbox.** It runs its tools in a shared server outside the sandbox, which

@@ -988,7 +988,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,151 Python files, 172,747 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,152 Python files, 172,791 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -996,7 +996,7 @@ plugins/blackbox/
 | `kernel/` | 155 | 20,931 | `█████████████` |
 | `detection/` | 90 | 15,649 | `██████████` |
 | `curate/` | 88 | 14,848 | `██████████` |
-| `agent_hooks/` | 70 | 13,669 | `█████████` |
+| `agent_hooks/` | 71 | 13,713 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,835 | `██████` |
 | `ruleset/` | 49 | 9,240 | `██████` |
@@ -1988,7 +1988,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 70 files · 13,669 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 71 files · 13,713 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2026,6 +2026,7 @@ Click a module to open its file list.
 | `observe/platform/unsupported.py` | An operating system without a port yet: no process can be read, so nothing is observed |
 | `observe/sender.py` | Whether a hook event reaching the dashboard was sent by Blackbox's hook runner, run by that agent |
 | `observe/session_start.py` | An agent session's start, told to whoever listens (the PATH-block guard, the sandbox check), and the refusal of a |
+| `observe/skipped.py` | Why an agent runs none of its hooks: an option it was started with, its settings, or a trust the person has not given |
 | `owners.py` | Which agent instance owns something: a recorded finding, or a running process |
 | `permission_risks.py` | Which settings and command-line flags make a coding agent act WITHOUT asking its person |
 | `process_facts.py` | What a running process IS: its program, who signed it (verified) and whether it runs sandboxed |

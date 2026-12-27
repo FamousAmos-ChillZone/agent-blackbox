@@ -6,7 +6,7 @@ hook events were dropped (no history, no notice) and Block mode never judged a s
 
 Contracts: that file is the agent, in that place only; the events of a run started by it are believed, and another
 program under that name is not; the helpers it starts from the same file and leaves idle are no unseen sessions, neither as
-a HIGH finding nor as a notice.
+a HIGH finding nor as a notice; a session under such a helper is named when its own hooks are switched off, once.
 """
 
 from __future__ import annotations
@@ -20,6 +20,9 @@ from plugins.blackbox.agent_hooks import observe, tracking, unguarded
 from plugins.blackbox.agent_hooks.instances import store
 from plugins.blackbox.agent_hooks.observe import sender as sender_module
 from plugins.blackbox.notify import sources
+
+#: Claude Code 2.1.358's background service as a Mac runs it, whole but for the person's folder (BB-423).
+SERVICE = 'daemon run --origin transient --spawned-by {"label":"claude","cwd":"/Users/me/site","pid":86415}'
 
 
 @pytest.fixture
@@ -53,7 +56,8 @@ def test_its_hook_events_are_believed_and_another_program_under_its_name_is_not(
 
 @pytest.mark.parametrize("words, launch, reported", [
     ("-p hi", "headless", True), ("", "interactive", True), ("--chrome-native-host", "background", False), ("--bg-spare", "background", False),
-    ("--bg-pty-host x", "background", False), ("--daemon-worker", "background", False)])
+    ("--bg-pty-host x", "background", False), ("--daemon-worker", "background", False), (SERVICE, "background", False),
+    ("daemon", "interactive", True), ("-p daemon run", "headless", True)])
 def test_its_idle_helpers_are_not_reported_as_unseen_sessions(version_file, words, launch, reported):
     table = {20: observe.Proc(20, 1, 0.0, f"{version_file} {words}".strip())}
     [run] = observe.running(table)
@@ -66,7 +70,8 @@ def test_a_helpers_word_hides_no_run_whose_hooks_are_off(version_file):
     assert unguarded._reportable({"launch": run.launch, "reason": run.hooks_skipped})
 
 
-@pytest.mark.parametrize("words, told", [("--chrome-native-host", False), ("--bg-spare", False), ("-p hi", True), ("--bg-spare --bare", True)])
+@pytest.mark.parametrize("words, told", [("--chrome-native-host", False), ("--bg-spare", False), (SERVICE, False),
+                                         ("-p hi", True), ("--bg-spare --bare", True)])
 def test_the_notice_and_the_finding_name_the_same_runs(version_file, monkeypatch, words, told):
     """Live on a Mac: 20 s after Chrome started its helper, a notice said Claude Code runs without Blackbox. The finding
     left the helper out; the notice read the same list whole."""
@@ -89,3 +94,31 @@ def test_the_notice_and_the_finding_name_the_same_runs(version_file, monkeypatch
     assert look() == ["unprotected"] * told
     assert len([row for row in audit.read_findings(limit=50) if row["identifier"] == unguarded.UNGUARDED_ID]) == told
     store.reset()
+
+
+@pytest.mark.parametrize("off, words, orphan, told", [
+    ("", "", False, []), ("project", "", False, [12]), ("", " --bare", False, [11]), ("service", "", False, [10]),
+    ("", "", True, []), ("project", "", True, [12]), ("", " --bare", True, [11])])
+def test_a_background_session_whose_hooks_are_off_is_named_once(version_file, monkeypatch, tmp_path, off, words, orphan, told):
+    """The service runs each session under a helper of its own, or leaves that helper behind when it ends. Silent about the
+    helpers, Blackbox would say nothing of a session no hook runs for. Its terminal's helper names the session's words too."""
+    folders = {10: tmp_path / "started-in", 11: tmp_path / "started-in", 12: tmp_path / "project"}
+    for name, folder in (("service", folders[10]), ("project", folders[12])):
+        (folder / ".claude").mkdir(parents=True)
+        if off in (name, "service"):   # the service's own session works where the service was started
+            (folder / ".claude" / "settings.json").write_text('{"disableAllHooks": true}', encoding="utf-8")
+    if off == "service":
+        folders[12] = folders[10]
+    monkeypatch.setattr(observe.platform, "process_cwd", lambda pid: str(folders[pid]))
+    session = f"{version_file} --session-id a{words}"
+    table = {10: observe.Proc(10, 1, 0.0, f"{version_file} {SERVICE}"),
+             11: observe.Proc(11, 1 if orphan else 10, 0.0, f"claude bg-pty-host --bg-pty-host /tmp/a.sock 133 35 -- {session}"),
+             12: observe.Proc(12, 11, 0.0, session)}
+    if orphan:
+        del table[10]
+    assert [run.pid for run in observe.running(table) if unguarded._reportable({"launch": run.launch, "reason": run.hooks_skipped})] == told
+
+
+def test_an_agent_a_session_starts_is_still_part_of_it(version_file):
+    table = {20: observe.Proc(20, 1, 0.0, f"{version_file} -p hi"), 21: observe.Proc(21, 20, 0.0, f"{version_file} --bare -p sub")}
+    assert [run.pid for run in observe.running(table)] == [20]
