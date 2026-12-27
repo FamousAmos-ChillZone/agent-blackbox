@@ -133,6 +133,26 @@ def test_an_unblocked_address_is_blocked_again_only_for_new_failures():
     assert [b["ip"] for b in remote_lock.settings(later)["blocked"]] == ["203.0.113.9"], "five new failures block it again"
 
 
+def test_a_block_that_ended_comes_back_only_for_new_failures():
+    """BB-232: a block shorter than the counting window ended while the failures behind it were still inside the window,
+    so the next check blocked the address again with no new failed login."""
+    remote_lock.update({"brute_force": {"enabled": True, "failures": 5, "window_minutes": 10, "block_minutes": 5}})
+    enforcement.record_report(_report(_remote(events=[_failed("203.0.113.9", NOW - i) for i in range(5)])), now=NOW)
+    assert [b["ip"] for b in remote_lock.settings(NOW)["blocked"]] == ["203.0.113.9"]
+    ended = NOW + 5 * 60 + 1
+    assert remote_lock.check_failures(ended) == [] and remote_lock.settings(ended)["blocked"] == [], "it ended"
+    enforcement.record_report(_report(_remote(events=[_failed("203.0.113.9", ended + i) for i in range(4)])), now=ended + 4)
+    assert remote_lock.settings(ended + 4)["blocked"] == [], "four new ones are not five"
+    enforcement.record_report(_report(_remote(events=[_failed("203.0.113.9", ended + 5)])), now=ended + 5)
+    assert [b["ip"] for b in remote_lock.settings(ended + 5)["blocked"]] == ["203.0.113.9"], "the fifth new one blocks it again"
+
+
+def test_a_flood_of_addresses_can_not_grow_the_stored_state_without_end():
+    many = {f"2001:db8::{i:x}": NOW - i for i in range(1, remote_lock.MAX_BLOCKED + 50)}
+    kept = remote_lock._prune({"blocked": [], "end": [], "forgiven": many}, NOW)["forgiven"]
+    assert len(kept) == remote_lock.MAX_BLOCKED and "2001:db8::1" in kept, "the newest are kept"
+
+
 def test_the_gateway_is_never_auto_blocked_and_the_person_is_told(monkeypatch):
     """E2E S4 (bb-e2e-1121): behind NAT every failed login comes from the router's address;
     auto-blocking it would cut off every remote connection. It is reported, never blocked."""
