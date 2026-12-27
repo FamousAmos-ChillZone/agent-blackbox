@@ -996,7 +996,7 @@ plugins/blackbox/
 | `kernel/` | 156 | 21,109 | `█████████████` |
 | `detection/` | 97 | 16,438 | `██████████` |
 | `curate/` | 88 | 14,848 | `█████████` |
-| `agent_hooks/` | 74 | 13,967 | `█████████` |
+| `agent_hooks/` | 74 | 13,968 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,836 | `██████` |
 | `ruleset/` | 49 | 9,240 | `██████` |
@@ -1999,7 +1999,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 74 files · 13,967 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 74 files · 13,968 lines</summary>
 
 | File | What it does |
 |---|---|
