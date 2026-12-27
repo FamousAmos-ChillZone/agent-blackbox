@@ -1053,7 +1053,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 96 files · 16,371 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 97 files · 16,438 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1143,6 +1143,7 @@ Click a module to open its file list.
 | `secrets_handled/sending.py` | How a secret leaves the machine: commands that send, web addresses, network-calling scripts |
 | `shell_shapes.py` | Escalation shapes: turn a shell tool call into a stable arg-shape signature |
 | `skill_detection.py` | Skill detection: known-bad skill versions from the graph, and dangerous |
+| `ssh_words/__init__.py` | The words of a command that name a file it only READS, for the tools people hand their ssh files to |
 | `transactions/__init__.py` | What a transaction the agent is about to send would do (:mod:`.approvals`, which |
 | `transactions/amounts.py` | How much an approval gives away: "unlimited" in every spelling an agent writes it |
 | `transactions/approval_calls.py` | What an approval is, and the contract calls that make one — shared by every form parser |
@@ -1935,6 +1936,7 @@ Click a module to open its file list.
 | `persistence_places/run_later.py` | The settings files the person's tools run code from later, and what DEC-080 decided for each group |
 | `persistence_places/schedules.py` | The commands that leave a job in a persistence place without naming its file — the half of |
 | `persistence_places/shell_lines.py` | Which lines written into a shell startup file deserve a second look |
+| `persistence_places/ssh_files.py` | OpenSSH's files in a person's home that an agent may read and never change: the login files, the settings, every file |
 | `persistence_places/tool_start.py` | The person's tool start files: Vim, Neovim and Emacs run theirs as code each |
 | `persistence_places/xdg_homes.py` | The person's moved config and data folders: systemd's user |
 | `process_guard/__init__.py` | Blackbox's own long-running processes kept out of reach of other programs of the same user |
