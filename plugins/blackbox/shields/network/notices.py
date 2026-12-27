@@ -19,7 +19,7 @@ from ..contract import ShieldAlert
 from . import api
 from .alert_words import HERE, SEE, TITLE, WORDS, headline
 from .monitor import system_report
-from .ssh_access import events as ssh_events, freeze_state
+from .ssh_access import events as ssh_events, freeze_parts, freeze_state
 
 #: The end of a remote session: kept in the history and the shield's page, but its notice is
 #: "lifecycle" (shown only when the person turned those on) — the start was the news. WHY
@@ -63,15 +63,28 @@ def freeze_alerts() -> list[ShieldAlert]:
     off — an organisation's machine's default — so the notice can not wait on the switch (BB-411, LES-225). The end
     and any tampering are the events; the freeze IN FORCE now is a standing alert keyed on its id, so it is told once
     and survives the notifier's cold start (``notify.wording.TOLD_AT_START``), never read back from a cursor (LES-166).
-    WHY two keys: the helper confirms the network closed (``in_effect``) only after it takes the freeze; while it is
-    only ASKED FOR (``in_effect`` false — no helper, or not taken yet) the notice says the network is NOT yet
-    confirmed closed, under its own key, so the real "network cut" notice is still told once the helper confirms
-    (BB-411 review)."""
+    The wording follows what the freeze actually DOES now (``freeze_parts().network``), not just whether a request
+    was taken, so it is true on every system (BB-411, BB-425):
+
+    * ``in_effect`` — the helper confirmed the network is closed: "its network is cut except for what must stay
+      reachable, and AI agents are paused" (key ``freeze-in-force``, told once).
+    * ``not_supported`` — a system that does not close the network on a freeze (macOS): the freeze IS in force — AI
+      agents are paused — and the network stays open BY DESIGN, so it is settled, not "waiting to be confirmed
+      closed" (key ``freeze-in-force``: it never becomes a network cut here).
+    * otherwise (``waiting``/``unconfirmed``/``failed``) — only asked for, or the helper has not confirmed: "AI agents
+      are paused; the network is not confirmed closed yet" (key ``freeze-asked``), so the real "network cut" notice is
+      still told once the helper confirms."""
     out = [_alert(row) for row in ssh_events.freeze_alerts() if row["kind"] != "freeze-started"]
     state = freeze_state()
     if state.frozen:
         where = f" ({state.trigger.replace('_', ' ')})" if state.trigger else ""
-        if state.in_effect:
+        network = freeze_parts(state).network
+        if network == "not_supported":
+            key, title = f"network:freeze-in-force:{state.freeze_id}", "This computer is frozen"
+            text = f"{HERE} is frozen: AI agents are paused; on this computer the network stays open. " + SEE
+            detail = (f"This computer is frozen{where}: AI agents are paused. Blackbox does not close the network on "
+                      "this computer, so it stays open.")
+        elif network == "in_effect":
             key, title, text = f"network:freeze-in-force:{state.freeze_id}", WORDS["freeze-started"][0], WORDS["freeze-started"][1]
             detail = f"This computer is frozen{where}: its network is cut except for what must stay reachable, and AI agents are paused."
         else:

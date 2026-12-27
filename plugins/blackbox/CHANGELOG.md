@@ -235,7 +235,9 @@ confirmed with your system password instead.
   something tampered with it. These now reach the notifier with a lock-screen-safe message (the trigger, the
   released-by and the changed rule stay inside Blackbox), whether or not Network Shield is switched on — a freeze
   runs either way. A freeze that is only being applied says the network is not yet confirmed closed, until the helper
-  confirms it. A freeze that began while the dashboard was not running is told when it starts; one older than 10
+  confirms it. On a Mac, where freezing pauses AI agents but does not close the network, the notice and the Network
+  Shield record say that — the agents are paused and the network stays open — instead of waiting to confirm a close
+  that never comes. A freeze that began while the dashboard was not running is told when it starts; one older than 10
   minutes is kept in the history only.
 - **Locking remote access works while the threat graph is still downloading.** On a new install, or after an
   upgrade that brought the graph up to date, the system protection helper could wait minutes for its next

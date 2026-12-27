@@ -14,6 +14,7 @@ Contracts:
 
 from __future__ import annotations
 
+import time
 from dataclasses import replace
 
 import pytest
@@ -25,7 +26,7 @@ from plugins.blackbox.notify.deliver import Pump
 from plugins.blackbox.notify.model import Delivery
 from plugins.blackbox.notify.sources import Collector
 from plugins.blackbox.shields.network import alert_words, notices
-from plugins.blackbox.shields.network.ssh_access import events
+from plugins.blackbox.shields.network.ssh_access import events, report_part
 from plugins.blackbox.shields.network.ssh_access.model import FreezeState
 
 FROZEN = FreezeState(frozen=True, freeze_id="frz-1", level="trusted", by="local", reason="test",
@@ -168,3 +169,46 @@ def test_a_freeze_already_in_the_feed_is_not_published_again(monkeypatch):
     first = pump.step(now=now + 1)
     second = pump.step(now=now + 2)
     assert _froze(first) and not _froze(second)
+
+
+def _freeze_report(now, *, supported, in_effect, freeze_id="a" * 32):
+    """A validated helper report for a freeze: ``supported`` False is a system that can not close the network (macOS)."""
+    raw = {"level": "flag",
+           "freeze": {"supported": supported, "frozen": True, "in_effect": in_effect, "freeze_id": freeze_id,
+                      "level": "trusted", "by": "local", "trigger": "threat_connection"},
+           "events": [{"kind": "freeze_started", "ts": now, "trigger": "threat_connection"}],
+           "answered": []}
+    return report_part.validate(raw, now)
+
+
+def test_a_mac_freeze_says_the_network_stays_open_in_the_record_and_the_notice():
+    """BB-425 + BB-411 (Mac wording): a freeze on a system that can not close the network (the helper reports
+    ``supported`` False) only pauses the agents — the network stays open. The SSH access record and the freeze notice
+    must say that, not "the network is cut" (record) nor "not confirmed closed yet" (notice, which would never resolve
+    on a Mac because the network is never closed). Driven through the real helper report, not a faked wording."""
+    now = time.time()   # the notice reads "fresh" against the real clock, so the report must be stamped now
+    report_part.record(_freeze_report(now, supported=False, in_effect=False), now)
+
+    [record] = [event for event in events.recent(20) if event["kind"] == "freeze_started"]
+    assert "network stays open" in record["text"].lower(), record["text"]
+    assert "network is cut" not in record["text"].lower(), record["text"]
+
+    [notice] = [alert for alert in notices.freeze_alerts() if alert.kind == "freeze-started"]
+    assert "network stays open" in notice.text.lower(), notice.text
+    assert "not confirmed closed" not in notice.text.lower(), notice.text
+    assert notice.key == "network:freeze-in-force:" + "a" * 32, notice.key   # settled, not "freeze-asked"
+
+
+def test_a_freeze_that_closes_the_network_still_says_it_is_cut():
+    """Guard against over-correction: where the network IS closed (the helper confirms it in effect — Linux), the
+    record and the notice keep the "network is cut" wording."""
+    now = time.time()
+    report_part.record(_freeze_report(now, supported=True, in_effect=True, freeze_id="b" * 32), now)
+
+    [record] = [event for event in events.recent(20) if event["kind"] == "freeze_started"]
+    assert "network is cut" in record["text"].lower(), record["text"]
+    assert "stays open" not in record["text"].lower(), record["text"]
+
+    [notice] = [alert for alert in notices.freeze_alerts() if alert.kind == "freeze-started"]
+    assert "network is cut" in notice.detail.lower(), notice.detail
+    assert notice.key == "network:freeze-in-force:" + "b" * 32, notice.key

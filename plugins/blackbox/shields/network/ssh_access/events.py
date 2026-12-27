@@ -114,6 +114,11 @@ def text_of(event: Mapping[str, Any]) -> str:
         return f"Blackbox ended an SSH session{who}{where}: {event.get('reason') or 'its key is not approved'}."
     if kind == "freeze_started":
         why = f" ({event['trigger'].replace('_', ' ')})" if event.get("trigger") else ""
+        # BB-425: a freeze on a system that can not close the network (macOS) only pauses the agents — the record
+        # must not claim the network is cut. ``network_open`` is stamped from the helper's own report when the event
+        # is kept (:func:`report_part.record`); an older event without it keeps the network-cut wording.
+        if event.get("network_open"):
+            return f"This computer was frozen{why}: AI agents are paused, and the network stays open on this computer (Blackbox does not close it here)."
         return f"This computer was frozen{why}: the network is cut but for what must stay reachable, and AI agents are paused."
     if kind == "freeze_ended":
         return f"The freeze was lifted ({event.get('by') or 'released'})."
