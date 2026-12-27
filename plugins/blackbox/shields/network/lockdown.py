@@ -222,7 +222,7 @@ def detect(tool_name: str, args: Any, mode: ShieldMode) -> list[Finding]:
             findings.append(finding(BLOCKED_ID, tool_name, host, "is on your Network Shield block list"))
         elif lockdown and not _local(host) and not _covered(host, agent_hosts):
             findings.append(finding(LOCKDOWN_ID, tool_name, host,
-                                     "is not on the hosts AI agents may reach (agent network lockdown)"))
+                                     "is not on the hosts you allow (agent network lockdown)"))
     return findings
 
 

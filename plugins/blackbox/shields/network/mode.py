@@ -346,6 +346,8 @@ LOCKDOWN_CHECKS = "in Block mode, refuses an AI agent's tool call that names a h
 BLOCK_LIST_CHECKS = "in Block mode, refuses an AI agent's tool call that names a host you block"
 CHECK_LIMIT = ("It does not stop a script or program that builds the address itself, or reads the site's name from somewhere "
                "else, such as a file.")
+#: The Settings label of ``agent_hosts``; a finding's advice names the setting by it.
+AGENT_HOSTS_LABEL = "Hosts an AI agent's tool call may name under lockdown"
 
 #: The engage switch's help, as Trader Shield's (Settings draws a shield's first field as its switch;
 #: every other field is greyed out while it is off).
@@ -373,8 +375,8 @@ def fields() -> list[SettingField]:
                      f"One domain or IP address per line. Your block list: {BLOCK_LIST_CHECKS}. {CHECK_LIMIT} "
                      "DNS Shield, while on, also refuses the names for every program that uses this machine's DNS "
                      "settings; the Threat Firewall, while on, the addresses.", pattern=ENTRY_PATTERN),
-        SettingField(OPT_AGENT_HOSTS, "lines", "Hosts AI agents may reach under lockdown",
-                     "One per line; each includes its subdomains.", pattern=ENTRY_PATTERN),
+        SettingField(OPT_AGENT_HOSTS, "lines", AGENT_HOSTS_LABEL,
+                     f"One per line; each includes its subdomains. Agent lockdown: {LOCKDOWN_CHECKS}. {CHECK_LIMIT}", pattern=ENTRY_PATTERN),
         SettingField(OPT_SSH_ALLOW, "lines", "Who may SSH in under SSH lockdown",
                      "One IP address or network (like 192.168.1.0/24) per line. Everyone else is refused; "
                      "an empty list means nobody may SSH in.", pattern=SOURCE_PATTERN),

@@ -109,9 +109,14 @@ def test_the_lockdowns_words_say_what_it_checks_and_what_it_does_not(monkeypatch
 
     monkeypatch.setattr(network_mode, "current", lambda: mode)
     fields = {field.key: field.help for field in network_mode.fields()}
+    label = next(field.label for field in network_mode.fields() if field.key == "agent_hosts")
+    assert "tool call may name" in label and "reach" not in label
+    [found] = lockdown.detect("terminal", {"command": "curl https://unlisted.example/"}, mode)
+    row = {"identifier": found.identifier, "fields": {"host": "unlisted.example"}, "decision": "block"}
+    assert label in events._finding_event(row).what_to_do[0], "the advice names the setting as Settings does"
     card = [row.sub for section in status.build(mode).sections for row in section.rows if row.text == "Agent network lockdown is active"]
     page = json.loads((pathlib.Path(network_mode.__file__).parent / "page" / "content.json").read_text(encoding="utf-8"))
-    for text in (fields["enabled"], fields["protections"], fields["block"], *card, page["can"][0][1]):
+    for text in (fields["enabled"], fields["protections"], fields["block"], fields["agent_hosts"], *card, page["can"][0][1]):
         assert "tool call" in text and "Block mode" in text and "reads the site's name from somewhere else, such as a file" in text, text
     assert card and "DNS Shield, while on" in fields["block"] and "DNS Shield, while on" in page["can"][1][1]
 
