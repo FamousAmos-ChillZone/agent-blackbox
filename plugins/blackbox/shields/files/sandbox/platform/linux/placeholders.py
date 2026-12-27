@@ -126,6 +126,7 @@ def every(places: Places, home: str) -> tuple[list[str], list[str]]:
     noop |= set(persistence_places.ssh_files.included(home).files)   # an included file that is missing: an empty one sets nothing
     files = [path for path in (*places.startup_files, *places.no_write_files) if path in noop and path not in twins
              and persistence_places.editors.present(path, home)]
+    files += persistence_places.editors.existing_profile_files(home, places.startup_globs)   # what a profile lacks, too
     return list(dict.fromkeys(folders)), list(dict.fromkeys(files))
 
 
