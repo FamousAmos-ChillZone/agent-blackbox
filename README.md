@@ -988,15 +988,15 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,161 Python files, 173,959 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,162 Python files, 174,106 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 220 | 31,602 | `████████████████████` |
-| `kernel/` | 155 | 20,924 | `█████████████` |
+| `kernel/` | 155 | 20,927 | `█████████████` |
 | `detection/` | 96 | 16,371 | `██████████` |
 | `curate/` | 88 | 14,848 | `█████████` |
-| `agent_hooks/` | 72 | 13,730 | `█████████` |
+| `agent_hooks/` | 73 | 13,874 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,836 | `██████` |
 | `ruleset/` | 49 | 9,240 | `██████` |
@@ -1833,7 +1833,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 155 files · 20,924 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 155 files · 20,927 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1996,7 +1996,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 72 files · 13,730 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 73 files · 13,874 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2064,6 +2064,7 @@ Click a module to open its file list.
 | `protect/sandbox_run.py` | What is known of the sandboxed run a tool's output came from, for judging its refusals OUTSIDE |
 | `protect/spool/__init__.py` | The hook spool: events a coding agent's hook could not hand to the dashboard, recorded once the |
 | `protect/spool/judged_again.py` | A spooled note's call judged again, in the mode it was decided in: what:mod:`..spool` records it with |
+| `protect/spool/waiting.py` | Signed notes that came before the engine was asked about their call: they wait until they can be checked |
 | `protect/tool_shapes.py` | Tool calls that need more than a rename to become the guard's — the runner's sibling |
 | `protect/unverified/__init__.py` | Hook events no hook runner was proven to send: answered, never recorded, only counted |
 | `protect/unverified/unplaced.py` | A copy of an agent Blackbox can not place: the hook runner that sent the event is Blackbox's and an agent process ran it |
