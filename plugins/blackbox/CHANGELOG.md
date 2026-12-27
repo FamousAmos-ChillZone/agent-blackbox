@@ -652,6 +652,9 @@ confirmed with your system password instead.
 
 ### Security
 
+- **The folders that hold your closed settings files stay in place.** In the sandbox an agent can no longer rename or remove
+  the existing folders above a settings or startup file that is closed to it, also when the file is a link into another
+  folder, such as your dotfiles. Working in those folders goes on as before: other files can be added, changed and removed.
 - **Blackbox's entry in Hermes's and OpenClaw's settings is watched.** When it disappears other than through Blackbox's own
   switch, Blackbox puts it back within seconds (also with "protect every agent" off), records a HIGH finding and tells you
   to restart the sessions started in between. Settings it can't read are reported and never written.

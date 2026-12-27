@@ -122,7 +122,8 @@ sandbox with real agents).
   installers write them. Set the permission "Editing your shell startup files" to ask or block and
   the sandbox closes them to writes.
 - Inside it, nothing the agent starts — a script, a program it compiled, Python, a shell — can
-  open, copy, list, change, move, link or delete a protected item, or rename a folder above one,
+  open, copy, list, change, move, link or delete a protected item, or rename a folder above one
+  (the same for the existing folders above a settings or startup file it keeps closed),
   or change Blackbox itself. The kernel refuses it; no hook is needed and none can be skipped.
   Each refusal is shown with the program's name and counts as a File Shield hit.
 - **Nothing is left to start by itself later — for every agent, sandboxed or not.** The places
