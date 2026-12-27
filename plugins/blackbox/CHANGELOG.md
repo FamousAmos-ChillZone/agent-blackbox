@@ -640,6 +640,8 @@ confirmed with your system password instead.
   MariaDB and MongoDB are closed in the sandbox. Connect to the database's port on `127.0.0.1` instead. A database an agent
   starts for its own tests needs a socket folder of its own (Postgres' `-k`) or a port. Start the database before the agent:
   the sandbox closes what is there when the agent starts, so one first started later can be reached until the agent's next start.
+- **An automatic SSH block that ended stays ended.** When the block was set shorter than the time failed logins are counted over,
+  the address was blocked again at once for the same old failures. Now only new failed logins block it again.
 - **Linux: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your own
   machine. It now refuses new connections only, and the addresses you allow for SSH keep SSH. End an open session yourself if
   it is not yours.
