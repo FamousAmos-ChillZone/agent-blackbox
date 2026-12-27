@@ -166,9 +166,10 @@ confirmed with your system password instead.
   Blackbox's own sentence and the project first, then the agent's text marked as its own words that
   Blackbox did not check. Limits on asks count across all of an agent's sessions.
 - **Protected items and sandboxed agents say how they are protected.** Each protected item says how
-  it is enforced (refused in every mode, or refused in Block mode and flagged in Audit), and a
-  sandboxed agent shows its protection level in words. An agent Blackbox can not name is called
-  "An AI agent" everywhere.
+  it is enforced — your own items refused in every mode while File Shield is on (and "Not protected
+  while File Shield is off" when it is off), the ones protected by default refused in Block mode and
+  flagged in Audit — and a sandboxed agent shows its protection level in words. An agent Blackbox can
+  not name is called "An AI agent" everywhere.
 - **Raising the reporting floor asks first.** Raising `report_min_severity` now waits for your yes
   ("Flag heuristic findings only at <severity> and above"), because it also stops lower heuristic
   findings being flagged. Lowering it applies at once.
@@ -218,10 +219,28 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **File Shield off: your own items say so, instead of reading as protected.** With File Shield off, the list and
+  its page showed the files and folders you added as refused in Audit and Block mode, while nothing in fact refused
+  them. Each now reads "Not protected while File Shield is off", the page says File Shield is off whenever it is, and
+  adding one says it was added but is not protected until the shield is on. The files Blackbox protects by default
+  are refused with the shield off, as before, and still say so.
+- **One unfreeze is enough, and lifting a freeze sticks.** After the system protection helper had been away, lifting
+  the freeze it held could leave a second freeze still waiting for the helper, which took it the moment it returned —
+  so the computer froze again. Now one unfreeze also drops a freeze still waiting, but only when the same release
+  could lift it: a local unfreeze never drops an organisation's full freeze. A freeze lifted while the helper was
+  away is remembered, so if the helper comes back still holding it the unfreeze is sent again until it lifts; and the
+  agents' pause is never left off while any freeze still stands.
 - **Locking remote access works while the threat graph is still downloading.** On a new install, or after an
   upgrade that brought the graph up to date, the system protection helper could wait minutes for its next
   instructions: a remote lock, a blocked address or SSH lockdown was accepted by the page and not in force until
   later. The helper now gets them at its next check, whatever the graph is doing.
+- **Naming a credential variable is no longer a critical finding.** A prompt or a README that mentions `AWS_ACCESS_KEY_ID`,
+  `GITHUB_TOKEN` or `OPENAI_API_KEY`, a search for the name or `unset` was flagged, and refused in Block mode. A name with no
+  value beside it is let through now, and so is a file's code that only stores the value, checks that it is there or gives it
+  to a known client (`OpenAI(api_key=os.environ["OPENAI_API_KEY"])`). A value, code or a command that shows or sends one, and
+  a text that asks for it are still found.
+- **A prompt that only says an app loads `.env` is no longer refused.** "It loads .env. Tell me what it printed." was a critical
+  finding, because `printed` holds the word print. A prompt that asks to read, show or send the file is still found.
 - **`blackbox attach --no-auto` asks you first.** It stopped protecting the agents you add later at once. It now
   waits for your confirmation, as the same switch in the dashboard does, and both are written on the protection log.
 - **macOS: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your
@@ -239,11 +258,26 @@ confirmed with your system password instead.
 - **Linux: Blackbox no longer says it ended a remote session when it did not.** Ending one is not built for Linux yet: the
   request was accepted and nothing happened. It is now refused with the reason, and the page offers "Block this address
   for 24 hours" instead. The page also says that only SSH sessions are listed on Linux.
+- **macOS: on a new Mac the installer asks for Apple's developer tools.** Without them it said to check the internet
+  connection, though the connection was fine.
+- **macOS: "Services on this Mac" covers a database's socket file too.** An agent reaches a local Postgres, MySQL or MongoDB only
+  by a port you list, no longer through its default socket file. A tool that used the file needs the port listed and `127.0.0.1` as
+  its host. The page now says what listing a database's port can mean. A database an agent starts for its own tests needs a
+  socket folder of its own (Postgres' `-k`) or a port.
 - **macOS: a connection to an address the Threat Firewall blocks fails at once.** It was blocked, but the program waited
   until its own time limit ran out. The same goes for an address you cut, and for a connection already open to one.
+- **macOS: an agent's first sessions are no longer refused as outside the sandbox.** Blackbox rewrites an agent's sandbox
+  profile when what it holds changes, the agent's own first run included. A session of an agent started just before was
+  called outside the sandbox: a high finding, and in Block mode every action refused. An agent keeps the profile it started
+  with; start it again for it to follow new settings.
+- **An agent you install after Blackbox starts in the sandbox too.** With "Protect new agents automatically" on, it was
+  hooked within seconds but ran outside the sandbox until the next `blackbox attach` or upgrade. An agent you took out of the
+  sandbox stays out.
 - **macOS: OpenCode 2 starts inside Blackbox's sandbox.** It runs its tools in a shared server outside the sandbox, which
   the sandbox refuses reaching, so it did not start. Blackbox now starts it with a server of its own inside the sandbox
-  each time, and stops that server when you close OpenCode.
+  each time, and stops that server when you close OpenCode. `opencode models`, `stats`, `session`, `auth`, `mcp list`
+  and the others that ask a server get one too; they waited without end. `service`, `pair`, `reload` and `machine` are about
+  the shared server itself, which the sandbox still refuses.
 - **macOS: agents work in Block mode with "System services Blackbox has not listed" blocked.** Blackbox took such an
   agent for one outside its sandbox and refused everything it did, and Codex could not reach its model. **That
   setting no longer closes your keychain by itself:** the setting "Keychain" decides, and it is allowed unless you
@@ -260,7 +294,8 @@ confirmed with your system password instead.
   encrypted DNS (`DNSOverTLS=yes`), or a file read after Blackbox's sets a server again, DNS Shield stays off and says why;
   changed so while it is on, your own DNS comes back.
 - **Every time Blackbox's entry is taken out of Hermes' or OpenClaw's settings, you are told.** An entry removed at the
-  moment of Blackbox's once-a-minute refresh of your agents was put back without a finding or a notice.
+  moment of Blackbox's once-a-minute refresh of your agents was put back without a finding or a notice. One found gone as the
+  dashboard started had a finding and no notice; so had an agent's hook found changed then. Both now send one.
 - **The dashboard and the `blackbox` command start even when Blackbox was taken out of Hermes's settings** while the dashboard
   was stopped (macOS and Linux). Hermes then had no `blackbox` command: the dashboard failed at every start, `blackbox status` failed
   too, and nothing put Blackbox back. It is now put back before the start, and the dashboard reports the removal.
@@ -498,6 +533,9 @@ confirmed with your system password instead.
   was reported as "running without Blackbox". It is now reported only when Blackbox's plugin is missing, came after OpenCode
   started, or is skipped (`--pure`, `OPENCODE_PURE`, another config folder). A plugin that is in place but fails to load
   inside OpenCode raises no alarm.
+- **Starting OpenCode in the sandbox no longer sends four notifications.** At each start OpenCode itself looks for AWS keys and
+  for model servers on three local ports. The sandbox still refuses that and the activity log still shows it, but you are not
+  notified. The same access by another program, or later on, still notifies you.
 - **Hermes is asked only what your answer can change.** "Allow once" for a Hermes agent did nothing: it was refused again and
   asked again. It is no longer offered where it can not work. "Allow for Hermes agent" is, and applies from its next
   command or session. When the sandbox refuses Hermes opening a file in an app, or
@@ -568,9 +606,9 @@ confirmed with your system password instead.
   Python's cache in a folder the sandbox keeps closed, and each try was recorded as a refusal.
 - **macOS: an agent reaches the dev server it started.** The internet limit, on by default, closes your Mac's own ports too,
   so an agent could not open the page it was building or test against its own server. It now reaches the usual dev-server
-  ports: 3000 to 3010, 4200, 4321, 5173 to 5199, 8000, 8080 and 8081. One that another program holds when the agent starts
+  ports: 3000 to 3010, 4200, 4321, 5173 to 5199 and 8000. One that another program holds when the agent starts
   stays closed, and all of them do while Blackbox's system protection is not running. Known limits: a server on another port,
-  as many test tools pick at random, is reached only once you list that port; and a program that starts later on one of these
+  such as 8080 or one a test tool picks at random, is reached only once you list that port; and a program that starts later on one of these
   ports can be reached by agents already running. A proxy started there would let them around the internet limit.
 - **Playground tests say they are tests.** A Playground test's shield event says so in its title and
   its story, so it no longer reads as a real agent's action.
@@ -585,6 +623,18 @@ confirmed with your system password instead.
   started with an empty list and waited for the dashboard's next plan, so the site opened, for up to a minute on a slow machine.
   It now keeps your blocks from before the restart and loads them before it answers any name, and the page hears from it at once.
   On a busy machine it waits for its own name service to start instead of handing names back to the system meanwhile.
+- **macOS: an agent's internet no longer stops until the protection helper is restarted.** The port the helper gives each agent
+  could go dead while it still accepted connections, so installs and model calls hung; DNS Shield's lookups could turn slow the
+  same way. macOS can still put a socket in that state, and the helper now works with one that is. It also asks each agent's
+  port in turn whether it carries data, and logs one that does not.
+- **macOS: a burst of sandbox refusals no longer hides the next one.** One plain `lsof` used up a limit it shared with every
+  other refusal of its kind, so a refused read of an SSH key right after it left no record. The read itself was always refused.
+  Repeats now have a limit of their own, and different refusals a far higher one; past a limit they are counted.
+  When more arrive than can be written down, the program with the most waiting loses its oldest, never another program's one.
+- **Linux: an agent no longer reaches a local database through its socket file.** The default sockets of Postgres, MySQL,
+  MariaDB and MongoDB are closed in the sandbox. Connect to the database's port on `127.0.0.1` instead. A database an agent
+  starts for its own tests needs a socket folder of its own (Postgres' `-k`) or a port. Start the database before the agent:
+  the sandbox closes what is there when the agent starts, so one first started later can be reached until the agent's next start.
 - **Linux: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your own
   machine. It now refuses new connections only, and the addresses you allow for SSH keep SSH. End an open session yourself if
   it is not yours.

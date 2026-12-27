@@ -988,19 +988,19 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,156 Python files, 173,175 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
+1,163 Python files, 174,198 lines, counted from the code on 2026-12-26 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 219 | 31,291 | `████████████████████` |
+| `shields/` | 220 | 31,605 | `████████████████████` |
 | `kernel/` | 156 | 21,093 | `█████████████` |
-| `detection/` | 91 | 15,754 | `██████████` |
+| `detection/` | 97 | 16,438 | `██████████` |
 | `curate/` | 88 | 14,848 | `█████████` |
 | `agent_hooks/` | 72 | 13,730 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
-| `engine/` | 66 | 9,835 | `██████` |
+| `engine/` | 66 | 9,836 | `██████` |
 | `ruleset/` | 49 | 9,240 | `██████` |
-| `dashboard/` | 71 | 8,764 | `██████` |
+| `dashboard/` | 71 | 8,773 | `██████` |
 | `sdk/` | 70 | 8,561 | `█████` |
 | `sync/` | 43 | 7,541 | `█████` |
 | `setup/` | 23 | 3,229 | `██` |
@@ -1008,7 +1008,7 @@ plugins/blackbox/
 | `guard/` | 20 | 2,883 | `██` |
 | `audit/` | 15 | 2,582 | `██` |
 | `approvals/` | 15 | 2,027 | `█` |
-| `notify/` | 12 | 1,890 | `█` |
+| `notify/` | 12 | 1,905 | `█` |
 | `devtools/` | 4 | 933 | `█` |
 | `desktop/` | 4 | 923 | `█` |
 | `playground/` | 5 | 608 | `█` |
@@ -1053,7 +1053,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 91 files · 15,754 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 97 files · 16,438 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1082,12 +1082,18 @@ Click a module to open its file list.
 | `detectors.py` | Pure, testable matcher over a:class:`~plugins.blackbox.ruleset.Ruleset` |
 | `elevation.py` | An AI agent ASKING for root: ``sudo`` and every other way a tool call reaches for more than |
 | `env_code/__init__.py` | Program code that opens its own ``.env`` and does nothing else with it, told from everything that only looks like it |
+| `env_code/mention.py` | A person's own prompt that names ``.env`` and asks for something else, told from one that asks for the file |
 | `finding.py` | The detection result type, shared by every detector |
 | `hidden_commands.py` | The commands a command line runs that its own words do not show — read so every check sees them |
 | `hook_switches/__init__.py` | An agent may not switch off an agent's hooks — its own or another's, user-level or in any |
 | `hook_switches/launches.py` | An agent started with its hooks off: by a run setting, or under a home that holds no Blackbox hook |
 | `injection_detection.py` | Prompt-injection detection: graph patterns, built-in heuristics, and the |
 | `ioc_detection.py` | Indicator-of-compromise detection: known-bad domains, URLs, IPs, hashes |
+| `key_names/__init__.py` | The bare NAME of a cloud credential variable (``AWS_ACCESS_KEY_ID``), told from its value and from words that go after it |
+| `key_names/code.py` | Program code in a file that reads a credential variable and only stores the value, checks that it is there or gives it to a |
+| `key_names/command.py` | Does a tool call only NAME a cloud credential variable, reading and sending no value? |
+| `key_names/options.py` | The options of the programs a command may name a credential variable with, each known to show no more than its row says |
+| `key_names/values.py` | The names of the variables that hold cloud and service credentials, and whether a value stands beside one |
 | `manifests/__init__.py` | Dependency files: what an install installs when its command names no package |
 | `manifests/cargo_gem.py` | Rust's Cargo.lock and Ruby's Gemfile.lock |
 | `manifests/checks.py` | The three dependency-file checks the guard runs — the package's Facade |
@@ -1209,7 +1215,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 219 files · 31,291 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 220 files · 31,605 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1245,6 +1251,7 @@ Click a module to open its file list.
 | `files/sandbox/hermes.py` | The Hermes agent inside the agent sandbox: its terminal tool's shells and its ``execute_code`` |
 | `files/sandbox/layout.py` | Where the agent sandbox's files live, which agents it can start, and how its files are written |
 | `files/sandbox/own_places.py` | Blackbox's own files the agent sandbox keeps closed to writes, worked out from the agent catalogue |
+| `files/sandbox/own_start.py` | What an agent program looks for by itself each time it starts, refused by the sandbox: nobody asked for it |
 | `files/sandbox/packages/__init__.py` | Homebrew for sandboxed agents: Blackbox installs for them |
 | `files/sandbox/packages/client.py` | The ``brew`` a sandboxed agent runs: it asks Blackbox to install, and prints what Homebrew says |
 | `files/sandbox/packages/jobs.py` | The brew runs Blackbox makes for sandboxed agents: a fixed argv, a clean environment, bounded output |
@@ -1591,7 +1598,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 71 files · 8,764 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 71 files · 8,773 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -2145,7 +2152,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,835 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,836 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2230,7 +2237,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>notify/</code></b> · 12 files · 1,890 lines</summary>
+<summary><b><code>notify/</code></b> · 12 files · 1,905 lines</summary>
 
 | File | What it does |
 |---|---|
