@@ -1383,6 +1383,7 @@ Click a module to open its file list.
 | `network/monitor/remote_access/catalog.py` | Remote-control apps and tunnels on this machine — the ways in that do NOT arrive on a port |
 | `network/monitor/remote_access/names.py` | Names for the addresses people come in from: the Tailscale machine name of a tailnet address |
 | `network/monitor/remote_access/records.py` | What the root helper reports about remote access — validated strictly, kept bounded, read back |
+| `network/monitor/remote_access/sign_ins.py` | A connection to SSH is not a login: tells the two apart in what the helper reports |
 | `network/monitor/resolved.py` | Which name a remote address was looked up as — from DNS Shield's own resolver |
 | `network/monitor/signature.py` | Who signed a program, and which app it belongs to — read from the program itself |
 | `network/monitor/system_report.py` | The root helper's system report — exposure, persistence, tampering and posture — validated and |

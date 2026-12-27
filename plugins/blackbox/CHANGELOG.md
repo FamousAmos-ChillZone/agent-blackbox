@@ -243,6 +243,11 @@ confirmed with your system password instead.
   finding, because `printed` holds the word print. A prompt that asks to read, show or send the file is still found.
 - **`blackbox attach --no-auto` asks you first.** It stopped protecting the agents you add later at once. It now
   waits for your confirmation, as the same switch in the dashboard does, and both are written on the protection log.
+- **macOS: a connection to SSH that never signs in is no longer reported as a login.** A port scan, or a connection left
+  open without signing in, raised a high alert "Someone logged in over SSH" after 5 seconds. It is now listed on Network
+  Shield's page as a connection, without a notice. If someone signs in on it later, that login is reported.
+- **macOS: SSH access says that strict and maximum are not supported yet.** It asked you to approve a key first, and
+  approving one answered that the key could not log in, when it could.
 - **macOS: "Lock remote access" no longer cuts the sessions already open.** Turning it on over SSH locked you out of your
   own Mac. It now refuses new connections only, and the addresses you allow for SSH keep SSH. If an open session
   is not yours, stop it from Network Shield's page. Tailscale's own SSH server is not covered: its sessions may not be
