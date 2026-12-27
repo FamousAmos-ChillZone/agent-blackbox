@@ -23,6 +23,10 @@ fails closed). It reports:
 All are ``critical`` local findings (category ``network``) (``shields.check`` makes every shield finding local-only),
 so Block mode refuses the call and the agent is told which host and why. Fails open: an
 unreadable call yields nothing.
+
+What it does NOT see: the traffic. A script or program the call starts that builds the address itself, or reads the
+site's name from somewhere else (a file), is not judged here, and the sandbox's proxy does not read ``agent_hosts``.
+Every text a person reads says so (``mode.CHECK_LIMIT``).
 """
 
 from __future__ import annotations

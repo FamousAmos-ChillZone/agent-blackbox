@@ -219,6 +219,11 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **Network Shield says exactly what the agent network lockdown and your block list check.** In Block mode they refuse an
+  agent's tool call that names a host you haven't allowed, or one you block. They don't stop a script or program that builds
+  the address itself, or reads the site's name from somewhere else, such as a file. The texts said agents were kept to the
+  hosts you allow. While DNS Shield is on, it also refuses your blocked names for every program that uses this machine's
+  DNS settings; while the Threat Firewall is on, it refuses your blocked addresses.
 - **File Shield off: your own items say so, instead of reading as protected.** With File Shield off, the list and
   its page showed the files and folders you added as refused in Audit and Block mode, while nothing in fact refused
   them. Each now reads "Not protected while File Shield is off", the page says File Shield is off whenever it is, and
