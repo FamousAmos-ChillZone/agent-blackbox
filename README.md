@@ -1833,7 +1833,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 155 files · 20,924 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 155 files · 20,931 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -2034,6 +2034,7 @@ Click a module to open its file list.
 | `observe/platform/unsupported.py` | An operating system without a port yet: no process can be read, so nothing is observed |
 | `observe/sender.py` | Whether a hook event reaching the dashboard was sent by Blackbox's hook runner, run by that agent |
 | `observe/session_start.py` | An agent session's start, told to whoever listens (the PATH-block guard, the sandbox check), and the refusal of a |
+| `observe/skipped.py` | Why an agent runs none of its hooks: an option it was started with, its settings, or a trust the person has not given |
 | `owners.py` | Which agent instance owns something: a recorded finding, or a running process |
 | `permission_risks.py` | Which settings and command-line flags make a coding agent act WITHOUT asking its person |
 | `process_facts.py` | What a running process IS: its program, who signed it (verified) and whether it runs sandboxed |
