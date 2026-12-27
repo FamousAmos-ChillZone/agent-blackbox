@@ -3,8 +3,7 @@
 WHY it ends (BB-259, LES-380): the engine's checks run on threads that share one processor, and an agent whose call was
 refused for time asks again. Each check nobody waited for ran on beside the next one: 1.1 s alone, 3.6 s beside two.
 
-WHAT is recorded: the hook's note says the call was refused unchecked: that. The hook finished its own check, or left no
-word: the call is checked to its end after all (:func:`checked_now`), so nothing that would have been found is lost.
+WHAT is recorded: what the hook told its agent, with what the check finds when it is finished later (:mod:`.unfinished`).
 
 Usage::
 

@@ -23,7 +23,7 @@ from __future__ import annotations
 import contextlib
 import contextvars
 import time
-from typing import Iterator
+from typing import Callable, Iterator, Optional
 
 #: The longest folder kept (the hooks bound theirs the same).
 MAX_FOLDER_CHARS = 500
@@ -43,12 +43,12 @@ _HERE: contextvars.ContextVar[bool] = contextvars.ContextVar("blackbox_judged_he
 
 #: The mode an action was DECIDED in, while it is judged again later (the hook spool's replay); "" otherwise.
 _DECIDED_MODE: contextvars.ContextVar[str] = contextvars.ContextVar("blackbox_decided_mode", default="")
-#: When whoever asked for the judgement stops waiting for it (epoch seconds); 0 when it is always wanted.
-_WAITED_UNTIL: contextvars.ContextVar[float] = contextvars.ContextVar("blackbox_waited_until", default=0.0)
+#: Says whether the judgement under way is to end; None when it always runs to its end.
+_ENDS: contextvars.ContextVar[Optional[Callable[[], bool]]] = contextvars.ContextVar("blackbox_judgement_ends", default=None)
 
 
 class NobodyWaits(BaseException):
-    """A judgement went on past the moment its asker stopped waiting (:func:`waited_for`), and ends here. Not an
+    """Nobody waits for the judgement under way any more (:func:`waited_for`, :func:`ends_when`), and it ends here. Not an
     ``Exception``, as a cancelled task's is not: each check is isolated by ``except Exception``, which would read this
     as a check that failed and go on to the next one."""
 
@@ -106,21 +106,28 @@ def decided_in(mode: str) -> Iterator[None]:
 
 
 @contextlib.contextmanager
-def waited_for(until: float) -> Iterator[None]:
-    """The checks inside this block are wanted *until* then (epoch seconds; 0: always): the first :func:`still_waited_for`
-    after it raises :class:`NobodyWaits`. WHY: checks run on threads that share one processor, so one nobody waits for
-    any more slows the next, most of all the same call asked again (BB-259, LES-380)."""
-    token = _WAITED_UNTIL.set(until)
+def ends_when(ends: Optional[Callable[[], bool]]) -> Iterator[None]:
+    """The checks inside this block end once *ends* says so (None: never): the first :func:`still_waited_for` after it raises
+    :class:`NobodyWaits`. *ends* is asked at every step: keep it as cheap as a comparison."""
+    token = _ENDS.set(ends)
     try:
         yield
     finally:
-        _WAITED_UNTIL.reset(token)
+        _ENDS.reset(token)
+
+
+@contextlib.contextmanager
+def waited_for(until: float) -> Iterator[None]:
+    """The checks inside this block are wanted *until* then (epoch seconds; 0: always). WHY: checks run on threads that share one processor, so one nobody waits for
+    any more slows the next, most of all the same call asked again (BB-259, LES-380)."""
+    with ends_when((lambda: time.time() > until) if until else None):
+        yield
 
 
 def still_waited_for() -> None:
-    """Raises :class:`NobodyWaits` once the asker of the judgement under way stopped waiting; cheap enough for every step."""
-    until = _WAITED_UNTIL.get()
-    if until and time.time() > until:
+    """Raises :class:`NobodyWaits` once nobody waits for the judgement under way; cheap enough for every step."""
+    ends = _ENDS.get()
+    if ends is not None and ends():
         raise NobodyWaits
 
 
@@ -144,5 +151,5 @@ def acting_agent() -> str:
     return _AGENT.get()
 
 
-__all__ = ["NobodyWaits", "acting_agent", "decided_in", "decided_mode", "judged_here", "judging_here", "sandbox_profile", "sandboxed_in",
+__all__ = ["NobodyWaits", "acting_agent", "decided_in", "decided_mode", "ends_when", "judged_here", "judging_here", "sandbox_profile", "sandboxed_in",
            "still_waited_for", "waited_for", "working_folder", "working_in"]

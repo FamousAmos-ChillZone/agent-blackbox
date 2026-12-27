@@ -988,15 +988,15 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,167 Python files, 174,746 lines, counted from the code on 2026-12-27 (`scripts/blackbox-readme-inventory.py`).
+1,168 Python files, 174,922 lines, counted from the code on 2026-12-27 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 221 | 31,811 | `████████████████████` |
-| `kernel/` | 156 | 21,138 | `█████████████` |
+| `kernel/` | 156 | 21,145 | `█████████████` |
 | `detection/` | 97 | 16,440 | `██████████` |
 | `curate/` | 88 | 14,848 | `█████████` |
-| `agent_hooks/` | 75 | 14,023 | `█████████` |
+| `agent_hooks/` | 76 | 14,192 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,836 | `██████` |
 | `ruleset/` | 49 | 9,240 | `██████` |
@@ -1835,7 +1835,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 156 files · 21,138 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 156 files · 21,145 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1999,7 +1999,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 75 files · 14,023 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 76 files · 14,192 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2060,6 +2060,7 @@ Click a module to open its file list.
 | `protect/late_calls/__init__.py` | Calls the engine answered at or after the moment their hook stopped waiting: what is recorded is what became of the call |
 | `protect/late_calls/answered.py` | The answers given to the agents' tool calls, so one call reported twice is answered and recorded once |
 | `protect/late_calls/unanswered.py` | A tool call whose check ended because its hook stopped waiting: held without a verdict, and what is recorded of it |
+| `protect/late_calls/unfinished.py` | The checks that ended with their hook's patience, finished for the record: one at a time, while no hook waits for an answer |
 | `protect/own_files.py` | Hooks that are files of Blackbox's own: Copilot CLI's hooks file, Cline's per-event scripts, OpenCode's plugin. Nothing |
 | `protect/platform/linux.py` | Who listens on a loopback TCP port, on Linux: the hook runner's check that the dashboard it asks |
 | `protect/platform/macos.py` | macOS: who holds a loopback socket, and when a process started — read from the kernel (libproc, sysctl) |
@@ -2069,7 +2070,7 @@ Click a module to open its file list.
 | `protect/sandbox_run.py` | What is known of the sandboxed run a tool's output came from, for judging its refusals OUTSIDE |
 | `protect/spool/__init__.py` | The hook spool: events a coding agent's hook could not hand to the dashboard, recorded once the |
 | `protect/spool/judged_again.py` | A spooled note's call judged again, in the mode it was decided in: what:mod:`..spool` records it with |
-| `protect/spool/waiting.py` | Signed notes that came before the engine was asked about their call: they wait until they can be checked |
+| `protect/spool/waiting.py` | Signed notes that can not be recorded yet: they wait for their call's question, or for its check |
 | `protect/tool_shapes.py` | Tool calls that need more than a rename to become the guard's — the runner's sibling |
 | `protect/unverified/__init__.py` | Hook events no hook runner was proven to send: answered, never recorded, only counted |
 | `protect/unverified/unplaced.py` | A copy of an agent Blackbox can not place: the hook runner that sent the event is Blackbox's and an agent process ran it |

@@ -1,10 +1,13 @@
-"""Signed notes that came before the engine was asked about their call: they wait until they can be checked (BB-421, DEC-459).
+"""Signed notes that can not be recorded yet: they wait for their call's question (BB-421, DEC-459), or for its check (BB-259).
 
 WHY: on a busy machine a hook gives up, refuses the call and leaves its signed note while its question still waits for the
 engine. The key that proves the note comes with that question. Recorded at once, the note could not be proven, so the engine's
 late answer was recorded beside it: one refusal, two rows, one of them often "allow".
 
-A note waits at most :data:`WAIT_SECONDS`, and at most :data:`MAX_WAITING` wait. What it proves to be then is for
+The engine ends its check of a call when the hook stops waiting; the note then waits until that check is finished
+(:mod:`...late_calls.unfinished`), so that its row names what is wrong with the call.
+
+A note waits for its question at most :data:`WAIT_SECONDS`, and at most :data:`MAX_WAITING` wait. What it proves to be then is for
 :mod:`.judged_again`. None is lost: one that can not wait is recorded at once, and one whose time is up as it is, marked not
 verified. It is kept in memory, where no program can change it, and as a copy in Blackbox's own data folder, never in the spool,
 which an agent can write: a dashboard that stops leaves the copies, and the next one records them at its first look (the
@@ -27,6 +30,8 @@ from ....kernel import constants
 from ....kernel.bounded_files import read_json_object, write_json_object
 from .. import late_calls
 from ..answers import SIGNATURE
+from ..late_calls import unfinished
+from .judged_again import decided_mode
 
 #: How long a note waits for its call's question: a dashboard too busy to read a question for longer than this has two rows
 #: instead of one, and every refusal made while no dashboard ran is shown this much later.
@@ -53,15 +58,28 @@ def _event(entry: dict[str, Any]) -> Mapping[str, Any]:
     return events.acting_event(events.validate(entry["body"]))[0]
 
 
+def _unfinished(event: Mapping[str, Any], entry: dict[str, Any]) -> bool:
+    """Whether the note *entry*, its hook's own, is about a call whose check is not finished; it is from now on, in the note's mode."""
+    held = late_calls.unchecked(event) if late_calls.signed(event, entry) else None
+    if held is not None:
+        unfinished.finish(held, decided_mode(entry) or held.unchecked)
+    return held is not None
+
+
 def wait(name: str, entry: dict[str, Any]) -> bool:
-    """Whether the spooled note *entry* waits from now on: a signed one about a call the engine was not asked about yet."""
-    if not entry.get(SIGNATURE) or len(_waiting) >= MAX_WAITING:
+    """Whether the spooled note *entry* waits from now on: a signed one about a call the engine was not asked about yet, or
+    whose check is not finished."""
+    if not entry.get(SIGNATURE):
         return False
     try:
         event = _event(entry)
     except ValueError:
         return False   # not an event: nothing to wait for
-    if not event["tool_call_id"] or late_calls.signed(event, entry) is not None:
+    if not event["tool_call_id"]:
+        return False
+    # The engine holds a call whose check is not finished anyway: its notes are as many as those.
+    most, waits = (late_calls.MAX_CALLS, True) if _unfinished(event, entry) else (MAX_WAITING, late_calls.signed(event, entry) is None)
+    if not waits or len(_waiting) >= most:
         return False
     if not write_json_object(_folder() / name, entry, what="a hook's note that waits to be checked", mode=0o600):
         return False   # it would be lost with this process
@@ -72,6 +90,8 @@ def wait(name: str, entry: dict[str, Any]) -> bool:
 def ready() -> Iterator[dict[str, Any]]:
     """The notes to record now, each one handed out once: its copy is deleted first, as a spooled file is."""
     for name, note in list(_waiting.items()):
+        if _unfinished(note.event, note.entry):
+            continue
         if time.monotonic() >= note.until or late_calls.signed(note.event, note.entry) is not None:
             del _waiting[name]
             (_folder() / name).unlink(missing_ok=True)

@@ -30,10 +30,13 @@ def _mode(entry: dict[str, Any], refused: bool) -> str:
     protection log; and a call Audit let pass was told, in Block, as one Blackbox could not stop in time.
     No mode in the note (an older hook's, or a call not checked in time): a refusal is read as Block's, so what was found
     in it is named; anything else in the mode of now ("")."""
+    return decided_mode(entry) or (Mode.BLOCK.value if refused else "")
+
+
+def decided_mode(entry: dict[str, Any]) -> str:
+    """The mode the note *entry* names; "" for none. It is the agent's to write: one of the two modes, or nothing."""
     said = entry.get("mode")
-    if said in list(Mode):   # the note is the agent's to write: one of the two modes, or nothing
-        return str(said)
-    return Mode.BLOCK.value if refused else ""
+    return str(said) if said in list(Mode) else ""
 
 
 def judged_again(entry: dict[str, Any], refused: bool, waited: bool = False) -> Optional[events.Judged]:
@@ -66,8 +69,8 @@ def judged_again(entry: dict[str, Any], refused: bool, waited: bool = False) -> 
     if late_calls.settled(event, own=own is True):
         return None   # one call, reported through two hook forms
     held = late_calls.settle(event, own=own is True)
-    if held is not None and held.unchecked and entry.get("late") is not True:   # the engine's check ended early, the hook's did not
-        return checked_now(replace(held, unchecked=mode or held.unchecked))
+    if held is not None and held.unchecked:   # too many notes to wait for its check (:mod:`.waiting`): checked here
+        return checked_now(replace(held, unchecked=decided_mode(entry) or held.unchecked))
     if held is not None:
         return held
     answer, judged = _judged_in(mode, body)
@@ -105,4 +108,4 @@ def _judged_apart(mode: str, body: dict[str, Any], event: dict[str, Any]) -> Opt
     return judged and replace(judged, event={**judged.event, "tool_call_id": event["tool_call_id"]})
 
 
-__all__ = ["judged_again"]
+__all__ = ["decided_mode", "judged_again"]

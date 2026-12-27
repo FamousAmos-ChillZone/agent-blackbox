@@ -15,8 +15,8 @@ by :data:`SETTLE_SECONDS` after the hook's limit, no agent waits any more, and t
 event is never lost to the wait. Held in memory only, as an event that waits for the recorder is.
 
 A tool call's check ENDS when its hook stops waiting (``kernel.action_context.waited_for``): the call is held without a
-verdict (:func:`given_up`, ``Judged.unchecked``). When the hook's note says it was refused unchecked, that is the record; else
-the call is checked to its end then (:mod:`.unanswered`), so nothing found is lost.
+verdict (:func:`given_up`, ``Judged.unchecked``) and checked to its end for the record while no hook waits (:mod:`.unfinished`):
+nothing found is lost, also when the call was refused unchecked.
 
 Usage::
 
@@ -123,6 +123,20 @@ def given_up(judged: Judged) -> None:
             _held[_key(judged.event)] = judged
 
 
+def unchecked(event: Mapping[str, Any]) -> Optional[Judged]:
+    """The held call of *event* while it has no verdict yet; None: it has one, or none is held."""
+    with _lock:
+        held = _held.get(_key(event))
+        return held if held is not None and held.unchecked else None
+
+
+def checked(held: Judged, judged: Judged) -> None:
+    """*judged* is the *held* call with its verdict: held in its place, unless it was recorded meanwhile."""
+    with _lock:
+        if _held.get(_key(held.event)) is held:
+            _held[_key(held.event)] = judged
+
+
 def settle(event: Mapping[str, Any], own: bool) -> Optional[Judged]:
     """A note about *event*'s call is recorded. The hook's *own* one: what the engine held for it is answered (None:
     nothing) and held no more. Any other settles nothing for the engine: a program could have left it."""
@@ -152,6 +166,12 @@ def due() -> list[Judged]:
         return [_held[key] for key in keys]
 
 
+def crowded() -> bool:
+    """Whether more calls are held than :data:`MAX_CALLS`: the oldest can not wait for anything any more."""
+    with _lock:
+        return len(_held) > MAX_CALLS
+
+
 def done(judged: Judged) -> None:
     """*judged* is recorded, or handed to the recorder: held no more."""
     with _lock:
@@ -167,4 +187,4 @@ def reset() -> None:
         _keys.clear()
 
 
-__all__ = ["HOLD_MARGIN_SECONDS", "MAX_CALLS", "SETTLE_SECONDS", "asked", "done", "due", "given_up", "hold", "reset", "same_call", "settle", "settled", "signed"]
+__all__ = ["HOLD_MARGIN_SECONDS", "MAX_CALLS", "SETTLE_SECONDS", "asked", "checked", "crowded", "done", "due", "given_up", "hold", "reset", "same_call", "settle", "settled", "signed", "unchecked"]

@@ -44,7 +44,7 @@ from ..observe import session_start
 from . import late_calls, recorder, sandbox_errors, unverified
 from .answers import NOTE_KEY, REPLACES_OUTPUT
 from .late_calls.answered import MAX_ANSWERED_PER_SESSION, MAX_ANSWERED_SESSIONS, _answered, answered_before, note_answer   # the first two and the store: moved, still named here
-from .late_calls import unanswered
+from .late_calls import unanswered, unfinished
 from .late_calls.unanswered import NotAnswered
 from .unverified import unplaced
 from .event_fields import validate
@@ -245,7 +245,7 @@ def _verdict_while_waited_for(event: dict[str, Any], session: str) -> dict[str, 
     """:func:`_verdict`, ended when the hook that asked stops waiting (:mod:`.late_calls.unanswered`; raises NotAnswered). Only for
     a tool call with an id: its hook's own note is told by that id, so ending the check loses no record."""
     try:
-        with action_context.waited_for(event["answer_by"] if event["event"] == "pre_tool" and event["tool_call_id"] else 0.0):
+        with unfinished.answering(), action_context.waited_for(event["answer_by"] if event["event"] == "pre_tool" and event["tool_call_id"] else 0.0):
             return _verdict(event)
     except action_context.NobodyWaits:
         from .. import tracking   # late: tracking imports this package's editors

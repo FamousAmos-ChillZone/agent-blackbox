@@ -47,7 +47,7 @@ import threading
 from dataclasses import replace
 from functools import partial
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import Any, Optional
 
 from ....kernel import constants
 from ....kernel.agent_hosts import BY_ID, DECISION_TOO_LATE, NOT_VERIFIED, RECORDED_LATE
@@ -55,11 +55,9 @@ from ....kernel.bounded_files import read_json_object, write_json_object
 from .. import late_calls
 from . import waiting
 from ..judge_here import JOURNAL_TAG, MAX_SPOOLED, MAX_SPOOLED_BYTES, NOT_CHECKED_IN_TIME, UNSPOOLED
+from ..late_calls import unfinished
 from ..late_calls.unanswered import checked_now
 from .judged_again import judged_again
-
-if TYPE_CHECKING:
-    from .. import events
 
 logger = logging.getLogger(__name__)
 
@@ -186,6 +184,9 @@ def _record_due() -> None:
         event = judged.event
         if waiting.about(event):
             continue   # its hook's note may prove to be the record of this call: held until that note is settled
+        if judged.unchecked and not late_calls.crowded():
+            unfinished.finish(judged, judged.unchecked)
+            continue   # no word from its hook: held until its check is finished
         # A row of an unsigned note is no record of this call: another program could have left it to hide this one.
         unsigned = late_calls.settled(event, own=False) and not late_calls.settled(event, own=True)
         if unsigned or (event["agent"], events.AUDIT_EVENT[event["event"]], event["tool_call_id"]) not in written:
@@ -193,8 +194,8 @@ def _record_due() -> None:
         late_calls.done(judged)
 
 
-def _bookkeep_checked(judged: events.Judged) -> None:
-    """Record a late answer no hook spoke for; a call whose check ended early is checked to its end first."""
+def _bookkeep_checked(judged: Any) -> None:
+    """Record the held ``events.Judged``; one that could not wait for its check is checked first."""
     from .. import events   # late: events imports the guard
     events.bookkeep(checked_now(judged))
 

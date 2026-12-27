@@ -7,6 +7,7 @@ machine the second was refused too. Counted by steps, never timed: a clock on a 
 from __future__ import annotations
 
 import os
+import threading
 import time
 
 import pytest
@@ -14,7 +15,9 @@ import pytest
 from plugins.blackbox import agent_hooks, audit, guard
 from plugins.blackbox.agent_hooks import observe, tracking
 from plugins.blackbox.agent_hooks.instances import store
+from plugins.blackbox.audit import tamper
 from plugins.blackbox.agent_hooks.protect import events, judge_here, late_calls, recorder, spool
+from plugins.blackbox.agent_hooks.protect.late_calls import unfinished
 from plugins.blackbox.agent_hooks.protect.spool import waiting
 from plugins.blackbox.detection.command_line import unread
 from plugins.blackbox.kernel import action_context
@@ -67,6 +70,7 @@ def check(monkeypatch, tmp_path):
     tracking._seen.update(at=0.0, table={}, running=[], pids=frozenset(), new_profiles=False)
     monkeypatch.setattr(events, "_from_sender", lambda event, sender: (event, ""))   # the agent's own hook (proven elsewhere)
     yield Check(monkeypatch)
+    assert unfinished.settle(5.0)
     recorder.settle(5.0)
     store.reset()
     late_calls.reset()
@@ -100,6 +104,7 @@ def _rows() -> list[dict]:
 def _hook_time_is_over(check, monkeypatch) -> None:
     later = check.now + late_calls.SETTLE_SECONDS + 10
     monkeypatch.setattr(late_calls.time, "time", lambda: later)
+    assert unfinished.settle(5.0)   # what an earlier look asked to be checked for the record
 
 
 def test_the_check_ends_when_the_hook_stops_waiting(check):
@@ -112,15 +117,97 @@ def test_a_call_answered_in_time_is_checked_to_its_end(check):
     assert _asked(check)["decision"] == "block" and check.steps == STEPS
 
 
-def test_refused_unchecked_is_recorded_as_that_and_not_checked_again(check):
-    """Checked again for the record, the call would cost its whole time beside the agent's next try."""
+def _finished() -> None:
+    """The dashboard looks, the check it asked for is finished, and it looks again."""
+    spool.replay()
+    assert unfinished.settle(5.0)
+    spool.replay()
+
+
+def test_a_call_refused_unchecked_is_one_refused_row_with_what_its_check_finds(check):
     _given_up(check)
     _hook_notes("block", late=True)
+    _finished()
     spool.replay()
     [row] = _rows()
-    assert row["detail"]["decision"] == "block" and check.judged == 1
+    assert row["detail"]["decision"] == "block" and [found["identifier"] for found in row["findings"]] == [FOUND["identifier"]]
     [session] = [item for item in store.all_instances() if item.kind == "session"]
     assert (session.refused, session.too_late) == (1, 0)
+
+
+def test_the_check_for_the_record_waits_while_a_hook_waits(check):
+    """Beside the agent's next try it would slow that one until it is refused too."""
+    _given_up(check)
+    _hook_notes("block", late=True)
+    with unfinished.answering():
+        spool.replay()
+        assert not unfinished.settle(0.2) and check.judged == 1
+        spool.replay()
+        assert _rows() == []   # held, and not recorded without its findings
+    _finished()
+    assert len(_rows()) == 1 and check.judged == 2
+
+
+def test_a_hook_that_asks_ends_the_check_for_the_record_which_starts_again(check, monkeypatch):
+    _given_up(check)
+    _hook_notes("block", late=True)
+    asks, reached, before = unfinished.answering(), threading.Event(), check.steps
+    real = action_context.still_waited_for
+
+    def a_hook_asks_at_the_fifth_step() -> None:
+        if check.steps == before + 5 and not reached.is_set():
+            asks.__enter__()
+            reached.set()
+        real()
+    monkeypatch.setattr(action_context, "still_waited_for", a_hook_asks_at_the_fifth_step)
+    spool.replay()
+    assert reached.wait(5.0) and not unfinished.settle(0.2)
+    assert check.steps == before + 5
+    asks.__exit__(None, None, None)
+    _finished()
+    [row] = _rows()
+    assert row["findings"] and check.steps == before + 5 + STEPS
+
+
+def test_where_a_hook_always_waits_the_check_for_the_record_is_finished_all_the_same(check, monkeypatch):
+    monkeypatch.setattr(unfinished, "FINISH_WITHIN_SECONDS", 0.05)
+    _given_up(check)
+    _hook_notes("block", late=True)
+    with unfinished.answering():
+        _finished()
+    [row] = _rows()
+    assert row["findings"]
+
+
+def test_a_check_for_the_record_that_fails_still_leaves_the_refusal(check, monkeypatch):
+    _given_up(check)
+    _hook_notes("block", late=True)
+    monkeypatch.setattr(events, "_verdict", lambda _event: 1 / 0)
+    _finished()
+    [row] = _rows()
+    assert row["detail"]["decision"] == "block"
+
+
+def test_a_dashboard_that_stops_before_the_check_is_finished_loses_no_refusal(check):
+    _given_up(check)
+    _hook_notes("block", late=True)
+    with unfinished.answering():
+        spool.replay()
+        waiting.reset()        # the next dashboard knows nothing of the call but the note's copy
+        late_calls.reset()
+        events._answered.clear()
+        spool.replay()
+    [row] = _rows()
+    assert row["detail"]["decision"] == "block" and row["findings"]
+
+
+def test_more_calls_than_can_be_held_are_checked_and_recorded_at_once(check, monkeypatch):
+    monkeypatch.setattr(late_calls, "MAX_CALLS", 0)
+    _given_up(check)
+    with unfinished.answering():
+        spool.replay()
+        [row] = _rows()
+    assert row["findings"]
 
 
 def test_a_question_read_only_after_its_hook_gave_up_costs_one_step_and_is_one_row(check):
@@ -129,16 +216,17 @@ def test_a_question_read_only_after_its_hook_gave_up_costs_one_step_and_is_one_r
     spool.replay()
     check.gives_up_at = 1
     _given_up(check)
-    spool.replay()
+    assert check.steps == 1
+    _finished()
     [row] = _rows()
-    assert row["detail"]["decision"] == "block" and "not_verified" not in row["detail"] and check.steps == 1
+    assert row["detail"]["decision"] == "block" and "not_verified" not in row["detail"]
 
 
 @pytest.mark.parametrize("decided, recorded", [("block", "block"), ("allow", DECISION_TOO_LATE)])
 def test_what_the_hooks_own_check_decided_is_recorded_with_what_was_found(check, decided, recorded):
     _given_up(check)
     _hook_notes(decided, late=False, mode="block")
-    spool.replay()
+    _finished()
     [row] = _rows()
     assert row["detail"]["decision"] == recorded and [found["identifier"] for found in row["findings"]] == [FOUND["identifier"]]
 
@@ -149,7 +237,7 @@ def test_a_call_whose_hook_left_no_word_is_checked_and_recorded_once(check, monk
     spool.replay()
     assert _rows() == []
     _hook_time_is_over(check, monkeypatch)
-    spool.replay()
+    _finished()
     spool.replay()
     [row] = _rows()
     assert row["detail"]["decision"] == DECISION_TOO_LATE and row["findings"]
@@ -180,3 +268,21 @@ def test_the_real_checks_end_too(check, monkeypatch, tmp_path):
     with pytest.raises(action_context.NobodyWaits), action_context.waited_for(until):
         judge()
     assert len(asked) == whole // 2
+
+
+TAMPER = {**FOUND, "identifier": "fileaccess:terminal:blackbox-settings", "category": "fileaccess"}
+
+
+def test_a_refused_unchecked_call_is_recorded_with_what_its_check_finds(check, monkeypatch):
+    """Padded until its check takes too long, a try to change Blackbox's settings is refused: it must still be counted."""
+    monkeypatch.setitem(FOUND, "identifier", TAMPER["identifier"])
+    monkeypatch.setitem(FOUND, "category", TAMPER["category"])
+    _given_up(check)
+    _hook_notes("block", late=True)
+    spool.replay()
+    _hook_time_is_over(check, monkeypatch)
+    spool.replay()
+    [row] = _rows()
+    assert row["detail"]["decision"] == "block"
+    assert [found["identifier"] for found in row.get("findings") or []] == [TAMPER["identifier"]] == row["detail"]["blocked"]
+    assert tamper.tamper_counts()["self-protection"]["count"] == 1
