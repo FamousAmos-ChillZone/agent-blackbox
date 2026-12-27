@@ -167,7 +167,7 @@ def test_the_real_checks_end_too(check, monkeypatch, tmp_path):
     monkeypatch.undo()
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
-    (tmp_path / "run.sh").write_text("#!/bin/bash\n" + "".join(f"mkdir -p out/{at} && cp a{at} out/{at}/\n" for at in range(20)), encoding="utf-8")
+    (tmp_path / "run.sh").write_text("#!/usr/bin/env bash\n" + "".join(f"mkdir -p out/{at} && cp a{at} out/{at}/\n" for at in range(20)), encoding="utf-8")
     asked, real = [], action_context.still_waited_for
     monkeypatch.setattr(action_context, "still_waited_for", lambda: (asked.append(1), real()))
     judge = lambda: guard.tool_call_verdict(tool_name="terminal", args={"command": "bash run.sh"}, cwd=str(tmp_path), agent="claude-code")
