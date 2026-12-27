@@ -250,6 +250,13 @@ confirmed with your system password instead.
   connection, though the connection was fine.
 - **macOS: a connection to an address the Threat Firewall blocks fails at once.** It was blocked, but the program waited
   until its own time limit ran out. The same goes for an address you cut, and for a connection already open to one.
+- **macOS: an agent's first sessions are no longer refused as outside the sandbox.** Blackbox rewrites an agent's sandbox
+  profile when what it holds changes, the agent's own first run included. A session of an agent started just before was
+  called outside the sandbox: a high finding, and in Block mode every action refused. An agent keeps the profile it started
+  with; start it again for it to follow new settings.
+- **An agent you install after Blackbox starts in the sandbox too.** With "Protect new agents automatically" on, it was
+  hooked within seconds but ran outside the sandbox until the next `blackbox attach` or upgrade. An agent you took out of the
+  sandbox stays out.
 - **macOS: OpenCode 2 starts inside Blackbox's sandbox.** It runs its tools in a shared server outside the sandbox, which
   the sandbox refuses reaching, so it did not start. Blackbox now starts it with a server of its own inside the sandbox
   each time, and stops that server when you close OpenCode. `opencode models`, `stats`, `session`, `auth`, `mcp list`
