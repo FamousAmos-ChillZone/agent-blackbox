@@ -998,7 +998,7 @@ plugins/blackbox/
 | `curate/` | 88 | 14,848 | `█████████` |
 | `agent_hooks/` | 72 | 13,730 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
-| `engine/` | 66 | 9,835 | `██████` |
+| `engine/` | 66 | 9,836 | `██████` |
 | `ruleset/` | 49 | 9,240 | `██████` |
 | `dashboard/` | 71 | 8,773 | `██████` |
 | `sdk/` | 70 | 8,561 | `█████` |
@@ -2150,7 +2150,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>engine/</code></b> · 66 files · 9,835 lines</summary>
+<summary><b><code>engine/</code></b> · 66 files · 9,836 lines</summary>
 
 | File | What it does |
 |---|---|
