@@ -266,9 +266,9 @@ stricter choice made in that session. To keep Codex's writes to the project as w
 *Your whole home folder* for Codex; on Linux use folder rules. On Linux, allowing *Sandboxes of the
 agent's own* does not make Codex's sandbox work.
 
-**Moving files with `git mv` (Linux).** Inside the sandbox, `git mv` into a folder Blackbox keeps in place (one above a
-protected item or a closed settings file) fails with "Invalid cross-device link". Plain `mv` works there, followed by
-`git add`; so do `git checkout`, `git commit` and `git stash`.
+**Moving files with `git mv` (Linux).** Inside the sandbox, `git mv` into or out of a folder Blackbox keeps in place (one
+above a protected item or a closed settings file) fails with "Invalid cross-device link"; within the folder it works. Plain
+`mv` works both ways, followed by `git add -A`; so do `git checkout`, `git commit` and `git stash`.
 
 **Databases on this computer (Linux).** An agent reaches a local Postgres, MySQL, MariaDB or MongoDB by its port, never by
 its default socket file, whatever the permissions say: connect to `127.0.0.1` (`psql -h 127.0.0.1`). A
