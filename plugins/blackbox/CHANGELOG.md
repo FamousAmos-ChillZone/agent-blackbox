@@ -252,6 +252,8 @@ confirmed with your system password instead.
   removes anything, and keeps the saved copies when one could not be put back. A failed install moves the threat-graph node of
   the oldest layout back with its keys. An upgrade keeps your "no" to protecting new agents and leaves the main Hermes home
   off when you switched it off; no answer in 30 seconds is a yes on a first install only.
+- **`hermes blackbox setup` starts on every Windows.** One character in the installer kept Windows PowerShell 5.1 from reading it
+  on machines with a Western language, since 1.9.0 at least. The script is plain ASCII now.
 - **On Windows, too, an action that cannot be checked during an upgrade is refused.** The installer now marks an upgrade from
   its first change to its last, as on macOS and Linux, and a second install started meanwhile stops.
 - **An action checked while Blackbox is being upgraded is not let through unchecked.** When the dashboard did not answer, an

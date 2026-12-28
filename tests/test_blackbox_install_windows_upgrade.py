@@ -72,7 +72,9 @@ def _main(tmp_path: Path, home: Path, fails_at: str = "") -> subprocess.Complete
               f"function Undo-InstallCheckout {{ {say} ROLLBACK | Write-Host }}",
               "function Resolve-Repo { New-Item -ItemType Directory -Force -Path $DefaultRepoDir, (Join-Path $BlackboxHome 'state') | Out-Null }"]
     real = [_function("Start-InstallManifest"), _function("Write-InstallManifest")]
-    return _run(tmp_path, _script(home, [*steps, *real, MAIN]), {"PYTHONPATH": str(REPO)})
+    real += [_function(name) for name in ("Stop-UnreadableSettings", "Invoke-SettingsPython", "Get-BlackboxSettings", "Get-BlackboxMode")]
+    return _run(tmp_path, _script(home, [f"$env:TEMP = '{tmp_path}'; $VenvPython = '{sys.executable}'", *steps, *real, MAIN]),
+                {"PYTHONPATH": str(REPO)})
 
 
 # The install lock.
@@ -108,6 +110,19 @@ def test_a_failed_upgrade_keeps_what_was_there_and_takes_only_its_lock(tmp_path)
     assert [path.name for path in home.iterdir()] == [".hermes"]
     assert not (home / ".hermes" / "blackbox" / ".install.lock").exists()
     assert (home / ".hermes" / "blackbox" / "audit.jsonl").read_text(encoding="utf-8") == "history\n"
+
+
+@pytest.mark.parametrize("content", ["", "model: [a,\n"], ids=["empty", "cut off"])
+def test_an_upgrade_stops_at_damaged_settings_before_the_node_is_touched(tmp_path, content):
+    """An earlier install's manifest answered "is this an upgrade?" before the settings were read, so the stop came after."""
+    home = tmp_path / "home"
+    (home / ".hermes" / "blackbox" / "install-manifest").mkdir(parents=True)
+    config = home / ".hermes" / "config.yaml"
+    config.write_text(content, encoding="utf-8")
+    done = _main(tmp_path, home)
+    assert done.returncode == 1 and "SEEN Install-PythonEnv" in done.stdout, done.stdout + done.stderr
+    assert "Install-Dkg" not in done.stdout and "Install-BlackboxCommand" not in done.stdout, done.stdout
+    assert f"the settings in {config} could not be read" in done.stdout and config.read_text(encoding="utf-8") == content
 
 
 def _lock(home: Path) -> Path:
