@@ -116,6 +116,22 @@ def _looks_like_path(word: str) -> bool:
     return "/" in word or "\\" in word or word.startswith(("~", ".", "$HOME", "%")) or "." in word
 
 
+#: Commands whose first operand is a pattern, a program or a command's name, never a file ...
+_PATTERN_FIRST = frozenset({"grep", "egrep", "fgrep", "ugrep", "sed", "awk", "gawk", "jq", "type"})
+#: ... unless an option already gave it (``grep -e PATTERN FILE``, ``sed -ne p FILE``, ``awk -f PROGRAM FILE``).
+_PATTERN_GIVEN = re.compile(r"-[A-Za-z]*[ef]|--(regexp|expression|file|from-file)")
+
+
+def _plain_names(name: str, arguments: list[str]) -> set[int]:
+    """The positions in *arguments* of command *name* whose plain word (``notes``) can name a file in the folder the
+    call runs in. A word that starts with a wildcard is left out: the shell's ``*`` never names a project's ``.env``,
+    so ``wc -l *`` there is ordinary work."""
+    operands = [at for at, word in enumerate(arguments) if word and not word.startswith("-")]
+    if name in _PATTERN_FIRST and not any(_PATTERN_GIVEN.match(word) for word in arguments):
+        operands = operands[1:]
+    return {at for at in operands if not arguments[at].startswith(("*", "?"))}
+
+
 def _segment_end(words: list[str], start: int) -> int:
     """Index of the first separator at or after *start* (or the end)."""
     end = start
