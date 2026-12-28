@@ -222,7 +222,7 @@ confirmed with your system password instead.
 - **Uninstall knows a Hermes you installed yourself.** It asked whether to remove Hermes as if Blackbox had set it
   up, and after a yes the plugin stayed in it, so Blackbox came back at the next start. It now asks only about a
   Hermes its installer set up, says that your notes, skills, sessions and settings go with it, and always takes the
-  plugin out of a Hermes that stays.
+  plugin out of a Hermes that stays. With `--remove-host` it lists what goes before anything changes.
 - **An empty settings file no longer means "nothing is protected".** While another program rewrote Hermes's `config.yaml`,
   or after a mistake left it empty, Blackbox judged with its defaults: Audit, and none of your protected files. It now keeps to
   the settings it read last, and refuses an action when it has none to keep to.
