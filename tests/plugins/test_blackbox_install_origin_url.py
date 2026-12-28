@@ -23,6 +23,7 @@ import subprocess
 
 import pytest
 
+from hermes_cli import gitlock
 from tests.plugins._blackbox_installer_shell import functions_with_callees
 from tests.test_blackbox_install_repo_resolution import INSTALL_SH, _commit_all, _resolve_repo, _source_repo
 
@@ -153,16 +154,53 @@ def test_the_settings_gits_own_sparse_checkout_writes_never_stop_an_update(tmp_p
         assert updated.returncode == 0, f"after git sparse-checkout {steps}: {updated.stderr}"
 
 
-def test_index_sparse_passes_only_as_a_yes_or_no(tmp_path):
-    """BB-INSTALL-024: the check itself, since git gives up on a checkout whose index.sparse is no yes/no
-    value (the installer then moves it aside). No other index.* key passes with it."""
+def test_after_a_hermes_update_the_installer_still_updates_the_checkout(tmp_path):
+    """BB-LINUX-180: ``hermes update`` settles a partial clone (the installer makes one) with settings the
+    check did not know, so one update made every later install refuse. Runs Hermes's own steps, so a key a
+    later Hermes adds there fails here."""
+    source = _source_repo(tmp_path)
+    for key in ("uploadpack.allowFilter", "uploadpack.allowAnySHA1InWant"):
+        subprocess.run(["git", "-C", str(source), "config", key, "true"], check=True)
+    install = tmp_path / "agent-blackbox"
+    assert _resolve_repo(install, source, "main").returncode == 0
+    (source / "RELEASE").write_text("v2\n", encoding="utf-8")
+    _commit_all(source, "v2")
+
+    def settings() -> str:
+        return subprocess.run(["git", "-C", str(install), "config", "--local", "--list"], capture_output=True, text=True, check=True).stdout
+
+    before = settings()
+    gitlock.settle_partial_clone_maintenance(install)
+    gitlock.heal_shallow_history(install, "main")
+    subprocess.run(["git", "-C", str(install), "merge", "-q", "--ff-only", "origin/main"], check=True)   # the update's own move
+    gitlock.fetch_full_commit_graph(install)
+    assert settings() != before, "Hermes's update wrote nothing: this checkout is no partial clone"
+    assert _head(install) == _head(source)
+    (source / "RELEASE").write_text("v3\n", encoding="utf-8")
+    _commit_all(source, "v3")
+
+    updated = _resolve_repo(install, source, "main")
+    assert updated.returncode == 0, updated.stdout + updated.stderr
+    assert _head(install) == _head(source)
+
+
+@pytest.mark.parametrize("section, key, neighbour", [
+    ("index", "sparse", "[index]\n\tother = true"),
+    ("fetch", "writeCommitGraph", "[fetch]\n\tother = true"),
+    ("gc", "writeCommitGraph", "[gc]\n\trecentObjectsHook = a-program"),
+    ('maintenance "commit-graph"', "enabled", '[maintenance "commit-graph"]\n\tschedule = hourly'),
+])
+def test_a_yes_no_setting_passes_only_as_a_yes_or_no(tmp_path, section, key, neighbour):
+    """BB-INSTALL-024, BB-LINUX-180: the check itself, since git gives up on a checkout whose index.sparse is
+    no yes/no value (the installer then moves it aside). A neighbour in the same section stays refused."""
     folder = tmp_path / "checkout" / ".git"
     folder.mkdir(parents=True)
     (folder / "config").write_text("[core]\n\tbare = false\n", encoding="utf-8")
     check = functions_with_callees(INSTALL_SH.read_text(encoding="utf-8"), ["blackbox_repo_config_is_plain"])
-    for text, passes in (("sparse = false", True), ("sparse = true", True), ("sparse", True), ("sparse = a-program", False),
-                         ("sparse = false\n\tsparse = a-program", False), ("sparse = false\n\tother = true", False)):
-        (folder / "config.worktree").write_text(f"[index]\n\t{text}\n", encoding="utf-8")
+    head = f"[{section}]\n\t{key}"
+    for text, passes in ((f"{head} = false", True), (f"{head} = true", True), (head, True), (f"{head} = a-program", False),
+                         (f"{head} = false\n\t{key} = a-program", False), (f"{head} = false\n{neighbour}", False)):
+        (folder / "config.worktree").write_text(text + "\n", encoding="utf-8")
         done = subprocess.run(["bash", "-c", f'set -euo pipefail\n{check}\nblackbox_repo_config_is_plain "$1"', "check", str(folder.parent)],
                               capture_output=True, text=True, check=False)
         assert (done.returncode == 0) is passes and bool(done.stdout) is not passes, f"{text!r}: {done.stdout}{done.stderr}"

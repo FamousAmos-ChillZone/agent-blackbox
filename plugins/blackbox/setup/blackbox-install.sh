@@ -2034,10 +2034,12 @@ blackbox_git() {
 # The keys the installer's checkout may hold in its own settings files (.git/config and, when
 # present, .git/config.worktree): what `git clone`, the installer's sparse checkout and its fetch
 # rules write, and the person's name. Anything else — a filter driver, an include, an alias, a
-# hook or fsmonitor setting — stops the update before git runs there. index.sparse is git's own too
-# (`git sparse-checkout disable` leaves it, false, in config.worktree): blackbox_repo_config_is_plain
-# lets it pass only as a yes/no value, which starts nothing.
+# hook or fsmonitor setting — stops the update before git runs there.
 BLACKBOX_REPO_CONFIG_SAFE='^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|sparsecheckout|sparsecheckoutcone)|remote\.origin\.(url|fetch|promisor|partialclonefilter|tagopt)|branch\.[A-Za-z0-9._/-]+\.(remote|merge)|extensions\.(partialclone|objectformat|worktreeconfig)|user\.(name|email)|gc\.auto)$'
+# Keys that pass only while every value is a yes/no one, which starts nothing: index.sparse (`git
+# sparse-checkout disable` leaves it in config.worktree) and the three `hermes update` writes into a
+# partial clone (hermes_cli/gitlock.py). By name, never a whole section: maintenance.* and gc.* are others' too.
+BLACKBOX_REPO_CONFIG_YES_NO='^(index\.sparse|fetch\.writecommitgraph|gc\.writecommitgraph|maintenance\.commit-graph\.enabled)$'
 
 # Prints the keys of the checkout *dir*'s own settings files that are not on the safe list, one line
 # each with the file it is in; returns 1 when there are any (or a file can not be read), 0 when every
@@ -2059,7 +2061,7 @@ blackbox_repo_config_is_plain() {
         while IFS= read -r key; do
             [ -n "$key" ] || continue
             # --bool fails when any of the key's values is not a yes/no one.
-            [ "$key" = index.sparse ] && git config --file "$file" --no-includes --bool --get-all index.sparse >/dev/null 2>&1 && continue
+            [[ "$key" =~ $BLACKBOX_REPO_CONFIG_YES_NO ]] && git config --file "$file" --no-includes --bool --get-all "$key" >/dev/null 2>&1 && continue
             unsafe="$unsafe$key (in $file)"$'\n'
         done < <(printf '%s\n' "$keys" | tr '[:upper:]' '[:lower:]' | grep -Ev "$BLACKBOX_REPO_CONFIG_SAFE" | sort -u)
     done

@@ -469,6 +469,8 @@ confirmed with your system password instead.
   left a git setting (`index.sparse`) that made every later install stop with "This checkout's git settings hold something
   that would run". That setting runs nothing and is now accepted, also where it was already left behind. When a setting is
   refused, the message names the file it is in.
+- **The installer still updates Blackbox after `hermes update`.** That command writes three git settings that run nothing,
+  and the installer then refused every update with the same message.
 - **An install that is rolled back leaves Blackbox running.** After a failed install or `blackbox setup`,
   the threat-graph node, its read front and the dashboard that ran before are started again on their own
   settings, and the rules are compiled again, so package lookups answer. The installer says so only after
