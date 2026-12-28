@@ -16,7 +16,6 @@ import os
 import signal
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 import pytest
@@ -92,7 +91,9 @@ def test_ctrl_c_at_a_timed_question_lets_the_rollback_finish(tmp_path, question,
         asked = b""
         while b"] (" not in asked:
             asked += os.read(terminal, 1024)
-        time.sleep(0.2)   # the prompt is printed just before the read that waits
+        # The prompt is printed just before the read; bash sleeps only once it waits in that.
+        wait_until(lambda: subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, timeout=10,
+                                          check=False).stdout.strip().startswith("S"), timeout=10, what="the read that waits")
         os.write(terminal, b"\x03")
         os.set_blocking(terminal, False)
 
