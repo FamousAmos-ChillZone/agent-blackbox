@@ -27,9 +27,11 @@ import sys
 import time
 
 #: The installer's lock in Blackbox's home (``blackbox-install.sh`` ``INSTALL_LOCK_DIR``: taken before its first change,
-#: given back last, after a rollback too; the installer's process id is in ``pid``), and how long one counts whose
-#: process is not seen: a killed install leaves its lock behind, and a sandbox may hide the process.
+#: given back last, after a rollback too; the installer's process id is in ``pid``), and how long one counts unless the
+#: process that made it is seen: a killed install leaves its lock behind, and a sandbox may hide the process.
 LOCK_NAME, LOCK_COUNTS_SECONDS = ".install.lock", 900.0
+#: How much later than its lock an install may seem to have started (``ps`` counts whole seconds), and the longest ``ps`` may take.
+START_SLACK_SECONDS, PS_SECONDS = 2.0, 1.0
 #: How long after a program file last changed an upgrade may still be going on.
 RECENT_SECONDS = 60.0
 #: How long the files must have been left alone to be one whole version (git writes a checkout in about a second).
@@ -68,18 +70,35 @@ def under_way(home: str, *folders: str) -> bool:
 
 def _locked(lock: str) -> bool:
     try:
-        if time.time() - os.stat(lock).st_mtime < LOCK_COUNTS_SECONDS:
+        made = os.stat(lock).st_mtime
+        if time.time() - made < LOCK_COUNTS_SECONDS:
             return True
         with open(os.path.join(lock, "pid"), encoding="utf-8-sig") as handle:
             holder = int(handle.read(32))
         if os.name != "posix" or holder <= 1:
             return False
         os.kill(holder, 0)   # windows-footgun: ok -- POSIX only (above); an install that takes long still holds it
+        started = _started(holder)
     except PermissionError:
         return os.path.isdir(lock) and time.time() - os.path.getmtime(lock) < LOCK_COUNTS_SECONDS
     except (OSError, ValueError):
         return False   # none there, not to be seen from here, or its process is gone: the files decide
-    return True
+    return started is not None and started <= made + START_SLACK_SECONDS   # one started later only got the install's number
+
+
+def _started(pid: int) -> float | None:
+    """When the process *pid* started (epoch seconds); None when that can not be read. ``ps -o etime`` is the one way every
+    POSIX system has (``[[days-]hours:]minutes:seconds``). It is asked only about a lock past its limit."""
+    import subprocess   # late: a hook's start does not pay for it
+    try:
+        said = subprocess.run(["/bin/ps", "-o", "etime=", "-p", str(pid)], capture_output=True, timeout=PS_SECONDS, check=True, stdin=subprocess.DEVNULL)
+        days, _, clock = said.stdout.decode("ascii").strip().rpartition("-")
+        seconds = 0
+        for part in clock.split(":"):
+            seconds = seconds * 60 + int(part)
+        return time.time() - int(days or 0) * 86400 - seconds
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
 
 
 def wait_still(until: float, *folders: str) -> None:
