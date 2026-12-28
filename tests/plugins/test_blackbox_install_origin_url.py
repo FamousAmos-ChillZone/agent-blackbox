@@ -23,7 +23,7 @@ import subprocess
 
 import pytest
 
-from hermes_cli import gitlock
+from hermes_cli import gitlock, update_cmd_git
 from tests.plugins._blackbox_installer_shell import functions_with_callees
 from tests.test_blackbox_install_repo_resolution import INSTALL_SH, _commit_all, _resolve_repo, _source_repo
 
@@ -184,8 +184,73 @@ def test_after_a_hermes_update_the_installer_still_updates_the_checkout(tmp_path
     assert _head(install) == _head(source)
 
 
+def test_the_upstream_remote_hermes_adds_never_stops_an_update(tmp_path, monkeypatch):
+    """BB-INSTALL-025: ``hermes update`` offers to add the official repository as "upstream" (Enter means yes),
+    and pins core.autocrlf. The installer reads origin alone: a newer upstream main moves nothing."""
+    source = _source_repo(tmp_path)
+    install = tmp_path / "agent-blackbox"
+    assert _resolve_repo(install, source, "main").returncode == 0
+    monkeypatch.setattr("builtins.input", lambda _question: "")
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    monkeypatch.setattr("sys.stdout.isatty", lambda: True, raising=False)
+    assert update_cmd_git._offer_upstream_remote(["git"], install, assume_yes=False, input_fn=None)
+    subprocess.run(["git", "-C", str(install), "config", "core.autocrlf", "false"], check=True)
+    # What the update then fetches from there: a main of its own, never ours to install.
+    other = tmp_path / "other"
+    subprocess.run(["git", "clone", "-q", source.as_uri(), str(other)], check=True)
+    (other / "UPSTREAM").write_text("another main\n", encoding="utf-8")
+    _commit_all(other, "upstream's own commit")
+    subprocess.run(["git", "-C", str(install), "fetch", "-q", other.as_uri(), "+main:refs/remotes/upstream/main"], check=True)
+    (source / "RELEASE").write_text("v2\n", encoding="utf-8")
+    _commit_all(source, "v2")
+
+    updated = _resolve_repo(install, source, "main")
+    assert updated.returncode == 0, updated.stdout + updated.stderr
+    assert _head(install) == _head(source) and not (install / "UPSTREAM").exists()
+
+    (install / "MINE").write_text("the person's\n", encoding="utf-8")
+    _commit_all(install, "the person's own commit")
+    mine = _head(install)
+    refused = _resolve_repo(install, source, "main")
+    assert refused.returncode != 0 and "the person's own commit" in refused.stderr, refused.stderr
+    assert _head(install) == mine
+
+
+OFFICIAL = f"\turl = {update_cmd_git.OFFICIAL_REPO_URL}\n"
+RULE = "\tfetch = +refs/heads/*:refs/remotes/upstream/*\n"
+
+
+@pytest.mark.parametrize("body, passes", [
+    *((f"\turl = {url}\n{RULE}", True) for url in sorted(update_cmd_git.OFFICIAL_REPO_URLS)),
+    ("\turl = https://github.com/another/hermes-agent.git\n" + RULE, False),
+    (f"\turl = {update_cmd_git.OFFICIAL_REPO_URL}/more\n{RULE}", False),
+    (OFFICIAL + "\turl = https://github.com/another/hermes-agent.git\n" + RULE, False),
+    ("\turl = ext::sh -c a-program\n" + RULE, False),
+    (OFFICIAL + "\turl\n" + RULE, False),
+    (OFFICIAL + "\tfetch = +refs/heads/*:refs/remotes/origin/*\n", False),
+    (OFFICIAL + RULE + "\tfetch = +refs/heads/*:refs/heads/*\n", False),
+    *((OFFICIAL + RULE + f"\t{key} = x\n", False) for key in ("uploadpack", "receivepack", "proxy", "pushurl", "vcs", "promisor")),
+])
+def test_only_the_upstream_remote_hermes_writes_passes(tmp_path, body, passes):
+    """BB-INSTALL-025: the exact address and rule, every value of each, and no other key of that remote."""
+    folder = tmp_path / "checkout" / ".git"
+    folder.mkdir(parents=True)
+    for name, expected in (("upstream", passes), ("Upstream", False)):   # a remote's name is case-sensitive
+        (folder / "config").write_text(f'[remote "{name}"]\n{body}', encoding="utf-8")
+        done = _plain_check(folder.parent)
+        assert (done.returncode == 0) is expected and bool(done.stdout) is not expected, done.stdout + done.stderr
+
+
+def _plain_check(checkout) -> subprocess.CompletedProcess:
+    """The installer's own check of one checkout's settings files, run alone."""
+    check = functions_with_callees(INSTALL_SH.read_text(encoding="utf-8"), ["blackbox_repo_config_is_plain"])
+    return subprocess.run(["bash", "-c", f'set -euo pipefail\n{check}\nblackbox_repo_config_is_plain "$1"', "check", str(checkout)],
+                          capture_output=True, text=True, check=False)
+
+
 @pytest.mark.parametrize("section, key, neighbour", [
     ("index", "sparse", "[index]\n\tother = true"),
+    ("core", "autocrlf", "[core]\n\tpager = a-program"),
     ("fetch", "writeCommitGraph", "[fetch]\n\tother = true"),
     ("gc", "writeCommitGraph", "[gc]\n\trecentObjectsHook = a-program"),
     ('maintenance "commit-graph"', "enabled", '[maintenance "commit-graph"]\n\tschedule = hourly'),
@@ -196,13 +261,11 @@ def test_a_yes_no_setting_passes_only_as_a_yes_or_no(tmp_path, section, key, nei
     folder = tmp_path / "checkout" / ".git"
     folder.mkdir(parents=True)
     (folder / "config").write_text("[core]\n\tbare = false\n", encoding="utf-8")
-    check = functions_with_callees(INSTALL_SH.read_text(encoding="utf-8"), ["blackbox_repo_config_is_plain"])
     head = f"[{section}]\n\t{key}"
     for text, passes in ((f"{head} = false", True), (f"{head} = true", True), (head, True), (f"{head} = a-program", False),
                          (f"{head} = false\n\t{key} = a-program", False), (f"{head} = false\n{neighbour}", False)):
         (folder / "config.worktree").write_text(text + "\n", encoding="utf-8")
-        done = subprocess.run(["bash", "-c", f'set -euo pipefail\n{check}\nblackbox_repo_config_is_plain "$1"', "check", str(folder.parent)],
-                              capture_output=True, text=True, check=False)
+        done = _plain_check(folder.parent)
         assert (done.returncode == 0) is passes and bool(done.stdout) is not passes, f"{text!r}: {done.stdout}{done.stderr}"
 
 

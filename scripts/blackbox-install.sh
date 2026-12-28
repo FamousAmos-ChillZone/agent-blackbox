@@ -2036,10 +2036,30 @@ blackbox_git() {
 # rules write, and the person's name. Anything else — a filter driver, an include, an alias, a
 # hook or fsmonitor setting — stops the update before git runs there.
 BLACKBOX_REPO_CONFIG_SAFE='^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|sparsecheckout|sparsecheckoutcone)|remote\.origin\.(url|fetch|promisor|partialclonefilter|tagopt)|branch\.[A-Za-z0-9._/-]+\.(remote|merge)|extensions\.(partialclone|objectformat|worktreeconfig)|user\.(name|email)|gc\.auto)$'
-# Keys that pass only while every value is a yes/no one, which starts nothing: index.sparse (`git
-# sparse-checkout disable` leaves it in config.worktree) and the three `hermes update` writes into a
-# partial clone (hermes_cli/gitlock.py). By name, never a whole section: maintenance.* and gc.* are others' too.
-BLACKBOX_REPO_CONFIG_YES_NO='^(index\.sparse|fetch\.writecommitgraph|gc\.writecommitgraph|maintenance\.commit-graph\.enabled)$'
+# The one address, in the four spellings Hermes knows as official (hermes_cli/update_cmd_git.py
+# OFFICIAL_REPO_URLS), and the one fetch rule its "upstream" remote may have.
+BLACKBOX_UPSTREAM_URL='^(https://github\.com/|git@github\.com:)NousResearch/hermes-agent(\.git)?$'
+BLACKBOX_UPSTREAM_FETCH='^\+refs/heads/\*:refs/remotes/upstream/\*$'
+
+# Whether KEY, not on the safe list, may still stay in the settings file FILE: a key git or `hermes
+# update` writes there, with nothing but the values they write. A yes/no value starts nothing:
+# index.sparse (`git sparse-checkout disable` leaves it in config.worktree), the three of a partial
+# clone (hermes_cli/gitlock.py), core.autocrlf. The "upstream" remote is the one `hermes update` offers
+# to add; the installer fetches from origin alone. By name, never a whole section: gc.*, maintenance.*
+# and remote.* hold keys that start a program.
+blackbox_repo_setting_is_known() {
+    local file="$1" key="$2" allowed
+    case "$key" in
+        index.sparse | core.autocrlf | fetch.writecommitgraph | gc.writecommitgraph | maintenance.commit-graph.enabled)
+            git config --file "$file" --no-includes --bool --get-all "$key" >/dev/null 2>&1   # fails on any other value
+            return ;;
+        remote.upstream.url) allowed="$BLACKBOX_UPSTREAM_URL" ;;
+        remote.upstream.fetch) allowed="$BLACKBOX_UPSTREAM_FETCH" ;;
+        *) return 1 ;;
+    esac
+    git config --file "$file" --no-includes --get-all "$key" >/dev/null 2>&1 || return 1
+    [ "$(git config --file "$file" --no-includes --get-all "$key" | grep -cvE -- "$allowed")" = 0 ]   # every value
+}
 
 # Prints the keys of the checkout *dir*'s own settings files that are not on the safe list, one line
 # each with the file it is in; returns 1 when there are any (or a file can not be read), 0 when every
@@ -2060,10 +2080,9 @@ blackbox_repo_config_is_plain() {
         fi
         while IFS= read -r key; do
             [ -n "$key" ] || continue
-            # --bool fails when any of the key's values is not a yes/no one.
-            [[ "$key" =~ $BLACKBOX_REPO_CONFIG_YES_NO ]] && git config --file "$file" --no-includes --bool --get-all "$key" >/dev/null 2>&1 && continue
+            blackbox_repo_setting_is_known "$file" "$key" && continue
             unsafe="$unsafe$key (in $file)"$'\n'
-        done < <(printf '%s\n' "$keys" | tr '[:upper:]' '[:lower:]' | grep -Ev "$BLACKBOX_REPO_CONFIG_SAFE" | sort -u)
+        done < <(printf '%s\n' "$keys" | grep -Ev "$BLACKBOX_REPO_CONFIG_SAFE" | sort -u)
     done
     [ -z "$unsafe" ] && return 0
     printf '%s' "$unsafe"
