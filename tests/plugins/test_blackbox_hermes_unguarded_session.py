@@ -114,6 +114,16 @@ def test_a_reused_pid_or_a_session_blackbox_sees_is_not_called_unprotected(upgra
     assert hermes_load.still_running() == []
 
 
+def test_many_lines_cost_one_pass_over_the_processes(upgraded, monkeypatch):
+    """An agent can write to Hermes's log: 4,500 such lines held up the look that also puts removed hooks back."""
+    log, table = upgraded
+    log.write_text("".join(_line(300) for _ in range(1000)), encoding="utf-8")
+    _runs(table, 303)
+    passes, real = [], hermes_process.sessions
+    monkeypatch.setattr(hermes_process, "sessions", lambda found: passes.append(1) or real(found))
+    assert hermes_load.catch_up() == 1 and len(passes) == 1
+
+
 @pytest.mark.parametrize("command, is_session", [
     (CHAT, True), ("/x/python3.13 -m hermes_cli.main -p work chat", True), ("/x/python3 -m tui_gateway.entry", True),
     ("/x/python3 /x/bin/hermes chat -q blackbox", True),

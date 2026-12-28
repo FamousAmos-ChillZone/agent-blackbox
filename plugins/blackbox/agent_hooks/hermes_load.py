@@ -262,11 +262,12 @@ def _with_their_process(matches: list[Match], home: str, first: bool) -> list[Ma
     if not matches:
         return matches
     ended, table = _install_times()[1], observe.read_table()
-    kept, told = _alive(_kept(), table), []
+    # Once, whatever the number of lines: an agent can write to this log, and this look also puts removed hooks back.
+    sessions, kept, told = hermes_process.sessions(table), _alive(_kept(), table), []
     for match in matches:
         _id, reason, stamp, kind = match
         at = _when(stamp)
-        proc = None if kind == LOST else hermes_process.wrote(hermes_process.sessions(table), at, [row["pid"] for row in kept])
+        proc = None if kind == LOST else hermes_process.wrote(sessions, at, [row["pid"] for row in kept])
         if proc is not None and all(row["pid"] != proc.pid for row in kept):
             kept.append({"pid": proc.pid, "started": proc.started, "home": home[:400], "reason": f"Hermes did not load Blackbox: {reason}"[:300]})
         if proc is not None or not first or (ended and at >= int(ended)):
