@@ -303,6 +303,8 @@ confirmed with your system password instead.
   could lift it: a local unfreeze never drops an organisation's full freeze. A freeze lifted while the helper was
   away is remembered, so if the helper comes back still holding it the unfreeze is sent again until it lifts; and the
   agents' pause is never left off while any freeze still stands.
+- **A new freeze keeps AI agents paused from the moment you ask.** Agents could run again for a moment, until the
+  system protection helper had taken the freeze.
 - **A freeze now tells you when it starts and ends.** Freezing this computer cut the network and paused AI agents
   as it should, but you were told only on Network Shield's page — no notification when it began, ended, or when
   something tampered with it. These now reach the notifier with a lock-screen-safe message (the trigger, the

@@ -214,7 +214,10 @@ def record(part: Optional[dict[str, Any]], now: float) -> None:
                               request_id=str(resend.get("request_id") or "") or None)
     else:
         requests.forget_lift()
-    frozen_mark.sync(freeze(now) or requests.pending_freeze(now))
+    # A report of no freeze is a FreezeState too (truthy): read ``frozen``, or a freeze still waiting for the helper is
+    # missed and the agents run until the helper takes it.
+    reported = freeze(now)
+    frozen_mark.sync(reported if reported is not None and reported.frozen else requests.pending_freeze(now))
 
 
 def lifted_here(freeze_id: str) -> None:
