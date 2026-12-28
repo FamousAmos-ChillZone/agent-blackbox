@@ -4,14 +4,20 @@ Live round, macOS, 1.5.0 to 1.10.0 (2026-12-28): a Hermes started while the old 
 could not load it and read a protected file 15 of 15 times, while ``blackbox status`` said "ok, nothing to do". Three
 causes, each red on the base: the first look at Hermes's log skipped what was logged before the END of the upgrade, the
 list of processes without Blackbox knows the coding agents only, and health never heard of such a session.
+
+Second round, the same day: a Hermes started the normal way is ``python3 -I -c "<its launcher's script>" chat …`` and was
+not recognised (BB-LINUX-PENDING-01d019), and the OLD dashboard had read the line first (BB-INSTALL-019). The launcher
+here is one captured on Linux; macOS's ``ps`` writes its line breaks as ``\\012``.
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
 import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -23,6 +29,7 @@ audit = load_blackbox("audit")
 constants = load_blackbox("kernel.constants")
 health = load_blackbox("kernel.health")
 hermes_load = load_blackbox("agent_hooks.hermes_load")
+observe_platform = load_blackbox("agent_hooks.observe.platform")
 hermes_process = load_blackbox("agent_hooks.observe.hermes_process")
 observe = load_blackbox("agent_hooks.observe")
 store = load_blackbox("agent_hooks.instances.store")
@@ -32,6 +39,10 @@ tracking = load_blackbox("agent_hooks.tracking")
 REPO = Path(__file__).resolve().parents[2]
 CHAT = "/opt/h/venv/bin/python3 /opt/h/venv/bin/hermes chat -q hello"
 PID = 4242
+LAUNCHER = json.loads((Path(__file__).parent / "fixtures" / "blackbox_hermes_launcher" / "linux.json").read_text(encoding="utf-8"))
+#: What Hermes's gateway service on macOS runs (``hermes_cli._launchers.runtime_command``): one line, no launcher file.
+SERVICE = ("import os, sys, runpy; os.environ.pop('PYTHONHOME', None); sys.path.insert(0, '/home/user/agent-blackbox'); "
+           "sys._hermes_pin_default_home = True; import hermes_bootstrap; runpy.run_module('hermes_cli.main', run_name='__main__', alter_sys=True)")
 
 
 def _line(seconds_ago: float) -> str:
@@ -66,6 +77,23 @@ def _runs(table: dict, started_ago: float, pid: int = PID, command: str = CHAT) 
     table[pid] = observe.Proc(pid, 1, time.time() - started_ago, command)
 
 
+@pytest.fixture
+def launched(monkeypatch):
+    """Puts a Hermes started through its launcher in a process list, as the system shows it there."""
+    kernel: dict[int, list[str]] = {}
+    monkeypatch.setattr(observe_platform, "process_argv", lambda pid: kernel.get(pid, []))
+
+    def start(table: dict, started_ago: float, words: list[str], system: str = "linux", pid: int = PID,
+              script: str = LAUNCHER["script"], readable: bool = True) -> None:
+        argv = [LAUNCHER["python"], "-I", "-c", script, *words]
+        if readable:
+            kernel[pid] = argv
+        line = " ".join(argv)
+        shown = line.split("\n")[0] if system == "linux" else line.replace("\n", "\\012")   # one line per process
+        _runs(table, started_ago, pid=pid, command=shown[:4000])
+    return start
+
+
 def _findings() -> list[dict]:
     return [row for row in audit.read_findings(limit=200) if str(row.get("tool_call_id")).startswith("hermes-load:")]
 
@@ -86,13 +114,14 @@ def test_a_session_that_lost_blackbox_during_the_upgrade_is_told_and_listed_unti
 
 @pytest.mark.parametrize("logged, started", [(300, None), (300, 200), (900, 903)],
                          ids=["ended", "started-after-the-line", "before-the-upgrade"])
-def test_no_alarm_for_an_ended_process_or_a_line_from_before_the_upgrade(upgraded, logged, started):
+def test_no_session_is_named_for_an_ended_process_or_a_line_from_before_the_upgrade(upgraded, logged, started):
     log, table = upgraded
     log.write_text(_line(logged), encoding="utf-8")
     if started is not None:
         _runs(table, started)
-    assert hermes_load.catch_up() == 0 and _findings() == [] and hermes_load.still_running() == []
-    assert not hermes_load.may_still_run()
+    told = 0 if logged == 900 else 1                      # a load that failed during the upgrade is told once, whoever wrote it
+    assert hermes_load.catch_up() == told == len(_findings()) and hermes_load.still_running() == []
+    assert not hermes_load.may_still_run() and all(str(PID) not in str(row["title"]) for row in _findings())
 
 
 def _seen(pid: int, ago: float) -> None:
@@ -106,7 +135,8 @@ def test_a_protected_session_is_never_named_nor_hinted_at(upgraded):
     log.write_text(_line(300), encoding="utf-8")
     _runs(table, 303)
     _seen(PID, 301)
-    assert hermes_load.catch_up() == 0 and hermes_load.still_running() == [] and not hermes_load.may_still_run()
+    assert hermes_load.catch_up() == 1                    # the other one did run without Blackbox
+    assert hermes_load.still_running() == [] and not hermes_load.may_still_run()
 
 
 def test_a_line_that_fits_no_process_is_said_without_naming_one_until_none_is_left(upgraded):
@@ -206,6 +236,105 @@ def test_a_reused_pid_or_a_session_blackbox_sees_is_not_called_unprotected(upgra
 def test_which_processes_are_hermes_sessions(command, is_session):
     proc = observe.Proc(PID, 1, time.time(), command)
     assert bool(hermes_process.sessions({PID: proc})) is is_session
+
+
+@pytest.mark.parametrize("system", ["linux", "macos"])
+@pytest.mark.parametrize("typed", sorted(LAUNCHER["typed"]))
+def test_a_hermes_started_the_normal_way_is_recognised(launched, system, typed):
+    table: dict = {}
+    launched(table, 303, LAUNCHER["typed"][typed], system)
+    found = hermes_process.sessions(table)
+    assert [(each.pid, each.sure) for each in found] == ([] if typed == "hermes-blackbox-command" else [(PID, True)])
+
+
+@pytest.mark.parametrize("script, words, is_session", [
+    (SERVICE, ["gateway", "run", "--replace"], True), (SERVICE, ["-p", "work", "blackbox", "dashboard"], False),
+    (LAUNCHER["script"], ["--run-module", "tui_gateway.entry"], True),
+    (LAUNCHER["script"], ["--run-module", "gateway.cgroup_cleanup"], False),
+    ("import os, re, sys\nprint('import hermes_bootstrap')", ["chat"], False),
+    ("import os, re, sys\nfrom hermes_cli.main import main", ["chat"], False), ("import time", ["hermes", "chat"], False)])
+def test_only_hermess_own_start_code_makes_a_python_one(launched, script, words, is_session):
+    table: dict = {}
+    launched(table, 303, words, script=script)
+    assert bool(hermes_process.sessions(table)) is is_session
+
+
+@pytest.mark.skipif(sys.platform not in ("darwin", "linux"), reason="no process list is read on this system")
+@pytest.mark.live_system_guard_bypass   # the "Hermes" it starts is a stand-in in a temp folder that waits for a line; nothing is signalled
+def test_a_real_process_of_the_launcher_is_read_from_this_systems_own_list(tmp_path):
+    """No stand-in: the captured start code runs, on a Hermes that only waits, and this machine's process list is read."""
+    (tmp_path / "hermes_cli").mkdir()
+    (tmp_path / "hermes_cli" / "__init__.py").touch()
+    (tmp_path / "hermes_bootstrap.py").touch()
+    (tmp_path / "hermes_cli" / "main.py").write_text("def main():\n    print('up', flush=True)\n    input()\n", encoding="utf-8")
+    script = LAUNCHER["script"].replace("/home/user/agent-blackbox", str(tmp_path))
+    runs = {}
+    try:
+        for words in (("chat", "-q", "two words"), ("-p", "work", "blackbox", "sync")):
+            runs[words[0]] = subprocess.Popen([sys.executable, "-I", "-c", script, *words], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                              text=True, encoding="utf-8", env={**os.environ, "HERMES_HOME": str(tmp_path)})
+            assert runs[words[0]].stdout.readline() == "up\n"
+        found = {each.pid: each.sure for each in hermes_process.sessions(observe.read_table())}
+        assert found.get(runs["chat"].pid) is True and runs["-p"].pid not in found
+    finally:
+        for run in runs.values():
+            run.communicate("\n", timeout=30)
+
+
+@pytest.mark.parametrize("system", ["linux", "macos"])
+def test_a_normally_started_hermes_is_named_and_one_that_cannot_be_read_is_hinted_at(upgraded, launched, system):
+    log, table = upgraded
+    log.write_text(_line(300), encoding="utf-8")
+    launched(table, 304, ["chat"], system)
+    assert hermes_load.catch_up() == 1 and [row["pid"] for row in hermes_load.still_running()] == [PID]
+    table.clear()
+    launched(table, 10, ["chat"], system, pid=PID + 1, readable=False)   # its words can not be read: it may be `hermes blackbox`
+    with log.open("a", encoding="utf-8") as handle:
+        handle.write(_line(90))
+    _set_age(constants.blackbox_home().joinpath(*hermes_load.INSTALL_MANIFEST), 1)
+    table[PID + 1] = observe.Proc(PID + 1, 1, time.time() - 94, table[PID + 1].command)
+    assert hermes_load.catch_up() == 1 and hermes_load.still_running() == [] and hermes_load.may_still_run()
+
+
+def _old_dashboard_reads(log: Path, reports: list[str]) -> None:
+    """What 1.9.2's dashboard leaves: the shared bookmark at the log's end, and one finding per line it told."""
+    stat = log.stat()
+    cursor = constants.blackbox_home() / "agent-hooks" / "hermes-load-cursor.json"
+    cursor.parent.mkdir(parents=True, exist_ok=True)
+    cursor.write_text(json.dumps({str(log): {"inode": stat.st_ino, "offset": stat.st_size}}), encoding="utf-8")
+    home = str(log.parent.parent)
+    for line in reports:
+        audit.record_for("hermes", event="unguarded_run", workspace=home, findings=[hermes_load._finding(home, "x", line[:19])],
+                         detail={"decision": "flag", "tool_name": "hermes", "tool_call_id": hermes_load._call_id(log, line.strip())})
+
+
+def test_a_line_the_old_dashboard_read_first_still_names_its_session_and_is_not_told_twice(upgraded, launched):
+    log, table = upgraded
+    told, untold, before = _line(300), _line(200), _line(7200)
+    log.write_text(before + told + untold, encoding="utf-8")
+    _old_dashboard_reads(log, [told])
+    launched(table, 304, ["chat"])
+    assert hermes_load.catch_up() == 1                    # the line nobody told; not the told one, not last week's
+    assert [row["pid"] for row in hermes_load.still_running()] == [PID] and len(_findings()) == 2
+    hermes_load._reported.clear()                         # the dashboard restarts
+    assert hermes_load.catch_up() == 0 and len(_findings()) == 2
+    _set_age(constants.blackbox_home() / hermes_load.UPGRADE_BEGAN, 100)   # the next upgrade: again, from ITS start
+    _set_age(constants.blackbox_home().joinpath(*hermes_load.INSTALL_MANIFEST), 20)
+    late = _line(50)
+    with log.open("a", encoding="utf-8") as handle:
+        handle.write(late)
+    _old_dashboard_reads(log, [late])
+    launched(table, 54, ["chat"], pid=PID + 1)
+    assert hermes_load.catch_up() == 0 and [row["pid"] for row in hermes_load.still_running()] == [PID, PID + 1]
+
+
+def test_lines_the_old_dashboard_told_as_one_finding_are_not_told_again(upgraded):
+    log, _table = upgraded
+    log.write_text(_line(300) + _line(290), encoding="utf-8")
+    assert hermes_load.catch_up() == 1 and "2 times since" in _findings()[0]["evidence"]
+    (constants.blackbox_home() / "agent-hooks" / "hermes-unguarded.json").unlink()   # a version that kept no such record
+    hermes_load._reported.clear()
+    assert hermes_load.catch_up() == 0 and len(_findings()) == 1
 
 
 def test_health_names_the_session_and_is_never_ok_while_it_runs():

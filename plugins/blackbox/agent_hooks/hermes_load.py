@@ -26,8 +26,8 @@ restart (its id is looked for among the newest findings). The FIRST look at a lo
 log's 19 and 34 drops as HIGH findings dated now): it reads only the last
 :data:`FIRST_LOOK_BYTES`, ignores every line older than the START of the last install or upgrade
 (:data:`UPGRADE_BEGAN`; no install known: every line), and reports what remains as ONE finding that
-counts them. A line written DURING the upgrade counts only while the Hermes that wrote it still
-runs (live round 2026-12-28: a session that lost the plugin mid-upgrade stayed unguarded, unsaid).
+counts them. After every upgrade the log is read again from that start, once: the dashboard of the version before may have
+read a line first and moved the shared bookmark (BB-INSTALL-019). What it told already is not told twice.
 
 The process behind each line is kept (``agent-hooks/hermes-unguarded.json``) and named by
 :func:`still_running`, in the live view and in health, until it ends or Blackbox sees a session in it.
@@ -76,6 +76,9 @@ BROKEN_LINE = "Blackbox could not start in this Hermes"
 LOST_LINE = "Blackbox could not record this Hermes session"
 #: What Hermes adds to its refusal: advice to remove the plugin, not repeated to the person.
 _REFUSAL_ADVICE = "; run `hermes plugins remove`"
+#: How a finding that counts several lines says so (:func:`_summary`), and the length of a line's time.
+_COUNTED = re.compile(r"^.{19}: \d+ times since Blackbox was installed, last at (.{19});")
+_STAMP = 19
 _MAX_GIVEN_REASON = 120   #: how much of the catalogue's own reason the finding shows
 #: One log line; Hermes puts the session's id in brackets after the level when a session is on.
 _LINE = re.compile(
@@ -242,7 +245,7 @@ def _summary(matches: list[Match]) -> list[Match]:
              stamp, kind)]
 
 
-def _unseen(table: Mapping[int, observe.Proc]) -> list[observe.Proc]:
+def _unseen(table: Mapping[int, observe.Proc]) -> list[hermes_process.Hermes]:
     """The Hermes processes in which Blackbox has seen nothing since they started: one it has seen loaded it."""
     last: dict[int, float] = {}
     for item in store.all_instances():
@@ -251,13 +254,13 @@ def _unseen(table: Mapping[int, observe.Proc]) -> list[observe.Proc]:
     return [proc for proc in hermes_process.sessions(table) if last.get(proc.pid, 0.0) < proc.started]
 
 
-def _still_named(rows: list[dict[str, Any]], unseen: list[observe.Proc]) -> list[dict[str, Any]]:
+def _still_named(rows: list[dict[str, Any]], unseen: list[hermes_process.Hermes]) -> list[dict[str, Any]]:
     """The *rows* whose process (the same one, by its start) is still among the *unseen*."""
     started = {proc.pid: proc.started for proc in unseen}
     return [row for row in rows if row["pid"] in started and abs(started[row["pid"]] - row["started"]) <= 2 * hermes_process.SLACK_SECONDS]
 
 
-def _may_be(unseen: list[observe.Proc], logged_at: float, named: list[dict[str, Any]]) -> bool:
+def _may_be(unseen: list[hermes_process.Hermes], logged_at: float, named: list[dict[str, Any]]) -> bool:
     """Whether a Hermes that could have written a line at *logged_at* still runs, the *named* ones apart."""
     pids = {row["pid"] for row in named}
     return any(proc.started <= logged_at + hermes_process.SLACK_SECONDS and proc.pid not in pids for proc in unseen)
@@ -286,9 +289,10 @@ def may_still_run() -> bool:
 
 def _with_their_process(matches: list[Match], home: str, first: bool) -> list[Match]:
     """*matches* as they are told, each tied to the process that wrote it where one fits; what is still open is kept on
-    record. A line of the upgrade itself that fits none says so when a Hermes that may have written it still runs, and is
-    left out on a first look when none does: that Hermes ended. It is said once while it stands. The process list is read and searched ONCE, whatever the
-    number of lines (an agent can write to this log, and the look that waits for this also puts removed hooks back)."""
+    record. A line of the upgrade itself that fits none says so when a Hermes that may have written it still runs (once
+    while that stands). With no such Hermes it is told as any failed load: never left out because no process was
+    recognised. The process list is read and searched ONCE, whatever the number of lines (an agent can write to this log,
+    and the look that waits for this also puts removed hooks back)."""
     if not matches:
         return matches
     (began, ended), unseen, record = _install_times(), _unseen(observe.read_table()), hermes_record.recorded()
@@ -309,11 +313,30 @@ def _with_their_process(matches: list[Match], home: str, first: bool) -> list[Ma
             if said and not first:
                 continue
             match = (call_id, reason, stamp, kind if kind == REFUSED else UNTIED)
-        elif in_upgrade and first:
-            continue
         told.append(match)
-    hermes_record.keep(hermes_record.Record(named, untied_at))
+    hermes_record.keep(hermes_record.Record(named, untied_at, record.install))
     return told
+
+
+def _read_before(path: Path, entry: dict[str, Any], now_at: dict[str, int]) -> str:
+    """The end of what was read of *path* before its bookmark *entry* ("" when the log was replaced since: read whole)."""
+    end = entry.get("offset")
+    if entry.get("inode") != now_at["inode"] or not isinstance(end, int) or not 0 < end <= now_at["offset"]:
+        return ""
+    try:
+        with open(path, "rb") as handle:
+            handle.seek(max(0, end - FIRST_LOOK_BYTES))
+            return handle.read(min(end, FIRST_LOOK_BYTES)).decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def _untold(matches: list[Match], home: str, findings: list[dict[str, Any]]) -> list[Match]:
+    """The *matches* no finding on record tells: neither by its own id nor among the lines one finding counts."""
+    ids = {str(found.get("tool_call_id") or "") for found in findings}
+    counted = [(found["evidence"][:_STAMP], said[1]) for found in findings if found.get("workspace") == home
+               and (said := _COUNTED.search(str(found.get("evidence") or "")))]
+    return [match for match in matches if match[0] not in ids and not any(since <= match[2] <= last for since, last in counted)]
 
 
 def catch_up() -> int:
@@ -325,17 +348,27 @@ def catch_up() -> int:
     try:
         with _lock:
             cursor = read_json_object(_cursor_path()) or {}
+            began, record = _install_times()[0], hermes_record.recorded()
+            again = bool(began) and record.install != began   # the first look since this upgrade began
             fresh: list[tuple[str, str, str, str, str]] = []
             for path in logs():
                 text, entry, first = _new_lines(path, cursor)
                 if entry is None:
                     continue
-                cursor[str(path)] = entry
                 home = str(path.parent.parent)
-                found = _with_their_process(list(_matches(path, text, first)), home, first)
-                fresh += [(call_id, reason, stamp, kind, home) for call_id, reason, stamp, kind in (_summary(found) if first else found)
-                          if call_id not in _reported]
+                earlier = list(_matches(path, _read_before(path, cursor[str(path)], entry), True)) if again and not first else []
+                cursor[str(path)] = entry
+                found = _with_their_process(earlier + list(_matches(path, text, first)), home, first)
+                if earlier:
+                    ids = {match[0] for match in earlier}
+                    missed = _untold([match for match in found if match[0] in ids], home, audit.read_findings(limit=RECENT_SCANNED))
+                    found = _summary(missed) + [match for match in found if match[0] not in ids]
+                fresh += [(*match, home) for match in (_summary(found) if first else found) if match[0] not in _reported]
             write_json_object(_cursor_path(), cursor, what="the Hermes load-log cursor")
+            if again:
+                record = hermes_record.recorded()
+                record.install = began
+                hermes_record.keep(record)
             if not fresh:
                 return 0
             known = {str(found.get("tool_call_id") or "") for found in audit.read_findings(limit=RECENT_SCANNED)}

@@ -84,7 +84,7 @@ _RUNTIME = re.compile(r"^(?:node(?:js)?|bun|deno|tsx|pypy3?|[Pp]ython(?:\d+(?:\.
 #: A runtime's options that run inline code (no program), and those that take a value.
 _INLINE = frozenset({"-c", "-e", "--eval", "-p", "--print"})
 _VALUED = frozenset({"-X", "-W", "-r", "--require", "--import", "--loader", "--env-file", "--config"})
-MAX_ANCESTORS = 12
+MAX_ANCESTORS, MAX_COMMAND = 12, 4000   #: how many parents a walk goes up; how much of a command line is kept
 
 
 @dataclass(frozen=True)
@@ -106,7 +106,7 @@ def read_table() -> dict[int, Proc]:
             started = time.mktime(time.strptime(" ".join(match.group(3).split()), "%a %b %d %H:%M:%S %Y"))
         except ValueError:
             started = 0.0
-        table[int(match.group(1))] = Proc(int(match.group(1)), int(match.group(2)), started, match.group(4)[:4000])
+        table[int(match.group(1))] = Proc(int(match.group(1)), int(match.group(2)), started, match.group(4)[:MAX_COMMAND])
     return table
 
 
@@ -124,7 +124,7 @@ def ancestry(pid: int) -> Optional[dict[int, Proc]]:
     chain = platform.process_ancestry(pid, MAX_ANCESTORS)
     if chain is None:
         return None
-    return {pid_: Proc(pid_, ppid, started, command[:4000]) for pid_, ppid, started, command in chain}
+    return {pid_: Proc(pid_, ppid, started, command[:MAX_COMMAND]) for pid_, ppid, started, command in chain}
 
 
 def reached_the_top(chain: Optional[Mapping[int, Proc]]) -> bool:
@@ -150,7 +150,7 @@ def _argv(proc: Proc) -> list[str]:
     the process list showed (a reused pid answers another one), else the line split as a shell
     would — which loses the quotes ``ps`` never printed."""
     exact = platform.process_argv(proc.pid)
-    if exact and " ".join(exact)[:4000] == proc.command:
+    if exact and " ".join(exact)[:MAX_COMMAND] == proc.command:
         return exact[:40]
     return _words(proc.command)
 

@@ -224,9 +224,10 @@ confirmed with your system password instead.
   the settings it read last, and refuses an action when it has none to keep to.
 - **A Hermes session that lost Blackbox during an upgrade is named.** A Hermes you opened while an upgrade was replacing
   Blackbox's files could start without it and stay unprotected, while `blackbox status` said there was nothing to do. The
-  dashboard, `blackbox status` and a finding now name it until you close it. When Blackbox cannot tell which one it is, it
-  says for up to a day that a Hermes may still run without it. The installer's last lines tell you to close and start again every agent you
-  opened during the upgrade, Hermes too.
+  dashboard and `blackbox status` now name it until you close it, and a finding tells you once (macOS and Linux). When
+  Blackbox cannot tell which one it is, it says for up to a day that a Hermes may still run without it. On Windows, where
+  Blackbox reads no list of running programs, only the finding tells you. The installer's last lines tell you to close and
+  start again every agent you opened during the upgrade, Hermes too.
 - Upgrading from 1.5.0 or older on macOS and Linux: the old dashboard is stopped while its files are replaced, so an agent
   started during the upgrade no longer misses Blackbox.
 - **An agent you switched off stays off when you upgrade.** With "protect every agent" on, the installer switched protection
