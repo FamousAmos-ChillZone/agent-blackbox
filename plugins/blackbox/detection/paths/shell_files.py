@@ -107,7 +107,7 @@ def shell_file_args(command: str) -> list[ShellFileArg]:
 
     Flags (``-r``, ``-czf``) are skipped; an argument after a separator
     (``;``, ``&&``, ``|``, a redirect) belongs to the next command. Duplicates
-    are removed, first occurrence kept. Where a copy or archive writes is marked
+    (one path used one way) are removed, first occurrence kept. Where a copy or archive writes is marked
     ``destination`` (:func:`_destinations`). Several checks ask about the same command of one
     call, so the last few answers are remembered (the arguments are frozen values). A plain name (``cat notes``)
     is a file where the call's folder is known (``action_context``), as after a ``cd``.
@@ -127,8 +127,9 @@ def _file_args(command: str, folder_known: bool) -> tuple[ShellFileArg, ...]:
     def keep(found: list[ShellFileArg]) -> None:
         for arg in found:
             arg = _from_folder(arg, folder)
-            if arg.path not in seen:
-                seen.add(arg.path)
+            use = (arg.path, arg.recursive, arg.destination)
+            if use not in seen:
+                seen.add(use)
                 out.append(arg)
 
     index = 0

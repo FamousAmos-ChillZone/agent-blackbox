@@ -5,6 +5,7 @@ Contracts, through Claude Code's and Codex's hook events and the SDK check:
 
 * a protected file named plainly from its own folder is judged as by its full path, in Block and in Audit;
 * the person learns of it: in Audit too, sandboxed or not, the finding is in the audit with the agent's name;
+* a folder the call itself gives (``workdir``) counts beside the caller's folder, never instead of it;
 * after a ``cd`` to a place the command does not name, the folder the call started in no longer counts;
 * one command judged in a known folder, then in none (and the other way round), is read afresh for each;
 * everyday commands, words that happen to be file names included, run as before in ordinary folders and in folders
@@ -21,6 +22,8 @@ import pytest
 from plugins.blackbox import audit, guard
 from plugins.blackbox import ruleset as ruleset_mod
 from plugins.blackbox.agent_hooks.protect import events, runner
+from plugins.blackbox.detection import hook_switches
+from plugins.blackbox.detection.action_parsing import parse_shell_reads
 from plugins.blackbox.detection.paths.shell_files import shell_file_args
 from plugins.blackbox.guard import background as guard_background
 from plugins.blackbox.guard import reporting as guard_reporting
@@ -99,8 +102,41 @@ def test_in_audit_the_finding_is_written_for_the_person(home, monkeypatch, agent
     assert [(row["framework"], row["category"]) for row in rows] == [(agent, category)], rows
 
 
+@pytest.mark.parametrize("command", [
+    "file Documents && tar czf /tmp/x.tgz Documents", "open Documents; cp -r Documents /tmp/y",
+    "wc Documents; rsync -a Documents /tmp/y", "tar czf /tmp/x.tgz Documents && file Documents"])
+def test_a_plain_read_of_a_folder_does_not_hide_its_copy_in_the_same_command(home, command):
+    for route in ("codex", "sdk-owner"):
+        assert ROUTES[route](command, home.path) == "block"
+
+
+def test_many_names_read_first_do_not_hide_the_file_a_command_copies(tmp_path):
+    (tmp_path / "bad").write_text("the copied text", encoding="utf-8")
+    with action_context.working_in(str(tmp_path)):
+        for read in ("cat " + " ".join(f"n{at}" for at in range(40)), "cat " + " ".join(f"n{at}.txt" for at in range(40))):
+            assert hook_switches._copied_texts(f"{read}; cp bad settings.json") == ["the copied text"]
+
+
+def test_any_number_of_copied_texts_does_not_hide_the_one_a_command_writes(tmp_path):
+    names = [f"n{at}" for at in range(12)]
+    for name in ("bad", *names):
+        (tmp_path / name).write_text(f"text of {name}", encoding="utf-8")
+    with action_context.working_in(str(tmp_path)):
+        copies, reads = "; ".join(f"cp {name} /tmp/y" for name in names), "cat " + " ".join(names)
+        assert "text of bad" in hook_switches._copied_texts(f"cat bad > settings.json; {copies}")
+        assert "text of bad" in hook_switches._copied_texts(f"{reads}; cp bad settings.json")
+
+
+@pytest.mark.parametrize("command", ["sed -i '' s:a:b: notes", "cat '' notes", "grep '' notes", "wc -l \"\""])
+def test_an_empty_word_is_no_file(command):
+    assert "" not in _paths(command, "/srv/app")
+    assert "" not in parse_shell_reads(command)
+
+
 SEARCHES = ["grep credentials README", "grep -n credentials config", "grep -ri credentials config", "sed credentials config",
-            "awk credentials config", "jq credentials config", "type credentials", "echo credentials", "git commit -m credentials"]
+            "awk credentials config", "jq credentials config", "type credentials", "echo credentials", "git commit -m credentials", "grep -A 3 credentials config",
+            "grep -rnC 2 credentials config", "grep -m 1 credentials config", "grep --files-with-matches credentials config",
+            "jq -e credentials config", "awk -F : credentials config"]
 
 
 @pytest.mark.parametrize("route", ["codex", "sdk-owner"])
@@ -108,8 +144,35 @@ def test_a_searched_word_is_no_file_beside_the_file_of_that_name(home, route):
     folder = home.path / ".aws"
     assert {command: got for command in SEARCHES if (got := ROUTES[route](command, folder)) != "allow"} == {}
     for command in ("grep key credentials", "grep -e key credentials", "sed -ne p credentials", "awk 1 credentials",
-                    "grep --regexp=key credentials", "jq . credentials"):
+                    "grep --regexp=key credentials", "jq . credentials", "grep '' credentials", "grep -n \"\" credentials",
+                    "sed '' credentials", "awk '' credentials",
+                    "grep -A 3 key credentials", "grep -eA credentials", "grep -- -x credentials", "grep -- -A x credentials",
+                    "jq -f x credentials"):
         assert ROUTES[route](command, folder) == "block", command
+
+
+def _given(command, workdir, folder, tool="terminal"):
+    return guard.tool_call_verdict(tool_name=tool, args={"command": command, "workdir": workdir}, cwd=str(folder))["decision"] or "allow"
+
+
+@pytest.mark.parametrize("tool", ["terminal", "exec"])
+@pytest.mark.parametrize("command,workdir", [
+    ("cat id_rsa", "~/.ssh"), ("cat ./id_rsa", "~/.ssh"), ("cat id_rsa", "{home}/.ssh"), ("cat id_rsa", "../.ssh"),
+    ("cat ledger", "~/Documents/Private"), ("cat Private/ledger", "~/Documents"), ("rm ./ledger", "../Documents/Private")])
+def test_a_folder_the_call_gives_is_where_its_names_are_read(home, tool, command, workdir):
+    assert _given(command, workdir.format(home=home.path), home.path / "proj", tool) == "block"
+
+
+def test_a_given_folder_never_makes_a_call_less_strict(home):
+    for workdir in ("/tmp", "~/proj", "", "  ", 7, None, ["~/proj"], "nowhere", "x" * 5000, "a\0b"):
+        assert _given("cat id_rsa", workdir, home.path / ".ssh") == "block", workdir
+        assert _given("cat ~/.ssh/id_rsa", workdir, home.path / "proj") == "block", workdir
+    assert _given("cat id_rsa", "~/.ssh", "") == "block"   # the caller's own folder is not known
+
+
+def test_everyday_commands_run_in_a_folder_the_call_gives(home):
+    for workdir, folder in (("~/proj", "Documents/Private-notes"), ("src", "proj"), ("~/Documents/Private-notes", "proj")):
+        assert {command: got for command in EVERYDAY if (got := _given(command, workdir, home.path / folder)) != "allow"} == {}, workdir
 
 
 def _paths(command, folder=""):
