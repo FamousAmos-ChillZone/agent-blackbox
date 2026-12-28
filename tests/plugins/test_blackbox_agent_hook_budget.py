@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
+from _blackbox_long_installed import long_installed
 
 from plugins.blackbox import agent_hooks, audit
 from plugins.blackbox import ruleset as ruleset_mod
@@ -236,7 +237,9 @@ def test_a_judgement_that_ends_without_an_answer_refuses_and_a_broken_plugin_doe
     done, _took = _hook(_installed_runner(_fake_plugin(machine, ENDS_EVENTS)), {})
     assert json.loads(done.stdout)["decision"] == "deny" and "could not finish checking" in done.stdout
     (machine / "fake-plugin" / "agent_hooks" / "protect" / "events.py").write_text(BROKEN_EVENTS, encoding="utf-8")
-    done, _took = _hook(_installed_runner(machine / "fake-plugin"), {})
+    script = _installed_runner(machine / "fake-plugin")
+    long_installed(script.parent)
+    done, _took = _hook(script, {})
     assert "deny" not in done.stdout and done.returncode == 0   # broken Blackbox: the agent keeps working
     (machine / "fake-plugin" / "agent_hooks" / "protect" / "events.py").write_text(PRINTS_EVENTS, encoding="utf-8")
     done, _took = _hook(_installed_runner(machine / "fake-plugin"), {})

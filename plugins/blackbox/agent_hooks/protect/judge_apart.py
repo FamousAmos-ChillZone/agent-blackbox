@@ -334,21 +334,24 @@ def _window():
             from ...kernel import upgrade_window
         else:
             import upgrade_window
+        return upgrade_window
     except (ImportError, OSError):
         return None
-    return upgrade_window
 
 
 def upgrading() -> bool:
     """Whether an upgrade is changing the plugin or the runner's own files now."""
-    here, window = os.path.dirname(os.path.abspath(__file__)), _window()
-    return window is not None and window.under_way(os.path.dirname(here), _plugin(), "" if __package__ else here)
+    window = _window()
+    return bool(window) and window.under_way(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), _plugin(), _own_folder())
 
 
 def load_begun(deadline: float):
     """The load of the plugin that begins now, or once an upgrade's writer is done (``upgrade_window.Load``)."""
-    window = _window()
-    return window and window.Load(_plugin(), deadline - LOAD_SECONDS)
+    return (window := _window()) and window.Load(_plugin(), deadline - LOAD_SECONDS, _own_folder())
+
+
+def _own_folder() -> str:
+    return "" if __package__ else os.path.dirname(os.path.abspath(__file__))
 
 
 def _plugin() -> str:

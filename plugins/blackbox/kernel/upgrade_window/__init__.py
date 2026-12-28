@@ -105,8 +105,9 @@ class Load:
     WHY asked after an answer too: a check whose late import met the other version is skipped, not raised. WHY every module
     in use: the libraries the plugin reads with lie outside its folder, and an upgrade replaces those too."""
 
-    def __init__(self, folder: str, until: float) -> None:
-        wait_still(until, folder)
+    def __init__(self, folder: str, until: float, *beside: str) -> None:
+        """*beside*: other folders this process runs from (the hook runner's), waited for as well."""
+        wait_still(until, folder, *beside)
         self.folder, self.began, self.found = folder, time.time(), _which(folder)
 
     def whole(self) -> None:

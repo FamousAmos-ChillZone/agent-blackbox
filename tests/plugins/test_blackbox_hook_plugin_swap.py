@@ -27,6 +27,7 @@ from pathlib import Path
 
 import pytest
 from _blackbox_loader import load_blackbox
+from _blackbox_long_installed import long_installed
 
 from plugins.blackbox import agent_hooks
 from plugins.blackbox.agent_hooks import launcher
@@ -107,9 +108,7 @@ class Machine:
 
     def long_installed(self) -> None:
         """As on any other day: the files are not new (their change time can not be set back, so the copy is told)."""
-        window = self.runner / "upgrade_window.py"
-        window.write_text(window.read_text(encoding="utf-8")
-                          .replace("RECENT_SECONDS = 60.0", "RECENT_SECONDS = 0.0").replace("STILL_SECONDS = 2.0", "STILL_SECONDS = 0.0"), encoding="utf-8")
+        long_installed(self.runner)
 
     def lock(self, *, age: float = 0.0) -> None:
         folder = Path(os.environ["BLACKBOX_HOME"]) / upgrade_window.LOCK_NAME
@@ -301,6 +300,12 @@ def test_a_lock_whose_install_still_runs_counts_however_old_it_is(machine):
         assert upgrade_window.under_way(home) is counts
 
 
+def test_a_harmless_call_right_after_the_hook_files_were_written_is_not_refused(machine):
+    machine.installed(REFUSES.replace('"decision": "block"', '"decision": "allow"'))
+    code, out, err = machine.hook()
+    assert (code, out) == (0, b"") and b"being updated" not in err and machine.loaded() == 1, (code, out, err)
+
+
 def _runner_half_replaced(machine) -> Path:
     machine.installed(REFUSES)
     sibling = machine.runner / "tool_shapes.py"
@@ -363,8 +368,9 @@ def test_a_check_that_fails_during_an_upgrade_is_no_empty_answer_and_no_alarm(ma
     monkeypatch.setattr(failure, "_upgrade", (0.0, False))
     with pytest.raises(ImportError):
         failure.check_failed("another check", ImportError("half old, half new"))
-    failure.broken("another check", ImportError("half old, half new"))
-    assert len(told) == 1
+    assert not failure.works(lambda: 1 / 0) and len(told) == 1
+    failure.broken("the agent's hook", "it crashes on this computer")   # news of its own: always told
+    assert len(told) == 2
 
 
 @pytest.mark.parametrize("judged", [lambda body: ({}, None), lambda body: 1 / 0], ids=["no plugin", "it raises"])

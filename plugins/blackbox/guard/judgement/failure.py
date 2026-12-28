@@ -95,9 +95,6 @@ def broken(label: str, error: str | BaseException) -> None:
     """Tell the person that Blackbox's check *label* does not work (HIGH, at most once an hour per check, error class
     AND the place it was raised: one cause never hides another). *error*: the exception, or a cause already named."""
     error = _named(error)
-    if upgrading():
-        logger.warning("blackbox: %s did not work while Blackbox is being updated (%s)", label, error)
-        return
     if not _tell_now(f"{label}: {error}"):
         return
     logger.error("blackbox: %s does not work (%s); agents go on without it", label, error)
@@ -109,11 +106,15 @@ def broken(label: str, error: str | BaseException) -> None:
 
 
 def works(judge_plain: Callable[[], Any]) -> bool:
-    """Whether Blackbox judges a plain call now; when it does not, the person is told (:func:`broken`)."""
+    """Whether Blackbox judges a plain call now; when it does not, the person is told (:func:`broken`), except of a mix of
+    two versions while an upgrade is under way: the call is judged again or refused, and nothing is broken."""
     try:
         judge_plain()
     except Exception as exc:   # health: allow BLE001 -- the answer IS whether it raises
-        broken("the judgement", exc)
+        if upgrading():
+            logger.warning("blackbox: a plain call could not be judged while Blackbox is being updated (%s)", _named(exc))
+        else:
+            broken("the judgement", exc)
         return False
     return True
 
