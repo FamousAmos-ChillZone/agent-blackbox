@@ -6487,6 +6487,9 @@ Environment=HOME=$HOME
 Environment=HERMES_HOME=$HERMES_HOME
 Environment=PYTHONPYCACHEPREFIX=$(blackbox_pycache)
 Environment=PATH=$dashboard_path
+# Each reading of the graph's lists runs on a new thread, and glibc gives threads arenas of their own (up to
+# 8 per core) that keep what was freed: two arenas hold the dashboard near what it uses.
+Environment=MALLOC_ARENA_MAX=2
 ${entry_check:+ExecStartPre=-$entry_check}
 ExecStart=$HERMES_BIN blackbox dashboard
 $private_umask
