@@ -240,7 +240,11 @@ confirmed with your system password instead.
   from versions that had no such setting to show.
 - **The Windows installer never loses your settings either.** It swaps Hermes's settings file and the DKG node's `config.json` in
   whole, reads them as UTF-8, and stops without changing them when one cannot be read. A rollback puts your files back before it
-  removes anything, and keeps the saved copies when one could not be put back.
+  removes anything, and keeps the saved copies when one could not be put back. A failed install moves the threat-graph node of
+  the oldest layout back with its keys. An upgrade keeps your "no" to protecting new agents and leaves the main Hermes home
+  off when you switched it off; no answer in 30 seconds is a yes on a first install only.
+- **On Windows, too, an action that cannot be checked during an upgrade is refused.** The installer now marks an upgrade from
+  its first change to its last, as on macOS and Linux, and a second install started meanwhile stops.
 - **An action checked while Blackbox is being upgraded is not let through unchecked.** When the dashboard did not answer, an
   agent's hook checks the action itself, and an upgrade that replaced Blackbox's files in that second could make the check fail,
   so the action ran. The hook now waits for the new files and checks again. An action that still can not be checked while an

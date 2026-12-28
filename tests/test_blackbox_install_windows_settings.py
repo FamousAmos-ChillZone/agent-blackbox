@@ -43,7 +43,7 @@ def _home(tmp_path: Path, content: bytes) -> Path:
 def _configure(tmp_path: Path, step: str, env: dict[str, str] | None = None):
     """*step* run with the installer's settings functions loaded and this repository's Hermes as their Python."""
     (tmp_path / "temp").mkdir(exist_ok=True)
-    names = ("Stop-UnreadableSettings", "Invoke-SettingsPython", "Get-BlackboxMode", "Set-BlackboxMode", "Enable-AndConfigure")
+    names = ("Stop-UnreadableSettings", "Invoke-SettingsPython", "Get-BlackboxSettings", "Get-BlackboxMode", "Set-BlackboxMode", "Enable-AndConfigure")
     return _pwsh(tmp_path, [
         f"$env:TEMP = '{tmp_path / 'temp'}'", f"$VenvPython = '{sys.executable}'", f"$HermesHome = '{tmp_path / 'hermes'}'",
         f"$HermesBin = 'Fake-Hermes'; function Fake-Hermes {{ Add-Content -LiteralPath '{tmp_path / 'hermes-ran'}' -Value 'x'; $global:LASTEXITCODE = 0 }}",
