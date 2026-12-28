@@ -45,13 +45,10 @@ def _plugin(module: str) -> types.ModuleType:
 
 
 def put_settings_back(config: Path) -> int:
-    """The settings kept last back into *config* when another program lost them (``put_back_lost_settings`` decides); the line
-    that loads Blackbox is the caller's. 0: done, or nothing was lost; 1: could not (why, on stderr)."""
-    engine, yaml_files = _plugin("kernel.config"), _plugin("kernel.yaml_files")
+    """``hermes_homes.restore_settings`` for an installer. 0: done, or nothing was lost; 1: could not (why, on stderr)."""
+    homes = _plugin("attach.hermes_homes")
     try:
-        data = yaml_files.load_for_edit(config)
-        if engine.put_back_lost_settings(config, data) == engine.SETTINGS_BACK:
-            yaml_files.dump_yaml(config, data)
+        if homes.restore_settings(config):
             print(f"  Blackbox's settings were gone from {config}; the ones kept last are back.")
     except (OSError, ValueError) as exc:
         print(f"  {exc}", file=sys.stderr)

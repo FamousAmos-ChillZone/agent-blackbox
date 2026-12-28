@@ -16,7 +16,7 @@ from ..kernel import constants
 from . import plugin_copy
 from .report import AttachReport
 from ..kernel import yaml_files
-from ..kernel.config import put_back_lost_settings
+from ..kernel.config import SETTINGS_BACK, put_back_lost_settings
 from ..kernel.protection_stop import command_only
 
 logger = logging.getLogger(__name__)
@@ -169,6 +169,18 @@ def _switch_on(home: Path, data: dict[str, Any]) -> AttachReport:
     yaml_files.dump_yaml(home / "config.yaml", data)
     command_only.forget(home)
     return {"settings": settings} if settings else {}
+
+
+@yaml_files.edits_config
+def restore_settings(config: Path) -> bool:
+    """Write Blackbox's settings kept last back into *config*, a Hermes config.yaml that lost them; whether it did (False:
+    nothing was lost, or no copy is kept). The line that loads Blackbox is the caller's. Raises ``ValueError`` or ``OSError``
+    when the file can not be read or written."""
+    data = yaml_files.load_for_edit(config)
+    if put_back_lost_settings(config, data) != SETTINGS_BACK:
+        return False
+    yaml_files.dump_yaml(config, data)
+    return True
 
 
 @serial.serialized
