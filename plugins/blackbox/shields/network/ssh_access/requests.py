@@ -33,6 +33,10 @@ UNFREEZE_FIELDS = (("request_id", ""), ("freeze_id", ""), ("by", ""), ("signatur
                    ("command_id", ""), ("expires_at", 0), ("machine_id", ""))
 #: How long a freeze request is carried while no helper confirms it (a helper away keeps it asked).
 FREEZE_REQUEST_SECONDS = 30 * 24 * 3600
+#: The helper reads a release time already past as "none", so it would hold that freeze for ever, and it acts on a plan
+#: it read up to 15 s before (its ``PLAN_EVERY``): a request is handed over until this long before its own release
+#: time (two plan reads), or until half its time has gone for a shorter one.
+HAND_OVER_MARGIN_SECONDS = 30
 #: The person's alone: a request can hold a release code. The helper never reads the file (its plan carries the requests).
 PRIVATE = 0o600
 _lock = threading.Lock()
@@ -97,11 +101,37 @@ def _freeze_request(now: float) -> Optional[dict[str, Any]]:
     raw = _read().get("freeze")
     if not isinstance(raw, dict) or raw.get("level") not in FREEZE_LEVELS or raw.get("by") not in FREEZE_BY:
         return None
-    return raw if now - float(raw.get("since") or 0) < FREEZE_REQUEST_SECONDS else None
+    ends = float(raw.get("auto_release_at") or 0)
+    return raw if now - float(raw.get("since") or 0) < FREEZE_REQUEST_SECONDS and not (ends and now >= ends) else None
+
+
+def _handed_over(now: float) -> Optional[dict[str, Any]]:
+    """The freeze request as the plan carries it: None from :data:`HAND_OVER_MARGIN_SECONDS` before its release time."""
+    raw = _freeze_request(now)
+    ends = float(raw.get("auto_release_at") or 0) if raw else 0.0
+    if raw is None or not ends:
+        return raw
+    return raw if now < ends - min(HAND_OVER_MARGIN_SECONDS, (ends - float(raw.get("since") or 0)) / 2) else None
+
+
+def end_lapsed(now: float) -> None:
+    """Drops a freeze request whose own release time has come. A trusted one's lift is remembered, ``by`` "timer": a
+    helper that read it before and takes it after its time holds it without an end, and is then sent that lift."""
+    with _lock:
+        held = _read()
+        raw = held.get("freeze")
+        ends = float(raw.get("auto_release_at") or 0) if isinstance(raw, dict) else 0.0
+        if not ends or now < ends:
+            return
+        held.pop("freeze")
+        if raw.get("level") == "trusted" and "lifted" not in held:
+            held["lifted"] = {"freeze_id": str(raw.get("freeze_id") or ""), "level": "trusted", "request_id": secrets.token_hex(8),
+                              "by": "timer", "signature_hex": "", "release_code": "", "at": now}
+        _write(held)
 
 
 def pending_freeze(now: Optional[float] = None) -> Optional[FreezeState]:
-    """The freeze asked for and not yet taken by the helper (never in effect), or None."""
+    """The freeze asked for and not yet taken by the helper (never in effect), or None (also once its release time came)."""
     raw = _freeze_request(time.time() if now is None else now)
     if raw is None:
         return None
@@ -208,5 +238,5 @@ def plan_requests(now: Optional[float] = None) -> dict[str, Any]:
     held = _read()
     unfreeze = held.get("unfreeze")
     fresh = isinstance(unfreeze, dict) and now - float(unfreeze.get("at") or 0) < REQUEST_SECONDS
-    return {"request": _freeze_request(now),
+    return {"request": _handed_over(now),
             "unfreeze": {key: unfreeze.get(key, default) for key, default in UNFREEZE_FIELDS} if fresh else None}
