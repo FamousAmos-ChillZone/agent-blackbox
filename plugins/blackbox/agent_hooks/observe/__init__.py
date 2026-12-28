@@ -98,7 +98,7 @@ class Proc:
 def read_table() -> dict[int, Proc]:
     """Every process on this machine, by pid ({} when the list cannot be read)."""
     table = {}
-    for line in platform.process_table().splitlines():
+    for line in platform.process_table().split("\n"):   # never splitlines(): it cuts a command at U+2028 too, a forged row
         match = _LINE.match(line)
         if not match:
             continue
@@ -378,7 +378,7 @@ MAX_DESCENDANTS = 2000
 def read_users() -> dict[int, tuple[int, int]]:
     """``{pid: (real uid, effective uid)}`` for every process ({} when it cannot be read)."""
     users = {}
-    for line in platform.process_users().splitlines():
+    for line in platform.process_users().split("\n"):
         words = line.split()
         if len(words) == 3 and all(word.lstrip("-").isdigit() for word in words):
             users[int(words[0])] = (int(words[1]), int(words[2]))

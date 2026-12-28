@@ -40,10 +40,10 @@ _BOOTSTRAP = re.compile(r"(?:^|\n|; ) *import hermes_bootstrap\b")
 _ENTRY = re.compile(r"(?:^|\n)from ([\w.]+) import main(?=\n)|run_module\('([\w.]+)', run_name='__main__'")
 #: The launcher's option to run another module of Hermes in place of its main one.
 _RUN_MODULE = "--run-module"
-#: The start of the launcher's command as the process list shows it: its first line, or a name only its script uses.
-_LOOKS_LIKE_IT = re.compile(r" -I -c (?:import os, re, sys(?:\\012|$)|.*(?:hermes_bootstrap|_hermes_closure_repair))")
-#: How the process lists show a line break: Linux's ends the command there, macOS's ``ps`` writes ``\012``.
-_LINE_BREAK = re.compile(r"\n|\\012")
+#: The launcher's script as the process list shows it, cut: its first line, or a name only that script uses.
+_FIRST_LINE, _ITS_NAMES = "import os, re, sys", ("hermes_bootstrap", "_hermes_closure_repair")
+#: How macOS's ``ps`` writes a line break. Linux's list ends the command there.
+_PS_LINE_BREAK = "\\012"
 
 
 @dataclass(frozen=True)
@@ -62,7 +62,7 @@ def _launched(proc: observe.Proc) -> Optional[tuple[str, list[str]]]:
         return "", []
     argv = platform.process_argv(proc.pid)
     if not argv or _first_line(" ".join(argv)) != _first_line(proc.command):   # ended, or another process has its number now
-        return None if _LOOKS_LIKE_IT.search(proc.command) else ("", [])
+        return None if _looks_like_it(proc.command) else ("", [])
     at = next((place for place, word in enumerate(argv[1:], start=1) if not word.startswith("-") or word == "-c"), len(argv))
     script, words = "".join(argv[at + 1:at + 2]) if argv[at:at + 1] == ["-c"] else "", argv[at + 2:]
     entry = _ENTRY.search(script)
@@ -74,7 +74,14 @@ def _launched(proc: observe.Proc) -> Optional[tuple[str, list[str]]]:
 
 
 def _first_line(command: str) -> str:
-    return _LINE_BREAK.split(command[:observe.MAX_COMMAND], maxsplit=1)[0]
+    """*command* up to its first line break of any kind, as each system's list can show it."""
+    return next(iter(command[:observe.MAX_COMMAND].replace(_PS_LINE_BREAK, "\n").splitlines()), "")
+
+
+def _looks_like_it(command: str) -> bool:
+    """Whether *command*, as the process list cut it, can be the launcher's."""
+    _python, _options, script = command.partition(" -I" + _INLINE)
+    return _first_line(script) == _FIRST_LINE or any(name in script for name in _ITS_NAMES)
 
 
 def _hermes(proc: observe.Proc) -> Optional[Hermes]:

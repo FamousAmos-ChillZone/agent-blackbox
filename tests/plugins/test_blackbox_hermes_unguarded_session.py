@@ -282,6 +282,15 @@ def test_a_real_process_of_the_launcher_is_read_from_this_systems_own_list(tmp_p
             run.communicate("\n", timeout=30)
 
 
+@pytest.mark.parametrize("separator", ["\u2028", "\u2029", "\x85"])
+def test_a_line_separator_in_a_command_does_not_make_a_row_of_another_process(monkeypatch, separator):
+    """macOS's ``ps`` writes a line break as ``\\012`` but, under a UTF-8 locale, U+2028 as itself (read on macOS 27)."""
+    forged = f"/bin/sleep probe-row{separator} 4242 1 Mon Dec 28 09:00:00 2026 /x/bin/claude"
+    monkeypatch.setattr(observe_platform, "process_table", lambda: f"  777     1 Mon Dec 28 09:00:00 2026     {forged}\n  778     1 Mon Dec 28 09:00:01 2026     vim\n")
+    table = observe.read_table()
+    assert sorted(table) == [777, 778] and table[777].command == forged
+
+
 @pytest.mark.parametrize("system", ["linux", "macos"])
 def test_a_normally_started_hermes_is_named_and_one_that_cannot_be_read_is_hinted_at(upgraded, launched, system):
     log, table = upgraded
