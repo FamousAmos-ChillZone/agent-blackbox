@@ -3412,7 +3412,7 @@ enable_and_configure() {
 
     step "Writing plugins.entries.blackbox defaults to $HERMES_HOME/config.yaml ..."
     if "$VENV_DIR/bin/python" - "$HERMES_HOME/config.yaml" "$DKG_NETWORK" "$BLACKBOX_CONTEXT_GRAPH_ID" "$BLACKBOX_GRAPH_PEER_ID" "$BLACKBOX_DKG_DAEMON_URL" "$BLACKBOX_DKG_HOME" "$BLACKBOX_DKG_BIN" "${BLACKBOX_PLUGIN_DIR:-$REPO_DIR}" <<'PYEOF'
-import sys, os
+import sys, os, time
 cfg_path, network, context_graph_id, graph_peer_id, dkg_url, dkg_home, dkg_bin = sys.argv[1:8]
 repo_dir = (sys.argv[8:9] + [""])[0]   # optional (older callers pass seven arguments): the checkout
 try:
@@ -3431,8 +3431,13 @@ _roundtrip = getattr(yaml, "roundtrip_yaml", None)
 editor = _roundtrip() if callable(_roundtrip) else None
 data = {}
 if os.path.exists(cfg_path):
-    with open(cfg_path, encoding="utf-8-sig") as f:
-        data = (editor.load(f) if editor is not None else yaml.safe_load(f)) or {}
+    for attempt in range(30):   # empty: another program may be writing it anew this moment
+        with open(cfg_path, encoding="utf-8-sig") as f:
+            data = editor.load(f) if editor is not None else yaml.safe_load(f)
+        if data is not None:
+            break
+        time.sleep(0.1)
+    data = data or {}   # still empty after 3 s: there is nothing in it to lose
 
 plugins = data.setdefault("plugins", {})
 entries = plugins.setdefault("entries", {})
@@ -3570,11 +3575,27 @@ if blackbox.pop("sharing_default", None) is not None:
 if blackbox.get("daily_report_limit") in (0, "0", 20, "20"):
     blackbox["daily_report_limit"] = 100
     added.append("daily_report_limit")
-with open(cfg_path, "w", encoding="utf-8") as f:
-    if editor is not None:
-        editor.dump(data, f)
-    else:
-        yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False)
+# Written beside and renamed: opened in place the file is empty for a moment, and the running dashboard (or Hermes) read
+# that as settings without Blackbox and wrote its own over them (an upgrade lost everything the person had set). The
+# file's permission bits, and a link to it, are kept.
+real_path = os.path.realpath(cfg_path)
+new_path = f"{real_path}.blackbox-new-{os.getpid()}"
+try:
+    with open(new_path, "w", encoding="utf-8", opener=lambda name, flags: os.open(name, flags | os.O_EXCL, 0o600)) as f:
+        if editor is not None:
+            editor.dump(data, f)
+        else:
+            yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False)
+        f.flush()
+        os.fsync(f.fileno())
+    umask = os.umask(0)
+    os.umask(umask)
+    os.chmod(new_path, os.stat(real_path).st_mode & 0o7777 if os.path.exists(real_path) else 0o666 & ~umask)
+    os.replace(new_path, real_path)
+except BaseException:
+    if os.path.exists(new_path):
+        os.unlink(new_path)
+    raise
 if added:
     print("  configured: " + ", ".join(added))
 else:
@@ -3620,7 +3641,7 @@ PYEOF
 write_blackbox_mode() {
     local mode="$1"
     "$VENV_DIR/bin/python" - "$HERMES_HOME/config.yaml" "$mode" <<'PYEOF'
-import sys, os
+import sys, os, time
 cfg_path, mode = sys.argv[1], sys.argv[2]
 try:
     try:
@@ -3638,17 +3659,38 @@ _roundtrip = getattr(yaml, "roundtrip_yaml", None)
 editor = _roundtrip() if callable(_roundtrip) else None
 data = {}
 if os.path.exists(cfg_path):
-    with open(cfg_path, encoding="utf-8-sig") as f:
-        data = (editor.load(f) if editor is not None else yaml.safe_load(f)) or {}
+    for attempt in range(30):   # empty: another program may be writing it anew this moment
+        with open(cfg_path, encoding="utf-8-sig") as f:
+            data = editor.load(f) if editor is not None else yaml.safe_load(f)
+        if data is not None:
+            break
+        time.sleep(0.1)
+    data = data or {}   # still empty after 3 s: there is nothing in it to lose
 blackbox = data.setdefault("plugins", {}).setdefault("entries", {}).setdefault("blackbox", {})
 saved = str(blackbox.get("mode") or "").lower()
 blackbox["mode"] = mode or (saved if saved in ("audit", "block") else "audit")
 blackbox.setdefault("block_severity", "critical")
-with open(cfg_path, "w", encoding="utf-8") as f:
-    if editor is not None:
-        editor.dump(data, f)
-    else:
-        yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False)
+# Written beside and renamed: opened in place the file is empty for a moment, and the running dashboard (or Hermes) read
+# that as settings without Blackbox and wrote its own over them (an upgrade lost everything the person had set). The
+# file's permission bits, and a link to it, are kept.
+real_path = os.path.realpath(cfg_path)
+new_path = f"{real_path}.blackbox-new-{os.getpid()}"
+try:
+    with open(new_path, "w", encoding="utf-8", opener=lambda name, flags: os.open(name, flags | os.O_EXCL, 0o600)) as f:
+        if editor is not None:
+            editor.dump(data, f)
+        else:
+            yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False)
+        f.flush()
+        os.fsync(f.fileno())
+    umask = os.umask(0)
+    os.umask(umask)
+    os.chmod(new_path, os.stat(real_path).st_mode & 0o7777 if os.path.exists(real_path) else 0o666 & ~umask)
+    os.replace(new_path, real_path)
+except BaseException:
+    if os.path.exists(new_path):
+        os.unlink(new_path)
+    raise
 print(blackbox["mode"])
 PYEOF
 }
@@ -5312,8 +5354,18 @@ rollback_put_back() {
         rm -rf "$aside" 2>/dev/null
         mv "$path" "$aside" 2>/dev/null || aside=""
     fi
-    [ -z "$aside" ] && rm -rf "$path"
     mkdir -p "$(dirname "$path")"
+    if [ -f "$copy" ] || [ -L "$copy" ]; then
+        # A file (the person's settings among them): made whole beside, then renamed, so a program that reads it
+        # meanwhile never finds it missing or half there, and a full disk leaves the one that is there.
+        if cp -pP "$copy" "$path.blackbox-restore-$$" && mv -f "$path.blackbox-restore-$$" "$path"; then
+            return 0
+        fi
+        rm -f "$path.blackbox-restore-$$"
+        warn "Could not restore $path (a copy is in $copy)."
+        return 0
+    fi
+    [ -z "$aside" ] && rm -rf "$path"
     cp -pRP "$copy" "$path" || warn "Could not restore $path (a copy is in $copy)."
     [ -n "$aside" ] && rm -rf "$aside" 2>/dev/null
     return 0
