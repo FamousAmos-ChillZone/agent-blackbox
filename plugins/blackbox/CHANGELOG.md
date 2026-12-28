@@ -467,8 +467,11 @@ confirmed with your system password instead.
   settings, and the rules are compiled again, so package lookups answer. The installer says so only after
   the node and a lookup answered, and otherwise says what to run.
 - **`blackbox status` says "live" only while the graph store answers.** It asks the store now, instead of
-  repeating how the last lookup went. Rules compiled while the store was away are refreshed after two
-  minutes, not after an hour.
+  repeating how the last lookup went.
+- **Threat-graph lookups come back by themselves after an upgrade.** Rules compiled while the graph store was
+  restarting kept no address to ask it at, so listed packages, domains, addresses and wallets were not looked
+  up, for up to an hour or longer. The dashboard now compiles them again within about two minutes of the store
+  answering, also for rules an earlier version saved.
 - **A refused SDK program is told why.** When Blackbox can not read which program started yours (for
   example one started directly over SSH), it still refuses the owner key and records a high finding.
   The error, the finding and the notification now say that, and how to start the program instead.
