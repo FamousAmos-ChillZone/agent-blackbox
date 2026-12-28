@@ -29,7 +29,7 @@ PWSH = os.environ.get("BLACKBOX_TEST_PWSH") or shutil.which("pwsh")
 # `pwsh -Command <script> <path>` appends <path> to the COMMAND and runs the
 # installer (it did, once, while this test was written). This only parses.
 PARSE = r"""
-$text = [System.IO.File]::ReadAllText($env:BLACKBOX_PS1_UNDER_TEST, [System.Text.Encoding]::UTF8)
+$text = [System.IO.File]::ReadAllText($env:BLACKBOX_PS1_UNDER_TEST, [System.Text.Encoding]::GetEncoding([int]$env:BLACKBOX_PS1_CODE_PAGE))
 $tokens = $null; $errors = $null
 [void][System.Management.Automation.Language.Parser]::ParseInput($text, [ref]$tokens, [ref]$errors)
 foreach ($e in $errors) { "line {0}: {1}" -f $e.Extent.StartLineNumber, $e.Message }
@@ -46,10 +46,12 @@ def test_every_powershell_script_blackbox_ships_is_plain_ascii() -> None:
 
 
 @pytest.mark.skipif(PWSH is None, reason="PowerShell (pwsh) is not installed")
-def test_the_windows_installer_has_no_powershell_syntax_errors() -> None:
+@pytest.mark.parametrize("code_page", ["65001", "1252"], ids=["UTF-8", "Western Windows"])
+def test_the_windows_installer_has_no_powershell_syntax_errors(code_page: str) -> None:
     result = subprocess.run([PWSH, "-NoProfile", "-NonInteractive", "-Command", PARSE],
                             capture_output=True, text=True, timeout=120,
-                            env={**os.environ, "BLACKBOX_PS1_UNDER_TEST": str(INSTALL_PS1)}, check=False)
+                            env={**os.environ, "BLACKBOX_PS1_UNDER_TEST": str(INSTALL_PS1),
+                                 "BLACKBOX_PS1_CODE_PAGE": code_page}, check=False)
 
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == "", result.stdout
