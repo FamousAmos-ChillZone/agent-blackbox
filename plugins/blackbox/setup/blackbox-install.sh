@@ -5311,6 +5311,9 @@ install_record_begin() {
         : >"$INSTALL_RECORD_DIR/node-was-running"
     fi
     install_services_running >"$INSTALL_RECORD_DIR/services-running"
+    if ! rollback_ran_before blackbox-dashboard && [ -n "$(blackbox_dashboard_pids)" ]; then
+        : >"$INSTALL_RECORD_DIR/dashboard-ran-alone"
+    fi
     if [ -n "${USER:-}" ] && [ -e "$BLACKBOX_LINGER_DIR/$USER" ]; then
         : >"$INSTALL_RECORD_DIR/linger-was-on"
     fi
@@ -5495,6 +5498,8 @@ rollback_install() {
     err "Blackbox was not installed. Putting this machine back the way it was ..."
     rollback_system_protection   # first: the helper puts DNS and the firewall back before anything stops
     rollback_stop_started
+    # Before anything is put back: a dashboard running this run's code writes the startup files and launchers again.
+    [ "${INSTALL_ONLY_LOOKED:-false}" = true ] || stop_dashboard_and_wait "Stopping the Blackbox dashboard while the files are put back."
     rollback_services
     move_blazegraph back || warn "Could not bring back the Blazegraph container; the node's next start settles it."
     rollback_docker_store
@@ -5507,11 +5512,12 @@ rollback_install() {
     rollback_checkout_layout
     rollback_restart_previous
     rollback_restart_services
-    rollback_restart_dashboard
-    rollback_confirm_services
-    # Said only after looking (KI-609's lesson: a check mark is a check, never an assumption).
+    # Said only after looking (KI-609's lesson: a check mark is a check, never an assumption), and before the old dashboard
+    # runs again: up to 1.5.0 it copies the plugin anew as it starts, which then read as "not restored".
     local left
     left="$(rollback_leftovers)"
+    rollback_restart_dashboard
+    rollback_confirm_services
     if [ -z "$left" ]; then
         ok "Nothing from this install attempt was left behind."
     else
@@ -6005,24 +6011,20 @@ rollback_run_restored() (
     "$@" </dev/null >/dev/null 2>&1
 )
 
-# A dashboard service that existed before this run is restarted once the files are back:
-# it may have loaded this run's code, and would keep running it beside the restored plugin
-# copy (KI-455). A service this run created is already gone (rollback_services + files).
+# The dashboard that ran before this run runs again once the files are back, the way it ran: through its service, which
+# re-reads its restored definition (KI-455, KI-513), or on its own. One that was off stays off. WHY from the record: a
+# stopped LaunchAgent is unknown to launchd, so asking now would find no service.
 rollback_restart_dashboard() {
-    local supervisor
-    supervisor="$(blackbox_dashboard_supervisor)"
-    # An upgrade from an old release stops the dashboard (bootout) before it replaces the code
-    # (stop_dashboard_that_copies_in_place), so a run that fails after that finds the LaunchAgent unloaded: still the person's service — its file is back
-    # (rollback_files) — so it is loaded again, never left off (KI-513).
-    if [ -z "$supervisor" ] && [ "$(uname -s 2>/dev/null)" = Darwin ] && command -v launchctl >/dev/null 2>&1 &&
-        [ -f "$HOME/Library/LaunchAgents/$BLACKBOX_DASHBOARD_LAUNCHD_LABEL.plist" ]; then
-        supervisor=launchd
-    fi
-    if [ -z "$supervisor" ] && [ -e "${INSTALL_RECORD_DIR:-}/dashboard-ran-alone" ]; then   # no service: started as it was
+    local supervisor="" hermes="$HOME/.local/bin/hermes"
+    [ "${INSTALL_ONLY_LOOKED:-false}" != true ] || return 0   # it was not stopped
+    if [ -e "$INSTALL_RECORD_DIR/dashboard-ran-alone" ]; then
+        [ -x "$hermes" ] || hermes="${HERMES_BIN:-$hermes}"
         mkdir -p "$HERMES_HOME/logs"
-        rollback_run_restored run_detached "$HERMES_HOME/logs/blackbox-dashboard-install.log" "$HOME/.local/bin/hermes" blackbox dashboard ||
+        rollback_run_restored run_detached "$HERMES_HOME/logs/blackbox-dashboard-install.log" "$hermes" blackbox dashboard ||
             warn "Could not start the Blackbox dashboard again; start it with: blackbox dashboard"
+        return 0
     fi
+    supervisor="$(sed -n 's/^\([a-z-]*\) .*blackbox-dashboard$/\1/p' "$INSTALL_RECORD_DIR/services-running" 2>/dev/null | head -n 1)"
     [ -n "$supervisor" ] || return 0
     blackbox_dashboard_control reload "$supervisor" >/dev/null 2>&1 ||
         warn "Could not restart the Blackbox dashboard; restart its $supervisor service."
@@ -7229,24 +7231,30 @@ stop_blackbox_dashboard() {
 # started then had no Blackbox, and a restart in the middle left half a copy, which failed the whole upgrade.
 # A release it cannot read is left as it is. start_dashboard and register_dashboard_service start the new one;
 # rollback_restart_dashboard the old one. A stopped service stays stopped: launchd forgets it, systemd does not restart it.
-BLACKBOX_DASHBOARD_STOP_TRIES=20
 stop_dashboard_that_copies_in_place() {
-    local version supervisor pids pid tries=0
+    local version
     version="$(sed -n 's/^version:[[:space:]]*"\([0-9][0-9.]*\)".*/\1/p' "$1/plugins/blackbox/plugin.yaml" 2>/dev/null)" || return 0
     case "$version" in 1.[0-5].*) ;; *) return 0 ;; esac
     case "$BLACKBOX_AUTO_DASHBOARD" in 0|false|never|no) return 0 ;; esac   # this run would not start it again
+    stop_dashboard_and_wait "Stopping the Blackbox $version dashboard while its files are replaced; the new one starts at the end."
+}
+
+# Says $1, stops the dashboard and waits (at most BLACKBOX_DASHBOARD_STOP_TRIES seconds) until it is gone, with what this
+# run started itself: a dashboard still starting is not on its port yet. Nothing runs: nothing said.
+BLACKBOX_DASHBOARD_STOP_TRIES=20
+stop_dashboard_and_wait() {
+    local supervisor pids pid tries=0
     supervisor="$(blackbox_dashboard_supervisor)"
     [ "$supervisor" != systemd ] || can_write_system_units || return 0   # root's service: not ours to stop or start
     pids="$(blackbox_dashboard_pids)"
-    [ -n "$supervisor$pids" ] || return 0
-    step "Stopping the Blackbox $version dashboard while its files are replaced; the new one starts at the end."
-    [ -n "$supervisor" ] || : >"$INSTALL_RECORD_DIR/dashboard-ran-alone"   # before the stop: Ctrl+C can come in between
+    [ -n "$supervisor$pids" ] || [ -s "$INSTALL_RECORD_DIR/started-pids" ] || return 0
+    step "$1"
     stop_blackbox_dashboard
     [ "$supervisor" != launchd ] || blackbox_launchd_wait_gone "gui/$(id -u)/$BLACKBOX_DASHBOARD_LAUNCHD_LABEL"
-    for pid in $pids; do
+    for pid in $pids $(cat "$INSTALL_RECORD_DIR/started-pids" 2>/dev/null); do
         while kill -0 "$pid" 2>/dev/null; do
             if [ "$tries" -ge "$BLACKBOX_DASHBOARD_STOP_TRIES" ]; then
-                warn "The old dashboard did not stop; the upgrade goes on beside it."
+                warn "The dashboard did not stop; this goes on beside it."
                 return 0
             fi
             sleep 1
@@ -8103,9 +8111,11 @@ main() {
         fi
         say_what_is_left_alone "Blackbox goes to $BLACKBOX_INSTALL_ROOT instead."
     fi
+    INSTALL_ONLY_LOOKED=true   # a refusal in these steps leaves the running dashboard alone (BB-LINUX-056)
     install_record_begin
     preflight_install
     install_required_helper   # first: the person is still here for the password, and a "no" has nothing to undo
+    INSTALL_ONLY_LOOKED=false
     if [ "$BLACKBOX_SETUP_ONLY" = true ]; then
         ensure_node
         use_running_hermes

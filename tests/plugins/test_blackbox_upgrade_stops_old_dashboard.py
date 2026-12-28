@@ -97,6 +97,11 @@ class Upgrade:
         run_restored = text[start:text.index("\n)\n", start) + 3]
         record = self.tmp / "record"
         record.mkdir(exist_ok=True)
+        # What install_record_begin notes: the dashboard's service, or that it ran without one.
+        service = {"launchd": "launchd ai.umanitek.blackbox-dashboard", "systemd": "systemd-user blackbox-dashboard"}.get(self.manager)
+        (record / "services-running").write_text(f"{service}\n" if service else "", encoding="utf-8")
+        if service is None:
+            (record / "dashboard-ran-alone").touch()
         script = "\n".join([
             "set -euo pipefail",
             "step() { echo \"$*\"; }", "ok() { :; }", "warn() { echo \"WARN $*\"; }", "err() { echo \"$*\" >&2; }",

@@ -97,6 +97,7 @@ class Machine:
         """One run that records the machine, does *body* and fails its final check."""
         functions = "\n".join(_function(name) for name in (
             "blackbox_dkg_supervisor", "blackbox_dkg_control", "blackbox_dashboard_supervisor", "blackbox_dashboard_control",
+            "blackbox_dashboard_pids", "stop_blackbox_dashboard", "stop_dashboard_and_wait", "can_write_system_units",
             "blackbox_launchd_wait_gone", "blackbox_launchd_reload"))
         exported = "\n".join(f"export {name}={shlex.quote(value)}" for name, value in settings.items())
         return _run(self.paths, f"""
@@ -184,12 +185,12 @@ def test_a_node_that_does_not_come_back_is_said_never_ok(machine: Machine) -> No
 
 
 def test_a_service_the_person_had_stopped_stays_stopped(machine: Machine) -> None:
-    for name in machine.names[:2]:   # the node and the front; the dashboard has its own rule (KI-513)
+    for name in machine.names:
         (machine.state / name).unlink()
 
     machine.fail("install_record_begin\nfalse\n")
 
-    assert [machine.loaded()[name] for name in machine.names[:2]] == ["stopped", "stopped"]
+    assert set(machine.loaded().values()) == {"stopped"}
     assert machine.hermes() == []
 
 
