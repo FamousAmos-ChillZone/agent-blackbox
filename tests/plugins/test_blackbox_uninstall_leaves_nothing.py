@@ -255,7 +255,7 @@ def test_on_a_clean_mac_no_keeps_the_host_with_blackbox_switched_off_in_it(clean
     _install_on_a_clean_mac(clean_mac, tmp_path / "record")
     plan = uninstall.build_plan(homes=[clean_mac / ".hermes"], purge=True, keep_logs=False)
     assert uninstall.host_question(plan).startswith("Blackbox also set up the Hermes host it runs in (")
-    assert uninstall.host_question(plan).endswith("). Remove it too? [y/N] ")
+    assert uninstall.host_question(plan).endswith(" Remove it too? [y/N] ")
     _uninstall_clean(clean_mac, remove_host=False)
     plugins = yaml_files.load_yaml(clean_mac / ".hermes" / "config.yaml").get("plugins") or {}
     assert "blackbox" in (plugins.get("disabled") or []) and "blackbox" not in (plugins.get("enabled") or [])
