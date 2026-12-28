@@ -371,3 +371,71 @@ enable_and_configure() {{ echo enable_and_configure; }}
 configure_blackbox_mode() {{ echo configure_blackbox_mode; }}
 {steps}"""], capture_output=True, text=True, timeout=60, check=False)
     assert done.returncode == 1 and done.stdout.split() == ran, done.stderr
+
+
+#: Another program that saves the person's change after the installer read the file and before its rename, *times* times.
+_ANOTHER_PROGRAM = """
+import os
+real = os.fsync
+def fsync(fd):
+    real(fd)
+    left = int(open({count!r}).read())
+    if left:
+        open({count!r}, "w").write(str(left - 1))
+        text = open({settings!r}, encoding="utf-8").read().replace("mode: audit", "mode: block")
+        with open({settings!r} + ".theirs", "w", encoding="utf-8") as f:
+            f.write(text + "theirs_%d: kept\\n" % left)
+        os.replace({settings!r} + ".theirs", {settings!r})
+os.fsync = fsync
+"""
+_SETTINGS = "model: mine\nplugins:\n  entries:\n    blackbox:\n      mode: audit\n"
+WRITERS = ("enable_and_configure", "configure_blackbox_mode")
+
+
+def _install_step_beside_another_program(tmp_path: Path, step: str, *, times: int) -> tuple[subprocess.CompletedProcess[str], str]:
+    """The installer's real *step* inside its all-or-nothing record, while the other program saves; the settings after it."""
+    paths = _sandbox(tmp_path)
+    settings, count, site = paths["hermes"] / "config.yaml", tmp_path / "count", tmp_path / "site"
+    settings.parent.mkdir(parents=True, exist_ok=True)
+    settings.write_text(_SETTINGS, encoding="utf-8")
+    count.write_text(str(times), encoding="utf-8")
+    site.mkdir()
+    (site / "sitecustomize.py").write_text(_ANOTHER_PROGRAM.format(count=str(count), settings=str(settings)), encoding="utf-8")
+    python = tmp_path / "venv" / "bin" / "python"
+    python.parent.mkdir(parents=True)
+    python.write_text(f'#!/bin/sh\nPYTHONPATH={shlex.quote(str(site))} exec {shlex.quote(sys.executable)} "$@"\n', encoding="utf-8")
+    python.chmod(0o755)
+    functions = "".join(_function(name) for name in ("edit_hermes_settings", "stop_if_settings_keep_changing", "write_blackbox_mode",
+                                                     *WRITERS) if f"\n{name}() {{\n" in TEXT)
+    done = _run(paths, f"""
+VENV_DIR={shlex.quote(str(tmp_path / "venv"))}
+HERMES_BIN=true
+DKG_NETWORK=mainnet-base BLACKBOX_CONTEXT_GRAPH_ID=g BLACKBOX_GRAPH_PEER_ID= BLACKBOX_DKG_DAEMON_URL=http://127.0.0.1:9320
+BLACKBOX_DKG_BIN=/b REPO_DIR=/nowhere
+{functions}
+ask_block_mode() {{ return 1; }}
+install_record_begin
+{step}
+echo STEP-DONE
+install_record_commit
+""")
+    return done, settings.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("step", WRITERS)
+def test_a_setting_saved_while_the_installer_writes_is_kept(tmp_path, step):
+    """The settings were swapped in whole, whatever had been saved since they were read: a Block went back to Audit."""
+    done, now = _install_step_beside_another_program(tmp_path, step, times=2)
+    assert done.returncode == 0 and "STEP-DONE" in done.stdout, done.stdout + done.stderr
+    assert "mode: block" in now and "theirs_2: kept" in now and "theirs_1: kept" in now and "model: mine" in now
+    assert "block_severity: critical" in now, "the installer's own part is there too"
+
+
+@pytest.mark.parametrize("step", WRITERS)
+def test_settings_that_keep_changing_stop_the_install_and_are_left_as_the_other_program_wrote_them(tmp_path, step):
+    done, now = _install_step_beside_another_program(tmp_path, step, times=999)
+    said = done.stdout + done.stderr
+    assert done.returncode == 1 and "STEP-DONE" not in said and "keeps changing" in said, said
+    assert "mode: block" in now and "theirs_999: kept" in now, "the rollback does not put the older file over it either"
+    assert "block_severity" not in now
+    assert not list((tmp_path).rglob("*.blackbox-new-*"))
