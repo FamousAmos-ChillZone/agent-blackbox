@@ -4483,7 +4483,14 @@ EOF
     protection_summary
     print_sharing_notice
     unprotected_agents_notice
+    restart_agents_notice
     echo ""
+}
+
+# On every upgrade: an agent opened while the files were replaced may run without Blackbox until it is started again.
+restart_agents_notice() {
+    [ "$BLACKBOX_UPGRADE" = true ] || return 0
+    echo "  Close every agent you opened during this upgrade, Hermes too, and start it again: until then Blackbox may not protect it."
 }
 
 # The coding agents found here that Blackbox does not protect yet, named in the install's last lines with the one command
@@ -5010,6 +5017,7 @@ verify_install() {
 # only the files this run changes inside it are restored.
 INSTALL_RECORD_DIR=""
 INSTALL_RECORD_COMMITTED=false
+BLACKBOX_UPGRADE=false      # set when Blackbox was here before this run (note_upgrade_began)
 INSTALL_RECORD_KEEP=false   # set when a saved copy could not go back: the record then holds the only one
 INSTALL_KEPT_NODE=""        # the node's folder a rollback could not move back: never deleted
 INSTALL_KEPT_SETTINGS=""    # config.yaml when someone else saved it during this run: a rollback leaves it
@@ -5241,8 +5249,17 @@ install_services_running() {
     return 0
 }
 
+# When an upgrade began, as the time of an empty file (agent_hooks.hermes_load UPGRADE_BEGAN). WHY: a Hermes started while
+# the plugin is replaced may not load it; the dashboard looks for such a session from this moment on, not from the end.
+note_upgrade_began() {
+    install_existed_before "$BLACKBOX_HOME" || return 0   # a first install: no agent ran with Blackbox before
+    BLACKBOX_UPGRADE=true
+    : >"$BLACKBOX_HOME/upgrade-began" 2>/dev/null || true
+}
+
 install_record_begin() {
     local path
+    note_upgrade_began
     INSTALL_RECORD_DIR="$(mktemp -d)"
     mkdir -p "$INSTALL_RECORD_DIR/copies"
     : >"$INSTALL_RECORD_DIR/absent"

@@ -34,7 +34,7 @@ from .unguarded import unseen_runs
 logger = logging.getLogger(__name__)
 
 __all__ = ["EXPORT_ACTIONS", "HISTORY_OUTCOMES", "OWN_END_REASONS", "WAITING_FOR", "Captured", "attribute_kernel_refusals",
-           "capture", "detail", "export", "export_keys", "history", "kept_prompt", "kept_prompts", "known", "live",
+           "capture", "detail", "export", "export_keys", "hermes_unguarded", "history", "kept_prompt", "kept_prompts", "known", "live",
            "new_profiles", "observe_now", "process_table", "profile", "profile_rows", "prompt_text", "track", "unseen_runs", "wait"]
 
 #: How long one reading of the process list is reused.
@@ -260,8 +260,14 @@ def live() -> dict[str, Any]:
     running = [proc for proc in running if not unguarded.awaits_first_action(proc, Path.home())]   # BB-358
     tree = views.live(running, [asdict(row) for row in profile_rows()])
     unguarded.report(unseen_runs(tree))   # each agent run with no Blackbox session: one HIGH finding (R8)
+    tree["unprotected"] += hermes_load.still_running()   # after the report: their finding is hermes_load's own
     tree["prompt_text"] = asdict(prompt_text.status())
     return tree
+
+
+def hermes_unguarded() -> tuple[int, ...]:
+    """The pids of the Hermes sessions known to run without Blackbox now (health names them)."""
+    return tuple(row["pid"] for row in hermes_load.still_running())
 
 
 def wait(cursor: int, seconds: float) -> int:

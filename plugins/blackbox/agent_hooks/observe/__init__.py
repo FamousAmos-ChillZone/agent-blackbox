@@ -41,7 +41,7 @@ from .launched import launched_by_blackbox
 from .sender import Sender, checked_chain
 from .skipped import config_home, run_reason
 
-__all__ = ["Origin", "Proc", "Sender", "acting_event", "agent_of", "ancestry", "classify", "descendants", "hook_program", "hooks_switched_off", "host_pid", "launch_of", "origin_of", "reached_the_top", "read_table",
+__all__ = ["Origin", "Proc", "Sender", "acting_event", "agent_of", "ancestry", "classify", "descendants", "hook_program", "hooks_switched_off", "host_pid", "launch_of", "origin_of", "program_of", "reached_the_top", "read_table",
            "read_users", "running", "sent_by_runner", "why_not_sent_by_runner"]
 
 _LINE = re.compile(r"^\s*(\d+)\s+(\d+)\s+(\w{3} +\w{3} +\d+ +[\d:]+ +\d{4})\s++(.*)$")
@@ -174,6 +174,10 @@ def _split(words: list[str]) -> tuple[str, list[str]]:
         elif not word.startswith("-"):
             return word, words[position + 1:]
     return "", []
+
+
+def program_of(proc: Proc) -> tuple[str, list[str]]:
+    return _split(_argv(proc))   # the script or module a runtime runs, else argv[0]; and its arguments
 
 
 @lru_cache(maxsize=2048)

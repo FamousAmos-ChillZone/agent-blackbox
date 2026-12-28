@@ -988,19 +988,19 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,169 Python files, 175,724 lines, counted from the code on 2026-12-28 (`scripts/blackbox-readme-inventory.py`).
+1,171 Python files, 175,869 lines, counted from the code on 2026-12-28 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 221 | 31,897 | `████████████████████` |
-| `kernel/` | 159 | 21,668 | `██████████████` |
+| `kernel/` | 160 | 21,688 | `██████████████` |
 | `detection/` | 97 | 16,445 | `██████████` |
 | `curate/` | 88 | 14,848 | `█████████` |
-| `agent_hooks/` | 74 | 14,135 | `█████████` |
+| `agent_hooks/` | 75 | 14,258 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,836 | `██████` |
 | `ruleset/` | 49 | 9,239 | `██████` |
-| `dashboard/` | 71 | 8,799 | `██████` |
+| `dashboard/` | 71 | 8,800 | `██████` |
 | `sdk/` | 70 | 8,561 | `█████` |
 | `sync/` | 43 | 7,540 | `█████` |
 | `attach/` | 18 | 3,334 | `██` |
@@ -1599,7 +1599,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 71 files · 8,799 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 71 files · 8,800 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1835,7 +1835,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 159 files · 21,668 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 160 files · 21,688 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1909,6 +1909,7 @@ Click a module to open its file list.
 | `health/inputs.py` | The facts the operator-health rules read —:class:`HealthInputs`, one frozen record |
 | `health/manifest_watch.py` | The manifest watcher's health items |
 | `health/store_open.py` | Health's word on a node's store that is not on one of its listed ports (``sync.store_port``) |
+| `health/unguarded_sessions.py` | Health's word on a Hermes session that runs without Blackbox (``agent_hooks.hermes_load.still_running``) |
 | `heavy_job/__init__.py` | ONE mark that says a heavy job is loading Blackbox's store right now |
 | `host_command/__init__.py` | The command that starts THIS Hermes again, for every child ``hermes …`` process |
 | `host_command/agent_model.py` | Does a Hermes agent have an AI model it can use? Hermes answers; Blackbox only asks |
@@ -2002,7 +2003,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 74 files · 14,135 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 75 files · 14,258 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2024,6 +2025,7 @@ Click a module to open its file list.
 | `launcher/unchecked.py` | The agents' actions went unchecked because the hook launcher found no Python: said once, and never "connected" over it |
 | `observe/__init__.py` | Which coding-agent processes run on this machine right now — whether or not Blackbox has a |
 | `observe/asker.py` | Which process is asking the dashboard, from the connection it came in on — and whether it is a real web browser |
+| `observe/hermes_process.py` | Which running processes are sessions of the Hermes agent, and which of them wrote a line in Hermes's log |
 | `observe/hook_program.py` | Whose a hook event is when several agents run ONE agent's hook file |
 | `observe/hook_trust.py` | Whether an agent will RUN Blackbox's hooks: its own trust record, read the way it reads it |
 | `observe/hooks_off.py` | Why an agent's hooks are switched off for one run — read from what the agent itself reads |

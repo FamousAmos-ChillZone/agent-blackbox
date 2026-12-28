@@ -24,16 +24,23 @@ after rotation read from its start). Each line is reported once, also across a c
 restart (its id is looked for among the newest findings). The FIRST look at a log is a baseline
 (Linux round L8, BB-LINUX-PENDING-d3b0c1: after an upgrade the new detector reported the old
 log's 19 and 34 drops as HIGH findings dated now): it reads only the last
-:data:`FIRST_LOOK_BYTES`, ignores every line older than this Blackbox's install (the installer's
-``install-manifest/manifest.tsv``, rewritten by every install and upgrade; no install known:
-every line), and reports what remains — drops since the install that no look has seen — as ONE
-finding that counts them. WHAT IT CANNOT SEE: a plugin the person disabled (their choice, shown by ``attach``),
+:data:`FIRST_LOOK_BYTES`, ignores every line older than the START of the last install or upgrade
+(:data:`UPGRADE_BEGAN`; no install known: every line), and reports what remains as ONE finding that
+counts them. A line written DURING the upgrade counts only while the Hermes that wrote it still
+runs (live round 2026-12-28: a session that lost the plugin mid-upgrade stayed unguarded, unsaid).
+
+The process behind each line is kept (``agent-hooks/hermes-unguarded.json``) and named by
+:func:`still_running`, in the live view and in health, until it ends or Blackbox sees a session in it.
+
+WHAT IT CANNOT SEE: a line with no process that started in the minute before it is not tied to one
+(a gateway that loads its plugins again hours after its start); a plugin the person disabled (their choice, shown by ``attach``),
 or a log an unguarded agent rewrote — an agent runs as the person, so this is a back-stop beside
 the fast start, not a boundary.
 
 Usage (the dashboard's observer look, every few seconds)::
 
-    hermes_load.catch_up()   # how many findings were recorded
+    hermes_load.catch_up()        # how many findings were recorded
+    hermes_load.still_running()   # the live view's rows: each Hermes known to run without Blackbox now
 """
 
 from __future__ import annotations
@@ -44,11 +51,14 @@ import re
 import threading
 import time
 from pathlib import Path
-from typing import Any, Iterable, Optional
+from typing import Any, Iterable, Mapping, Optional
 
 from ..kernel import constants
 from ..kernel.agent_hosts import HERMES_ID, HERMES_NAME, hermes_catalog
 from ..kernel.bounded_files import read_json_object, write_json_object
+from . import observe
+from .instances import store
+from .observe import hermes_process
 from .unguarded import UNGUARDED_ID
 
 logger = logging.getLogger(__name__)
@@ -79,6 +89,10 @@ MAX_READ_BYTES = 512 * 1024
 FIRST_LOOK_BYTES = 256 * 1024
 #: The installer's manifest, rewritten by every successful install or upgrade: its time is the install's.
 INSTALL_MANIFEST = ("install-manifest", "manifest.tsv")
+#: Its time is the START of the last upgrade: the installers write it before their first change.
+UPGRADE_BEGAN = "upgrade-began"
+#: The most sessions without Blackbox kept.
+MAX_UNGUARDED = 32
 #: Profiles looked at besides the main home.
 MAX_PROFILES = 32
 RECENT_SCANNED = 500
@@ -161,12 +175,19 @@ def _what_to_do(home: str, kind: str) -> str:
             f"({hermes_catalog.saved_in(home)}; Hermes fetches a new one) and restart Hermes.")
 
 
-def _installed_at() -> float:
-    """When this Blackbox was installed or last upgraded (its manifest's time); 0.0 when unknown."""
+def _time_of(*parts: str) -> float:
     try:
-        return constants.blackbox_home().joinpath(*INSTALL_MANIFEST).stat().st_mtime
+        return constants.blackbox_home().joinpath(*parts).stat().st_mtime
     except OSError:
         return 0.0
+
+
+def _install_times() -> tuple[float, float]:
+    """``(began, ended)`` of the last install or upgrade. *ended* is 0.0 while one runs: the manifest is written last, so
+    one older than the start is the install before. A first install notes no start: both are its end. (0.0, 0.0): unknown."""
+    ended = _time_of(*INSTALL_MANIFEST)
+    began = _time_of(UPGRADE_BEGAN) or ended
+    return began, ended if ended >= began else 0.0
 
 
 #: One matching line: (call id, reason, stamp, its kind).
@@ -187,8 +208,8 @@ def _kind_and_reason(found: re.Match[str]) -> tuple[str, str]:
 
 def _matches(path: Path, text: str, first: bool) -> Iterable[Match]:
     """Each line of *text* that says Hermes runs without Blackbox or lost a session's record; on the
-    first look at a log only those after this Blackbox's install (none when that is unknown)."""
-    since = _installed_at() if first else 0.0
+    first look at a log only those since the last install or upgrade began (none when that is unknown)."""
+    since = int(_install_times()[0]) if first else 0   # the log's times are whole seconds
     for line in text.splitlines():
         found = _LINE.match(line.strip())
         if found is None or (first and (not since or _when(found["at"]) < since)):
@@ -210,6 +231,50 @@ def _summary(matches: list[Match]) -> list[Match]:
              stamp, kind)]
 
 
+def _unguarded_path() -> Path:
+    return constants.blackbox_home() / "agent-hooks" / "hermes-unguarded.json"
+
+
+def _kept() -> list[dict[str, Any]]:
+    rows = (read_json_object(_unguarded_path()) or {}).get("sessions")
+    return [row for row in (rows if isinstance(rows, list) else [])
+            if isinstance(row, dict) and isinstance(row.get("pid"), int) and isinstance(row.get("started"), (int, float))]
+
+
+def _alive(rows: list[dict[str, Any]], table: Mapping[int, observe.Proc]) -> list[dict[str, Any]]:
+    """The *rows* whose process still runs (the same one, by its start) and in which Blackbox has seen no session."""
+    seen = {item.pid for item in store.all_instances() if item.agent == HERMES_ID and item.pid}
+    return [row for row in rows if row["pid"] not in seen and row["pid"] in table
+            and abs(table[row["pid"]].started - row["started"]) <= 2 * hermes_process.SLACK_SECONDS]
+
+
+def still_running() -> list[dict[str, Any]]:
+    """The Hermes processes known to run without Blackbox now, as the live view's ``unprotected`` rows. The process list
+    is read only when one is on record."""
+    rows = _kept()
+    return [{"pid": row["pid"], "agent": HERMES_ID, "name": HERMES_NAME, "launch": "interactive", "profile": str(row.get("home") or ""),
+             "started": float(row["started"]), "status": "unprotected", "folder": "", "reason": str(row.get("reason") or "")}
+            for row in (_alive(rows, observe.read_table()) if rows else [])]
+
+
+def _with_their_process(matches: list[Match], home: str, first: bool) -> list[Match]:
+    """*matches* without the lines of the upgrade itself whose Hermes has ended; each session still open is kept on record."""
+    if not matches:
+        return matches
+    ended, table = _install_times()[1], observe.read_table()
+    kept, told = _alive(_kept(), table), []
+    for match in matches:
+        _id, reason, stamp, kind = match
+        at = _when(stamp)
+        proc = None if kind == LOST else hermes_process.wrote(hermes_process.sessions(table), at, [row["pid"] for row in kept])
+        if proc is not None and all(row["pid"] != proc.pid for row in kept):
+            kept.append({"pid": proc.pid, "started": proc.started, "home": home[:400], "reason": f"Hermes did not load Blackbox: {reason}"[:300]})
+        if proc is not None or not first or (ended and at >= int(ended)):
+            told.append(match)
+    write_json_object(_unguarded_path(), {"sessions": kept[-MAX_UNGUARDED:]}, what="the Hermes sessions without Blackbox")
+    return told
+
+
 def catch_up() -> int:
     """Record one HIGH finding per new line in Hermes's logs that says it runs without Blackbox;
     how many were recorded. Fail-open: 0 on any error. Writes nothing with no Blackbox home."""
@@ -226,7 +291,7 @@ def catch_up() -> int:
                     continue
                 cursor[str(path)] = entry
                 home = str(path.parent.parent)
-                found = list(_matches(path, text, first))
+                found = _with_their_process(list(_matches(path, text, first)), home, first)
                 fresh += [(call_id, reason, stamp, kind, home) for call_id, reason, stamp, kind in (_summary(found) if first else found)
                           if call_id not in _reported]
             write_json_object(_cursor_path(), cursor, what="the Hermes load-log cursor")
@@ -248,4 +313,4 @@ def catch_up() -> int:
         return 0
 
 
-__all__ = ["BROKEN_LINE", "LOST_LINE", "MATCHED", "PLUGIN_NAME", "UNRECORDED_ID", "catch_up", "logs"]
+__all__ = ["BROKEN_LINE", "LOST_LINE", "MATCHED", "PLUGIN_NAME", "UNRECORDED_ID", "catch_up", "logs", "still_running"]
