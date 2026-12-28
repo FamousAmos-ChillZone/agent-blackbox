@@ -34,6 +34,9 @@ import threading
 import time
 
 READY, BROKEN = b"ready", b"broken"
+#: How many fresh processes load the plugin before it is called broken (:func:`judge_apart`), and what is said then.
+LOADS = 2
+UNCHECKED = "Blackbox: its plugin could not be loaded, or does not work; this was not checked.\n"
 #: The runner's last argument when it is run without the frame (by :func:`again`).
 UNFRAMED = "--unframed"
 #: How long past the budget the frame waits for its fork: the fork refuses in better words, and keeps more, by itself.
@@ -246,24 +249,35 @@ def _whole_answer(reader: int, deadline: float) -> tuple[tuple[int, str, str] | 
 
 def judge_apart(event: str, body: dict, deadline: float):
     """:func:`judge_here.judge_here` in a process of its own, answered by *deadline* whatever it does. Raises OSError
-    when no process can be started (``runner.decide`` then refuses a tool call)."""
+    when no process can be started (``runner.decide`` then refuses a tool call). WHY broken only when a second, fresh
+    process says so too: an upgrade swaps the plugin's folder, and a load under way then is half old, half new."""
     from judge_here import NOT_CHECKED_IN_TIME, Verdict
     raw = json.dumps(body, ensure_ascii=False).encode("utf-8", "surrogatepass")
-    child = subprocess.Popen([*_PYTHON, os.path.abspath(__file__), str(deadline)], stdin=subprocess.PIPE,  # health: allow HX011 -- our own file, the running interpreter
-                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-    threading.Thread(target=_feed, args=(child.stdin, raw), daemon=True).start()   # health: allow HX012 -- stdlib-only runner: no profile scope to carry
-    lines, late = _lines(child.stdout.fileno(), deadline)
-    answer = _answer(lines)
+    for _load in range(LOADS):
+        lines, late = _one_judgement(raw, deadline)
+        answer = _answer(lines)
+        if lines[:1] != [BROKEN] and not (answer and answer.get("broken")):
+            break
+    else:
+        sys.stderr.write(UNCHECKED)
+        return Verdict({}, unrecorded=True)   # broken Blackbox: fail open
     if answer is not None:
         return Verdict(answer["answer"], unrecorded=not answer.get("recorded"))
-    child.kill()
-    if lines[:1] == [BROKEN]:
-        sys.stderr.write("Blackbox: its plugin could not be loaded; this was not checked.\n")
-        return Verdict({}, unrecorded=True)   # broken Blackbox: fail open
     sys.stderr.write("Blackbox: the check did not finish in time on this computer.\n" if late else "Blackbox: the check ended without an answer.\n")
     if event != "pre_tool":
         return Verdict({}, late=late, unrecorded=True)
     return Verdict({"decision": "block", "message": NOT_CHECKED_IN_TIME if late else ENDED}, late=late, unrecorded=True)
+
+
+def _one_judgement(raw: bytes, deadline: float) -> tuple[list, bool]:
+    """What one fresh judgement process says of the event *raw* (:func:`_lines`); it is ended when that is no answer."""
+    child = subprocess.Popen([*_PYTHON, os.path.abspath(__file__), str(deadline)], stdin=subprocess.PIPE,  # health: allow HX011 -- our own file, the running interpreter
+                             stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    threading.Thread(target=_feed, args=(child.stdin, raw), daemon=True).start()   # health: allow HX012 -- stdlib-only runner: no profile scope to carry
+    lines, late = _lines(child.stdout.fileno(), deadline)
+    if _answer(lines) is None:
+        child.kill()
+    return lines, late
 
 
 def _feed(stdin, raw: bytes) -> None:
@@ -315,10 +329,26 @@ def judge_on_a_thread(event: str, body: dict, deadline: float):
         sys.stderr.write("Blackbox: the check did not finish in time on this computer.\n")
         refusal = {"decision": "block", "message": judge_here.NOT_CHECKED_IN_TIME} if event == "pre_tool" else {}
         return judge_here.Verdict(refusal, late=True, unrecorded=True)
-    if isinstance(outcome[0], BaseException):
-        return judge_here.Verdict({}, unrecorded=True)   # fail open: genuine breakage never stops the agent
-    answer, record = outcome[0]
+    answer, record = ({}, None) if isinstance(outcome[0], BaseException) else outcome[0]
+    if not answer:   # fail open: genuine breakage never stops the agent
+        sys.stderr.write(UNCHECKED)
     return judge_here.Verdict(answer, record, unrecorded=True)
+
+
+def plugin_folder() -> tuple | None:
+    """Which folder the plugin's path names now (None: none); another one after an upgrade put the new version there."""
+    try:
+        found = os.stat(str(_judge_here_module()._where().get("plugin") or ""))
+    except OSError:
+        return None
+    return found.st_dev, found.st_ino
+
+
+def whole(answer: dict, folder: tuple | None) -> None:
+    """Raise when *answer* lets the call go on and the plugin is no longer the *folder* its load began in. WHY: a check
+    whose late import met the other version is skipped, not raised, so an "allow" from a mixed load proves nothing."""
+    if answer.get("decision") != "block" and plugin_folder() != folder:
+        raise ImportError("the plugin was replaced while it was in use")
 
 
 def _judge_here_module():
@@ -337,6 +367,7 @@ def _main() -> None:
     import judge_here
     out = os.dup(1)   # ours alone: what the plugin prints never mixes with the answer
     os.dup2(os.open(os.devnull, os.O_RDWR), 1)
+    folder = plugin_folder()
     try:
         events = judge_here.load_events()
     except Exception:   # health: allow BLE001 -- a plugin that does not load is broken, whatever the reason
@@ -347,7 +378,8 @@ def _main() -> None:
     body = json.loads(sys.stdin.buffer.read().decode("utf-8", "surrogatepass"))
     try:
         answer, record = judge_here.judged_with(events, body)
-    except Exception as broken:   # health: allow BLE001 -- it raises only when a plain call fails too (events.judge)
+        whole(answer, folder)
+    except Exception as broken:   # health: allow BLE001 -- a plain call fails too (events.judge), or a mixed load
         send(out, json.dumps({"answer": {}, "broken": type(broken).__name__}).encode() + b"\n")
         return
     records = record is not None and judge_here.records_here()

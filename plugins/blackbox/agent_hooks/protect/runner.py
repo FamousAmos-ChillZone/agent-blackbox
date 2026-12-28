@@ -292,6 +292,10 @@ def summary(agent: str, event: str, payload: dict) -> dict:
     return body
 
 
+#: Said when a payload that can only be flagged could not be read whole: it passes, and never without a word.
+NOT_CHECKED = "Blackbox: this event could not be read whole; this was not checked.\n"
+
+
 class Said(NamedTuple):
     """One hook call's answer: the exit code, what goes to stdout and stderr, and what :func:`keep` records."""
 
@@ -326,7 +330,8 @@ def _decided(agent: str, event: str, url: str, raw: bytes, started: float) -> Sa
         body, verdict = {**body, "tool_name": "unread", "args": {}}, Verdict({"decision": "block", "message": NOT_READ}, unrecorded=True)
     else:   # any other event not read whole fails open (it can only flag)
         verdict = answer_in_time(url, event, body, started) if body and payload is not None else Verdict({})
-    return Said(*_answer(agent, event, payload or {}, verdict.answer), verdict, body)
+    code, out, err = _answer(agent, event, payload or {}, verdict.answer)
+    return Said(code, out, err or ("" if payload is not None or not body else NOT_CHECKED), verdict, body)
 
 
 def main(argv: list, detach: bool = False, started: float = 0.0) -> int:

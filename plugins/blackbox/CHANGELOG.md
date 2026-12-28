@@ -219,6 +219,11 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **An action checked while Blackbox is being upgraded is not let through unchecked.** When the dashboard did not answer, an
+  agent's hook checks the action itself, and an upgrade that replaced Blackbox's files in that second could make the check fail,
+  so the action ran. The hook now checks again with the new version, and refuses if there is no time left. If Blackbox really is
+  broken, the agent still works, and the hook always says that the action was not checked. Upgrading from 1.9.2 or older still
+  runs the old hook until the upgrade ends: close your agents while you upgrade.
 - **Blackbox protects again in the newest Hermes.** A Hermes update removed something Blackbox's optional AI reviewer used, and
   the whole guard then failed to load: agents' actions were not checked and `hermes blackbox` had no commands. The guard no
   longer needs any of Hermes's own code to load, so a change like that can not switch it off again.
