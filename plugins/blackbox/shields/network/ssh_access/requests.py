@@ -56,18 +56,38 @@ def _write(state: dict[str, Any]) -> None:
 
 
 def ask_freeze(state: FreezeState, code_hash: str, public_key: str, reachable: tuple[str, ...],
-               order: Optional[Mapping[str, Any]] = None) -> None:
+               order: Optional[Mapping[str, Any]] = None, *, keep_lift: bool = False) -> None:
     """Records the freeze request for *state* (replacing any earlier one not yet taken). *order*:
     an organisation's signed order (``command_id``, ``order_expires_at``, ``auto_release_seconds``,
-    ``order_signature``), checked by the root helper where an organisation is pinned."""
+    ``order_signature``), checked by the root helper where an organisation is pinned. An older lift is
+    dropped, waiting or remembered: this freeze is the newer word. Kept: a waiting one with *keep_lift*,
+    and a remembered release of a full freeze when *state* is not a full one itself."""
     with _lock:
         held = _read()
         held["freeze"] = {"freeze_id": state.freeze_id, "level": state.level, "by": state.by, "reason": state.reason,
                           "since": state.since, "auto_release_at": state.auto_release_at, "organisation": state.organisation,
                           "release_code_hash": code_hash, "release_public_key": public_key, "keep_reachable": list(reachable),
                           **dict(order or {})}
-        held.pop("unfreeze", None)
+        if not keep_lift:
+            held.pop("unfreeze", None)
+        if state.level == "full" or (held.get("lifted") or {}).get("level") != "full":
+            held.pop("lifted", None)
         _write(held)
+
+
+def lift_asked_for() -> str:
+    """The id of the freeze whose lift is on its way to the helper ("" when none is). Lapsed or not: the helper
+    may have read it already, and only its answer (:func:`answered`) says it is done with it."""
+    raw = _read().get("unfreeze")
+    return str(raw.get("freeze_id") or "") if isinstance(raw, dict) else ""
+
+
+def drop_lift() -> None:
+    """Takes back the lift still on its way (a newer freeze was asked)."""
+    with _lock:
+        held = _read()
+        if held.pop("unfreeze", None) is not None:
+            _write(held)
 
 
 def _freeze_request(now: float) -> Optional[dict[str, Any]]:
@@ -156,10 +176,15 @@ def remembered_lift(freeze_id: str) -> Optional[dict[str, Any]]:
     return dict(raw) if isinstance(raw, dict) and raw.get("freeze_id") == freeze_id else None
 
 
-def forget_lift() -> None:
-    """Drops the remembered lift: the helper holds that freeze no longer, so the lift is done."""
+def forget_lift(reported_id: str, now: float) -> None:
+    """Drops the remembered lift once it is done: the helper's report names that freeze (*reported_id*) and the caller
+    sent no lift for it. A report naming another freeze, or none, may be from before the helper took the lifted one out
+    of a plan it had read already: the lift is then kept for :data:`REQUEST_SECONDS`, so that freeze does not stand."""
     with _lock:
         held = _read()
+        lifted = held.get("lifted")
+        if isinstance(lifted, dict) and lifted.get("freeze_id") != reported_id and now - float(lifted.get("at") or 0) < REQUEST_SECONDS:
+            return
         if held.pop("lifted", None) is not None:
             _write(held)
 

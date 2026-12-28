@@ -213,7 +213,7 @@ def record(part: Optional[dict[str, Any]], now: float) -> None:
                               {key: resend[key] for key in ("command_id", "expires_at", "machine_id") if key in resend},
                               request_id=str(resend.get("request_id") or "") or None)
     else:
-        requests.forget_lift()
+        requests.forget_lift(str((held or {}).get("freeze_id") or ""), now)
     # A report of no freeze is a FreezeState too (truthy): read ``frozen``, or a freeze still waiting for the helper is
     # missed and the agents run until the helper takes it.
     reported = freeze(now)
