@@ -227,7 +227,7 @@ def _upgrade_nobody_answers(tmp_path: Path, config: str) -> tuple[list[str], str
     names = [name for name in ("note_earlier_settings", "saved_auto_attach", "auto_attach_answer", "ask_protect_every_agent",
                                "attach_all_agents") if f"\n{name}() {{\n" in text]
     script = "\n".join([
-        "heading() { :; }; step() { :; }; ok() { :; }; warn() { :; }",
+        "heading() { :; }; step() { :; }; ok() { :; }; warn() { :; }; own_settings_write() { \"$@\"; }",
         f"HERMES_HOME={shlex.quote(str(home))}; HERMES_BIN={shlex.quote(str(tmp_path / 'bin' / 'hermes'))}; VENV_DIR={shlex.quote(str(tmp_path))}",
         "BLACKBOX_AUTO_ATTACH_PROMPT_SECONDS=1; BLACKBOX_NEW_INSTALL=true",   # what blackbox_was_installed answers without a trace
         *(f"{name}() {{\n{_body(name)}\n}}" for name in names),
