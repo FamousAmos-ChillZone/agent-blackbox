@@ -30,7 +30,7 @@ from _blackbox_loader import load_blackbox
 
 from plugins.blackbox import agent_hooks
 from plugins.blackbox.agent_hooks import launcher
-from plugins.blackbox.agent_hooks.protect import judge_apart, judge_here, runner, spool
+from plugins.blackbox.agent_hooks.protect import identity, judge_apart, judge_here, runner, spool
 from plugins.blackbox.kernel import upgrade_window
 from tests.waiting import wait_until
 
@@ -225,6 +225,80 @@ def test_a_checkout_switched_in_place_is_judged_once_it_is_whole(machine):
     code, out, err = machine.hook()
     writer.join()
     assert b"refused by the new version" in out + err and machine.loaded() == 1, (code, out, err)
+
+
+#: A library outside the plugin's folder, as the installer's own environment holds: replaced while the plugin judges with it.
+WITH_A_LIBRARY = REFUSES + """
+import a_library
+def judge(body, *a, **k):
+    if a_library.NEW:
+        answer = {"decision": "block", "message": "refused by the new version"}
+    else:
+        Path(os.environ["LOADING"]).touch()
+        while "True" not in Path(a_library.__file__).read_text(encoding="utf-8"):
+            threading.Event().wait(0.01)
+        answer = {"decision": "allow", "message": ""}   # the check that needed the new library was skipped
+    return answer if a or k else (answer, None)
+guard.caller_verdict = judge
+"""
+
+
+@pytest.mark.parametrize("asked", ["the hook", "the runtime that asks"])
+def test_an_answer_does_not_count_when_a_library_outside_the_plugin_was_replaced_meanwhile(machine, asked):
+    machine.installed(WITH_A_LIBRARY)
+    machine.long_installed()   # and no lock: only the judgement itself can see it
+    library = machine.folder / "library" / "a_library.py"
+    library.parent.mkdir()
+    library.write_text("NEW = False\n", encoding="utf-8")
+    where = machine.runner / judge_here.JUDGE_HERE_FILE
+    where.write_text(json.dumps({**json.loads(where.read_text(encoding="utf-8")), judge_here.LIBRARY_KEY: [str(library.parent)]}), encoding="utf-8")
+
+    def upgrade() -> None:
+        wait_until((machine.folder / "loading").exists, timeout=30, what="the old library in use")
+        library.write_text("NEW = True   # longer, so no cached copy of the old one is taken for it\n", encoding="utf-8")
+    writer = threading.Thread(target=upgrade)
+    writer.start()
+    said = b"".join(machine.hook()[1:]) if asked == "the hook" else machine.verdict()
+    writer.join()
+    assert b"refused by the new version" in said, said
+
+
+#: What the runner of 1.9.2 imports from its siblings.
+RUNNER_OF_1_9_2 = """
+import os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from answers import allow_output, deny_output, note_output, post_output, prompt_output
+from judge_here import BLOCKING_EVENTS, NOT_READ, TIMEOUT_SECONDS, Verdict, answer_in_time, ask, keep, payload_limit_bytes
+from identity import AGENT_TURN_MARKS, MODEL_EVENTS, identity, inside_sandbox, protection_stopped, transcript_model, workspace
+from judge_apart import UNFRAMED, again, framed, possible, process_age
+from tool_shapes import READ_MANY_NAMES, cline_tool, edit_shape, first, many_read, parsed_json, patch_text, plain_body
+"""
+
+
+def test_the_runner_of_1_9_2_works_beside_the_new_files_and_is_replaced_last(machine, monkeypatch):
+    machine.installed(REFUSES)
+    (machine.runner / "runner.py").write_text(RUNNER_OF_1_9_2, encoding="utf-8")
+    code, _out, err = machine.hook()
+    assert code == 0, err
+    for name in (*agent_hooks.RUNNER_FILES, identity.LOOKUP_FILE):
+        (machine.runner / name).unlink(missing_ok=True)
+    written = []
+    monkeypatch.setattr(agent_hooks, "atomic_write", lambda path, *_a, **_k: written.append(path.name))
+    monkeypatch.setattr(agent_hooks, "narrow_mode", lambda *_a, **_k: None)
+    agent_hooks.install_runner()
+    names = [name for name in written if name.endswith(".py")]
+    assert names[-1] == "runner.py" and set(names) >= set(agent_hooks.RUNNER_FILES)
+
+
+def test_a_lock_whose_install_still_runs_counts_however_old_it_is(machine):
+    machine.lock(age=upgrade_window.LOCK_COUNTS_SECONDS + 60)
+    home, lock = os.environ["BLACKBOX_HOME"], Path(os.environ["BLACKBOX_HOME"]) / upgrade_window.LOCK_NAME
+    ended = subprocess.Popen([sys.executable, "-c", ""])
+    ended.wait(30)
+    for holder, counts in ((os.getpid(), True), (ended.pid, False)):
+        (lock / "pid").write_text(f"{holder}\n", encoding="utf-8")
+        os.utime(lock, (time.time() - upgrade_window.LOCK_COUNTS_SECONDS - 60,) * 2)
+        assert upgrade_window.under_way(home) is counts
 
 
 def _runner_half_replaced(machine) -> Path:

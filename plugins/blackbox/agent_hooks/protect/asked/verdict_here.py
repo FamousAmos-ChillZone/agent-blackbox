@@ -91,7 +91,7 @@ def main(argv: list) -> None:
         if loaded == judge_apart.READY:   # "ready" is said already; nothing after it: the asker refuses the call
             judge_apart.send(out, said)
             return
-        if judge_apart.upgrading():
+        if type(broken).__name__ == judge_apart.CHANGED or judge_apart.upgrading():
             return   # "ready" and nothing more: the asker refuses the call
         answer = {"broken": type(broken).__name__}
     judge_apart.send(out, json.dumps(answer, default=str).encode() + b"\n")

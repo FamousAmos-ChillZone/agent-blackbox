@@ -40,10 +40,14 @@ else:   # beside the copied runner, or run by it as a script (-I: its own folder
         sys.path.insert(0, _HERE)
     sys.dont_write_bytecode = not os.access(_HERE, os.W_OK)   # as in runner.py; the sandbox closes the plugin's folder with it
     from answers import HEAD, send, whole_answer
+    import identity
+    process_age = identity.process_age   # 1.9.2's runner.py asks this file for it: an upgrade puts them side by side
 
 READY, BROKEN = b"ready", b"broken"
 #: How many fresh processes load the plugin before it is called broken (:func:`judge_apart`), and what is said then.
 LOADS = 2
+#: ``upgrade_window.Changed`` by name: that file may not be there for an agent whose sandbox is older.
+CHANGED = "Changed"
 UNCHECKED = "Blackbox: its plugin could not be loaded, or does not work; this was not checked.\n"
 #: What a load and a judgement take on a slow computer: waiting for an upgrade's writer leaves them this much.
 LOAD_SECONDS = 3.0
@@ -241,7 +245,7 @@ def judge_apart(event: str, body: dict, deadline: float):
         if lines[:1] != [BROKEN] and not (answer and answer.get("broken")):
             break
     else:
-        return Verdict(_unchecked(event), unrecorded=True)
+        return Verdict(_unchecked(event, bool(answer and answer.get("changed"))), unrecorded=True)
     if answer is not None:
         return Verdict(answer["answer"], unrecorded=not answer.get("recorded"))
     sys.stderr.write("Blackbox: the check did not finish in time on this computer.\n" if late else "Blackbox: the check ended without an answer.\n")
@@ -250,10 +254,10 @@ def judge_apart(event: str, body: dict, deadline: float):
     return Verdict({"decision": "block", "message": NOT_CHECKED_IN_TIME if late else ENDED}, late=late, unrecorded=True)
 
 
-def _unchecked(event: str) -> dict:
-    """The answer to an event Blackbox could not judge: a tool call is refused while an upgrade is under way; anything
-    else passes, and says so (broken Blackbox: fail open)."""
-    if event == "pre_tool" and upgrading():
+def _unchecked(event: str, changed: bool = False) -> dict:
+    """The answer to an event Blackbox could not judge: a tool call is refused while an upgrade is under way (*changed*:
+    the judgement saw it happen); anything else passes, and says so (broken Blackbox: fail open)."""
+    if event == "pre_tool" and (changed or upgrading()):
         return {"decision": "block", "message": _window().BEING_UPDATED}
     sys.stderr.write(UNCHECKED)
     return {}
@@ -379,7 +383,7 @@ def _main() -> None:
         if load:
             load.whole()
     except Exception as broken:   # health: allow BLE001 -- a plain call fails too (events.judge), or a mixed load
-        send(out, json.dumps({"answer": {}, "broken": type(broken).__name__}).encode() + b"\n")
+        send(out, json.dumps({"answer": {}, "broken": type(broken).__name__, "changed": type(broken).__name__ == CHANGED}).encode() + b"\n")
         return
     records = record is not None and judge_here.records_here()
     send(out, json.dumps({"answer": answer, "recorded": records}, default=str).encode() + b"\n")

@@ -101,10 +101,12 @@ RUNNER_LOOKUPS = LOOKUP_SOURCES   # the runner's own definition (protect.identit
 
 def install_runner() -> Path:
     """The runner, its siblings, this OS's lookup and judge-here, in the runner's folder (every hooked install, the engine's
-    look); :mod:`.launcher` writes the launcher there. Every write lands by rename: a hook may be starting (LES-167); the runner last, after what it imports."""
+    look); :mod:`.launcher` writes the launcher there. Every write lands by rename: a hook may be starting (LES-167); the
+    runner last, for its siblings still serve the runner of 1.9.2 (a test holds the names)."""
     folder, lookup = constants.blackbox_home() / "agent-hooks", RUNNER_LOOKUPS.get(sys.platform)
     narrow_mode(folder, runner_record.FOLDER_MODE, make=True)
-    for source_name, name in [(_RUNNER_SOURCES.get(name, name), name) for name in (*RUNNER_FILES[1:], RUNNER_FILES[0])] + ([(lookup, LOOKUP_FILE)] if lookup else []):
+    siblings = [(_RUNNER_SOURCES.get(name, name), name) for name in RUNNER_FILES[1:]] + ([(lookup, LOOKUP_FILE)] if lookup else [])
+    for source_name, name in (*siblings, (RUNNER_FILES[0], RUNNER_FILES[0])):
         data, target = (Path(__file__).with_name("protect") / source_name).read_bytes(), folder / name
         if not target.is_file() or target.read_bytes() != data:
             atomic_write(target, data, mode=runner_record.FILE_MODE)   # by rename: a hook starting now reads a whole file

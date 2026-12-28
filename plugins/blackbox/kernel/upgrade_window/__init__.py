@@ -25,8 +25,9 @@ import os
 import sys
 import time
 
-#: The installer's lock in Blackbox's home (``blackbox-install.sh`` ``INSTALL_LOCK_DIR``, held from before its first
-#: change), and how long one counts: a killed install leaves its lock behind.
+#: The installer's lock in Blackbox's home (``blackbox-install.sh`` ``INSTALL_LOCK_DIR``: taken before its first change,
+#: given back last, after a rollback too; the installer's process id is in ``pid``), and how long one counts whose
+#: process is not seen: a killed install leaves its lock behind, and a sandbox may hide the process.
 LOCK_NAME, LOCK_COUNTS_SECONDS = ".install.lock", 900.0
 #: How long after a program file last changed an upgrade may still be going on.
 RECENT_SECONDS = 60.0
@@ -61,13 +62,23 @@ def changed_since(moment: float, *folders: str) -> bool:
 
 def under_way(home: str, *folders: str) -> bool:
     """Whether an upgrade is changing Blackbox now: the installer's lock is in *home*, or a file in *folders* just changed."""
-    now = time.time()
+    return _locked(os.path.join(home, LOCK_NAME)) or changed_since(time.time() - RECENT_SECONDS, *folders)
+
+
+def _locked(lock: str) -> bool:
     try:
-        if now - os.stat(os.path.join(home, LOCK_NAME)).st_mtime < LOCK_COUNTS_SECONDS:
+        if time.time() - os.stat(lock).st_mtime < LOCK_COUNTS_SECONDS:
             return True
-    except OSError:
-        pass   # none there, or this process may not see it: the files decide
-    return changed_since(now - RECENT_SECONDS, *folders)
+        with open(os.path.join(lock, "pid"), encoding="utf-8-sig") as handle:
+            holder = int(handle.read(32))
+        if os.name != "posix" or holder <= 1:
+            return False
+        os.kill(holder, 0)   # windows-footgun: ok -- POSIX only (above); an install that takes long still holds it
+    except PermissionError:
+        return os.path.isdir(lock) and time.time() - os.path.getmtime(lock) < LOCK_COUNTS_SECONDS
+    except (OSError, ValueError):
+        return False   # none there, not to be seen from here, or its process is gone: the files decide
+    return True
 
 
 def wait_still(until: float, *folders: str) -> None:
@@ -79,23 +90,43 @@ def wait_still(until: float, *folders: str) -> None:
         time.sleep(left)
 
 
+class Changed(ImportError):
+    """The program was replaced while it was in use: whatever it answered proves nothing (:meth:`Load.whole`)."""
+
+
 class Load:
     """One load of the plugin in *folder*, begun once its files are left alone (at *until* at the latest), and whether it
     was ONE version to the end::
 
         load = Load(folder, until)
         ...                    # import the plugin and judge
-        load.whole()           # raises when the plugin was changed or replaced meanwhile
+        load.whole()           # raises Changed when the plugin, or any module in use, was changed or replaced meanwhile
 
-    WHY asked after an answer too: a check whose late import met the other version is skipped, not raised."""
+    WHY asked after an answer too: a check whose late import met the other version is skipped, not raised. WHY every module
+    in use: the libraries the plugin reads with lie outside its folder, and an upgrade replaces those too."""
 
     def __init__(self, folder: str, until: float) -> None:
         wait_still(until, folder)
         self.folder, self.began, self.found = folder, time.time(), _which(folder)
 
     def whole(self) -> None:
-        if _which(self.folder) != self.found or changed_since(self.began - STILL_SECONDS, self.folder):
-            raise ImportError("the plugin was replaced while it was in use")
+        since = self.began - STILL_SECONDS
+        if _which(self.folder) != self.found or changed_since(since, self.folder) or any(_changed(file, since) for file in _files_in_use()):
+            raise Changed("the plugin was replaced while it was in use")
+
+
+def _files_in_use() -> set:
+    found = (getattr(module, "__file__", None) for module in list(sys.modules.values()))
+    return {file for file in found if isinstance(file, str) and os.path.isabs(file)}
+
+
+def _changed(file: str, since: float) -> bool:
+    try:
+        return os.stat(file).st_ctime > since
+    except FileNotFoundError:
+        return True
+    except OSError:
+        return False   # not to be asked from here (a sandbox)
 
 
 def _which(folder: str) -> tuple | None:
@@ -129,4 +160,4 @@ def start_again(argv: list, home: str, folder: str) -> None:
     sys.exit(code)
 
 
-__all__ = ["BEING_UPDATED", "LOCK_COUNTS_SECONDS", "LOCK_NAME", "RECENT_SECONDS", "STILL_SECONDS", "Load", "changed_since", "start_again", "under_way", "wait_still"]
+__all__ = ["BEING_UPDATED", "LOCK_COUNTS_SECONDS", "LOCK_NAME", "RECENT_SECONDS", "STILL_SECONDS", "Changed", "Load", "changed_since", "start_again", "under_way", "wait_still"]
