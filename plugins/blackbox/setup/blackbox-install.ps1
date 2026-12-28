@@ -33,7 +33,7 @@ $Network = if ($env:BLACKBOX_DKG_NETWORK) { $env:BLACKBOX_DKG_NETWORK } else { "
 $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 
-# ── Configuration (override via env) ────────────────────────────────────────
+# -- Configuration (override via env) ----------------------------------------
 $RepoUrl     = if ($env:BLACKBOX_REPO_URL)    { $env:BLACKBOX_REPO_URL }    else { "https://github.com/umanitek/agent-blackbox.git" }
 $RepoBranch  = if ($env:BLACKBOX_REPO_BRANCH) { $env:BLACKBOX_REPO_BRANCH } else { "main" }
 $DkgTaskName = "Agent Blackbox DKG node"   # the node's logon task (Register-ScheduledTask below)
@@ -59,7 +59,7 @@ if ($env:BLACKBOX_INSTALL_DIR) {
     $DefaultRepoDir = Join-Path ([string](Get-Location)) "agent-blackbox"
 }
 # The Agent Blackbox checkout this script runs from (scripts\blackbox-install.ps1 in it), or $null:
-# the ONE place the script's own path is read. Run as `iwr … | iex` there is no script path
+# the ONE place the script's own path is read. Run as `iwr ... | iex` there is no script path
 # ($PSCommandPath is empty) and Split-Path on it is a terminating error under
 # $ErrorActionPreference = "Stop" (KI-655), so every function asks this variable instead.
 $InstallerCheckoutDir = $null
@@ -162,7 +162,7 @@ $script:DkgNodePathMarker = Join-Path $DkgHome ".blackbox-node-path"
 $script:DkgStoreResetMarker = Join-Path $DkgHome ".blackbox-store-reset-pending"
 $script:DkgRuntimeFingerprint = ""
 
-# ── Echo helpers (DRY) ──────────────────────────────────────────────────────
+# -- Echo helpers (DRY) ------------------------------------------------------
 function Write-Step    { param($m) Write-Host "-> $m" -ForegroundColor Cyan }
 function Write-Ok      { param($m) Write-Host "[OK] $m" -ForegroundColor Green }
 function Write-Warn2   { param($m) Write-Host "[!] $m" -ForegroundColor Yellow }
@@ -223,7 +223,7 @@ if ($StoreBackend -eq "oxigraph" -and $DkgStoreUrlExplicit) {
     exit 1
 }
 
-# ── Prerequisite checks ─────────────────────────────────────────────────────
+# -- Prerequisite checks -----------------------------------------------------
 function Test-Git {
     if (Get-Command git -ErrorAction SilentlyContinue) {
         Write-Ok "git $((git --version) -replace 'git version ','')"
@@ -368,7 +368,7 @@ function Test-MachineMemory([bool]$NodeRequired) {
         $script:SkipDkg = [switch]$true
         Write-Warn2 "Memory: this machine has $gb GB; Blackbox's threat-graph node needs at least $MinimumMemoryGB GB. The node already installed here can not run in this memory: the system stops it again and again."
         Write-Step "Blackbox and its protections are updated now; the node ($nodeHome) is left as it is."
-        Write-Step "To stop the node: Disable-ScheduledTask -TaskName '$DkgTaskName' — or remove Blackbox: blackbox uninstall. With $MinimumMemoryGB GB or more it runs again."
+        Write-Step "To stop the node: Disable-ScheduledTask -TaskName '$DkgTaskName' - or remove Blackbox: blackbox uninstall. With $MinimumMemoryGB GB or more it runs again."
         return
     }
     if ($NodeRequired -and $memoryKB -lt $MemoryRefuseBelowKB) {
@@ -1354,7 +1354,7 @@ print("switched" if switched else ("changed" if changed else "unchanged"))
     }
 }
 
-# ── The person's settings files (Hermes's config.yaml, the node's config.json) ──────────────────────
+# -- The person's settings files (Hermes's config.yaml, the node's config.json) ----------------------
 # Read whole or not at all, and swapped in by one rename. WHY: opened in place a file is empty for a moment, and a
 # running dashboard that read that moment wrote its own settings over the person's (2026-12-27). A file that is there
 # and holds no settings is could-not-tell, never "no settings": the install stops and leaves it as it is.
@@ -1396,7 +1396,7 @@ function Read-BlackboxNodeConfig([string]$Path) {
     Stop-UnreadableSettings $Path
 }
 
-# ── Locate (or fetch) the repo ──────────────────────────────────────────────
+# -- Locate (or fetch) the repo ----------------------------------------------
 function Test-BlackboxRepoCheckout {
     param([string]$Path)
     if (-not (Test-Path "$Path\.git")) { return $false }
@@ -1419,9 +1419,9 @@ function Move-BrokenBlackboxRepoAside {
     Write-Step "Preserved it at $backup"
 }
 
-# ── Only what this machine needs: a partial clone with a sparse checkout ────
+# -- Only what this machine needs: a partial clone with a sparse checkout ----
 # The same set as blackbox-install.sh (see there): printed by the plugin's setup/checkout_layout.py
-# from kernel/os_layout — the one definition a plugin copy uses too (LES-137) — both read straight
+# from kernel/os_layout - the one definition a plugin copy uses too (LES-137) - both read straight
 # from the commit, so nothing is checked out first. The lines live in .git/info/sparse-checkout, so
 # every later fetch + reset keeps the set. A developer's own checkout is never narrowed.
 $CheckoutLayoutFile = "plugins/blackbox/setup/checkout_layout.py"
@@ -1543,7 +1543,7 @@ function Resolve-Repo {
     Write-Ok "Repo ready at $RepoDir"
 }
 
-# ── Python: Hermes's own setup (pm), or a venv + editable install for an older Hermes ──────────
+# -- Python: Hermes's own setup (pm), or a venv + editable install for an older Hermes ----------
 # KI-623: a Hermes with pm (0.21.7+: setup-hermes.ps1 and pm\lock.json) is set up by its OWN Windows
 # setup, as the .sh runs setup-hermes.sh: the pinned uv and Python, the hash-verified uv.lock, the
 # environment pm records. Where that environment is, pm says (pm.environments.selected_venv, asked
@@ -1624,7 +1624,7 @@ function Install-PythonEnv {
     $script:HermesBin = "$VenvDir\Scripts\hermes.exe"
 }
 
-# ── Global blackbox command (per-user shim) ─────────────────────────────────
+# -- Global blackbox command (per-user shim) ---------------------------------
 # A helper script shipped beside this installer: scripts\ in a checkout, the plugin's setup\
 # folder in setup-only mode (BLACKBOX_HELPER_DIR).
 function Get-BlackboxHelper([string]$Name) {
@@ -1688,7 +1688,7 @@ exit /b %ERRORLEVEL%
     }
 }
 
-# ── DKG node CLI + bootstrap ────────────────────────────────────────────────
+# -- DKG node CLI + bootstrap ------------------------------------------------
 function Install-BlackboxDkgPackage {
     $backupDir = ""
     $packageJson = Join-Path $DkgCliDir "node_modules\@origintrail-official\dkg\package.json"
@@ -2004,7 +2004,7 @@ function Show-DkgManualHint {
     Write-Host "      # then re-run:  blackbox sync --wait --require-rules"
 }
 
-# ── Enable plugin + write config defaults (idempotent) ──────────────────────
+# -- Enable plugin + write config defaults (idempotent) ----------------------
 function Enable-AndConfigure {
     Write-Heading "Enabling and configuring Blackbox"
     $hermesConfig = Join-Path $HermesHome "config.yaml"
@@ -2131,7 +2131,7 @@ defaults = {
     "report_min_severity": "high",
     "block_severity": "critical",
     "dashboard_port": 9700,
-    # Optional LLM reviewer — off until `blackbox setup-llm` fills it in.
+    # Optional LLM reviewer - off until `blackbox setup-llm` fills it in.
     "llm": {"enabled": False, "provider": "", "model": "", "api_key": ""},
 }
 # Keep community protection and ordinary sync unless the installed plugin can
@@ -2397,12 +2397,12 @@ function Configure-BlackboxMode {
     }
 }
 
-# ── Protect agents (best-effort, non-fatal) ─────────────────────────────────
+# -- Protect agents (best-effort, non-fatal) ---------------------------------
 # Blackbox protects the Hermes home this installer set up ($HermesHome). Every other
 # Hermes profile or OpenClaw workspace is its own trust and credential boundary, so
 # Blackbox joins them only with the operator's yes (Hermes catalog review, KI-429 /
 # LES-067). That yes is asked ONCE (2026-11-19): protect every agent here now AND every
-# one added later — `blackbox attach --all --auto`, the one writer the bash installer
+# one added later - `blackbox attach --all --auto`, the one writer the bash installer
 # and `blackbox setup` share. Enter is yes; no console asks nothing and protects only
 # $HermesHome. BLACKBOX_AUTO_ATTACH=1/0 answers it for scripts and for Hermes Desktop's
 # setup switch; a saved answer, yes or no, is kept and not asked again (BB-458). No answer in
@@ -2493,7 +2493,7 @@ function Protect-AllAgents {
     Write-Step "Protect every agent, now and later:  blackbox attach --all --auto   (or dashboard: Settings -> Agents)"
 }
 
-# ── Guided next steps (single source of truth) ──────────────────────────────
+# -- Guided next steps (single source of truth) ------------------------------
 # The coding agents found here that Blackbox does not protect yet, named in the install's last lines with the one
 # command that protects them (kernel.agent_hosts.not_protected, the same words as `blackbox status`). WHY (decided
 # with LES-067 / KI-429): with no console to ask on, an install protects no other agent without a yes; it must not
@@ -2585,7 +2585,7 @@ $(Get-ProtectionSummary)
 
 # What protects THIS machine, said plainly: only macOS has platform code for the root helper, the
 # kernel sandbox and Network Shield's enforcement today (per-OS structure, 2026-11-21), so on
-# Windows each is said to be not available yet, by name — never implied (matches the .sh).
+# Windows each is said to be not available yet, by name - never implied (matches the .sh).
 function Get-ProtectionSummary {
     $notYet = "not available on this OS yet"
     $dashboard = if ($script:DashboardStarted -and $script:DashboardTaskRegistered) { "running, and starts when you sign in" }
@@ -2603,7 +2603,7 @@ function Get-ProtectionSummary {
 "@
 }
 
-# ── The install's own check: every line is a real answer (matches verify_install in the .sh) ──
+# -- The install's own check: every line is a real answer (matches verify_install in the .sh) --
 function Test-Install {
     Write-Heading "Checking the install"
     $failed = $false
@@ -2626,7 +2626,7 @@ function Test-Install {
     }
 }
 
-# ── One install at a time (matches take_install_lock / release_install_lock in the .sh) ─────────────
+# -- One install at a time (matches take_install_lock / release_install_lock in the .sh) -------------
 # A folder holding this process's id in `pid`, there from before the first change until after the last one, a rollback's
 # too. WHY (kernel/upgrade_window reads it): while it is there an agent's call that cannot be checked is refused; at any
 # other time Blackbox fails open. On Windows the engine cannot ask whether the holder still runs and counts 15 minutes
@@ -2709,7 +2709,7 @@ function Exit-InstallLock {
     $script:InstallLock = ""
 }
 
-# ── All or nothing (matches install_record_begin / rollback_install in the .sh, KI-436) ───────────
+# -- All or nothing (matches install_record_begin / rollback_install in the .sh, KI-436) -----------
 # Before the first change, the run notes what is there: each place it may create (absent: removed
 # on a rollback), each file it may rewrite (copied: put back), the user PATH entry, the sign-in
 # tasks, the checkout's commit and file set, and whether Blackbox's node was running. Any failure
@@ -2969,7 +2969,7 @@ function Remove-UserPathEntry([string]$Entry) {
     [Environment]::SetEnvironmentVariable("Path", ($kept -join ';'), "User")
 }
 
-# ── The install manifest (matches install_manifest_begin / _write in the .sh) ──────────────────
+# -- The install manifest (matches install_manifest_begin / _write in the .sh) ------------------
 # What this run put on the machine that was not there before, so `blackbox uninstall` removes
 # exactly that (setup/install_manifest.py): the checkout and the Hermes home it created (offered on
 # the person's yes), and the user-PATH entry it added (taken off on every uninstall).
@@ -3003,7 +3003,7 @@ function Write-InstallManifest {
     }
 }
 
-# ── Start on sign-in (Windows parity with the Linux/macOS boot services) ────
+# -- Start on sign-in (Windows parity with the Linux/macOS boot services) ----
 # The Linux/macOS installer registers the DKG node and the dashboard as boot
 # services (KI-022, KI-296: the dashboard refreshes the rules and drives the
 # community pulse). On Windows nothing came back after a restart or sign-out.
@@ -3094,7 +3094,7 @@ function Register-BlackboxStartupTasks {
     }
 }
 
-# ── A Hermes that is already installed (Hermes Desktop, Hermes's own installer) ─────────────────
+# -- A Hermes that is already installed (Hermes Desktop, Hermes's own installer) -----------------
 # Mirrors existing_foreign_hermes / install_into_existing_hermes in the .sh (see there for the
 # story): another Hermes gets Blackbox as a plugin from the Hermes catalog and `hermes blackbox
 # setup`; no second Hermes is installed. Our own Agent Blackbox checkouts keep the standalone path.
@@ -3185,7 +3185,7 @@ function Install-IntoExistingHermes([string]$Hermes) {
     exit $setupExit
 }
 
-# ── Main ────────────────────────────────────────────────────────────────────
+# -- Main --------------------------------------------------------------------
 function Main {
     Write-Banner
     Write-Heading "Checking your system"
@@ -3210,6 +3210,7 @@ function Main {
         Update-InstallLock
         Install-PythonEnv
     }
+    $null = Get-BlackboxMode   # stops here on settings that cannot be read, before the node is touched
     $script:EarlierInstall = Test-EarlierInstall   # before this run writes one of its signs, or touches the node
     Install-BlackboxCommand
     Update-InstallLock
