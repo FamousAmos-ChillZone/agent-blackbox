@@ -240,6 +240,7 @@ confirmed with your system password instead.
   used to get default settings.
 - A setting you save while the installer runs is kept. The installer wrote back what it had read, so a Block saved meanwhile
   could go back to Audit. It now looks again right before it writes, and stops when the file keeps changing.
+- An install that was killed no longer blocks the next one when another program has since been given its process number.
 - An upgrade keeps your "no" to protecting new agents automatically. Only a "yes" was remembered: the installer asked again, and
   30 seconds without an answer turned it on. A "no" is now saved, and an upgrade nobody answers changes nothing, also
   from versions that had no such setting to show.

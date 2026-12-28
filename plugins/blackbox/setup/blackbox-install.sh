@@ -5148,6 +5148,18 @@ INSTALL_LOCK_DIR="$BLACKBOX_HOME/.install.lock"
 # leaves no ~/.hermes/blackbox behind (BB-027, live round 6). A finished install's are not empty.
 INSTALL_LOCK_MADE_FOLDERS=""
 
+# Whether process $1, named in the lock, is the install that made it: it lives, and it started before the lock was made.
+# WHY the start: a killed install leaves its lock, and its number is given out again, so any later program that got it
+# would refuse every install. When either time can not be told, a living process counts. Two seconds for the rounding.
+install_lock_holder_lives() {
+    local elapsed made
+    kill -0 "$1" 2>/dev/null || return 1
+    elapsed="$(ps -o etime= -p "$1" 2>/dev/null | awk -F '[-:]' 'NF > 1 { print $NF + 60 * $(NF-1) + 3600 * (NF > 2 ? $(NF-2) : 0) + 86400 * (NF > 3 ? $(NF-3) : 0) }')" || return 0
+    made="$(stat -c %Y "$INSTALL_LOCK_DIR/pid" 2>/dev/null || stat -f %m "$INSTALL_LOCK_DIR/pid" 2>/dev/null)" || return 0
+    [ -n "$elapsed" ] && [ -n "$made" ] || return 0
+    [ $(($(date +%s) - elapsed)) -le $((made + 2)) ]
+}
+
 take_install_lock() {
     local missing
     missing="$(dirname "$INSTALL_LOCK_DIR")"
@@ -5159,7 +5171,7 @@ take_install_lock() {
     local holder
     if ! mkdir "$INSTALL_LOCK_DIR" 2>/dev/null; then
         holder="$(head -n 1 "$INSTALL_LOCK_DIR/pid" 2>/dev/null || true)"
-        if [ -n "$holder" ] && [ "$holder" != "$$" ] && kill -0 "$holder" 2>/dev/null; then
+        if [ -n "$holder" ] && [ "$holder" != "$$" ] && install_lock_holder_lives "$holder"; then
             err "Another Blackbox install is already running (process $holder). Wait for it to finish, then run this again."
             exit 1   # nothing has changed yet: no record, so no rollback
         fi
