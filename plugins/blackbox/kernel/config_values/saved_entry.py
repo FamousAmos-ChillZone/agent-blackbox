@@ -31,7 +31,8 @@ from . import entry_snapshot, schema
 
 logger = logging.getLogger(__name__)
 
-_last: dict[str, Any] = {"entry": None, "problem": "", "reason": ""}
+#: *of*: the settings file *entry* was read from; it stands in for that file alone.
+_last: dict[str, Any] = {"entry": None, "of": None, "problem": "", "reason": ""}
 #: The most of a read error kept for health (its first line: the parser names the line there).
 _PROBLEM_CHARS = 200
 #: How long after its last change a file without Blackbox's entry, which had one before, may still be being written.
@@ -105,8 +106,13 @@ def _file_entry(path: Path) -> Optional[dict[str, Any]]:
 
 
 def _last_good() -> Optional[dict[str, Any]]:
-    """The person's settings as read last: here, else by any process."""
-    return _last["entry"] or entry_snapshot.last_kept()
+    """The settings of the main config file as read last: here, else by any process; None when never."""
+    here = _last["entry"] if _last["of"] == _main_config() else None
+    return here if here is not None else entry_snapshot.last_kept(_main_config())
+
+
+def _main_config() -> Path:
+    return constants.hermes_root() / "config.yaml"
 
 
 def _unfinished(path: Path, entry: dict[str, Any]) -> bool:
@@ -170,9 +176,9 @@ def read() -> dict[str, Any]:
     _last["problem"] = ""   # set again by this read when it fails, even when Hermes hands back the last good copy
     entry = _read_now()
     if entry is None:
-        last = _last["entry"] if _last["entry"] is not None else entry_snapshot.last_kept()
+        last = _last_good()
         return dict(last) if last is not None else UnreadEntry(_last["reason"])
-    _last["entry"] = dict(entry)
+    _last["entry"], _last["of"] = dict(entry), _main_config()
     return entry
 
 
@@ -210,4 +216,4 @@ def mode_when_unset(entry: Mapping[str, Any]) -> str:
 
 def forget() -> None:
     """Tests: no read has happened in this process."""
-    _last["entry"], _last["problem"], _last["reason"] = None, "", ""
+    _last.update(entry=None, of=None, problem="", reason="")

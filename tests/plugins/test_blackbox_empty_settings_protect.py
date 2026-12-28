@@ -83,3 +83,15 @@ def test_a_process_that_read_them_keeps_them_and_a_file_left_without_the_entry_i
     assert saved_entry.problem()
     monkeypatch.setattr(saved_entry, "BEING_WRITTEN_SECONDS", 0.0)   # left alone since: the entry was taken out
     assert saved_entry.read() == {}
+
+
+def test_one_homes_settings_never_stand_in_for_another_homes(home, tmp_path, monkeypatch):
+    assert saved_entry.read()["mode"] == "block"
+    _kept(home)
+    other = tmp_path / "other"
+    other.mkdir()
+    monkeypatch.setenv("HERMES_HOME", str(other))
+    (other / "config.yaml").write_text("", encoding="utf-8")
+    assert saved_entry.could_not_tell(saved_entry.read())
+    (other / "config.yaml").write_text("model: theirs\n", encoding="utf-8")
+    assert saved_entry.read() == {}
