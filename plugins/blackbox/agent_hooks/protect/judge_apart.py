@@ -27,11 +27,19 @@ import json
 import os
 import select
 import signal
-import struct
 import subprocess
 import sys
 import threading
 import time
+
+if __package__:
+    from .answers import HEAD, send, whole_answer
+else:   # beside the copied runner, or run by it as a script (-I: its own folder is put first by hand)
+    _HERE = os.path.dirname(os.path.abspath(__file__))
+    if _HERE not in sys.path:
+        sys.path.insert(0, _HERE)
+    sys.dont_write_bytecode = not os.access(_HERE, os.W_OK)   # as in runner.py; the sandbox closes the plugin's folder with it
+    from answers import HEAD, send, whole_answer
 
 READY, BROKEN = b"ready", b"broken"
 #: How many fresh processes load the plugin before it is called broken (:func:`judge_apart`), and what is said then.
@@ -43,8 +51,6 @@ UNFRAMED = "--unframed"
 FRAME_GRACE_SECONDS = 0.7
 #: How long past the budget a process of the runner may live before the system ends it.
 ENDS_AFTER_SECONDS = 4
-#: What the fork sends before its answer: exit code, length of stdout, length of stderr.
-_HEAD = struct.Struct(">iII")
 #: How each process here is started: isolated, and writing no Python cache where the runner found it may not (BB-226).
 _PYTHON = (sys.executable, "-I", "-S", *(("-B",) if sys.dont_write_bytecode else ()))
 #: The most of an answer read (an answer is a decision and a short message).
@@ -90,7 +96,7 @@ def framed(argv: list, started: float, decide, keep, refusal, rerun=None) -> Non
         if not fork:
             _worked(writer, argv, raw, started, decide, keep)   # never returns
         os.close(writer)
-        found, timed_out = _whole_answer(reader, deadline)
+        found, timed_out = whole_answer(reader, deadline)
         if found is None and not timed_out and _crashed(fork):
             found = (rerun or again)(argv, raw, deadline)
         if found is not None:
@@ -205,14 +211,6 @@ def _told_directly(here, why: str) -> bool:
     return os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0
 
 
-def send(stream: int, data: bytes) -> None:
-    while data:
-        try:
-            data = data[os.write(stream, data):]
-        except OSError:
-            return   # nobody reads it any more
-
-
 def _worked(writer: int, argv: list, raw: bytes, started: float, decide, keep) -> None:
     """The fork: the answer to the frame in one piece, then what is left to record."""
     try:
@@ -220,31 +218,13 @@ def _worked(writer: int, argv: list, raw: bytes, started: float, decide, keep) -
         ends_by(started + BUDGET_SECONDS)
         said = decide(argv, raw, started)
         out, err = said.out.encode("utf-8", "replace"), said.err.encode("utf-8", "replace")
-        send(writer, _HEAD.pack(said.code, len(out), len(err)) + out + err)
+        send(writer, HEAD.pack(said.code, len(out), len(err)) + out + err)
         os.close(writer)
         _let_go(RECORD_SECONDS)
         if said.body:
             keep(said.verdict, said.body)
     finally:
         os._exit(0)
-
-
-def _whole_answer(reader: int, deadline: float) -> tuple[tuple[int, str, str] | None, bool]:
-    """The fork's answer (None when it sent none whole), and whether *deadline* came first."""
-    data, wanted = b"", _HEAD.size
-    while len(data) < wanted:
-        ready, _, _ = select.select([reader], [], [], max(0.0, deadline - time.time()))
-        if not ready:
-            return None, True
-        chunk = os.read(reader, 65536)
-        if not chunk:
-            return None, False
-        data += chunk
-        if len(data) >= _HEAD.size:
-            wanted = _HEAD.size + sum(_HEAD.unpack(data[:_HEAD.size])[1:])
-    code, out, _err = _HEAD.unpack(data[:_HEAD.size])
-    text = data[_HEAD.size:wanted]
-    return (code, text[:out].decode("utf-8", "replace"), text[out:].decode("utf-8", "replace")), False
 
 
 def judge_apart(event: str, body: dict, deadline: float):
@@ -362,8 +342,6 @@ def _judge_here_module():
 def _main() -> None:
     """The judgement's process: load the plugin and say so, then read the event, judge it, answer in one line, record."""
     ends_by(float(sys.argv[1]) if len(sys.argv) > 1 else time.time())
-    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    sys.dont_write_bytecode = not os.access(sys.path[0], os.W_OK)   # as in runner.py; the sandbox closes the plugin's folder with it
     import judge_here
     out = os.dup(1)   # ours alone: what the plugin prints never mixes with the answer
     os.dup2(os.open(os.devnull, os.O_RDWR), 1)

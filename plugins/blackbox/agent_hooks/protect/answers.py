@@ -17,6 +17,9 @@ from __future__ import annotations
 
 import json
 import os
+import select
+import struct
+import time
 
 #: The agents whose hook after a tool REPLACES its output with the reason (:func:`post_output`). Every other agent's model
 #: sees the output all the same, so a refusal there is recorded and explained as a warning, never as a block (BB-184).
@@ -40,6 +43,36 @@ def note_signature(key: str, entry: dict) -> str:
 
 #: Set by the hook launcher (``agent_hooks.launcher``) for the runner it starts.
 BEGUN = "BLACKBOX_HOOK_BEGUN"
+
+
+#: What the fork sends before its answer: exit code, length of stdout, length of stderr.
+HEAD = struct.Struct(">iII")
+
+
+def send(stream: int, data: bytes) -> None:
+    while data:
+        try:
+            data = data[os.write(stream, data):]
+        except OSError:
+            return   # nobody reads it any more
+
+
+def whole_answer(reader: int, deadline: float) -> tuple[tuple[int, str, str] | None, bool]:
+    """The fork's answer (None when it sent none whole), and whether *deadline* came first."""
+    data, wanted = b"", HEAD.size
+    while len(data) < wanted:
+        ready, _, _ = select.select([reader], [], [], max(0.0, deadline - time.time()))
+        if not ready:
+            return None, True
+        chunk = os.read(reader, 65536)
+        if not chunk:
+            return None, False
+        data += chunk
+        if len(data) >= HEAD.size:
+            wanted = HEAD.size + sum(HEAD.unpack(data[:HEAD.size])[1:])
+    code, out, _err = HEAD.unpack(data[:HEAD.size])
+    text = data[HEAD.size:wanted]
+    return (code, text[:out].decode("utf-8", "replace"), text[out:].decode("utf-8", "replace")), False
 
 
 def say_begun() -> None:
