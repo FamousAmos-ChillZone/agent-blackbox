@@ -236,7 +236,8 @@ confirmed with your system password instead.
 - The installer also stops when Hermes's `config.yaml` is empty or damaged, and leaves the file as it is. One that stayed empty
   used to get default settings.
 - An upgrade keeps your "no" to protecting new agents automatically. Only a "yes" was remembered: the installer asked again, and
-  30 seconds without an answer turned it on. A "no" is now saved, and an upgrade nobody answers changes nothing.
+  30 seconds without an answer turned it on. A "no" is now saved, and an upgrade nobody answers changes nothing, also
+  from versions that had no such setting to show.
 - **An action checked while Blackbox is being upgraded is not let through unchecked.** When the dashboard did not answer, an
   agent's hook checks the action itself, and an upgrade that replaced Blackbox's files in that second could make the check fail,
   so the action ran. The hook now waits for the new files and checks again. An action that still can not be checked while an

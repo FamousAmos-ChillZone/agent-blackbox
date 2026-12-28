@@ -365,6 +365,7 @@ def test_main_checks_hermes_settings_before_the_node_and_again_before_it_writes_
 set -e
 looked=0
 hermes_settings_are_readable() {{ looked=$((looked + 1)); [ "$looked" -ne {bad_at} ]; }}
+note_earlier_settings() {{ :; }}
 install_dkg() {{ echo install_dkg; }}
 enable_and_configure() {{ echo enable_and_configure; }}
 configure_blackbox_mode() {{ echo configure_blackbox_mode; }}

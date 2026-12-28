@@ -3876,6 +3876,26 @@ configure_blackbox_mode() {
 # yes); with none saved, an upgrade nobody answers changes nothing. BLACKBOX_ATTACH_ALL=1 still protects every agent here now, once.
 BLACKBOX_AUTO_ATTACH_PROMPT_SECONDS="${BLACKBOX_AUTO_ATTACH_PROMPT_SECONDS:-30}"
 
+# Blackbox's own settings in config.yaml, before this run writes any, prove an earlier install that left no other trace
+# (blackbox_was_installed): 1.2.0 to 1.5.0 kept no list of what they installed, and may have had no node. WHY it matters:
+# there no `auto_attach` line meant off, so silence must not turn it on (ask_protect_every_agent). `allow_tool_override`
+# is Hermes's own line, written when the plugin is enabled.
+note_earlier_settings() {
+    if "$VENV_DIR/bin/python" - "$HERMES_HOME/config.yaml" <<'PYEOF' 2>/dev/null
+import sys
+try:
+    import hermes_yaml as yaml  # Hermes 0.21.7+
+except ImportError:
+    import yaml
+with open(sys.argv[1], encoding="utf-8-sig") as f:
+    entry = yaml.safe_load(f)["plugins"]["entries"]["blackbox"]
+raise SystemExit(0 if set(entry) - {"allow_tool_override"} else 1)
+PYEOF
+    then
+        BLACKBOX_NEW_INSTALL=false
+    fi
+}
+
 # Prints the saved plugins.entries.blackbox.auto_attach: "true", "false", "" (no answer saved)
 # or "unreadable" (the file is there and can not be read whole). Read only: the one writer is `blackbox attach --auto / --no-auto` (shared with Windows and setup).
 saved_auto_attach() {
@@ -7849,6 +7869,7 @@ main() {
         run_hermes_setup
     fi
     hermes_settings_are_readable || exit 1   # before the node or a setting is touched
+    note_earlier_settings
     install_dkg
     hermes_settings_are_readable || exit 1   # again: the node's step takes minutes
     enable_and_configure

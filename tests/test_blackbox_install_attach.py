@@ -187,3 +187,77 @@ def test_both_installer_copies_are_identical():
     setup = REPO / "plugins" / "blackbox" / "setup"
     assert (setup / "blackbox-install.sh").read_bytes() == INSTALL_SH.read_bytes()
     assert (setup / "blackbox-install.ps1").read_bytes() == INSTALL_PS1.read_bytes()
+
+
+#: What the 1.2.0 and 1.5.0 installers wrote (their defaults were the same): never an ``auto_attach``, which was off.
+SETTINGS_OF_1_5_0 = """model: mine
+plugins:
+  enabled:
+    - blackbox
+  entries:
+    blackbox:
+      mode: audit
+      context_graph_id: umanitek/guardian-threats
+      graph_peer_id: 12D3KooWpeer
+      sync_interval: 3600
+      report: false
+      daily_report_limit: 100
+      report_min_severity: high
+      block_severity: critical
+      dashboard_port: 9700
+      llm: {enabled: false, provider: '', model: '', api_key: ''}
+"""
+
+
+def _upgrade_nobody_answers(tmp_path: Path, config: str) -> tuple[list[str], str]:
+    """The installer's real steps about new agents, on a terminal where nobody answers and with no other trace of an
+    earlier install (no manifest, helper, node or known checkout). Returns the hermes calls and the config afterwards."""
+    text = INSTALL_SH.read_text(encoding="utf-8")
+    home, log = tmp_path / "hermes-home", tmp_path / "calls"
+    (tmp_path / "bin").mkdir()
+    home.mkdir()
+    (home / "config.yaml").write_text(config, encoding="utf-8")
+    for name, does in (("python", f'exec {shlex.quote(sys.executable)} "$@"'), ("hermes", f'echo "$*" >>{shlex.quote(str(log))}')):
+        (tmp_path / "bin" / name).write_text(f"#!/bin/sh\n{does}\n", encoding="utf-8")
+        (tmp_path / "bin" / name).chmod(0o755)
+    block = re.search(r"^enable_and_configure\(\) \{.*?<<'PYEOF'\n(.*?)^PYEOF", text, re.MULTILINE | re.DOTALL)
+    assert block
+    (tmp_path / "defaults.py").write_text(block.group(1), encoding="utf-8")
+    names = [name for name in ("note_earlier_settings", "saved_auto_attach", "auto_attach_answer", "ask_protect_every_agent",
+                               "attach_all_agents") if f"\n{name}() {{\n" in text]
+    script = "\n".join([
+        "heading() { :; }; step() { :; }; ok() { :; }; warn() { :; }",
+        f"HERMES_HOME={shlex.quote(str(home))}; HERMES_BIN={shlex.quote(str(tmp_path / 'bin' / 'hermes'))}; VENV_DIR={shlex.quote(str(tmp_path))}",
+        "BLACKBOX_AUTO_ATTACH_PROMPT_SECONDS=1; BLACKBOX_NEW_INSTALL=true",   # what blackbox_was_installed answers without a trace
+        *(f"{name}() {{\n{_body(name)}\n}}" for name in names),
+        "type note_earlier_settings >/dev/null 2>&1 && note_earlier_settings",
+        # main's order: the defaults are written before the question
+        f'"$VENV_DIR/bin/python" {shlex.quote(str(tmp_path / "defaults.py"))} "$HERMES_HOME/config.yaml" mainnet-base g "" http://127.0.0.1:9320 /n /b',
+        "attach_all_agents"])
+    path = tmp_path / "upgrade.sh"
+    path.write_text(script, encoding="utf-8")
+    pid, terminal = pty.fork()
+    if pid == 0:
+        os.environ.pop("BLACKBOX_AUTO_ATTACH", None)
+        os.execvp("bash", ["bash", str(path)])
+    try:
+        while os.read(terminal, 1024):
+            pass
+    except OSError:
+        pass   # the terminal closed: the script ended
+    assert os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]) == 0
+    return log.read_text(encoding="utf-8").splitlines(), (home / "config.yaml").read_text(encoding="utf-8")
+
+
+def test_an_upgrade_from_1_5_0_nobody_answers_leaves_new_agents_unprotected_as_they_were(tmp_path):
+    """No ``auto_attach`` meant off there, and no switch showed it, so its absence is not an unanswered question (BB-458)."""
+    calls, config = _upgrade_nobody_answers(tmp_path, SETTINGS_OF_1_5_0)
+    assert calls == [f"blackbox attach {tmp_path / 'hermes-home'} --leave-switched-off"]
+    assert "auto_attach" not in config and "model: mine" in config
+
+
+@pytest.mark.parametrize("config", ["model: mine\n",   # Hermes alone; and what `hermes plugins enable` itself writes
+                                    "plugins:\n  entries:\n    blackbox:\n      allow_tool_override: false\n"])
+def test_a_first_install_nobody_answers_still_protects_every_agent(tmp_path, config):
+    calls, _config = _upgrade_nobody_answers(tmp_path, config)
+    assert "blackbox attach --all --auto --leave-switched-off" in calls
