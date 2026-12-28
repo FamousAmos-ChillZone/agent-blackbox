@@ -15,6 +15,7 @@ Usage::
 
 from __future__ import annotations
 
+import contextlib
 import secrets
 import threading
 import time
@@ -22,7 +23,7 @@ from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
 from ....kernel import constants
-from ....kernel.bounded_files import read_json_object, write_json_object
+from ....kernel.bounded_files import narrow_mode, read_json_object, write_json_object
 from .model import FREEZE_BY, FREEZE_LEVELS, FreezeState
 
 #: How long an unfreeze request is carried before it lapses (the helper reads the plan every few seconds).
@@ -32,6 +33,8 @@ UNFREEZE_FIELDS = (("request_id", ""), ("freeze_id", ""), ("by", ""), ("signatur
                    ("command_id", ""), ("expires_at", 0), ("machine_id", ""))
 #: How long a freeze request is carried while no helper confirms it (a helper away keeps it asked).
 FREEZE_REQUEST_SECONDS = 30 * 24 * 3600
+#: The person's alone: a request can hold a release code. The helper never reads the file (its plan carries the requests).
+PRIVATE = 0o600
 _lock = threading.Lock()
 
 
@@ -52,7 +55,7 @@ def _read() -> dict[str, Any]:
 
 
 def _write(state: dict[str, Any]) -> None:
-    write_json_object(_path(), state, what="SSH access's freeze requests")
+    write_json_object(_path(), state, what="SSH access's freeze requests", mode=PRIVATE)
 
 
 def ask_freeze(state: FreezeState, code_hash: str, public_key: str, reachable: tuple[str, ...],
@@ -198,6 +201,10 @@ def note_refused(freeze_id: str, by: str) -> None:
 def plan_requests(now: Optional[float] = None) -> dict[str, Any]:
     """``{"request": {...} | None, "unfreeze": {...} | None}`` for the plan."""
     now = time.time() if now is None else now
+    # WHY here: a file from a version that wrote it readable by all keeps that mode until the next freeze or lift,
+    # maybe never; the plan is asked every few seconds.
+    with contextlib.suppress(OSError):
+        narrow_mode(_path(), PRIVATE)
     held = _read()
     unfreeze = held.get("unfreeze")
     fresh = isinstance(unfreeze, dict) and now - float(unfreeze.get("at") or 0) < REQUEST_SECONDS

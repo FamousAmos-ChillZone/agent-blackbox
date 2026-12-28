@@ -186,7 +186,11 @@ def freeze(level: str, by: str, reason: str, *, auto_release_seconds: int = 0, r
     current = freeze_state()
     behind = current.frozen and not (order.get("command_id") and current.level == "trusted" and level == "full")
     keep_lift = behind and current.level == "full" and level != "full"
-    if behind and (lifting != current.freeze_id or requests.pending_freeze() is not None):
+    waiting = requests.pending_freeze()
+    # A full freeze takes the place of a trusted one waiting behind the held one, lift on its way or not: the helper
+    # may have read a lift taken back since, and what follows must then be the full one.
+    replaces = (waiting is not None and waiting.freeze_id != current.freeze_id and waiting.level == "trusted" and level == "full")
+    if behind and not replaces and (lifting != current.freeze_id or waiting is not None):
         if lifting == current.freeze_id and not keep_lift:
             requests.drop_lift()
         frozen_mark.put(current)   # asked to freeze: the agents pause, whatever happened to an earlier pause

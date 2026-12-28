@@ -6,9 +6,10 @@ Contracts, in both orders of the race (the helper read the lift before the secon
 
 * a freeze stands once the helper is done, and the agents' pause is never off in between;
 * a full freeze is never replaced or weakened: a local freeze neither cancels the organisation's release of it nor
-  takes the place of another full freeze that waits;
+  takes the place of another full freeze that waits, while a full one takes a waiting local one's place;
 * a lift remembered for a helper that was away does not lift after a newer freeze;
-* one later unfreeze ends all of it, also when the helper had read the second freeze already.
+* one later unfreeze ends all of it, also when the helper had read the second freeze already;
+* the file these requests wait in is the person's alone (it can hold a release code), an older version's too.
 
 ``Helper`` below follows the helper's own cycle (``daemon/freezing.rs``, ``freeze_requests``): the plan's freeze is
 looked at first and left alone while another is held, then the lift is acted on once. Nothing is executed.
@@ -16,6 +17,8 @@ looked at first and left alone while another is held, then the lift is acted on 
 
 from __future__ import annotations
 
+import os
+import stat
 import time
 
 import pytest
@@ -218,6 +221,63 @@ def test_a_full_freeze_that_waits_is_not_replaced_by_a_local_one():
     assert waiting is not None and waiting.level == "full", "a local freeze took the full one's place"
     helper.settle()
     assert helper.held and helper.held["freeze_id"] == first, "the lift was cancelled by the newer freeze"
+
+
+@pytest.mark.parametrize("read_before", [True, False], ids=["helper read the release", "helper never saw the release"])
+def test_a_full_freeze_takes_the_place_of_a_local_one_that_waits(read_before):
+    """The organisation releases its freeze, the person freezes, and the organisation freezes fully again."""
+    helper, _first = _held("full", "organisation")
+    freezing.unfreeze(by="code", release_code=CODE)
+    if read_before:
+        helper.read()
+    freezing.freeze("trusted", "local", "mine")
+    _full(OTHER_CODE)
+    waiting = requests.pending_freeze()
+    assert waiting is not None and waiting.level == "full", "the organisation's new freeze was not kept"
+    helper.cycle().report()
+    helper.settle()
+    assert helper.held and helper.held["level"] == "full" and frozen_mark.frozen()
+
+
+def test_a_full_freeze_takes_a_waiting_local_one_s_place_when_no_lift_waits_any_more():
+    """The local freeze took the lift back, but the helper had read it: the full one must be what follows."""
+    helper, _first = _held()
+    freezing.unfreeze(by="local")
+    helper.read()
+    freezing.freeze("trusted", "local", "again")
+    assert not requests.lift_asked_for()
+    _full(OTHER_CODE)
+    helper.cycle().report()
+    helper.settle()
+    assert helper.held and helper.held["level"] == "full" and frozen_mark.frozen()
+
+
+# ------------------------------------------------------------------ the file
+
+
+def _mode(path) -> int:
+    return stat.S_IMODE(os.stat(path).st_mode)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows files carry no POSIX mode")
+def test_the_requests_are_readable_by_the_person_alone(home):
+    path = home / "bb" / "network-shield" / "ssh-requests.json"
+    path.write_text("{}", encoding="utf-8")
+    path.chmod(0o644)                                           # as an older version left it
+    _held("full", "organisation")
+    freezing.unfreeze(by="code", release_code=CODE)
+    assert CODE in path.read_text(encoding="utf-8") and _mode(path) == 0o600
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows files carry no POSIX mode")
+def test_a_file_an_older_version_left_is_closed_without_a_new_freeze(home):
+    path = home / "bb" / "network-shield" / "ssh-requests.json"
+    requests.ask_unfreeze("a" * 32, "code", "", CODE)
+    path.chmod(0o644)
+    assert (requests.plan_requests()["unfreeze"] or {})["release_code"] == CODE, "what waits in it is kept"
+    assert _mode(path) == 0o600
+    path.unlink()
+    assert requests.plan_requests() == {"request": None, "unfreeze": None}
 
 
 # ------------------------------------------------------------------ a remembered lift, and what is said

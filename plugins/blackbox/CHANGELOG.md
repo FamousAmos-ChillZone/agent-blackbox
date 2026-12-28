@@ -307,6 +307,8 @@ confirmed with your system password instead.
   system protection helper had taken the freeze.
 - **Freezing again right after asking to unfreeze keeps this computer frozen.** The second freeze was lost when the
   system protection helper had not yet acted on the unfreeze: it lifted the first freeze and nothing followed.
+- **Requests to freeze or unfreeze this computer are readable by your account only.** They wait in a file in
+  Blackbox's folder that other accounts on the computer could read.
 - **A freeze now tells you when it starts and ends.** Freezing this computer cut the network and paused AI agents
   as it should, but you were told only on Network Shield's page — no notification when it began, ended, or when
   something tampered with it. These now reach the notifier with a lock-screen-safe message (the trigger, the
