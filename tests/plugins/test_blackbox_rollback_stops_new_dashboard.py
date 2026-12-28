@@ -42,7 +42,7 @@ while not ends or time.monotonic() < ends[0]:
 """
 
 #: Starts what the service's file names, as it was at the last read; a stop answers at once (launchd) or when it ended.
-_MANAGER = """#!/bin/bash
+_MANAGER = """#!/usr/bin/env bash
 state=@STATE@; echo "$(basename "$0") $*" >>"$state/calls"
 pid="$(cat "$state/pid" 2>/dev/null)"
 run() { rm -f "$state/pid"; @PYTHON@ "$state/dashboard.py" "$state" "$(cat "$1")" "$HOME/.zshrc" </dev/null >/dev/null 2>&1 & : >"$state/loaded"

@@ -14,6 +14,8 @@ from __future__ import annotations
 import http.server
 import json
 import shutil
+import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -26,7 +28,7 @@ from plugins.blackbox.kernel import heavy_job, store
 from plugins.blackbox.kernel.config import BlackboxConfig
 from plugins.blackbox.kernel.store import identity
 from plugins.blackbox.ruleset import compiler, disk_cache, live, pulse_beat, refresh_cycle
-from plugins.blackbox.sync import read_front
+from plugins.blackbox.sync import read_front, state as sync_state
 from tests.plugins.test_blackbox_live_lookup import CG, GRAPHS, PART_A, PART_B
 from tests.plugins.test_blackbox_live_lookup_store_tamper import WATCHED, _quiet_and_fresh, _RealStore  # _quiet_and_fresh: autouse
 from tests.plugins.test_blackbox_read_front_recompile import _SparqlHandler
@@ -34,7 +36,10 @@ from tests.waiting import wait_until
 
 pytest.importorskip("rdflib")
 
-SAVED_BY_1_9_2 = Path(__file__).parent / "fixtures" / "saved_rules" / "front-away-1.9.2.json"
+FIXTURES = Path(__file__).parent / "fixtures" / "saved_rules"
+SAVED_BY_1_9_2 = FIXTURES / "front-away-1.9.2.json"
+#: The sync's record and the heavy-job mark of a machine shut down in the middle of its sync, as they were on its disk.
+SYNC_CUT_OFF = FIXTURES / "sync-cut-off"
 
 
 @pytest.fixture
@@ -136,6 +141,29 @@ def test_a_snapshot_job_loading_the_store_does_not_hold_it_back(machine):
     machine.start_front()
     machine.let_pass(60)
     assert disk_cache._read_cache().verified_scope.ready
+
+
+@both_versions
+def test_a_sync_cut_off_by_a_shutdown_does_not_hold_it_back(machine, save):
+    """The machine this was found on: a sync recorded as running whose process is gone, and its heavy-job mark still
+    standing for a quarter of an hour. Only the process id and the mark's end are set for this run."""
+    save(machine)
+    home = disk_cache._cache_path().parent
+    gone = subprocess.Popen([sys.executable, "-c", ""])
+    gone.wait()
+    record = json.loads((SYNC_CUT_OFF / "authoritative-sync.json").read_text(encoding="utf-8"))
+    mark = json.loads((SYNC_CUT_OFF / "heavy-job.json").read_text(encoding="utf-8"))
+    assert record["status"] == "running" and mark["until"] - record["updated_at"] > 800
+    (home / "authoritative-sync.json").write_text(json.dumps({**record, "pid": gone.pid}), encoding="utf-8")
+    (home / "heavy-job.json").write_text(json.dumps({**mark, "until": time.time() + 900}), encoding="utf-8")
+    assert sync_state._path() == home / "authoritative-sync.json" and heavy_job.running() == "a DKG snapshot job"
+
+    machine.start_front()
+    machine.let_pass(60)
+
+    saved = disk_cache._read_cache()
+    assert saved.verified_scope.ready and saved.dependency_rules([WATCHED]).outcome == live.HIT
+    assert heavy_job.running(), "the mark still stands: the rules did not wait for it"
 
 
 @both_versions
