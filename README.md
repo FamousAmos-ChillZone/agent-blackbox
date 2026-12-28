@@ -25,7 +25,7 @@ community threat intelligence, and flags or blocks it before damage is done.
 | **Shows** | every finding in a local dashboard, an audit trail and your system's notifications |
 | **Shares** | signed, privacy-safe threat statements with the community — opt-in: off until you turn it on (`blackbox report --enable-sharing`) |
 
-_This README documents Agent Blackbox 1.10.0 (2026-12-24) · [CHANGELOG](plugins/blackbox/CHANGELOG.md) ·
+_This README documents Agent Blackbox 1.10.0 (2026-12-28) · [CHANGELOG](plugins/blackbox/CHANGELOG.md) ·
 the full user guide is the [plugin README](plugins/blackbox/README.md). The file inventory below is
 generated from the code (`scripts/blackbox-readme-inventory.py`)._
 
@@ -766,7 +766,7 @@ Start with `blackbox status`: every alarm names what to do.
 
 | | |
 |---|---|
-| Current | **1.10.0** (2026-12-24), the same in `plugins/blackbox/plugin.yaml`, `kernel/constants.py` and the [CHANGELOG](plugins/blackbox/CHANGELOG.md) |
+| Current | **1.10.0** (2026-12-28), the same in `plugins/blackbox/plugin.yaml`, `kernel/constants.py` and the [CHANGELOG](plugins/blackbox/CHANGELOG.md) |
 | How versions work | [Semantic Versioning](https://semver.org/): a **patch** is fixes only, a **minor** adds behaviour that works with everything before, a **major** needs a change from you or another Blackbox node |
 | Tags | `blackbox-vX.Y.Z` (clear of Hermes's own `vX.Y.Z` tags in this repository) |
 | DKG node | new installs use `@origintrail-official/dkg` 10.1.2, checked against its published sha512 |
