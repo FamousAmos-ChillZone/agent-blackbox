@@ -64,7 +64,7 @@ RECORD = _function("run_with_timeout") + RECORD   # docker_answers calls it; it 
 # stubs, one unstubbed call reached the real launchd and unloaded a real Blackbox node on
 # the Mac that ran this suite (2026-10-17). Ordinary tools are linked in one by one; every
 # tool that can touch the machine's services is a stub that only records its call.
-_ORDINARY_TOOLS = ("awk", "cat", "chmod", "cksum", "cp", "cut", "dirname", "grep", "head", "ls", "mkdir",
+_ORDINARY_TOOLS = ("awk", "cat", "chmod", "cksum", "cp", "mv", "cut", "dirname", "grep", "head", "ls", "mkdir",
                    "mktemp", "ps", "rm", "sed", "sleep", "sort", "tail", "touch", "tr", "id", "wc", "date",
                    # the lock's release takes the folders it made (rmdir); the rollback looks inside a
                    # folder that holds the lock (find): without them both silently did nothing here.
