@@ -100,6 +100,8 @@ class HealthInputs:
     node_memory_killed: str = ""
     #: Hermes processes known to run without Blackbox: the caller passes ``agent_hooks.tracking.hermes_unguarded()``.
     hermes_unguarded: tuple[int, ...] = ()
+    #: One that could not be named may be open too (``agent_hooks.tracking.hermes_may_be_unguarded()``).
+    hermes_may_be_unguarded: bool = False
     #: Community sharing is on (``cfg.community_enabled``): a "waiting" node's shares are refused.
     sharing_enabled: bool = False
     #: Seconds since the person opted in to sharing (``community.consent.in_force_since()``), None

@@ -17,9 +17,10 @@ from typing import Iterable, Mapping, Optional
 
 from .. import observe   # the package's own process list and program reading (this module is loaded after it)
 
-#: Hermes loads its plugins as it starts: a line belongs to a process that started at most this long before it. WHY a
-#: minute: Hermes gives one plugin 10 s, and a busy machine needs longer to get there.
-LOAD_SECONDS = 60.0
+#: Hermes loads its plugins as it starts: a line belongs to a process that started at most this long before it. WHY
+#: 20 s: Hermes gives one plugin 10 s (a real one failed 4 s after its start), and a longer reach would name a healthy one
+#: opened before another that failed and ended.
+LOAD_SECONDS = 20.0
 #: Slack between the process list's start time and a log line's, both in whole seconds.
 SLACK_SECONDS = 1.0
 _MODULES = ("hermes_cli.main", "tui_gateway")

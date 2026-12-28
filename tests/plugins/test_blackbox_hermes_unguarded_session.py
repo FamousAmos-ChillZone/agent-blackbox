@@ -56,7 +56,9 @@ def upgraded(monkeypatch, tmp_path):
     table: dict[int, object] = {}
     monkeypatch.setattr(observe, "read_table", lambda: dict(table))
     hermes_load._reported.clear()
+    store.reset()
     yield root / "logs" / "errors.log", table
+    store.reset()
     hermes_load._reported.clear()
 
 
@@ -74,21 +76,103 @@ def test_a_session_that_lost_blackbox_during_the_upgrade_is_told_and_listed_unti
     _runs(table, 303)
     assert hermes_load.catch_up() == 1 and len(_findings()) == 1
     row, = hermes_load.still_running()
-    assert (row["pid"], row["agent"], row["status"]) == (PID, "hermes", "unprotected") and "guard" in row["reason"]
+    assert (row["pid"], row["agent"], row["status"]) == (PID, "hermes", "unprotected")
     assert [run["pid"] for run in tracking.live()["unprotected"] if run["agent"] == "hermes"] == [PID]
+    assert "No module" not in row["reason"]           # the log's words, which any program can write, are not repeated
     assert len(audit.read_findings(limit=200)) == 1   # the list does not record the same session a second time
     table.clear()
     assert hermes_load.still_running() == []
 
 
-@pytest.mark.parametrize("logged, started", [(300, None), (300, 5000), (300, 200), (900, 903)],
-                         ids=["ended", "started-long-before", "started-after-the-line", "before-the-upgrade"])
+@pytest.mark.parametrize("logged, started", [(300, None), (300, 200), (900, 903)],
+                         ids=["ended", "started-after-the-line", "before-the-upgrade"])
 def test_no_alarm_for_an_ended_process_or_a_line_from_before_the_upgrade(upgraded, logged, started):
     log, table = upgraded
     log.write_text(_line(logged), encoding="utf-8")
     if started is not None:
         _runs(table, started)
     assert hermes_load.catch_up() == 0 and _findings() == [] and hermes_load.still_running() == []
+    assert not hermes_load.may_still_run()
+
+
+def _seen(pid: int, ago: float) -> None:
+    at = time.time() - ago
+    store.put(model.Instance(key=f"hermes:{pid}", agent="hermes", kind="session", pid=pid, started=at, last=at))
+
+
+def test_a_protected_session_is_never_named_nor_hinted_at(upgraded):
+    """The control: an ordinary session opened just before another one failed to load and ended."""
+    log, table = upgraded
+    log.write_text(_line(300), encoding="utf-8")
+    _runs(table, 303)
+    _seen(PID, 301)
+    assert hermes_load.catch_up() == 0 and hermes_load.still_running() == [] and not hermes_load.may_still_run()
+
+
+def test_a_line_that_fits_no_process_is_said_without_naming_one_until_none_is_left(upgraded):
+    log, table = upgraded
+    log.write_text(_line(300), encoding="utf-8")
+    _runs(table, 400)                                     # open since before the line, too long to be tied to it
+    assert hermes_load.catch_up() == 1
+    found, = _findings()
+    assert "may still run without Blackbox" in found["title"] and str(PID) not in found["title"] + found["evidence"] + found["advice"]
+    assert hermes_load.still_running() == [] and hermes_load.may_still_run()
+    _runs(table, 100, pid=PID + 1)                        # a Hermes opened after that line does not keep it said
+    del table[PID]
+    assert not hermes_load.may_still_run()
+    _runs(table, 400)
+    _seen(PID, 5)                                         # nor does one Blackbox sees
+    assert not hermes_load.may_still_run()
+
+
+def test_a_gateway_idle_for_days_does_not_keep_the_message_for_ever(upgraded, monkeypatch):
+    log, table = upgraded
+    log.write_text(_line(300), encoding="utf-8")
+    _runs(table, 5 * 86400, command="/x/python3 -m hermes_cli.main gateway run")
+    assert hermes_load.catch_up() == 1 and hermes_load.may_still_run()
+    now = time.time()
+    monkeypatch.setattr(hermes_load.time, "time", lambda: now + 23 * 3600)
+    assert hermes_load.may_still_run()
+    monkeypatch.setattr(hermes_load.time, "time", lambda: now + 24 * 3600)
+    assert not hermes_load.may_still_run()
+    assert hermes_load.catch_up() == 0 and len(_findings()) == 1      # said once, and kept there
+
+
+def test_the_message_is_one_finding_and_no_line_can_keep_it_longer_than_its_day(upgraded, monkeypatch):
+    """Anything can write to that log: lines dated years ahead, many of them, and an upgrade that never finished."""
+    log, table = upgraded
+    constants.blackbox_home().joinpath(*hermes_load.INSTALL_MANIFEST).unlink()
+    log.write_text("", encoding="utf-8")
+    assert hermes_load.catch_up() == 0                    # the first look is behind us: every new line is read
+    _runs(table, 5 * 86400)
+    with log.open("a", encoding="utf-8") as handle:
+        handle.write(_line(300) + _line(299) + _line(-9 * 365 * 86400))
+    assert hermes_load.catch_up() == 1 and hermes_load.may_still_run()
+    now = time.time()
+    monkeypatch.setattr(hermes_load.time, "time", lambda: now + 24 * 3600 + 5)
+    assert not hermes_load.may_still_run()
+    with log.open("a", encoding="utf-8") as handle:
+        handle.write(_line(-24 * 3600))                   # a load that failed a day later is not the upgrade's
+    assert hermes_load.catch_up() == 1 and not hermes_load.may_still_run()
+    assert "started without Blackbox" in _findings()[0]["title"] or "started without Blackbox" in _findings()[-1]["title"]
+
+
+def test_the_live_rounds_three_lines_name_the_session_and_nothing_else(upgraded):
+    """macOS round: the session's line 4 s after its start, then two of commands that had ended by the look."""
+    log, table = upgraded
+    log.write_text(_line(300) + _line(164) + _line(164), encoding="utf-8")
+    _runs(table, 304)
+    assert hermes_load.catch_up() == 1
+    assert [row["pid"] for row in hermes_load.still_running()] == [PID] and not hermes_load.may_still_run()
+
+
+def test_many_lines_cost_one_pass_over_the_processes(upgraded, monkeypatch):
+    log, table = upgraded
+    log.write_text("".join(_line(300) for _ in range(1000)), encoding="utf-8")
+    _runs(table, 303)
+    passes, real = [], hermes_process.sessions
+    monkeypatch.setattr(hermes_process, "sessions", lambda found: passes.append(1) or real(found))
+    assert hermes_load.catch_up() == 1 and len(passes) == 1
 
 
 def test_a_look_while_the_upgrade_is_still_running_counts_from_its_start_too(upgraded):
@@ -114,16 +198,6 @@ def test_a_reused_pid_or_a_session_blackbox_sees_is_not_called_unprotected(upgra
     assert hermes_load.still_running() == []
 
 
-def test_many_lines_cost_one_pass_over_the_processes(upgraded, monkeypatch):
-    """An agent can write to Hermes's log: 4,500 such lines held up the look that also puts removed hooks back."""
-    log, table = upgraded
-    log.write_text("".join(_line(300) for _ in range(1000)), encoding="utf-8")
-    _runs(table, 303)
-    passes, real = [], hermes_process.sessions
-    monkeypatch.setattr(hermes_process, "sessions", lambda found: passes.append(1) or real(found))
-    assert hermes_load.catch_up() == 1 and len(passes) == 1
-
-
 @pytest.mark.parametrize("command, is_session", [
     (CHAT, True), ("/x/python3.13 -m hermes_cli.main -p work chat", True), ("/x/python3 -m tui_gateway.entry", True),
     ("/x/python3 /x/bin/hermes chat -q blackbox", True),
@@ -139,6 +213,8 @@ def test_health_names_the_session_and_is_never_ok_while_it_runs():
     assert "nothing to do" in health.render_lines(health.operator_health(health.HealthInputs(**facts)))[0]
     line, = health.render_lines(health.operator_health(health.HealthInputs(**facts, hermes_unguarded=(PID,))))
     assert "[SECURITY]" in line and str(PID) in line and "start it again" in line and "nothing to do" not in line
+    line, = health.render_lines(health.operator_health(health.HealthInputs(**facts, hermes_may_be_unguarded=True)))
+    assert "a Hermes started during the upgrade may still run without Blackbox" in line and "close it and start it again" in line
 
 
 def _bash(text: str, name: str) -> str:

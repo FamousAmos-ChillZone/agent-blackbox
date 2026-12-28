@@ -224,8 +224,9 @@ confirmed with your system password instead.
   the settings it read last, and refuses an action when it has none to keep to.
 - **A Hermes session that lost Blackbox during an upgrade is named.** A Hermes you opened while an upgrade was replacing
   Blackbox's files could start without it and stay unprotected, while `blackbox status` said there was nothing to do. The
-  dashboard, `blackbox status` and a finding now name it until you close it, and the installer's last lines tell you to
-  close and start again every agent you opened during the upgrade, Hermes too.
+  dashboard, `blackbox status` and a finding now name it until you close it. When Blackbox cannot tell which one it is, it
+  says for up to a day that a Hermes may still run without it. The installer's last lines tell you to close and start again every agent you
+  opened during the upgrade, Hermes too.
 - **An agent you switched off stays off when you upgrade.** With "protect every agent" on, the installer switched protection
   back on for Hermes profiles and OpenClaw workspaces you had switched off, and forgot that you had. Now only you switch them
   on again: on the dashboard, or with `blackbox attach`. That holds for a Hermes you switched off in 1.9.2 or older, too.

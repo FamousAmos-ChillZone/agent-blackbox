@@ -34,7 +34,7 @@ from .unguarded import unseen_runs
 logger = logging.getLogger(__name__)
 
 __all__ = ["EXPORT_ACTIONS", "HISTORY_OUTCOMES", "OWN_END_REASONS", "WAITING_FOR", "Captured", "attribute_kernel_refusals",
-           "capture", "detail", "export", "export_keys", "hermes_unguarded", "history", "kept_prompt", "kept_prompts", "known", "live",
+           "capture", "detail", "export", "export_keys", "hermes_may_be_unguarded", "hermes_unguarded", "history", "kept_prompt", "kept_prompts", "known", "live",
            "new_profiles", "observe_now", "process_table", "profile", "profile_rows", "prompt_text", "track", "unseen_runs", "wait"]
 
 #: How long one reading of the process list is reused.
@@ -268,6 +268,11 @@ def live() -> dict[str, Any]:
 def hermes_unguarded() -> tuple[int, ...]:
     """The pids of the Hermes sessions known to run without Blackbox now (health names them)."""
     return tuple(row["pid"] for row in hermes_load.still_running())
+
+
+def hermes_may_be_unguarded() -> bool:
+    """Whether a Hermes from the last upgrade that could not be named may still run without Blackbox (health says so)."""
+    return hermes_load.may_still_run()
 
 
 def wait(cursor: int, seconds: float) -> int:
