@@ -289,15 +289,28 @@ def test_the_runner_of_1_9_2_works_beside_the_new_files_and_is_replaced_last(mac
     assert names[-1] == "runner.py" and set(names) >= set(agent_hooks.RUNNER_FILES)
 
 
-def test_a_lock_whose_install_still_runs_counts_however_old_it_is(machine):
-    machine.lock(age=upgrade_window.LOCK_COUNTS_SECONDS + 60)
+def test_a_lock_counts_past_its_limit_only_while_the_install_that_made_it_runs(machine, monkeypatch):
+    """Review of 2026-12-28: a killed install leaves its lock, and another program gets its process id sooner or later: with
+    Blackbox broken as well, every tool call was then refused with no end."""
+    machine.lock()
     home, lock = os.environ["BLACKBOX_HOME"], Path(os.environ["BLACKBOX_HOME"]) / upgrade_window.LOCK_NAME
+    now, limit = time.time(), upgrade_window.LOCK_COUNTS_SECONDS
     ended = subprocess.Popen([sys.executable, "-c", ""])
     ended.wait(30)
-    for holder, counts in ((os.getpid(), True), (ended.pid, False)):
+
+    def counts(holder: int, later: float) -> bool:
         (lock / "pid").write_text(f"{holder}\n", encoding="utf-8")
-        os.utime(lock, (time.time() - upgrade_window.LOCK_COUNTS_SECONDS - 60,) * 2)
-        assert upgrade_window.under_way(home) is counts
+        os.utime(lock, (now - later,) * 2)
+        return upgrade_window.under_way(home)
+    assert not counts(ended.pid, limit + 60)
+    # This process started after a lock that old was made: it only has the install's number.
+    assert not counts(os.getpid(), 40 * limit)
+    assert counts(os.getpid(), limit - 60)   # within the limit nobody is asked
+    # The install itself: older than its lock, here a lock made now and looked at once the limit is over.
+    monkeypatch.setattr(upgrade_window, "LOCK_COUNTS_SECONDS", -1.0)
+    assert counts(os.getpid(), 0.0)
+    monkeypatch.setattr(upgrade_window, "_started", lambda pid: None)   # its start can not be read (a sandbox)
+    assert not counts(os.getpid(), 0.0)
 
 
 def test_a_harmless_call_right_after_the_hook_files_were_written_is_not_refused(machine):
