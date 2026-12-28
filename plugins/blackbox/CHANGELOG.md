@@ -219,6 +219,9 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **An empty settings file no longer means "nothing is protected".** While another program rewrote Hermes's `config.yaml`,
+  or after a mistake left it empty, Blackbox judged with its defaults: Audit, and none of your protected files. It now keeps to
+  the settings it read last, and refuses an action when it has none to keep to.
 - **An agent you switched off stays off when you upgrade.** With "protect every agent" on, the installer switched protection
   back on for Hermes profiles and OpenClaw workspaces you had switched off, and forgot that you had. Now only you switch them
   on again: on the dashboard, or with `blackbox attach`.
