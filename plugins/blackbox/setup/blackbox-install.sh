@@ -2153,6 +2153,7 @@ resolve_repo() {
             return 1
         fi
         BLACKBOX_CHECKOUT_MANAGED=true
+        stop_dashboard_that_copies_in_place "$REPO_DIR"   # the last step before the checkout's files change
         # This machine's set, from the commit being installed, BEFORE the tree moves to it: an
         # earlier installer's full checkout is converted here, and the move then brings only
         # what this machine needs (files with local changes stay, as git says).
@@ -6010,12 +6011,17 @@ rollback_run_restored() (
 rollback_restart_dashboard() {
     local supervisor
     supervisor="$(blackbox_dashboard_supervisor)"
-    # An upgrade stops the dashboard (bootout) before it replaces the code, so a run that fails
-    # after that finds the LaunchAgent unloaded: still the person's service — its file is back
+    # An upgrade from an old release stops the dashboard (bootout) before it replaces the code
+    # (stop_dashboard_that_copies_in_place), so a run that fails after that finds the LaunchAgent unloaded: still the person's service — its file is back
     # (rollback_files) — so it is loaded again, never left off (KI-513).
     if [ -z "$supervisor" ] && [ "$(uname -s 2>/dev/null)" = Darwin ] && command -v launchctl >/dev/null 2>&1 &&
         [ -f "$HOME/Library/LaunchAgents/$BLACKBOX_DASHBOARD_LAUNCHD_LABEL.plist" ]; then
         supervisor=launchd
+    fi
+    if [ -z "$supervisor" ] && [ -e "${INSTALL_RECORD_DIR:-}/dashboard-ran-alone" ]; then   # no service: started as it was
+        mkdir -p "$HERMES_HOME/logs"
+        rollback_run_restored run_detached "$HERMES_HOME/logs/blackbox-dashboard-install.log" "$HOME/.local/bin/hermes" blackbox dashboard ||
+            warn "Could not start the Blackbox dashboard again; start it with: blackbox dashboard"
     fi
     [ -n "$supervisor" ] || return 0
     blackbox_dashboard_control reload "$supervisor" >/dev/null 2>&1 ||
@@ -7191,9 +7197,20 @@ other_hermes_in_home() {
     printf '%s\n' "$dir/.hermes/bin/hermes"
 }
 
-# Stops Blackbox's dashboard: through its supervisor, then one setup started directly on its port —
-# only a process whose own command line ends in "blackbox dashboard" (the plugin's ownership rule,
-# dashboard/command.py); anything else on the port is left alone.
+# The pids of Blackbox's dashboard on its port, one a line: only a process whose own command line ends in
+# "blackbox dashboard" (the plugin's ownership rule, dashboard/command.py), never anything else there.
+blackbox_dashboard_pids() {
+    local pid=""
+    command -v lsof >/dev/null 2>&1 || return 0
+    for pid in $(lsof -tiTCP:"${BLACKBOX_DASHBOARD_PORT:-9700}" -sTCP:LISTEN 2>/dev/null); do
+        case "$(ps -o command= -p "$pid" 2>/dev/null)" in
+            *" blackbox dashboard"|*" blackbox dashboard "*) printf '%s\n' "$pid" ;;
+        esac
+    done
+    return 0
+}
+
+# Stops Blackbox's dashboard: through its supervisor, then one setup started directly on its port.
 stop_blackbox_dashboard() {
     local pid=""
     case "$(blackbox_dashboard_supervisor)" in
@@ -7201,11 +7218,40 @@ stop_blackbox_dashboard() {
         systemd-user) systemctl --user stop blackbox-dashboard >/dev/null 2>&1 || true ;;
         launchd) launchctl bootout "gui/$(id -u)/$BLACKBOX_DASHBOARD_LAUNCHD_LABEL" >/dev/null 2>&1 || true ;;
     esac
-    command -v lsof >/dev/null 2>&1 || return 0
-    for pid in $(lsof -tiTCP:"${BLACKBOX_DASHBOARD_PORT:-9700}" -sTCP:LISTEN 2>/dev/null); do
-        case "$(ps -o command= -p "$pid" 2>/dev/null)" in
-            *" blackbox dashboard"|*" blackbox dashboard "*) kill -TERM "$pid" 2>/dev/null || true ;;
-        esac
+    for pid in $(blackbox_dashboard_pids); do
+        kill -TERM "$pid" 2>/dev/null || true
+    done
+}
+
+# Stops the running dashboard of the release in checkout $1 when that release copies the plugin in place (up to 1.5.0;
+# 1.6.0 and later swap the copy in by rename and keep running: their hooks ask the dashboard during the upgrade).
+# WHY (BB-INSTALL-017): it sees the new checkout and copies the plugin itself, the folder deleted first. A session
+# started then had no Blackbox, and a restart in the middle left half a copy, which failed the whole upgrade.
+# A release it cannot read is left as it is. start_dashboard and register_dashboard_service start the new one;
+# rollback_restart_dashboard the old one. A stopped service stays stopped: launchd forgets it, systemd does not restart it.
+BLACKBOX_DASHBOARD_STOP_TRIES=20
+stop_dashboard_that_copies_in_place() {
+    local version supervisor pids pid tries=0
+    version="$(sed -n 's/^version:[[:space:]]*"\([0-9][0-9.]*\)".*/\1/p' "$1/plugins/blackbox/plugin.yaml" 2>/dev/null)" || return 0
+    case "$version" in 1.[0-5].*) ;; *) return 0 ;; esac
+    case "$BLACKBOX_AUTO_DASHBOARD" in 0|false|never|no) return 0 ;; esac   # this run would not start it again
+    supervisor="$(blackbox_dashboard_supervisor)"
+    [ "$supervisor" != systemd ] || can_write_system_units || return 0   # root's service: not ours to stop or start
+    pids="$(blackbox_dashboard_pids)"
+    [ -n "$supervisor$pids" ] || return 0
+    step "Stopping the Blackbox $version dashboard while its files are replaced; the new one starts at the end."
+    [ -n "$supervisor" ] || : >"$INSTALL_RECORD_DIR/dashboard-ran-alone"   # before the stop: Ctrl+C can come in between
+    stop_blackbox_dashboard
+    [ "$supervisor" != launchd ] || blackbox_launchd_wait_gone "gui/$(id -u)/$BLACKBOX_DASHBOARD_LAUNCHD_LABEL"
+    for pid in $pids; do
+        while kill -0 "$pid" 2>/dev/null; do
+            if [ "$tries" -ge "$BLACKBOX_DASHBOARD_STOP_TRIES" ]; then
+                warn "The old dashboard did not stop; the upgrade goes on beside it."
+                return 0
+            fi
+            sleep 1
+            tries=$((tries + 1))
+        done
     done
 }
 
