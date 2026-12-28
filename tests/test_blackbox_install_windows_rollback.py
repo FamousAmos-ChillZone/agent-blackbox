@@ -26,7 +26,7 @@ INSTALL_PS1 = Path(__file__).resolve().parents[1] / "scripts" / "blackbox-instal
 TEXT = INSTALL_PS1.read_text(encoding="utf-8")
 PWSH = os.environ.get("BLACKBOX_TEST_PWSH") or shutil.which("pwsh")
 FUNCTIONS = ("Write-Step", "Write-Ok", "Write-Warn2", "Write-Err2", "Get-InstallCreatedPaths", "Get-InstallRewrittenPaths",
-             "Test-InstallPathRemovable", "Start-InstallRecord", "Complete-InstallRecord", "Undo-Install",
+             "Test-InstallPathRemovable", "Start-InstallRecord", "Complete-InstallRecord", "Restore-InstallPath", "Undo-Install",
              "Undo-InstallCheckout", "Get-InstallLeftovers", "Remove-UserPathEntry")
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "init.defaultBranch=main"]
 

@@ -995,14 +995,12 @@ function Initialize-BlackboxStore {
     $existingUrl = ""
     $existingManaged = $false
     $configPath = Join-Path $DkgHome "config.json"
-    if (Test-Path $configPath) {
-        try {
-            $existing = Get-Content -Raw $configPath | ConvertFrom-Json
-            if ($existing.name) { $namespace = [string]$existing.name }
-            if ($existing.store.backend) { $existingBackend = [string]$existing.store.backend }
-            if ($existing.store.options.url) { $existingUrl = [string]$existing.store.options.url }
-            $existingManaged = $existing.store.options.managedByDkg -eq $true
-        } catch { }
+    $existing = Read-BlackboxNodeConfig $configPath
+    if ($existing) {
+        if ($existing.name) { $namespace = [string]$existing.name }
+        if ($existing.store.backend) { $existingBackend = [string]$existing.store.backend }
+        if ($existing.store.options.url) { $existingUrl = [string]$existing.store.options.url }
+        $existingManaged = $existing.store.options.managedByDkg -eq $true
     }
     $script:DkgStoreNamespace = $namespace
 
@@ -1155,6 +1153,7 @@ import os
 import secrets
 import shutil
 import sys
+import time
 from pathlib import Path
 
 home = Path(sys.argv[1]).expanduser()
@@ -1176,15 +1175,24 @@ sync_inflight = int(sys.argv[9]) if len(sys.argv) > 9 and sys.argv[9] else 10
 sync_queue = int(sys.argv[10]) if len(sys.argv) > 10 and sys.argv[10] else 20
 home.mkdir(parents=True, exist_ok=True)
 cfg_path = home / "config.json"
-original = None
-if cfg_path.exists():
+original, data, before = None, {}, None   # before: the bytes read, which the file must still hold when it is written
+for attempt in range(30):   # empty or cut off: the node may be writing it this moment
+    problem = "it holds no settings"
     try:
-        original = cfg_path.read_text(encoding="utf-8")
+        before = cfg_path.read_bytes()
+        original = before.decode("utf-8-sig").replace("\r\n", "\n")
         data = json.loads(original)
-    except Exception:
-        data = {}
+        if isinstance(data, dict):
+            break
+    except FileNotFoundError:
+        original, data, before = None, {}, None
+        break
+    except Exception as exc:
+        problem = type(exc).__name__
+    time.sleep(0.1)
 else:
-    data = {}
+    print(f"  could not be read: {problem}")
+    sys.exit(3)
 data.setdefault("name", "agent-blackbox")
 data["apiPort"] = api_port
 data.setdefault("listenPort", 0)
@@ -1273,7 +1281,35 @@ else:
 rendered = json.dumps(data, indent=2) + "\n"
 changed = rendered != original
 if changed:
-    cfg_path.write_text(rendered, encoding="utf-8")
+    # Written beside and renamed, never opened in place: a program that reads it meanwhile finds the old file or the new
+    # one, whole. The file's permission bits, and a link to it, are kept.
+    real_path = os.path.realpath(cfg_path)
+    new_path = f"{real_path}.blackbox-new-{os.getpid()}"
+    try:
+        with open(new_path, "w", encoding="utf-8", opener=lambda name, flags: os.open(name, flags | os.O_EXCL, 0o600)) as f:
+            f.write(rendered)
+            f.flush()
+            os.fsync(f.fileno())
+        umask = os.umask(0)
+        os.umask(umask)
+        os.chmod(new_path, os.stat(real_path).st_mode & 0o7777 if os.path.exists(real_path) else 0o666 & ~umask)
+        for attempt in range(30):
+            now = None
+            if os.path.exists(real_path):
+                with open(real_path, "rb") as f:
+                    now = f.read()
+            if now != before:
+                sys.exit(4)   # another program changed it since it was read: nothing written, run again
+            try:
+                os.replace(new_path, real_path)
+                break
+            except PermissionError:   # Windows: a program has it open this moment
+                if attempt == 29:
+                    raise
+                time.sleep(0.1)
+    finally:
+        if os.path.exists(new_path):
+            os.unlink(new_path)
 token_path = home / "auth.token"
 if not token_path.exists():
     token_path.write_text(
@@ -1294,26 +1330,65 @@ print("switched" if switched else ("changed" if changed else "unchanged"))
             exit 1
         }
     }
-    $writerFile = Join-Path $env:TEMP "blackbox_dkg_config.py"
-    Set-Content -Path $writerFile -Value $writer -Encoding UTF8
-    try {
-        # Never an empty argument (see the writer): "-" for no store URL, "0" for no port to write.
-        $storeUrlArgument = if ($DkgStoreUrl) { $DkgStoreUrl } else { "-" }
-        $oxigraphPortArgument = if ($oxigraphPort) { $oxigraphPort } else { "0" }
-        $configState = & $VenvPython $writerFile $DkgHome $DkgPort $script:DkgSelectedStoreBackend $storeUrlArgument $DkgStoreManagedByDkg $ContextGraphId $DefaultContextGraphId $oxigraphPortArgument "$DkgSyncGlobalMaxInflight" "$DkgSyncGlobalQueueLimit"
-        if ($LASTEXITCODE -ne 0) { throw "dkg config exit $LASTEXITCODE" }
-        $configResult = $configState | Select-Object -Last 1
-        if ($configResult -eq "switched") {
-            $script:DkgAcceptStoreReset = $true
-            $script:DkgRestartRequired = $true
-            Write-Warn2 "Switching DKG storage to $script:DkgSelectedStoreBackend; the previous store will not be deleted."
-            Write-Step "Backup config: $DkgHome\config.json.pre-$script:DkgSelectedStoreBackend"
-        } elseif ($configResult -eq "changed") {
-            $script:DkgRestartRequired = $true
-        }
-    } finally {
-        Remove-Item $writerFile -Force -ErrorAction SilentlyContinue
+    # Never an empty argument (see the writer): "-" for no store URL, "0" for no port to write.
+    $storeUrlArgument = if ($DkgStoreUrl) { $DkgStoreUrl } else { "-" }
+    $oxigraphPortArgument = if ($oxigraphPort) { $oxigraphPort } else { "0" }
+    $configState = Invoke-SettingsPython $writer @($DkgHome, $DkgPort, $script:DkgSelectedStoreBackend, $storeUrlArgument,
+        $DkgStoreManagedByDkg, $ContextGraphId, $DefaultContextGraphId, $oxigraphPortArgument, "$DkgSyncGlobalMaxInflight",
+        "$DkgSyncGlobalQueueLimit")
+    if ($LASTEXITCODE -eq 3) { Stop-UnreadableSettings (Join-Path $DkgHome "config.json") }
+    if ($LASTEXITCODE -ne 0) { throw "dkg config exit $LASTEXITCODE" }
+    $configResult = $configState | Select-Object -Last 1
+    if ($configResult -eq "switched") {
+        $script:DkgAcceptStoreReset = $true
+        $script:DkgRestartRequired = $true
+        Write-Warn2 "Switching DKG storage to $script:DkgSelectedStoreBackend; the previous store will not be deleted."
+        Write-Step "Backup config: $DkgHome\config.json.pre-$script:DkgSelectedStoreBackend"
+    } elseif ($configResult -eq "changed") {
+        $script:DkgRestartRequired = $true
     }
+}
+
+# ── The person's settings files (Hermes's config.yaml, the node's config.json) ──────────────────────
+# Read whole or not at all, and swapped in by one rename. WHY: opened in place a file is empty for a moment, and a
+# running dashboard that read that moment wrote its own settings over the person's (2026-12-27). A file that is there
+# and holds no settings is could-not-tell, never "no settings": the install stops and leaves it as it is.
+# The embedded Python exits with 3 when it could not read the file, and with 4 when another program changed it
+# meanwhile (nothing written: run it again).
+
+function Stop-UnreadableSettings([string]$Path) {
+    Write-Err2 "Stopping: the settings in $Path could not be read, so the file was not changed."
+    Write-Step "Another program may be writing it: run the installer again. If it stays unreadable, repair it, or move it"
+    Write-Step "away to start with new settings."
+    exit 1
+}
+
+# Runs the embedded Python $Code with $Arguments and answers its output; $LASTEXITCODE is its exit code.
+function Invoke-SettingsPython([string]$Code, [string[]]$Arguments) {
+    $file = Join-Path $env:TEMP ("blackbox-settings-" + [guid]::NewGuid().ToString("N") + ".py")
+    Set-Content -Path $file -Value $Code -Encoding UTF8
+    try {
+        for ($attempt = 1; $attempt -le 5; $attempt++) {
+            $output = @(& $VenvPython $file @Arguments)
+            if ($LASTEXITCODE -ne 4) { break }
+        }
+        if ($LASTEXITCODE -eq 3) { $output | Write-Host } else { $output }
+    } finally {
+        Remove-Item $file -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# The node's config.json as an object, $null when there is none; stops the install when it cannot be read.
+function Read-BlackboxNodeConfig([string]$Path) {
+    for ($attempt = 1; $attempt -le 30; $attempt++) {   # empty or cut off: the node may be writing it this moment
+        if (-not (Test-Path -LiteralPath $Path)) { return $null }
+        try {
+            $text = [IO.File]::ReadAllText($Path)   # UTF-8, with or without a byte-order mark
+            if ($text.TrimStart().StartsWith("{")) { return ($text | ConvertFrom-Json) }
+        } catch { }
+        Start-Sleep -Milliseconds 100
+    }
+    Stop-UnreadableSettings $Path
 }
 
 # ── Locate (or fetch) the repo ──────────────────────────────────────────────
@@ -1927,6 +2002,8 @@ function Show-DkgManualHint {
 # ── Enable plugin + write config defaults (idempotent) ──────────────────────
 function Enable-AndConfigure {
     Write-Heading "Enabling and configuring Blackbox"
+    $hermesConfig = Join-Path $HermesHome "config.yaml"
+    $null = Get-BlackboxMode   # stops here on settings that cannot be read, before Hermes's own command writes the file
 
     Write-Step "Enabling the blackbox plugin without privileged tool overrides ..."
     try {
@@ -1940,7 +2017,7 @@ function Enable-AndConfigure {
 
     Write-Step "Writing plugins.entries.blackbox defaults to $HermesHome\config.yaml ..."
     $configWriter = @'
-import sys, os
+import sys, os, time
 cfg_path, dkg_url, dkg_home, dkg_bin, context_graph_id, graph_peer_id = sys.argv[1:7]
 repo_dir = sys.argv[7] if len(sys.argv) > 7 else ""
 try:
@@ -1955,10 +2032,25 @@ os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
 # The user's config.yaml keeps its comments (Hermes's round-trip editor when it ships one; see the .sh).
 _roundtrip = getattr(yaml, "roundtrip_yaml", None)
 editor = _roundtrip() if callable(_roundtrip) else None
-data = {}
-if os.path.exists(cfg_path):
-    with open(cfg_path) as f:
-        data = (editor.load(f) if editor is not None else yaml.safe_load(f)) or {}
+data, before = {}, None   # before: the bytes read, which the file must still hold when it is written
+for attempt in range(30):   # empty or cut off: another program may be writing it this moment
+    problem = "it holds no settings"
+    try:
+        with open(cfg_path, "rb") as f:
+            before = f.read()
+        text = before.decode("utf-8-sig").replace("\r\n", "\n")
+        data = editor.load(text) if editor is not None else yaml.safe_load(text)
+        if isinstance(data, dict):
+            break
+    except FileNotFoundError:
+        data, before = {}, None
+        break
+    except Exception as exc:
+        problem = type(exc).__name__
+    time.sleep(0.1)
+else:
+    print(f"  could not be read: {problem}")
+    sys.exit(3)
 plugins = data.setdefault("plugins", {})
 entries = plugins.setdefault("entries", {})
 blackbox = entries.setdefault("blackbox", {})
@@ -2088,29 +2180,56 @@ if blackbox.pop("sharing_default", None) is not None:
 if blackbox.get("daily_report_limit") in (0, "0", 20, "20"):
     blackbox["daily_report_limit"] = 100
     added.append("daily_report_limit")
-with open(cfg_path, "w", encoding="utf-8") as f:
-    if editor is not None:
-        editor.dump(data, f)
-    else:
-        yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False)
+# Written beside and renamed, never opened in place: a program that reads it meanwhile finds the old file or the new
+# one, whole. The file's permission bits, and a link to it, are kept.
+real_path = os.path.realpath(cfg_path)
+new_path = f"{real_path}.blackbox-new-{os.getpid()}"
+try:
+    with open(new_path, "w", encoding="utf-8", opener=lambda name, flags: os.open(name, flags | os.O_EXCL, 0o600)) as f:
+        if editor is not None:
+            editor.dump(data, f)
+        else:
+            yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False)
+        f.flush()
+        os.fsync(f.fileno())
+    umask = os.umask(0)
+    os.umask(umask)
+    os.chmod(new_path, os.stat(real_path).st_mode & 0o7777 if os.path.exists(real_path) else 0o666 & ~umask)
+    for attempt in range(30):
+        now = None
+        if os.path.exists(real_path):
+            with open(real_path, "rb") as f:
+                now = f.read()
+        if now != before:
+            sys.exit(4)   # another program changed it since it was read: nothing written, run again
+        try:
+            os.replace(new_path, real_path)
+            break
+        except PermissionError:   # Windows: a program has it open this moment
+            if attempt == 29:
+                raise
+            time.sleep(0.1)
+finally:
+    if os.path.exists(new_path):
+        os.unlink(new_path)
 print("  configured: " + ", ".join(added) if added else "  already configured - no changes")
 '@
-    $configFile = Join-Path $env:TEMP "blackbox_configure.py"
-    Set-Content -Path $configFile -Value $configWriter -Encoding UTF8
     try {
-        & $VenvPython $configFile "$HermesHome\config.yaml" $DkgDaemonUrl $DkgHome $DkgBin $ContextGraphId $GraphPeerId $(if ($env:BLACKBOX_PLUGIN_DIR) { $env:BLACKBOX_PLUGIN_DIR } else { $RepoDir })
+        Invoke-SettingsPython $configWriter @($hermesConfig, $DkgDaemonUrl, $DkgHome, $DkgBin, $ContextGraphId, $GraphPeerId,
+            $(if ($env:BLACKBOX_PLUGIN_DIR) { $env:BLACKBOX_PLUGIN_DIR } else { $RepoDir })) | Write-Host
+        if ($LASTEXITCODE -eq 3) { Stop-UnreadableSettings $hermesConfig }
         if ($LASTEXITCODE -ne 0) { throw "config update exit $LASTEXITCODE" }
         Write-Ok "Config defaults written"   # the mode is chosen and reported next (Configure-BlackboxMode)
     } catch {
         Write-Warn2 "Could not write config automatically. Run 'blackbox status' to verify configuration."
-    } finally {
-        Remove-Item $configFile -Force -ErrorAction SilentlyContinue
     }
 }
 
+# The saved protection mode ("audit" when none is saved). Stops the install when the settings cannot be read: "audit"
+# would then be saved over a person's "block".
 function Get-BlackboxMode {
     $reader = @'
-import sys, os
+import sys, time
 cfg_path = sys.argv[1]
 try:
     try:
@@ -2123,29 +2242,39 @@ except Exception:
 # The user's config.yaml keeps its comments (Hermes's round-trip editor when it ships one; see the .sh).
 _roundtrip = getattr(yaml, "roundtrip_yaml", None)
 editor = _roundtrip() if callable(_roundtrip) else None
-data = {}
-if os.path.exists(cfg_path):
-    with open(cfg_path) as f:
-        data = (editor.load(f) if editor is not None else yaml.safe_load(f)) or {}
-mode = data.get("plugins", {}).get("entries", {}).get("blackbox", {}).get("mode", "audit")
-mode = str(mode).lower()
+data, before = {}, None   # before: the bytes read, which the file must still hold when it is written
+for attempt in range(30):   # empty or cut off: another program may be writing it this moment
+    problem = "it holds no settings"
+    try:
+        with open(cfg_path, "rb") as f:
+            before = f.read()
+        text = before.decode("utf-8-sig").replace("\r\n", "\n")
+        data = editor.load(text) if editor is not None else yaml.safe_load(text)
+        if isinstance(data, dict):
+            break
+    except FileNotFoundError:
+        data, before = {}, None
+        break
+    except Exception as exc:
+        problem = type(exc).__name__
+    time.sleep(0.1)
+else:
+    print(f"  could not be read: {problem}")
+    sys.exit(3)
+entries = (data.get("plugins") or {}).get("entries") or {}
+mode = str((entries.get("blackbox") or {}).get("mode", "audit")).lower()
 print(mode if mode in ("audit", "block") else "audit")
 '@
-    $readerFile = Join-Path $env:TEMP "blackbox_mode_read.py"
-    Set-Content -Path $readerFile -Value $reader -Encoding UTF8
-    try {
-        $out = (& $VenvPython $readerFile "$HermesHome\config.yaml" 2>$null | Select-Object -Last 1)
-        if ($out -eq "block") { return "block" }
-        return "audit"
-    } finally {
-        Remove-Item $readerFile -Force -ErrorAction SilentlyContinue
-    }
+    $hermesConfig = Join-Path $HermesHome "config.yaml"
+    $out = Invoke-SettingsPython $reader @($hermesConfig) | Select-Object -Last 1
+    if ($LASTEXITCODE -ne 0) { Stop-UnreadableSettings $hermesConfig }
+    return $out
 }
 
 function Set-BlackboxMode {
     param([string]$Mode)
     $writer = @'
-import sys, os
+import sys, os, time
 cfg_path, mode = sys.argv[1], sys.argv[2]
 try:
     try:
@@ -2161,27 +2290,65 @@ os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
 # The user's config.yaml keeps its comments (Hermes's round-trip editor when it ships one; see the .sh).
 _roundtrip = getattr(yaml, "roundtrip_yaml", None)
 editor = _roundtrip() if callable(_roundtrip) else None
-data = {}
-if os.path.exists(cfg_path):
-    with open(cfg_path) as f:
-        data = (editor.load(f) if editor is not None else yaml.safe_load(f)) or {}
+data, before = {}, None   # before: the bytes read, which the file must still hold when it is written
+for attempt in range(30):   # empty or cut off: another program may be writing it this moment
+    problem = "it holds no settings"
+    try:
+        with open(cfg_path, "rb") as f:
+            before = f.read()
+        text = before.decode("utf-8-sig").replace("\r\n", "\n")
+        data = editor.load(text) if editor is not None else yaml.safe_load(text)
+        if isinstance(data, dict):
+            break
+    except FileNotFoundError:
+        data, before = {}, None
+        break
+    except Exception as exc:
+        problem = type(exc).__name__
+    time.sleep(0.1)
+else:
+    print(f"  could not be read: {problem}")
+    sys.exit(3)
 blackbox = data.setdefault("plugins", {}).setdefault("entries", {}).setdefault("blackbox", {})
 blackbox["mode"] = mode
 blackbox.setdefault("block_severity", "critical")
-with open(cfg_path, "w", encoding="utf-8") as f:
-    if editor is not None:
-        editor.dump(data, f)
-    else:
-        yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False)
+# Written beside and renamed, never opened in place: a program that reads it meanwhile finds the old file or the new
+# one, whole. The file's permission bits, and a link to it, are kept.
+real_path = os.path.realpath(cfg_path)
+new_path = f"{real_path}.blackbox-new-{os.getpid()}"
+try:
+    with open(new_path, "w", encoding="utf-8", opener=lambda name, flags: os.open(name, flags | os.O_EXCL, 0o600)) as f:
+        if editor is not None:
+            editor.dump(data, f)
+        else:
+            yaml.safe_dump(data, f, default_flow_style=False, sort_keys=False)
+        f.flush()
+        os.fsync(f.fileno())
+    umask = os.umask(0)
+    os.umask(umask)
+    os.chmod(new_path, os.stat(real_path).st_mode & 0o7777 if os.path.exists(real_path) else 0o666 & ~umask)
+    for attempt in range(30):
+        now = None
+        if os.path.exists(real_path):
+            with open(real_path, "rb") as f:
+                now = f.read()
+        if now != before:
+            sys.exit(4)   # another program changed it since it was read: nothing written, run again
+        try:
+            os.replace(new_path, real_path)
+            break
+        except PermissionError:   # Windows: a program has it open this moment
+            if attempt == 29:
+                raise
+            time.sleep(0.1)
+finally:
+    if os.path.exists(new_path):
+        os.unlink(new_path)
 '@
-    $writerFile = Join-Path $env:TEMP "blackbox_mode_write.py"
-    Set-Content -Path $writerFile -Value $writer -Encoding UTF8
-    try {
-        & $VenvPython $writerFile "$HermesHome\config.yaml" $Mode
-        return ($LASTEXITCODE -eq 0)
-    } finally {
-        Remove-Item $writerFile -Force -ErrorAction SilentlyContinue
-    }
+    $hermesConfig = Join-Path $HermesHome "config.yaml"
+    Invoke-SettingsPython $writer @($hermesConfig, $Mode) | Write-Host
+    if ($LASTEXITCODE -eq 3) { Stop-UnreadableSettings $hermesConfig }
+    return ($LASTEXITCODE -eq 0)
 }
 
 function Configure-BlackboxMode {
@@ -2514,6 +2681,49 @@ function Complete-InstallRecord {
     if ($script:InstallRecord) { Remove-Item -LiteralPath $script:InstallRecord.Dir -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
+# Puts the saved $Copy back at $Path: made whole beside it first, then swapped in, so a full disk or a locked file
+# leaves what is there. Answers whether $Path is as it was saved.
+function Restore-InstallPath([string]$Copy, [string]$Path) {
+    $folder = Test-Path -LiteralPath $Copy -PathType Container
+    $isFile = Test-Path -LiteralPath $Path -PathType Leaf
+    if (-not $folder -and $isFile) {
+        if ((Get-FileHash -LiteralPath $Path).Hash -eq (Get-FileHash -LiteralPath $Copy).Hash) { return $true }
+        # Saved while another program was writing it: an empty copy is not the person's settings.
+        if ((Split-Path -Leaf $Path) -like "config.*" -and (Get-Item -LiteralPath $Copy -Force).Length -eq 0) { return $false }
+    }
+    $parent = Split-Path -Parent $Path
+    # A folder's temporary names go beside its parent folder, never inside it: plugins\ holds only plugins.
+    $beside = Join-Path $(if ($folder) { Split-Path -Parent $parent } else { $parent }) (".blackbox-rollback-" + [guid]::NewGuid().ToString("N"))
+    try {
+        New-Item -ItemType Directory -Force -Path $parent | Out-Null
+        Copy-Item -LiteralPath $Copy -Destination $beside -Recurse -Force
+        if ($folder) {
+            $there = Test-Path -LiteralPath $Path
+            if ($there) { Move-Item -LiteralPath $Path -Destination "$beside-old" }
+            try { Move-Item -LiteralPath $beside -Destination $Path } catch {
+                if ($there) { Move-Item -LiteralPath "$beside-old" -Destination $Path }
+                throw
+            }
+            if ($there) { Remove-Item -LiteralPath "$beside-old" -Recurse -Force -ErrorAction SilentlyContinue }
+        } elseif ($isFile) {
+            for ($attempt = 1; ; $attempt++) {
+                try { [IO.File]::Replace($beside, $Path, [NullString]::Value); break } catch {
+                    if ($attempt -ge 30) { throw }   # a program has it open: tried for 3 s
+                    Start-Sleep -Milliseconds 100
+                }
+            }
+        } else {
+            [IO.File]::Move($beside, $Path)
+        }
+        return $true
+    } catch {
+        Write-Warn2 "Could not put $Path back: $($_.Exception.Message)"
+        return $false
+    } finally {
+        if (Test-Path -LiteralPath $beside) { Remove-Item -LiteralPath $beside -Recurse -Force -ErrorAction SilentlyContinue }
+    }
+}
+
 function Undo-Install {
     $record = $script:InstallRecord
     Write-Host ""
@@ -2531,11 +2741,10 @@ function Undo-Install {
     if ($script:AddedUserPath) { Remove-UserPathEntry $script:AddedUserPath }
     if ($script:AddedNodePath) { Remove-UserPathEntry $script:AddedNodePath }
     Undo-InstallCheckout $record
+    $allRestored = $true
     foreach ($saved in @($record.Saved)) {
         if (-not (Test-InstallPathRemovable $saved.Path)) { continue }
-        Remove-Item -LiteralPath $saved.Path -Recurse -Force -ErrorAction SilentlyContinue
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $saved.Path) | Out-Null
-        Copy-Item -LiteralPath $saved.Copy -Destination $saved.Path -Recurse -Force
+        if (-not (Restore-InstallPath $saved.Copy $saved.Path)) { $allRestored = $false }
     }
     foreach ($path in @($record.Absent | Sort-Object -Property Length -Descending)) {
         if ((Test-InstallPathRemovable $path) -and (Test-Path -LiteralPath $path)) {
@@ -2550,7 +2759,11 @@ function Undo-Install {
         foreach ($line in $left) { Write-Host "    $line" }
     }
     Write-Step "Fix the reason shown above, then run the installer again."
-    Remove-Item -LiteralPath $record.Dir -Recurse -Force -ErrorAction SilentlyContinue
+    if ($allRestored) {
+        Remove-Item -LiteralPath $record.Dir -Recurse -Force -ErrorAction SilentlyContinue
+    } else {
+        Write-Step "Your saved copies are kept in $($record.Dir)"
+    }
 }
 
 # An existing checkout this run moved or narrowed goes back to the commit and file set it had.

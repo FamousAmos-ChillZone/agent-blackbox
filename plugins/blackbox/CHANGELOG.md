@@ -238,6 +238,9 @@ confirmed with your system password instead.
 - An upgrade keeps your "no" to protecting new agents automatically. Only a "yes" was remembered: the installer asked again, and
   30 seconds without an answer turned it on. A "no" is now saved, and an upgrade nobody answers changes nothing, also
   from versions that had no such setting to show.
+- **The Windows installer never loses your settings either.** It swaps Hermes's settings file and the DKG node's `config.json` in
+  whole, reads them as UTF-8, and stops without changing them when one cannot be read. A rollback puts your files back before it
+  removes anything, and keeps the saved copies when one could not be put back.
 - **An action checked while Blackbox is being upgraded is not let through unchecked.** When the dashboard did not answer, an
   agent's hook checks the action itself, and an upgrade that replaced Blackbox's files in that second could make the check fail,
   so the action ran. The hook now waits for the new files and checks again. An action that still can not be checked while an
