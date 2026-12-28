@@ -988,22 +988,22 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,169 Python files, 175,490 lines, counted from the code on 2026-12-27 (`scripts/blackbox-readme-inventory.py`).
+1,169 Python files, 175,609 lines, counted from the code on 2026-12-27 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 221 | 31,897 | `████████████████████` |
-| `kernel/` | 159 | 21,529 | `█████████████` |
+| `kernel/` | 159 | 21,622 | `██████████████` |
 | `detection/` | 97 | 16,445 | `██████████` |
 | `curate/` | 88 | 14,848 | `█████████` |
-| `agent_hooks/` | 74 | 14,123 | `█████████` |
+| `agent_hooks/` | 74 | 14,135 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,836 | `██████` |
 | `ruleset/` | 49 | 9,239 | `██████` |
-| `dashboard/` | 71 | 8,791 | `██████` |
+| `dashboard/` | 71 | 8,799 | `██████` |
 | `sdk/` | 70 | 8,561 | `█████` |
 | `sync/` | 43 | 7,540 | `█████` |
-| `attach/` | 18 | 3,283 | `██` |
+| `attach/` | 18 | 3,289 | `██` |
 | `setup/` | 23 | 3,256 | `██` |
 | `guard/` | 20 | 2,924 | `██` |
 | `audit/` | 15 | 2,582 | `██` |
@@ -1599,7 +1599,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 71 files · 8,791 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 71 files · 8,799 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|
@@ -1678,7 +1678,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>attach/</code></b> · 18 files · 3,283 lines · Finds every local agent and wires protection into it.</summary>
+<summary><b><code>attach/</code></b> · 18 files · 3,289 lines · Finds every local agent and wires protection into it.</summary>
 
 | File | What it does |
 |---|---|
@@ -1835,7 +1835,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 159 files · 21,529 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 159 files · 21,622 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -2002,7 +2002,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 74 files · 14,123 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 74 files · 14,135 lines</summary>
 
 | File | What it does |
 |---|---|

@@ -154,7 +154,8 @@ class EntryWatch:
         if restored or key not in self._failed:
             logger.warning("blackbox.attach: Blackbox's entry was gone from %s (%s); %s", target, kind,
                            "put back" if restored else f"it could not be put back: {row.get('error') or 'unknown'}")
-            record.leave({"kind": kind, "target": target, "outcome": RESTORED if restored else NOT_RESTORED})
+            record.leave({"kind": kind, "target": target, "outcome": RESTORED if restored else NOT_RESTORED,
+                          **({"settings": str(row["settings"])} if restored and row.get("settings") else {})})
         if not restored:
             self._failed.add(key)
 

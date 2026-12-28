@@ -16,6 +16,7 @@ from ..kernel import constants
 from . import plugin_copy
 from .report import AttachReport
 from ..kernel import yaml_files
+from ..kernel.config import put_back_lost_settings
 from ..kernel.protection_stop import command_only
 
 logger = logging.getLogger(__name__)
@@ -161,11 +162,13 @@ def _enable_in(data: dict[str, Any]) -> None:
 
 
 @yaml_files.edits_config
-def _switch_on(home: Path, data: dict[str, Any]) -> None:
-    """:func:`attach_hermes`'s writes. *data*: the home's config.yaml."""
+def _switch_on(home: Path, data: dict[str, Any]) -> AttachReport:
+    """:func:`attach_hermes`'s writes. *data*: the home's config.yaml. What its report then says beside."""
+    settings = put_back_lost_settings(home / "config.yaml", data)
     _enable_in(data)
     yaml_files.dump_yaml(home / "config.yaml", data)
     command_only.forget(home)
+    return {"settings": settings} if settings else {}
 
 
 @serial.serialized
@@ -221,7 +224,7 @@ def attach_hermes(home: Path, *, dry_run: bool = False) -> AttachReport:
             report["already"] = True
         elif not config_enabled:
             if not dry_run:
-                _switch_on(home, data)
+                report.update(_switch_on(home, data))
             report["enabled"] = True
         # A dry-run reports the protection that exists now, not the state an attach *could* create
         # (dashboard cards stay honest when config says enabled but the files are missing or stale).

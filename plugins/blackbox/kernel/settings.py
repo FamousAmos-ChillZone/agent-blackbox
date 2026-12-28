@@ -7,11 +7,9 @@ the next :func:`config.load_blackbox_config`.
 
 Everything is best-effort and validated: :func:`read_settings` always returns a
 complete, defaulted view (even with no config file), and :func:`write_settings`
-only ever persists known keys with validated values, preserving every unrelated
-config key. A save is all-or-nothing (KI-389): one invalid value and NOTHING is
-persisted — a half-applied save once turned wallet protection off while reporting
-an error about an unrelated field. Writing prefers the hermes config writer (comment/format-preserving)
-and falls back to a plain YAML read-modify-write for standalone installs.
+only ever persists known keys with validated values, preserving every unrelated config key. A save is all-or-nothing
+(KI-389: a half-applied one turned wallet protection off). Writing prefers the hermes config writer
+(comment/format-preserving) and falls back to a plain YAML read-modify-write for standalone installs.
 """
 
 from __future__ import annotations
@@ -23,7 +21,7 @@ from typing import Any, Callable, Iterable, NamedTuple
 
 from . import constants
 from . import yaml_files
-from .config import default_protected_paths, MODE_STARTING, agent_activity, hook_payload_limit_mb, load_blackbox_config, mode_answer
+from .config import default_protected_paths, MODE_STARTING, agent_activity, hook_payload_limit_mb, load_blackbox_config, mode_answer, put_back_lost_settings
 from .config_values import schema
 from .config_values.schema import DETECTION_CATEGORIES, MAX_PROTECTED_PATHS
 from .host_secrets import reviewer_key
@@ -319,6 +317,7 @@ def _persist_locked(updates: dict[str, Any]) -> bool:
         path = constants.hermes_root() / "config.yaml"
         seen = yaml_files.load_for_edit(path)   # raises where Hermes's reader answers {}, which its writer would save
         raw = hconfig.read_raw_config()
+        put_back_lost_settings(path, raw)
         entry = _dig(raw, _GEAR_KEYS)
         _apply(entry, updates)
         yaml_files.check_unchanged(path, seen)
@@ -336,6 +335,7 @@ def _persist_yaml(path: Path, updates: dict[str, Any]) -> bool:
     """Plain YAML read-modify-write of *path*'s Blackbox entry; False when it could not be saved."""
     try:
         data = yaml_files.load_for_edit(path)   # unreadable: the save fails, the file stays
+        put_back_lost_settings(path, data)
         entry = _dig(data, _GEAR_KEYS)
         _apply(entry, updates)
         yaml_files.dump_yaml(path, data)
