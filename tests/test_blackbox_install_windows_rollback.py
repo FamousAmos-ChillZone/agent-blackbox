@@ -135,6 +135,28 @@ exit 1
     assert now == first and "Checked: the Blackbox program and your settings are as they were before this attempt." in done.stdout
 
 
+def test_after_a_rolled_back_upgrade_the_next_try_narrows_the_checkout_again(tmp_path):
+    """BB-INSTALL-024: git's ``sparse-checkout disable`` leaves ``core.sparseCheckout = false`` in
+    .git/config.worktree, which won over the ``true`` the next try wrote to .git/config."""
+    home = tmp_path / "home"
+    repo = home / "agent-blackbox"
+    for name in ("kept/a.txt", "other-os/b.txt"):
+        (repo / name).parent.mkdir(parents=True)
+        (repo / name).write_text("x\n", encoding="utf-8")
+    for step in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "one"]):
+        subprocess.run([*GIT, *step], cwd=repo, check=True)
+    # Which files a machine needs is another test's; here the layout keeps one folder.
+    layout = "function Get-CheckoutLayoutPatterns([string]$Repo, [string]$Rev) { return @('/*', '!/other-os/') }\n"
+    layout += _function("Set-CheckoutSetting") + _function("Set-CheckoutLayout")
+    narrow = "$null = Set-CheckoutLayout $DefaultRepoDir 'HEAD'\nWrite-Host \"other files: $(Test-Path (Join-Path $DefaultRepoDir 'other-os'))\"\n"
+
+    failed = _run(home, layout + "Start-InstallRecord\n" + narrow + "throw 'the DKG node did not start'")
+    assert "other files: False" in failed.stdout, failed.stdout + failed.stderr
+    assert (repo / "other-os" / "b.txt").exists(), "the rollback put the whole checkout back"
+    second = _run(home, layout + narrow)
+    assert second.returncode == 0 and "other files: False" in second.stdout, second.stdout + second.stderr
+
+
 def test_a_committed_install_is_kept(tmp_path):
     home = tmp_path / "home"
     home.mkdir()

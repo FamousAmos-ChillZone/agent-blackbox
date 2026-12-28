@@ -465,6 +465,10 @@ confirmed with your system password instead.
 - **A failed install says what it checked.** It said nothing was left behind, but it does not look everywhere. It now says
   that the program and your settings are as they were, that some newer Blackbox files and the hooks in your coding agents'
   settings may remain, and that running the installer again uses them.
+- **After a failed upgrade the next try works.** Coming from an older version such as 1.5.0, an upgrade that failed and was put back
+  left a git setting (`index.sparse`) that made every later install stop with "This checkout's git settings hold something
+  that would run". That setting runs nothing and is now accepted, also where it was already left behind. When a setting is
+  refused, the message names the file it is in.
 - **An install that is rolled back leaves Blackbox running.** After a failed install or `blackbox setup`,
   the threat-graph node, its read front and the dashboard that ran before are started again on their own
   settings, and the rules are compiled again, so package lookups answer. The installer says so only after

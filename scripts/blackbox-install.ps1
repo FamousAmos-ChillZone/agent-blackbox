@@ -1462,6 +1462,15 @@ function Get-CheckoutLayoutPatterns([string]$Repo, [string]$Rev) {
     }
 }
 
+# Writes one of $Repo's settings where git reads it last. After `git sparse-checkout disable` (a
+# rolled-back upgrade) .git\config.worktree says core.sparseCheckout = false and wins over
+# .git\config, so a value written there changed nothing and the whole tree stayed. --worktree writes
+# .git\config while no config.worktree is in use; a git that refuses it reads .git\config.
+function Set-CheckoutSetting([string]$Repo, [string]$Key, [string]$Value) {
+    & git -C $Repo config --worktree $Key $Value 2>$null
+    if ($LASTEXITCODE -ne 0) { & git -C $Repo config $Key $Value }
+}
+
 # Narrows $Repo's working tree to the set commit $Rev's layout names (files with local changes
 # stay, as git says). $false, changing nothing, when the set cannot be worked out.
 function Set-CheckoutLayout([string]$Repo, [string]$Rev) {
@@ -1470,8 +1479,8 @@ function Set-CheckoutLayout([string]$Repo, [string]$Rev) {
     New-Item -ItemType Directory -Force -Path (Join-Path $Repo ".git\info") | Out-Null
     [IO.File]::WriteAllText((Join-Path $Repo ".git\info\sparse-checkout"), (($lines -join "`n") + "`n"),
         (New-Object Text.UTF8Encoding $false))
-    & git -C $Repo config core.sparseCheckout true
-    & git -C $Repo config core.sparseCheckoutCone false
+    Set-CheckoutSetting $Repo "core.sparseCheckout" "true"
+    Set-CheckoutSetting $Repo "core.sparseCheckoutCone" "false"
     # A fresh --no-checkout clone has no index yet: its first checkout applies the set.
     if (Test-Path (Join-Path $Repo ".git\index")) {
         & git -C $Repo sparse-checkout reapply 2>$null

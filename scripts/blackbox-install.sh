@@ -1962,6 +1962,15 @@ checkout_layout_patterns() {
     return "$status"
 }
 
+# `set_checkout_setting REPO KEY VALUE` writes one of the checkout's settings where git reads it last.
+# WHY: once `git sparse-checkout disable` ran (a rolled-back upgrade), .git/config.worktree says
+# core.sparseCheckout = false and wins over .git/config, so a value written there changed nothing and the
+# whole tree stayed. `--worktree` writes .git/config while no config.worktree is in use; a git that
+# refuses it (before 2.20, or with more worktrees) reads .git/config.
+set_checkout_setting() {
+    blackbox_git -C "$1" config --worktree "$2" "$3" 2>/dev/null || blackbox_git -C "$1" config "$2" "$3"
+}
+
 # `apply_checkout_layout REPO REV` narrows REPO's working tree to the set REV's layout names.
 # Files with local changes stay (git says which); returns 1, changing nothing, when the set
 # cannot be worked out (no Python yet, or REV predates the layout).
@@ -1970,8 +1979,8 @@ apply_checkout_layout() {
     patterns="$(checkout_layout_patterns "$repo" "$rev")" && [ -n "$patterns" ] || return 1
     mkdir -p "$repo/.git/info"
     printf '%s\n' "$patterns" >"$repo/.git/info/sparse-checkout"
-    blackbox_git -C "$repo" config core.sparseCheckout true
-    blackbox_git -C "$repo" config core.sparseCheckoutCone false
+    set_checkout_setting "$repo" core.sparseCheckout true
+    set_checkout_setting "$repo" core.sparseCheckoutCone false
     # An index exists once anything is checked out: re-apply the set to it (`reapply` is git
     # 2.27+; read-tree does the same on older ones). A fresh --no-checkout clone has none yet:
     # its first checkout applies the set.
@@ -2025,13 +2034,16 @@ blackbox_git() {
 # The keys the installer's checkout may hold in its own settings files (.git/config and, when
 # present, .git/config.worktree): what `git clone`, the installer's sparse checkout and its fetch
 # rules write, and the person's name. Anything else — a filter driver, an include, an alias, a
-# hook or fsmonitor setting — stops the update before git runs there.
+# hook or fsmonitor setting — stops the update before git runs there. index.sparse is git's own too
+# (`git sparse-checkout disable` leaves it, false, in config.worktree): blackbox_repo_config_is_plain
+# lets it pass only as a yes/no value, which starts nothing.
 BLACKBOX_REPO_CONFIG_SAFE='^(core\.(repositoryformatversion|filemode|bare|logallrefupdates|ignorecase|precomposeunicode|symlinks|sparsecheckout|sparsecheckoutcone)|remote\.origin\.(url|fetch|promisor|partialclonefilter|tagopt)|branch\.[A-Za-z0-9._/-]+\.(remote|merge)|extensions\.(partialclone|objectformat|worktreeconfig)|user\.(name|email)|gc\.auto)$'
 
-# Prints the keys of the checkout *dir*'s own settings files that are not on the safe list; returns
-# 1 when there are any (or a file can not be read), 0 when every key is known safe.
+# Prints the keys of the checkout *dir*'s own settings files that are not on the safe list, one line
+# each with the file it is in; returns 1 when there are any (or a file can not be read), 0 when every
+# key is known safe.
 blackbox_repo_config_is_plain() {
-    local dir="$1" file keys unsafe=""
+    local dir="$1" file keys key unsafe=""
     # A commondir file sends git to ANOTHER folder's settings, which this check would never read
     # (review): the installer's checkout never has one.
     if [ -e "$dir/.git/commondir" ] || [ -L "$dir/.git/commondir" ]; then
@@ -2044,10 +2056,15 @@ blackbox_repo_config_is_plain() {
             printf '%s\n' "$file"
             return 1
         fi
-        unsafe="$unsafe$(printf '%s\n' "$keys" | tr '[:upper:]' '[:lower:]' | grep -Ev "$BLACKBOX_REPO_CONFIG_SAFE" | grep -v '^$' || true)"
+        while IFS= read -r key; do
+            [ -n "$key" ] || continue
+            # --bool fails when any of the key's values is not a yes/no one.
+            [ "$key" = index.sparse ] && git config --file "$file" --no-includes --bool --get-all index.sparse >/dev/null 2>&1 && continue
+            unsafe="$unsafe$key (in $file)"$'\n'
+        done < <(printf '%s\n' "$keys" | tr '[:upper:]' '[:lower:]' | grep -Ev "$BLACKBOX_REPO_CONFIG_SAFE" | sort -u)
     done
     [ -z "$unsafe" ] && return 0
-    printf '%s\n' "$unsafe" | sort -u
+    printf '%s' "$unsafe"
     return 1
 }
 
@@ -2083,8 +2100,8 @@ resolve_repo() {
         local unsafe_keys
         if ! unsafe_keys="$(blackbox_repo_config_is_plain "$REPO_DIR")"; then
             err "This checkout's git settings hold something that would run during the update; nothing was updated:"
-            printf '    %s\n' $unsafe_keys >&2
-            step "Remove those settings from $REPO_DIR/.git/config (or move the checkout aside), then run the installer again."
+            printf '%s\n' "$unsafe_keys" | sed 's/^/    /' >&2
+            step "Remove them from the file named there (or move the checkout $REPO_DIR aside), then run the installer again."
             return 1
         fi
         # An update installs only from the repository this installer names (REPO_URL), never from

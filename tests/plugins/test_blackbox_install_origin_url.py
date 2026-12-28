@@ -23,7 +23,8 @@ import subprocess
 
 import pytest
 
-from tests.test_blackbox_install_repo_resolution import _commit_all, _resolve_repo, _source_repo
+from tests.plugins._blackbox_installer_shell import functions_with_callees
+from tests.test_blackbox_install_repo_resolution import INSTALL_SH, _commit_all, _resolve_repo, _source_repo
 
 #: Real git and bash against throwaway file:// repositories in tmp_path only (as the installer's own
 #: repo-resolution tests do), never the real checkout.
@@ -138,3 +139,45 @@ def test_a_planted_commondir_stops_the_update(tmp_path):
     (install / ".git" / "commondir").write_text(".\n", encoding="utf-8")   # a valid repository that names a commondir
     refused = _resolve_repo(install, source, "main")
     assert refused.returncode != 0 and "commondir" in refused.stdout + refused.stderr, refused.stdout + refused.stderr
+
+
+def test_the_settings_gits_own_sparse_checkout_writes_never_stop_an_update(tmp_path):
+    """BB-INSTALL-024: whatever ``git sparse-checkout`` leaves behind (this machine's git, every way in and out)
+    runs nothing, so the update goes on."""
+    source = _source_repo(tmp_path)
+    install = tmp_path / "agent-blackbox"
+    assert _resolve_repo(install, source, "main").returncode == 0
+    for steps in (["init"], ["init", "--cone"], ["init", "--cone", "--sparse-index"], ["set", "plugins"], ["disable"]):
+        subprocess.run(["git", "-C", str(install), "sparse-checkout", *steps], check=True, capture_output=True)
+        updated = _resolve_repo(install, source, "main")
+        assert updated.returncode == 0, f"after git sparse-checkout {steps}: {updated.stderr}"
+
+
+def test_index_sparse_passes_only_as_a_yes_or_no(tmp_path):
+    """BB-INSTALL-024: the check itself, since git gives up on a checkout whose index.sparse is no yes/no
+    value (the installer then moves it aside). No other index.* key passes with it."""
+    folder = tmp_path / "checkout" / ".git"
+    folder.mkdir(parents=True)
+    (folder / "config").write_text("[core]\n\tbare = false\n", encoding="utf-8")
+    check = functions_with_callees(INSTALL_SH.read_text(encoding="utf-8"), ["blackbox_repo_config_is_plain"])
+    for text, passes in (("sparse = false", True), ("sparse = true", True), ("sparse", True), ("sparse = a-program", False),
+                         ("sparse = false\n\tsparse = a-program", False), ("sparse = false\n\tother = true", False)):
+        (folder / "config.worktree").write_text(f"[index]\n\t{text}\n", encoding="utf-8")
+        done = subprocess.run(["bash", "-c", f'set -euo pipefail\n{check}\nblackbox_repo_config_is_plain "$1"', "check", str(folder.parent)],
+                              capture_output=True, text=True, check=False)
+        assert (done.returncode == 0) is passes and bool(done.stdout) is not passes, f"{text!r}: {done.stdout}{done.stderr}"
+
+
+def test_a_refused_setting_is_named_with_the_file_it_is_in(tmp_path):
+    """BB-INSTALL-024: the advice always named .git/config, also for a setting in .git/config.worktree."""
+    source = _source_repo(tmp_path)
+    install = tmp_path / "agent-blackbox"
+    assert _resolve_repo(install, source, "main").returncode == 0
+    files = {"alias.one": install / ".git" / "config", "alias.two": install / ".git" / "config.worktree"}
+    for key, file in files.items():
+        subprocess.run(["git", "config", "--file", str(file), key, "status"], check=True)
+    refused = _resolve_repo(install, source, "main")
+    assert refused.returncode != 0
+    lines = [line.strip() for line in refused.stderr.splitlines()]
+    for key, file in files.items():
+        assert f"{key} (in {file})" in lines, refused.stderr
