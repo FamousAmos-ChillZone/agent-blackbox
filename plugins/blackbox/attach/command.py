@@ -243,7 +243,8 @@ def _print_attach_report(report: dict[str, Any], *, dry_run: bool) -> int:
     for row in report.get("openclaw", []):
         print_openclaw_attach_row(row, prefix)
     for row in report.get("left_off", []):
-        print(f"  - {show_hidden(row['target'])} ({row['kind']}): left off, as you switched it off")
+        said = f"is on again, though you switched it off: {show_hidden(row['error'])}" if row.get("error") else "left off, as you switched it off"
+        print(f"  {'!' if row.get('error') else '-'} {show_hidden(row['target'])} ({row['kind']}): {said}")
     for path in report.get("unknown", []):
         print(f"  ! {path}: not a Hermes home or OpenClaw workspace — nothing changed")
     count = report.get("count", 0)
