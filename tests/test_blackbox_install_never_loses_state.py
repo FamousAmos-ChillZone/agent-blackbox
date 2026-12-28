@@ -149,16 +149,15 @@ cp() {{ ls {shlex.quote(str(plugin))} >>{shlex.quote(str(seen))} 2>&1; command c
 def test_the_saved_copy_of_a_file_that_could_not_go_back_is_kept(tmp_path):
     paths = _sandbox(tmp_path)
     paths["hermes"].mkdir()
-    config = paths["hermes"] / "config.yaml"
-    config.write_text("mine: true\n", encoding="utf-8")
+    (paths["hermes"] / ".env").write_text("MINE=1\n", encoding="utf-8")
     try:
-        done = _run(paths, 'install_record_begin\necho "other: 1" >"$HERMES_HOME/config.yaml"\nchmod 500 "$HERMES_HOME"\nexit 1\n')
+        done = _run(paths, 'install_record_begin\necho "OTHER=1" >"$HERMES_HOME/.env"\nchmod 500 "$HERMES_HOME"\nexit 1\n')
     finally:
         paths["hermes"].chmod(0o700)
     said = done.stdout + done.stderr
     kept = re.search(r"\(a copy is in (\S+)\)", said)
     assert kept, said
-    assert Path(kept.group(1)).read_text(encoding="utf-8") == "mine: true\n"
+    assert Path(kept.group(1)).read_text(encoding="utf-8") == "MINE=1\n"
 
 
 # ── the plugin swap (BB-INSTALL-004) ────────────────────────────────────────────────────────
@@ -366,6 +365,7 @@ set -e
 looked=0
 hermes_settings_are_readable() {{ looked=$((looked + 1)); [ "$looked" -ne {bad_at} ]; }}
 note_earlier_settings() {{ :; }}
+put_back_lost_settings() {{ :; }}
 install_dkg() {{ echo install_dkg; }}
 enable_and_configure() {{ echo enable_and_configure; }}
 configure_blackbox_mode() {{ echo configure_blackbox_mode; }}
@@ -414,6 +414,7 @@ DKG_NETWORK=mainnet-base BLACKBOX_CONTEXT_GRAPH_ID=g BLACKBOX_GRAPH_PEER_ID= BLA
 BLACKBOX_DKG_BIN=/b REPO_DIR=/nowhere
 {functions}
 ask_block_mode() {{ return 1; }}
+put_back_lost_settings() {{ :; }}
 install_record_begin
 {step}
 echo STEP-DONE

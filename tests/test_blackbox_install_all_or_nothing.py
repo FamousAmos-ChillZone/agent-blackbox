@@ -245,7 +245,7 @@ def test_an_upgrade_that_fails_keeps_existing_state_and_restores_rewritten_files
 
     result = _run(paths, """
 install_record_begin
-echo "model: changed" >"$HERMES_HOME/config.yaml"
+own_settings_write eval 'echo "model: changed" >"$HERMES_HOME/config.yaml"'
 echo '{"apiPort": 9999}' >"$BLACKBOX_DKG_HOME/config.json"
 exit 7
 """)

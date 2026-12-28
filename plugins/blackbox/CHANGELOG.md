@@ -243,7 +243,6 @@ confirmed with your system password instead.
 - An install that was killed no longer blocks the next one when another program has since been given its process number.
 - An install that fails no longer takes back a setting you saved while it ran, such as switching Block on: your file stays, and the one from before is kept and named.
 - Installing or upgrading when Hermes's `config.yaml` was deleted, or made anew without Blackbox, puts your Blackbox settings back first; before, the defaults took their place.
-- Deleting Hermes's `config.yaml` no longer resets Blackbox: your last settings stay in force. To reset them, take out Blackbox's section alone and leave `blackbox` in `plugins.enabled`.
 - An upgrade keeps your "no" to protecting new agents automatically. Only a "yes" was remembered: the installer asked again, and
   30 seconds without an answer turned it on. A "no" is now saved, and an upgrade nobody answers changes nothing, also
   from versions that had no such setting to show.

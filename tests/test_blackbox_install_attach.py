@@ -53,6 +53,7 @@ def _run(tmp_path: Path, *, answer: str = "no-terminal", saved: str = "", env: d
 HERMES_BIN={shlex.quote(str(hermes))}
 HERMES_HOME={shlex.quote(str(tmp_path / "hermes-home"))}
 heading() {{ :; }}; step() {{ :; }}; ok() {{ :; }}; warn() {{ :; }}
+own_settings_write() {{ "$@"; }}
 saved_auto_attach() {{ echo {shlex.quote(saved)}; }}
 ask_protect_every_agent() {{ echo asked > {shlex.quote(str(asked))}; return {dict(yes=0, no=1).get(answer, 2)}; }}
 auto_attach_answer() {{

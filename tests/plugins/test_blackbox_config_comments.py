@@ -74,6 +74,7 @@ def _write_mode(tmp_path, home):
                       encoding="utf-8")
     python.chmod(0o755)
     script = f"""set -euo pipefail
+own_settings_write() {{ "$@"; }}
 edit_hermes_settings() {{
 {_function("edit_hermes_settings")}
 }}
