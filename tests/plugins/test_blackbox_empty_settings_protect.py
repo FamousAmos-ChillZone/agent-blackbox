@@ -9,8 +9,11 @@ kept, an action is refused before it runs.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
+import threading
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -59,14 +62,32 @@ def _kept(home: Path) -> Path:
     return home / ".hermes" / "blackbox" / entry_snapshot.SNAPSHOT_NAME
 
 
+@contextmanager
+def _being_written(path: Path):
+    """The program that writes *path* is still at it, however long the calls in this block take: its change time stays now."""
+    done = threading.Event()
+
+    def writes() -> None:
+        while not done.wait(0.2):
+            os.utime(path)
+    writer = threading.Thread(target=writes)
+    writer.start()
+    try:
+        yield
+    finally:
+        done.set()
+        writer.join()
+
+
 @pytest.mark.parametrize("written", UNFINISHED.values(), ids=UNFINISHED)
 def test_the_settings_read_last_protect_while_the_file_holds_none(home, written):
     kept = _kept(home).read_bytes()
     assert _refused(home, "cat ~/Private/plan.txt")   # the control: the file whole
     (home / ".hermes" / "config.yaml").write_text(written, encoding="utf-8")
-    assert _refused(home, "cat ~/Private/plan.txt")
-    assert not _refused(home, "echo hello")   # the person's settings, not a stop of everything
-    assert _kept(home).read_bytes() == kept   # another process that reads now does not write "no settings" over them
+    with _being_written(home / ".hermes" / "config.yaml"):
+        assert _refused(home, "cat ~/Private/plan.txt")
+        assert not _refused(home, "echo hello")   # the person's settings, not a stop of everything
+        assert _kept(home).read_bytes() == kept   # another process that reads now does not write "no settings" over them
 
 
 def test_with_no_settings_ever_read_the_action_is_refused(home):
