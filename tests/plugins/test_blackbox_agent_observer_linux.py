@@ -69,6 +69,26 @@ def test_the_table_parses_through_the_observers_own_parser(proc, monkeypatch):
     assert abs(table[500].started - expected) <= 1, "start = boot time + start ticks, to the second"
 
 
+#: Every character ``str.splitlines`` cuts at, and Windows's pair.
+LINE_BREAKS = ["\n", "\r", "\r\n", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"]
+
+
+@pytest.mark.parametrize("line_break", LINE_BREAKS, ids=ascii)
+@pytest.mark.parametrize("held_by", ["an argument", "the name"])
+def test_a_process_is_one_row_whatever_its_command_or_name_holds(proc, monkeypatch, line_break, held_by):
+    made_up = f"tool{line_break}500 1 Mon Jan 01 00:00:00 2024 made up{line_break}999 1 Mon Jan 01 00:00:00 2024 made up"
+    if held_by == "an argument":
+        _process(Path(proc), 700, 400, name="tool", argv=[made_up, "last"])
+    else:   # a program that cleared its command line is listed by its name
+        _process(Path(proc), 700, 400, name=made_up, argv=[])
+    monkeypatch.setattr(observe.platform, "process_table", lambda: linux.process_table(proc_root=proc))
+    assert len(linux.process_table(proc_root=proc).splitlines()) == 6, "one row for each of the six processes"
+    table = observe.read_table()
+    assert set(table) == {1, 2, 400, 500, 600, 700} and table[700].ppid == 400
+    assert table[700].command.strip("[") == "tool", "its first line; process_argv has every word"
+    assert table[500].command.startswith("node ") and table[500].ppid == 400, "the row of another process is its own"
+
+
 def test_real_and_effective_uids_are_read_per_process(proc, monkeypatch):
     monkeypatch.setattr(observe.platform, "process_users", lambda: linux.process_users(proc_root=proc))
     users = observe.read_users()
