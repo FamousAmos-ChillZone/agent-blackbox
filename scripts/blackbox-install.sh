@@ -3937,8 +3937,9 @@ auto_attach_answer() {
 attach_all_agents() {
     heading "Protecting your agents"
     step "Protecting the Hermes home at $HERMES_HOME (blackbox attach) ..."
-    if "$HERMES_BIN" blackbox attach "$HERMES_HOME"; then
-        ok "Blackbox protects $HERMES_HOME"
+    # --leave-switched-off here too: nobody was asked, so one the person switched off stays off (BB-459).
+    if "$HERMES_BIN" blackbox attach "$HERMES_HOME" --leave-switched-off; then
+        ok "Checked $HERMES_HOME: the lines above say whether it is protected"
     else
         warn "Could not protect $HERMES_HOME (this is non-fatal)."
         step "Re-run anytime with:  blackbox attach $HERMES_HOME"

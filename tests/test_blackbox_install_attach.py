@@ -70,7 +70,8 @@ attach_all_agents
 
 
 def _own(tmp_path: Path) -> str:
-    return f"blackbox attach {tmp_path / 'hermes-home'}"
+    """The one call every run makes. An agent the person switched off stays off (BB-459)."""
+    return f"blackbox attach {tmp_path / 'hermes-home'} --leave-switched-off"
 
 
 def test_a_yes_protects_every_agent_now_and_later(tmp_path):
