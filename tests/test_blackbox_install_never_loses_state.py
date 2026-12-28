@@ -3,7 +3,8 @@
 BB-INSTALL-005: from the oldest layout (the node in ``~/.hermes/blackbox/dkg``) the node's folder is moved into the
 new checkout; a later failure removed that checkout, keys and all. BB-INSTALL-004: a running hook that writes its
 Python cache between the two renames of the plugin swap left the plugin folder nearly empty. BB-INSTALL-007: a
-damaged node ``config.json`` read as empty and was written back as defaults.
+damaged node ``config.json`` read as empty and was written back as defaults. The same rule holds for the person's
+Hermes ``config.yaml``: one that stays empty, or can not be read, stops the install.
 
 The installer's own functions run in a sandbox HOME (the harness of ``test_blackbox_install_all_or_nothing``).
 """
@@ -299,3 +300,73 @@ install_record_commit
 """)
     assert "went on" not in done.stdout and done.returncode != 0
     assert (legacy / "config.json").read_text(encoding="utf-8") == "{"
+
+
+# ── the person's Hermes settings ────────────────────────────────────────────────────────────
+
+UNREADABLE = [b"", b"\n \n", b"# only comments so far\n", b"model: [unclosed\n", b"- a list\n", b"\xff\xfe"]
+
+
+def _writer(function: str, settings: Path, *more: str) -> subprocess.CompletedProcess[str]:
+    """The Python part of the installer's *function*, run on *settings*."""
+    block = re.search(r"<<'PYEOF'[^\n]*\n(.*?)\nPYEOF", _function(function), re.DOTALL)
+    assert block
+    return subprocess.run([sys.executable, "-c", block.group(1), str(settings), *more],
+                          capture_output=True, text=True, timeout=60, check=False)
+
+
+@pytest.mark.parametrize("held", UNREADABLE)
+@pytest.mark.parametrize("function, more", [("write_blackbox_mode", ["block"]),
+                                            ("enable_and_configure", ["mainnet-base", "g", "", "http://127.0.0.1:9320", "/n", "/b"])])
+def test_hermes_settings_that_can_not_be_read_are_never_written_over(tmp_path, function, more, held):
+    settings = tmp_path / "hermes" / "config.yaml"
+    settings.parent.mkdir()
+    settings.write_bytes(held)
+    done = _writer(function, settings, *more)
+    assert done.returncode != 0 and settings.read_bytes() == held
+    assert [path.name for path in settings.parent.iterdir()] == ["config.yaml"]
+
+
+def _hermes_settings_check(tmp_path: Path) -> subprocess.CompletedProcess[str]:
+    (tmp_path / "bin").mkdir()
+    python = tmp_path / "bin" / "python"   # a wrapper: a link would lose the environment's YAML library
+    python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding="utf-8")
+    python.chmod(0o755)
+    return subprocess.run(["bash", "-c", f"""
+err() {{ echo "ERR $1"; }}
+step() {{ echo "STEP $1"; }}
+VENV_DIR={shlex.quote(str(tmp_path))}
+HERMES_HOME={shlex.quote(str(tmp_path))}
+{_function("hermes_settings_are_readable")}
+hermes_settings_are_readable"""], capture_output=True, text=True, timeout=60, check=False)
+
+
+@pytest.mark.parametrize("held", UNREADABLE)
+def test_the_install_stops_at_hermes_settings_it_can_not_read_and_names_them(tmp_path, held):
+    (tmp_path / "config.yaml").write_bytes(held)
+    done = _hermes_settings_check(tmp_path)
+    assert done.returncode == 1 and str(tmp_path / "config.yaml") in done.stdout and "was not changed" in done.stdout
+
+
+@pytest.mark.parametrize("held", [None, b"{}\n", b"\xef\xbb\xbfmodel: x\n"])
+def test_whole_or_missing_hermes_settings_pass(tmp_path, held):
+    if held is not None:
+        (tmp_path / "config.yaml").write_bytes(held)
+    done = _hermes_settings_check(tmp_path)
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+@pytest.mark.parametrize("bad_at, ran", [(1, []), (2, ["install_dkg"])])
+def test_main_checks_hermes_settings_before_the_node_and_again_before_it_writes_them(bad_at, ran):
+    """The node's step takes minutes, so the file is looked at again right before the first write."""
+    body = _function("main")
+    steps = body[body.index("    hermes_settings_are_readable"):body.index("    attach_all_agents")]
+    done = subprocess.run(["bash", "-c", f"""
+set -e
+looked=0
+hermes_settings_are_readable() {{ looked=$((looked + 1)); [ "$looked" -ne {bad_at} ]; }}
+install_dkg() {{ echo install_dkg; }}
+enable_and_configure() {{ echo enable_and_configure; }}
+configure_blackbox_mode() {{ echo configure_blackbox_mode; }}
+{steps}"""], capture_output=True, text=True, timeout=60, check=False)
+    assert done.returncode == 1 and done.stdout.split() == ran, done.stderr

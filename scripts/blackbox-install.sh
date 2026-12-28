@@ -1055,6 +1055,37 @@ PYEOF
     return 1
 }
 
+# The same for the person's Hermes settings (config.yaml). Whole = missing, or a mapping: the engine's own rule
+# (kernel/yaml_files.load_for_edit). With no YAML library nothing here writes the file, so it passes.
+hermes_settings_are_readable() {
+    "$VENV_DIR/bin/python" - "$HERMES_HOME/config.yaml" <<'PYEOF' && return 0
+import sys
+import time
+try:
+    try:
+        import hermes_yaml as yaml  # Hermes 0.21.7+
+    except ImportError:
+        import yaml
+except Exception:
+    raise SystemExit(0)
+
+for _ in range(6):   # empty or half there: another program may be writing it this moment
+    try:
+        with open(sys.argv[1], encoding="utf-8-sig") as f:
+            if isinstance(yaml.safe_load(f), dict):
+                raise SystemExit(0)
+    except FileNotFoundError:
+        raise SystemExit(0)
+    except Exception:
+        pass
+    time.sleep(0.5)
+raise SystemExit(1)
+PYEOF
+    err "Your Hermes settings can not be read: $HERMES_HOME/config.yaml is empty or damaged. It was not changed."
+    step "Put a good copy of that file back, or move it away to start with new settings, then run this installer again."
+    return 1
+}
+
 migrate_legacy_blackbox_dkg_home() {
     local legacy_home="$HOME/.hermes/blackbox/dkg"
     local legacy_bin="$HOME/.hermes/blackbox/dkg-cli/node_modules/.bin/dkg"
@@ -3528,7 +3559,8 @@ if os.path.exists(cfg_path):
         if data is not None:
             break
         time.sleep(0.1)
-    data = data or {}   # still empty after 3 s: there is nothing in it to lose
+    if data is None:   # an empty file is not proof that nothing was in it: never written over
+        sys.exit(f"  {cfg_path} holds no settings; it was not changed")
 
 plugins = data.setdefault("plugins", {})
 entries = plugins.setdefault("entries", {})
@@ -3756,7 +3788,8 @@ if os.path.exists(cfg_path):
         if data is not None:
             break
         time.sleep(0.1)
-    data = data or {}   # still empty after 3 s: there is nothing in it to lose
+    if data is None:   # an empty file is not proof that nothing was in it: never written over
+        sys.exit(f"  {cfg_path} holds no settings; it was not changed")
 blackbox = data.setdefault("plugins", {}).setdefault("entries", {}).setdefault("blackbox", {})
 saved = str(blackbox.get("mode") or "").lower()
 blackbox["mode"] = mode or (saved if saved in ("audit", "block") else "audit")
@@ -7814,7 +7847,9 @@ main() {
         refresh_blackbox_plugin_copy
         run_hermes_setup
     fi
+    hermes_settings_are_readable || exit 1   # before the node or a setting is touched
     install_dkg
+    hermes_settings_are_readable || exit 1   # again: the node's step takes minutes
     enable_and_configure
     configure_blackbox_mode
     attach_all_agents

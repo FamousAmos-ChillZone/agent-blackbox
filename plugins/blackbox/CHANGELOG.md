@@ -233,6 +233,8 @@ confirmed with your system password instead.
   back whole when that never works. When a file can not be restored, its saved copy is kept and named.
 - The installer stops when the node's `config.json` is empty or damaged, and leaves the file as it is. It used to write
   default settings over it.
+- The installer also stops when Hermes's `config.yaml` is empty or damaged, and leaves the file as it is. One that stayed empty
+  used to get default settings.
 - An upgrade keeps your "no" to protecting new agents automatically. Only a "yes" was remembered: the installer asked again, and
   30 seconds without an answer turned it on. A "no" is now saved, and an upgrade nobody answers changes nothing.
 - **An action checked while Blackbox is being upgraded is not let through unchecked.** When the dashboard did not answer, an
