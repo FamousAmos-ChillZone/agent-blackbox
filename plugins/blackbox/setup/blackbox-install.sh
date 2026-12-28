@@ -3008,7 +3008,12 @@ first = None
 for attempt in range(1, SWAP_ATTEMPTS + 1):
     if there():
         moved = aside / f"old-{run}-{attempt}"
-        os.rename(dest, moved)
+        try:
+            os.rename(dest, moved)
+        except OSError:   # on a second try what was there first is already aside: it goes back
+            if first is not None:
+                put_back(first)
+            raise
         first = first or moved
     try:
         os.rename(staged, dest)
@@ -3522,7 +3527,7 @@ edit_hermes_settings() {
     code="$(cat)"
     for attempt in 1 2 3 4 5 6 7 8 9 10; do
         answer=0
-        "$VENV_DIR/bin/python" -c "$code" "$@" || answer=$?
+        own_settings_write "$VENV_DIR/bin/python" -c "$code" "$@" || answer=$?
         [ "$answer" -eq 75 ] || break
     done
     return "$answer"
@@ -3531,26 +3536,21 @@ edit_hermes_settings() {
 # Ends the install when edit_hermes_settings answered 75 to the last ($1); any other answer is handed back. The rollback
 # then leaves the file alone: putting the older one back would lose what the other program is saving.
 stop_if_settings_keep_changing() {
-    local settings="$HERMES_HOME/config.yaml" list
+    local settings="$HERMES_HOME/config.yaml"
     [ "$1" -eq 75 ] || return "$1"
     err "Another program keeps changing $settings, so Blackbox did not write its settings there. The file is left as that program wrote it."
     step "Close what is changing it (Hermes, an editor, a sync tool), then run this installer again."
-    if [ -n "${INSTALL_RECORD_DIR:-}" ]; then
-        for list in saved absent; do
-            awk -F '\t' -v path="$settings" '$1 != path' "$INSTALL_RECORD_DIR/$list" >"$INSTALL_RECORD_DIR/$list.kept"
-            mv "$INSTALL_RECORD_DIR/$list.kept" "$INSTALL_RECORD_DIR/$list"
-        done
-        [ ! -f "$INSTALL_RECORD_DIR/hermes-home-before" ] || echo config.yaml >>"$INSTALL_RECORD_DIR/hermes-home-before"
-    fi
+    INSTALL_KEPT_SETTINGS="$settings"
     exit 1
 }
 
 enable_and_configure() {
     heading "Enabling and configuring Blackbox"
+    put_back_lost_settings
 
     step "Enabling the blackbox plugin without privileged tool overrides ..."
     local enable_output=""
-    if enable_output="$("$HERMES_BIN" plugins enable blackbox --no-allow-tool-override 2>&1 </dev/null)"; then
+    if enable_output="$(own_settings_write "$HERMES_BIN" plugins enable blackbox --no-allow-tool-override 2>&1 </dev/null)"; then
         ok "Plugin enabled"
     elif blackbox_plugin_enabled; then
         # Judged by the end state, not the exit status alone (FIX-0588): a fresh install warned
@@ -3932,6 +3932,21 @@ configure_blackbox_mode() {
 # yes); with none saved, an upgrade nobody answers changes nothing. BLACKBOX_ATTACH_ALL=1 still protects every agent here now, once.
 BLACKBOX_AUTO_ATTACH_PROMPT_SECONDS="${BLACKBOX_AUTO_ATTACH_PROMPT_SECONDS:-30}"
 
+# Blackbox's settings that another program lost from config.yaml (deleted, or made anew without them) go back from the copy
+# the engine keeps, by the engine's own rule, before anything here writes Blackbox into that file: the line `hermes plugins
+# enable` adds makes them count as not lost, and the defaults written next replaced them and the copy (Block became Audit).
+# A copy that is there and can not be put back ends the install, for the same reason.
+put_back_lost_settings() {
+    local script="${BLACKBOX_PLUGIN_DIR:-${REPO_DIR:-}/plugins/blackbox}/attach/entry_watch/before_start.py"
+    [ -f "$BLACKBOX_HOME/settings-snapshot.json" ] && [ -f "$script" ] || return 0
+    HERMES_HOME="$HERMES_HOME" BLACKBOX_HOME="$BLACKBOX_HOME" own_settings_write "$VENV_DIR/bin/python" \
+        -X pycache_prefix="$BLACKBOX_HOME/pycache" -P "$script" --settings "$HERMES_HOME/config.yaml" </dev/null && return 0
+    ! grep -qs blackbox "$HERMES_HOME/config.yaml" || return 0   # they are there: nothing was lost
+    err "Blackbox's settings are gone from $HERMES_HOME/config.yaml and could not be put back, so nothing was written there."
+    step "A copy of them is kept in $BLACKBOX_HOME/settings-snapshot.json. Run this installer again."
+    exit 1
+}
+
 # Blackbox's own settings in config.yaml, before this run writes any, prove an earlier install that left no other trace
 # (blackbox_was_installed): 1.2.0 to 1.5.0 kept no list of what they installed, and may have had no node. WHY it matters:
 # there no `auto_attach` line meant off, so silence must not turn it on (ask_protect_every_agent). `allow_tool_override`
@@ -4014,7 +4029,7 @@ attach_all_agents() {
     heading "Protecting your agents"
     step "Protecting the Hermes home at $HERMES_HOME (blackbox attach) ..."
     # --leave-switched-off here too: nobody was asked, so one the person switched off stays off (BB-459).
-    if "$HERMES_BIN" blackbox attach "$HERMES_HOME" --leave-switched-off; then
+    if own_settings_write "$HERMES_BIN" blackbox attach "$HERMES_HOME" --leave-switched-off; then
         ok "Checked $HERMES_HOME: the lines above say whether it is protected"
     else
         warn "Could not protect $HERMES_HOME (this is non-fatal)."
@@ -4026,13 +4041,13 @@ attach_all_agents() {
         ask_protect_every_agent || asked=$?
         if [ "$asked" -eq 0 ]; then every=true; else every=false; fi
         # A no is saved, so no later run asks again and takes silence for a yes (BB-458).
-        [ "$asked" -ne 1 ] || "$HERMES_BIN" blackbox attach --no-auto || warn "Your answer could not be saved; the next run of this installer asks again."
+        [ "$asked" -ne 1 ] || own_settings_write "$HERMES_BIN" blackbox attach --no-auto || warn "Your answer could not be saved; the next run of this installer asks again."
     fi
     if [ "$every" = true ]; then
         step "Protecting every agent here, now and later (Hermes profiles, OpenClaw workspaces and coding agents like Claude Code) ..."
         # --leave-switched-off: this run is automatic (a saved answer, a variable, or a silence read as yes), so a
         # coding agent the person switched off stays off; their own `blackbox attach --all` protects it again (BB-171).
-        if "$HERMES_BIN" blackbox attach --all --auto --leave-switched-off; then
+        if own_settings_write "$HERMES_BIN" blackbox attach --all --auto --leave-switched-off; then
             ok "Every agent you add later is protected automatically (switch: dashboard Settings → Agents)"
         else
             warn "Could not protect every agent (this is non-fatal). Turn it on in the dashboard: Settings → Agents."
@@ -4042,7 +4057,7 @@ attach_all_agents() {
     case "$(printf '%s' "${BLACKBOX_ATTACH_ALL:-}" | tr '[:upper:]' '[:lower:]')" in
         1|true|yes)
             step "BLACKBOX_ATTACH_ALL is set: protecting every Hermes home + OpenClaw workspace found ..."
-            "$HERMES_BIN" blackbox attach --all --leave-switched-off || warn "Could not protect every agent (this is non-fatal)."
+            own_settings_write "$HERMES_BIN" blackbox attach --all --leave-switched-off || warn "Could not protect every agent (this is non-fatal)."
             return 0 ;;
     esac
     # Answered no, now or before (or nobody answered): change nothing more.
@@ -4070,7 +4085,7 @@ setup_llm() {
 
     if [ "${#args[@]}" -gt 0 ]; then
         step "Using BLACKBOX_LLM_* settings."
-        if BLACKBOX_LLM_API_KEY="$BLACKBOX_LLM_API_KEY" "$HERMES_BIN" blackbox setup-llm "${args[@]}"; then
+        if BLACKBOX_LLM_API_KEY="$BLACKBOX_LLM_API_KEY" own_settings_write "$HERMES_BIN" blackbox setup-llm "${args[@]}"; then
             ok "LLM reviewer configured"
         else
             warn "LLM reviewer setup failed from BLACKBOX_LLM_* values."
@@ -4080,7 +4095,7 @@ setup_llm() {
     fi
 
     step "Trying existing Blackbox or Hermes LLM config."
-    if "$HERMES_BIN" blackbox setup-llm --auto; then
+    if own_settings_write "$HERMES_BIN" blackbox setup-llm --auto; then
         ok "LLM reviewer ready"
     else
         step "LLM reviewer not configured; this is optional and can be set up later:"
@@ -4985,6 +5000,7 @@ INSTALL_RECORD_DIR=""
 INSTALL_RECORD_COMMITTED=false
 INSTALL_RECORD_KEEP=false   # set when a saved copy could not go back: the record then holds the only one
 INSTALL_KEPT_NODE=""        # the node's folder a rollback could not move back: never deleted
+INSTALL_KEPT_SETTINGS=""    # config.yaml when someone else saved it during this run: a rollback leaves it
 BLACKBOX_OPENED_DOCKER_DESKTOP=false   # set when this run opened Docker Desktop (rollback closes it)
 # The user's command folder: Hermes's setup can add tools there (uv, launchers) besides hermes.
 BLACKBOX_USER_BIN_DIR="$HOME/.local/bin"
@@ -5220,6 +5236,11 @@ install_record_begin() {
     : >"$INSTALL_RECORD_DIR/absent"
     : >"$INSTALL_RECORD_DIR/saved"
     : >"$INSTALL_RECORD_DIR/started-pids"
+    # Its contents (install_record_note copies a link as a link): see own_settings_write.
+    if [ -f "$HERMES_HOME/config.yaml" ]; then
+        cat "$HERMES_HOME/config.yaml" >"$INSTALL_RECORD_DIR/settings-before" || true
+        cp "$INSTALL_RECORD_DIR/settings-before" "$INSTALL_RECORD_DIR/settings-known"
+    fi
     while IFS= read -r path; do install_record_note "$path" created; done < <(install_created_paths)
     while IFS= read -r path; do install_record_note "$path" rewritten; done < <(install_rewritten_files)
     system_packages_absent >"$INSTALL_RECORD_DIR/packages-absent"
@@ -5445,6 +5466,7 @@ rollback_install() {
     rollback_docker_desktop
     rollback_node_folder   # before rollback_files, which removes the folder it was moved into
     rollback_launchers   # before rollback_files: a set-aside command goes back over the new one
+    rollback_keeps_saved_settings   # before rollback_files, which would put the earlier ones back
     rollback_files
     rollback_repo_head
     rollback_checkout_layout
@@ -5474,12 +5496,13 @@ rollback_leftovers() {
     done <"$INSTALL_RECORD_DIR/absent"
     while IFS="$(printf '\t')" read -r path copy; do
         # Not Python's caches: what runs from the restored folder writes them there at once (BB-328).
-        if [ -n "$path" ] && install_path_removable "$path" && ! diff -rq -x __pycache__ "$copy" "$path" >/dev/null 2>&1; then
+        if [ -n "$path" ] && [ "$path" != "$INSTALL_KEPT_SETTINGS" ] && install_path_removable "$path" && ! diff -rq -x __pycache__ "$copy" "$path" >/dev/null 2>&1; then
             printf '%s (not restored)\n' "$path"
         fi
     done <"$INSTALL_RECORD_DIR/saved"
+    [ -z "$INSTALL_KEPT_SETTINGS" ] || printf '%s (as it was saved while this ran)\n' "$INSTALL_KEPT_SETTINGS"
     rollback_new_in_hermes_home | while IFS= read -r path; do
-        rollback_left "$path" && printf '%s\n' "$path"
+        [ "$path" != "$INSTALL_KEPT_SETTINGS" ] && rollback_left "$path" && printf '%s\n' "$path"
     done
     while IFS="$(printf '\t')" read -r path copy; do
         install_path_exists "$copy" && printf '%s (not restored; kept as %s)\n' "$path" "$copy"
@@ -5603,6 +5626,90 @@ rollback_node_folder() {
     return 0
 }
 
+# Runs "$@", a command of this installer's own that writes config.yaml, and remembers the file it left
+# ($INSTALL_RECORD_DIR/settings-known): a rollback puts the earlier file back only over the one found at the start or
+# one remembered here (BB-INSTALL-011). WHY only when the file was known just before: a write of ours on top of what
+# the person saved holds their change too, so it is not ours to take back.
+own_settings_write() {
+    local answer=0 known=false
+    settings_are_known && known=true
+    "$@" || answer=$?
+    if [ "$known" = true ] && [ "$answer" -eq 0 ] && [ -f "$HERMES_HOME/config.yaml" ]; then
+        cat "$HERMES_HOME/config.yaml" >"$INSTALL_RECORD_DIR/settings-known" || true
+    fi
+    return "$answer"
+}
+
+# Whether config.yaml is what this run found, or what it last wrote itself (neither there: it is).
+settings_are_known() {
+    [ -n "${INSTALL_RECORD_DIR:-}" ] || return 1
+    if [ -f "$HERMES_HOME/config.yaml" ]; then
+        cmp -s "$HERMES_HOME/config.yaml" "$INSTALL_RECORD_DIR/settings-known"
+    else
+        [ ! -e "$INSTALL_RECORD_DIR/settings-known" ]
+    fi
+}
+
+# config.yaml that someone else saved during this run (the dashboard, Hermes, an editor) stays as they saved it: the
+# earlier file would take a Block the person just switched on back to Audit (BB-INSTALL-011). An empty or missing file is
+# no saved setting. What this installer added to it may stay: settings for a Blackbox that is not there change nothing.
+rollback_keeps_saved_settings() {
+    local settings="$HERMES_HOME/config.yaml" before="$INSTALL_RECORD_DIR/settings-before"
+    if [ -z "$INSTALL_KEPT_SETTINGS" ]; then
+        [ -s "$settings" ] && ! settings_are_known || return 0
+        INSTALL_KEPT_SETTINGS="$settings"
+    fi
+    [ -n "$INSTALL_KEPT_NODE" ] || rollback_node_place_in_settings "$settings" "$before"
+    if [ -f "$before" ]; then
+        INSTALL_RECORD_KEEP=true
+        warn "$settings was changed while this ran, so it stays as it was saved. The one from before is kept as $before"
+        step "Copy that file somewhere safe if you still want it: a restart can clear that folder."
+    else
+        warn "$settings was saved while this ran, so it stays."
+    fi
+    return 0
+}
+
+# In settings that stay ($1), where this run put the node is again what the file from before ($2) says, or nothing: the
+# node is back there, and an older Blackbox would look for it in a folder that is gone. Only lines holding exactly this
+# run's own values; awk, because the environment with a YAML reader may be what failed.
+rollback_node_place_in_settings() {
+    local real="$1" before="$2" link attempt
+    while [ -L "$real" ]; do
+        link="$(readlink "$real")"
+        case "$link" in /*) real="$link" ;; *) real="$(dirname "$real")/$link" ;; esac
+    done
+    [ -f "$before" ] || before=/dev/null
+    for attempt in 1 2 3; do
+        cp -p "$real" "$real.blackbox-restore-$$" && cat "$real" >"$INSTALL_RECORD_DIR/settings-now" || break
+        OUR_HOME="$BLACKBOX_DKG_HOME" OUR_BIN="$BLACKBOX_DKG_BIN" OUR_URL="${BLACKBOX_DKG_DAEMON_URL%/}" awk '
+            function depth(line) { match(line, /^ */); return RLENGTH }
+            function key(line) { if (line !~ /^ +dkg_(home|bin|url):/) return ""; sub(/^ +/, "", line); sub(/:.*/, "", line); return line }
+            function value(line) { sub(/^[^:]*:[ \t]*/, "", line); sub(/[ \t\r]+$/, "", line); return line }
+            function plain(text) { return text ~ /^".*"$/ || text ~ /^\047.*\047$/ ? substr(text, 2, length(text) - 2) : text }
+            function done(line,    name) {
+                name = key(line)
+                if (first) { if (name != "" && !(name in earlier)) earlier[name] = value(line); return }
+                if (name != "" && plain(value(line)) == ours[name] && !(name in earlier)) return
+                if (name != "" && plain(value(line)) == ours[name]) line = substr(line, 1, depth(line)) name ": " earlier[name]
+                print line
+            }
+            function flush() { if (held != "") done(held); held = "" }
+            BEGIN { ours["dkg_home"] = ENVIRON["OUR_HOME"]; ours["dkg_bin"] = ENVIRON["OUR_BIN"]; ours["dkg_url"] = ENVIRON["OUR_URL"] }
+            FILENAME != file { flush(); file = FILENAME; first = (FILENAME == ARGV[1]) }
+            held != "" && /[^ ]/ && depth($0) > depth(held) { sub(/^ +/, ""); held = held " " $0; next }   # a long value goes on
+            { flush() }
+            key($0) != "" { held = $0; next }
+            { done($0) }
+            END { flush() }' "$before" "$INSTALL_RECORD_DIR/settings-now" >"$real.blackbox-restore-$$" || break
+        cmp -s "$real" "$INSTALL_RECORD_DIR/settings-now" || continue   # saved again meanwhile: from what it holds now
+        mv -f "$real.blackbox-restore-$$" "$real" && return 0
+    done
+    rm -f "$real.blackbox-restore-$$"
+    warn "Check dkg_home, dkg_bin and dkg_url in $1: they may name a node folder that is gone."
+    return 0
+}
+
 # Puts back every rewritten file, then removes every path that did not exist, deepest first.
 # Puts the saved *copy* back at *path*: made whole beside, then renamed into place, and what was there is deleted only
 # after that. So a program that reads it meanwhile never finds it half there, and when the copy can not be made (a full
@@ -5665,7 +5772,7 @@ rollback_launchers() {
 rollback_files() {
     local path copy
     while IFS="$(printf '\t')" read -r path copy; do
-        if [ -z "$path" ] || ! install_path_removable "$path"; then
+        if [ -z "$path" ] || [ "$path" = "$INSTALL_KEPT_SETTINGS" ] || ! install_path_removable "$path"; then
             continue
         fi
         rollback_put_back "$path" "$copy"
@@ -5691,10 +5798,11 @@ rollback_files() {
 # Removes $1 whole, except the install lock when it lies inside: the lock is held until this run ends, and
 # release_install_lock then takes it and the folders it made (on a clean machine ~/.hermes and
 # ~/.hermes/blackbox: they were not there before, so they go; BB-LINUX-108's rollback side).
-# The node's folder that could not be moved back (INSTALL_KEPT_NODE) stays in the same way.
+# The node's folder that could not be moved back (INSTALL_KEPT_NODE), and settings
+# someone saved meanwhile (INSTALL_KEPT_SETTINGS), stay in the same way.
 rollback_remove() {
     local entry kept holds=false
-    for kept in "$INSTALL_LOCK_DIR" "$INSTALL_KEPT_NODE"; do
+    for kept in "$INSTALL_LOCK_DIR" "$INSTALL_KEPT_NODE" "$INSTALL_KEPT_SETTINGS"; do
         [ -n "$kept" ] || continue
         case "$1/" in "$kept"/*) return 0 ;; esac
         case "$kept/" in "$1"/*) holds=true ;; esac
@@ -7937,6 +8045,7 @@ main() {
         run_hermes_setup
     fi
     hermes_settings_are_readable || exit 1   # before the node or a setting is touched
+    put_back_lost_settings   # before the next line: an upgrade whose settings were lost is no new install
     note_earlier_settings
     install_dkg
     hermes_settings_are_readable || exit 1   # again: the node's step takes minutes

@@ -157,7 +157,8 @@ def test_a_start_puts_a_lost_entry_back_and_leaves_the_loss_to_be_said(home, sta
     done = start(home, "--help")   # --help: the command is there; no dashboard is started
     assert done.returncode == 0 and "--port" in done.stdout, done.stderr
     assert "blackbox" in home.plugins()["enabled"] and "disk-cleanup" in home.plugins()["enabled"]
-    assert home.losses() == [{"kind": "hermes", "target": str(home.hermes), "outcome": "restored"}]
+    # "gone": this home never had settings of Blackbox's, so no copy was kept and the finding says the defaults apply.
+    assert home.losses() == [{"kind": "hermes", "target": str(home.hermes), "outcome": "restored", "settings": "gone"}]
 
 
 @STARTS

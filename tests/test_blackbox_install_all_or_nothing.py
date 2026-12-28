@@ -74,7 +74,7 @@ _ORDINARY_TOOLS = ("awk", "cat", "chmod", "cksum", "cp", "mv", "cut", "dirname",
                    # "not restored" (fix wave 7).
                    "diff", "cmp",
                    # the node's folder is moved and, on a rollback, moved back; a folder is put back by renames
-                   "mv", "df", "readlink", "basename")
+                   "mv", "df", "readlink", "basename", "ln")
 _SERVICE_TOOLS = ("launchctl", "systemctl", "loginctl", "osascript", "docker", "pgrep", "open")
 
 
