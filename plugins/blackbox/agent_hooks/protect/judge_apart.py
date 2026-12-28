@@ -45,6 +45,8 @@ READY, BROKEN = b"ready", b"broken"
 #: How many fresh processes load the plugin before it is called broken (:func:`judge_apart`), and what is said then.
 LOADS = 2
 UNCHECKED = "Blackbox: its plugin could not be loaded, or does not work; this was not checked.\n"
+#: What a load and a judgement take on a slow computer: waiting for an upgrade's writer leaves them this much.
+LOAD_SECONDS = 3.0
 #: The runner's last argument when it is run without the frame (by :func:`again`).
 UNFRAMED = "--unframed"
 #: How long past the budget the frame waits for its fork: the fork refuses in better words, and keeps more, by itself.
@@ -158,7 +160,7 @@ def again(argv: list, raw: bytes, deadline: float, tell=None) -> tuple[int, str,
     answered = run(raw)
     if answered != _CRASHED:
         return answered if isinstance(answered, tuple) else None
-    if run(b"{}") != _CRASHED:
+    if run(b"{}") != _CRASHED or upgrading():
         return None
     try:   # *tell* never raises (False when not told)
         if not (tell and tell(argv, BROKEN_HERE, min(deadline, time.time() + TELL_SECONDS))):
@@ -230,7 +232,7 @@ def _worked(writer: int, argv: list, raw: bytes, started: float, decide, keep) -
 def judge_apart(event: str, body: dict, deadline: float):
     """:func:`judge_here.judge_here` in a process of its own, answered by *deadline* whatever it does. Raises OSError
     when no process can be started (``runner.decide`` then refuses a tool call). WHY broken only when a second, fresh
-    process says so too: an upgrade swaps the plugin's folder, and a load under way then is half old, half new."""
+    process says so too, and no upgrade is under way: a load that meets one is half old, half new."""
     from judge_here import NOT_CHECKED_IN_TIME, Verdict
     raw = json.dumps(body, ensure_ascii=False).encode("utf-8", "surrogatepass")
     for _load in range(LOADS):
@@ -239,14 +241,22 @@ def judge_apart(event: str, body: dict, deadline: float):
         if lines[:1] != [BROKEN] and not (answer and answer.get("broken")):
             break
     else:
-        sys.stderr.write(UNCHECKED)
-        return Verdict({}, unrecorded=True)   # broken Blackbox: fail open
+        return Verdict(_unchecked(event), unrecorded=True)
     if answer is not None:
         return Verdict(answer["answer"], unrecorded=not answer.get("recorded"))
     sys.stderr.write("Blackbox: the check did not finish in time on this computer.\n" if late else "Blackbox: the check ended without an answer.\n")
     if event != "pre_tool":
         return Verdict({}, late=late, unrecorded=True)
     return Verdict({"decision": "block", "message": NOT_CHECKED_IN_TIME if late else ENDED}, late=late, unrecorded=True)
+
+
+def _unchecked(event: str) -> dict:
+    """The answer to an event Blackbox could not judge: a tool call is refused while an upgrade is under way; anything
+    else passes, and says so (broken Blackbox: fail open)."""
+    if event == "pre_tool" and upgrading():
+        return {"decision": "block", "message": _window().BEING_UPDATED}
+    sys.stderr.write(UNCHECKED)
+    return {}
 
 
 def _one_judgement(raw: bytes, deadline: float) -> tuple[list, bool]:
@@ -310,25 +320,35 @@ def judge_on_a_thread(event: str, body: dict, deadline: float):
         refusal = {"decision": "block", "message": judge_here.NOT_CHECKED_IN_TIME} if event == "pre_tool" else {}
         return judge_here.Verdict(refusal, late=True, unrecorded=True)
     answer, record = ({}, None) if isinstance(outcome[0], BaseException) else outcome[0]
-    if not answer:   # fail open: genuine breakage never stops the agent
-        sys.stderr.write(UNCHECKED)
-    return judge_here.Verdict(answer, record, unrecorded=True)
+    return judge_here.Verdict(answer or _unchecked(event), record, unrecorded=True)
 
 
-def plugin_folder() -> tuple | None:
-    """Which folder the plugin's path names now (None: none); another one after an upgrade put the new version there."""
+def _window():
+    """``kernel.upgrade_window``, copied beside this file; None for an agent whose sandbox is older than that file."""
     try:
-        found = os.stat(str(_judge_here_module()._where().get("plugin") or ""))
-    except OSError:
+        if __package__:
+            from ...kernel import upgrade_window
+        else:
+            import upgrade_window
+    except (ImportError, OSError):
         return None
-    return found.st_dev, found.st_ino
+    return upgrade_window
 
 
-def whole(answer: dict, folder: tuple | None) -> None:
-    """Raise when *answer* lets the call go on and the plugin is no longer the *folder* its load began in. WHY: a check
-    whose late import met the other version is skipped, not raised, so an "allow" from a mixed load proves nothing."""
-    if answer.get("decision") != "block" and plugin_folder() != folder:
-        raise ImportError("the plugin was replaced while it was in use")
+def upgrading() -> bool:
+    """Whether an upgrade is changing the plugin or the runner's own files now."""
+    here, window = os.path.dirname(os.path.abspath(__file__)), _window()
+    return window is not None and window.under_way(os.path.dirname(here), _plugin(), "" if __package__ else here)
+
+
+def load_begun(deadline: float):
+    """The load of the plugin that begins now, or once an upgrade's writer is done (``upgrade_window.Load``)."""
+    window = _window()
+    return window and window.Load(_plugin(), deadline - LOAD_SECONDS)
+
+
+def _plugin() -> str:
+    return str(_judge_here_module()._where().get("plugin") or "")
 
 
 def _judge_here_module():
@@ -345,7 +365,7 @@ def _main() -> None:
     import judge_here
     out = os.dup(1)   # ours alone: what the plugin prints never mixes with the answer
     os.dup2(os.open(os.devnull, os.O_RDWR), 1)
-    folder = plugin_folder()
+    load = load_begun(float(sys.argv[1]) if len(sys.argv) > 1 else time.time())
     try:
         events = judge_here.load_events()
     except Exception:   # health: allow BLE001 -- a plugin that does not load is broken, whatever the reason
@@ -356,7 +376,8 @@ def _main() -> None:
     body = json.loads(sys.stdin.buffer.read().decode("utf-8", "surrogatepass"))
     try:
         answer, record = judge_here.judged_with(events, body)
-        whole(answer, folder)
+        if load:
+            load.whole()
     except Exception as broken:   # health: allow BLE001 -- a plain call fails too (events.judge), or a mixed load
         send(out, json.dumps({"answer": {}, "broken": type(broken).__name__}).encode() + b"\n")
         return

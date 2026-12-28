@@ -7,6 +7,10 @@ place: half the modules came from the old version, half from the new, the import
 Blackbox and failed open. A plugin is broken only when a second, fresh process can not use it either, and a call that passes
 unchecked always says so.
 
+The same night, two more ways through: git switched the checkout in place, so the folder stayed and its files changed; and a
+mix that loaded broke while it judged. So what can not be judged while an upgrade is under way (``kernel.upgrade_window``)
+is never let through, whatever the cause: by the hook, by the runtime that asks, by the hook launcher, or by Hermes's hook.
+
 The installed runner's own files run here, each in a process of its own, on a stand-in plugin that is really swapped.
 """
 
@@ -17,13 +21,17 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
 import pytest
+from _blackbox_loader import load_blackbox
 
 from plugins.blackbox import agent_hooks
+from plugins.blackbox.agent_hooks import launcher
 from plugins.blackbox.agent_hooks.protect import judge_apart, judge_here, runner, spool
+from plugins.blackbox.kernel import upgrade_window
 from tests.waiting import wait_until
 
 DOWN = "http://127.0.0.1:9"   # nothing listens on the discard port
@@ -97,6 +105,17 @@ class Machine:
         (self.runner / judge_here.JUDGE_HERE_FILE).write_text(json.dumps(
             {"plugin": str(self.plugin), judge_here.SPOOL_KEY: str(spool.folder()), "blackbox_home": os.environ["BLACKBOX_HOME"]}), encoding="utf-8")
 
+    def long_installed(self) -> None:
+        """As on any other day: the files are not new (their change time can not be set back, so the copy is told)."""
+        window = self.runner / "upgrade_window.py"
+        window.write_text(window.read_text(encoding="utf-8")
+                          .replace("RECENT_SECONDS = 60.0", "RECENT_SECONDS = 0.0").replace("STILL_SECONDS = 2.0", "STILL_SECONDS = 0.0"), encoding="utf-8")
+
+    def lock(self, *, age: float = 0.0) -> None:
+        folder = Path(os.environ["BLACKBOX_HOME"]) / upgrade_window.LOCK_NAME
+        folder.mkdir(parents=True)
+        os.utime(folder, (time.time() - age,) * 2)
+
     def ask(self, file: str, *arguments: str, swap: bool = False) -> tuple[int, bytes, bytes]:
         """Runs the runner's *file* on the call; with *swap*, the installer's two renames while the old version is in use."""
         new = _version(self.folder / "new", REFUSES, "new_version") if swap else None
@@ -143,6 +162,8 @@ def test_a_call_judged_while_an_upgrade_swaps_the_plugin_is_judged_by_the_new_on
 @pytest.mark.parametrize("how", BROKEN)
 def test_a_plugin_broken_twice_lets_the_agent_work_and_says_the_call_was_not_checked(machine, how):
     machine.installed(BROKEN[how])
+    machine.long_installed()
+    machine.lock(age=upgrade_window.LOCK_COUNTS_SECONDS + 60)   # left by an install that was killed: it does not count for ever
     code, out, err = machine.hook()
     assert (code, out) == (0, b"") and UNCHECKED in err, (code, out, err)
     assert machine.loaded() == 2   # never a third: the agent is waiting
@@ -163,13 +184,113 @@ def test_a_runtime_that_asks_gets_the_new_versions_verdict_too(machine, when):
 
 def test_a_runtime_that_asks_is_told_of_a_plugin_broken_twice(machine):
     machine.installed(BROKEN["it does not load"])
+    machine.long_installed()
     assert machine.verdict() == b"broken\n" and machine.loaded() == 2
 
 
 def test_a_runtime_that_asks_is_told_of_a_plugin_that_judges_nothing_twice(machine):
     machine.installed(BROKEN["it judges nothing"])
+    machine.long_installed()
     ready, answer = machine.verdict().splitlines()
     assert ready == b"ready" and json.loads(answer) == {"broken": "RuntimeError"} and machine.loaded() == 2
+
+
+SIGNS = ["the installer's lock", "files that just changed"]
+
+
+@pytest.mark.parametrize("sign", SIGNS)
+@pytest.mark.parametrize("how", BROKEN)
+def test_what_can_not_be_judged_while_an_upgrade_is_under_way_is_refused(machine, how, sign):
+    machine.installed(BROKEN[how])
+    if sign == SIGNS[0]:
+        machine.long_installed()
+        machine.lock()
+    code, out, err = machine.hook()
+    assert (code == 2 or b"deny" in out) and b"being updated" in out + err and UNCHECKED not in err, (code, out, err)
+    assert machine.verdict() == b"ready\n"   # and nothing more: the asker refuses the call
+
+
+def test_a_checkout_switched_in_place_is_judged_once_it_is_whole(machine):
+    """git leaves the folder and rewrites its files, one after another; a load that meets it is half old, half new."""
+    machine.installed(REFUSES)
+    (machine.plugin / "agent_hooks" / "protect" / "events.py").write_text("from . import written_last\n" + REFUSES, encoding="utf-8")
+
+    def git() -> None:
+        for turn in range(6):
+            (machine.plugin / f"module_{turn}.py").write_text("", encoding="utf-8")
+            threading.Event().wait(0.2)   # health: allow HX013 -- git's own pace is what is tested: files changing one after another
+        (machine.plugin / "agent_hooks" / "protect" / "written_last.py").write_text("", encoding="utf-8")
+    writer = threading.Thread(target=git)
+    writer.start()
+    code, out, err = machine.hook()
+    writer.join()
+    assert b"refused by the new version" in out + err and machine.loaded() == 1, (code, out, err)
+
+
+def _runner_half_replaced(machine) -> Path:
+    machine.installed(REFUSES)
+    sibling = machine.runner / "tool_shapes.py"
+    sibling.rename(machine.folder / "whole.py")
+    sibling.write_text("", encoding="utf-8")   # an older version, without the names the new runner imports
+    return sibling
+
+
+def test_a_runner_whose_files_are_being_replaced_starts_again(machine):
+    sibling = _runner_half_replaced(machine)
+    late = threading.Timer(0.6, lambda: (machine.folder / "whole.py").replace(sibling))
+    late.start()
+    code, out, err = machine.hook()
+    late.join()
+    assert b"refused by the new version" in out + err, (code, out, err)
+
+
+def test_a_runner_whose_files_never_fit_together_refuses_only_while_they_are_new(machine):
+    _runner_half_replaced(machine)
+    code, out, err = machine.hook()
+    assert b"deny" in out and b"being updated" in err, (code, out, err)
+    machine.long_installed()
+    code, out, err = machine.hook()
+    assert code == 1 and not out and b"ImportError" in err, (code, out, err)
+
+
+@pytest.mark.parametrize("event, installing, code", [("pre_tool", True, 2), ("pre_tool", False, 0), ("post_tool", True, 0)])
+def test_with_every_python_being_replaced_the_launcher_refuses_a_tool_call(machine, monkeypatch, event, installing, code):
+    monkeypatch.setattr(launcher, "pythons", lambda: [str(machine.folder / "gone" / "python3")])
+    if installing:
+        machine.lock()
+    done = subprocess.run(["/bin/sh", str(launcher.write()), "runner.py", "claude-code", event, DOWN], input=b"{}", capture_output=True, timeout=30, check=False)
+    assert (done.returncode, b"being updated" in done.stderr) == (code, code == 2)
+
+
+@pytest.mark.parametrize("upgrading", [True, False])
+def test_hermes_own_hook_refuses_what_a_mixed_version_can_not_judge(machine, monkeypatch, upgrading):
+    """The process of a running Hermes holds the old version while its files are the new one's; nobody judges after it."""
+    hooks = load_blackbox("guard.hooks")
+    if upgrading:
+        machine.lock()
+    monkeypatch.setattr(hooks.failure.upgrade_window, "RECENT_SECONDS", 0.0)
+    monkeypatch.setattr(hooks.failure, "_upgrade", (0.0, False))
+
+    def mixed(*_args, **_kwargs):
+        raise AttributeError("a name the other version does not have")
+    monkeypatch.setattr(hooks, "raw_findings", mixed)
+    answer = hooks.on_pre_tool_call(tool_name="terminal", args={"command": "cat plan.txt"})
+    assert (answer or {}).get("action") == ("block" if upgrading else None)
+
+
+def test_a_check_that_fails_during_an_upgrade_is_no_empty_answer_and_no_alarm(machine, monkeypatch):
+    failure, told = load_blackbox("guard.judgement.failure"), []
+    monkeypatch.setattr(failure.audit, "record", lambda **row: told.append(row))
+    monkeypatch.setattr(failure.upgrade_window, "RECENT_SECONDS", 0.0)
+    monkeypatch.setattr(failure, "_upgrade", (0.0, False))
+    failure.check_failed("a check", ImportError("broken install"))
+    assert len(told) == 1
+    machine.lock()
+    monkeypatch.setattr(failure, "_upgrade", (0.0, False))
+    with pytest.raises(ImportError):
+        failure.check_failed("another check", ImportError("half old, half new"))
+    failure.broken("another check", ImportError("half old, half new"))
+    assert len(told) == 1
 
 
 @pytest.mark.parametrize("judged", [lambda body: ({}, None), lambda body: 1 / 0], ids=["no plugin", "it raises"])

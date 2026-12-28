@@ -988,15 +988,15 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,167 Python files, 174,934 lines, counted from the code on 2026-12-27 (`scripts/blackbox-readme-inventory.py`).
+1,168 Python files, 175,139 lines, counted from the code on 2026-12-27 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 221 | 31,897 | `████████████████████` |
-| `kernel/` | 157 | 21,157 | `█████████████` |
+| `kernel/` | 158 | 21,289 | `█████████████` |
 | `detection/` | 97 | 16,445 | `██████████` |
 | `curate/` | 88 | 14,848 | `█████████` |
-| `agent_hooks/` | 74 | 14,059 | `█████████` |
+| `agent_hooks/` | 74 | 14,103 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,836 | `██████` |
 | `ruleset/` | 49 | 9,239 | `██████` |
@@ -1005,7 +1005,7 @@ plugins/blackbox/
 | `sync/` | 43 | 7,540 | `█████` |
 | `setup/` | 23 | 3,254 | `██` |
 | `attach/` | 18 | 3,213 | `██` |
-| `guard/` | 20 | 2,883 | `██` |
+| `guard/` | 20 | 2,912 | `██` |
 | `audit/` | 15 | 2,582 | `██` |
 | `approvals/` | 15 | 2,027 | `█` |
 | `notify/` | 12 | 1,905 | `█` |
@@ -1025,7 +1025,7 @@ plugins/blackbox/
 Click a module to open its file list.
 
 <details>
-<summary><b><code>guard/</code></b> · 20 files · 2,883 lines · The hooks. Every tool call and model request passes here first.</summary>
+<summary><b><code>guard/</code></b> · 20 files · 2,912 lines · The hooks. Every tool call and model request passes here first.</summary>
 
 | File | What it does |
 |---|---|
@@ -1835,7 +1835,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 157 files · 21,157 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 158 files · 21,289 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1994,13 +1994,14 @@ Click a module to open its file list.
 | `threat_ids/package_rules.py` | Which of the graph's rules cover a package at a version, and which of them judges it: the ONE definition the hook's |
 | `threat_ids/private_hosts.py` | Names and addresses that belong to a person's own network: never sent in a community report |
 | `threat_ids/versions.py` | Version ranges an install names, and whether a listed version is one the range could install |
+| `upgrade_window/__init__.py` | Whether an upgrade of Blackbox is under way: the one answer every place reads that would let an unjudged call pass |
 | `whole_numbers/__init__.py` | Numbers read out of text someone else wrote: total, bounded, and said plainly when there is none |
 | `yaml_files.py` | YAML config files (Hermes ``config.yaml`` and friends), read and written safely |
 
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 74 files · 14,059 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 74 files · 14,103 lines</summary>
 
 | File | What it does |
 |---|---|

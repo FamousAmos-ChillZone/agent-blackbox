@@ -1,0 +1,132 @@
+"""Whether an upgrade of Blackbox is under way: the one answer every place reads that would let an unjudged call pass.
+
+WHY (2026-12-27, real upgrades on Linux in Block mode): a hook that met the plugin while it was being replaced took the
+mix of two versions for a broken Blackbox and let the call go. It happened at more than one step of the install: when the
+plugin's folder was swapped, and when git switched the checkout, which rewrites the files of a folder that stays. So the
+rule names no step: a tool call that can not be judged while an upgrade is under way is judged again or refused, whatever
+the cause; one that can not be judged at any other time still passes (fail open).
+
+Two signs, either is enough: the installer's own lock, and program files changed a moment ago (an update by git or by
+Hermes takes no such lock). Both end by themselves, so a broken install never refuses an agent for good. An agent that
+makes the signs itself only gets its own calls refused, and only when Blackbox is broken anyway.
+
+Standard library only: copied beside the hook runner (``agent_hooks.RUNNER_FILES``), which asks it with no plugin to load.
+
+Usage::
+
+    under_way(home, plugin_folder)             # refuse what could not be judged now?
+    Load(plugin_folder, until).whole()         # raises unless one version was there from the load to the answer
+    start_again(argv, home, runner_folder)     # the runner's own files did not fit together
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+import time
+
+#: The installer's lock in Blackbox's home (``blackbox-install.sh`` ``INSTALL_LOCK_DIR``, held from before its first
+#: change), and how long one counts: a killed install leaves its lock behind.
+LOCK_NAME, LOCK_COUNTS_SECONDS = ".install.lock", 900.0
+#: How long after a program file last changed an upgrade may still be going on.
+RECENT_SECONDS = 60.0
+#: How long the files must have been left alone to be one whole version (git writes a checkout in about a second).
+STILL_SECONDS = 2.0
+#: How often a runner whose own files do not fit together is started again, and the pause before each start.
+STARTS, START_PAUSE_SECONDS = 8, 0.25
+_STARTS_VARIABLE = "BLACKBOX_RUNNER_STARTS"
+#: What the agent is told of a call refused for this.
+BEING_UPDATED = "Blackbox is being updated and could not check this action, so it was refused. Try it again in a moment."
+
+
+def _last_change(folders: tuple) -> float:
+    """When a Python file in *folders* last changed; 0.0 when none can be read. The inode's change time, which a copy that
+    keeps an older modification time can not hide. Files only: loading the plugin itself makes cache folders."""
+    newest = 0.0
+    for folder in folders:
+        for path, _folders, names in os.walk(folder or os.devnull):
+            for name in names:
+                if name.endswith(".py"):
+                    try:
+                        newest = max(newest, os.stat(os.path.join(path, name)).st_ctime)
+                    except OSError:
+                        newest = time.time()   # listed and gone: it is being replaced now
+    return newest
+
+
+def changed_since(moment: float, *folders: str) -> bool:
+    """Whether a program file in *folders* changed after *moment* (epoch seconds)."""
+    return _last_change(folders) > moment
+
+
+def under_way(home: str, *folders: str) -> bool:
+    """Whether an upgrade is changing Blackbox now: the installer's lock is in *home*, or a file in *folders* just changed."""
+    now = time.time()
+    try:
+        if now - os.stat(os.path.join(home, LOCK_NAME)).st_mtime < LOCK_COUNTS_SECONDS:
+            return True
+    except OSError:
+        pass   # none there, or this process may not see it: the files decide
+    return changed_since(now - RECENT_SECONDS, *folders)
+
+
+def wait_still(until: float, *folders: str) -> None:
+    """Return once *folders* were left alone for :data:`STILL_SECONDS`, or at *until* (epoch seconds)."""
+    while True:
+        left = min(_last_change(folders) + STILL_SECONDS, until) - time.time()
+        if left <= 0:
+            return
+        time.sleep(left)
+
+
+class Load:
+    """One load of the plugin in *folder*, begun once its files are left alone (at *until* at the latest), and whether it
+    was ONE version to the end::
+
+        load = Load(folder, until)
+        ...                    # import the plugin and judge
+        load.whole()           # raises when the plugin was changed or replaced meanwhile
+
+    WHY asked after an answer too: a check whose late import met the other version is skipped, not raised."""
+
+    def __init__(self, folder: str, until: float) -> None:
+        wait_still(until, folder)
+        self.folder, self.began, self.found = folder, time.time(), _which(folder)
+
+    def whole(self) -> None:
+        if _which(self.folder) != self.found or changed_since(self.began - STILL_SECONDS, self.folder):
+            raise ImportError("the plugin was replaced while it was in use")
+
+
+def _which(folder: str) -> tuple | None:
+    """Which folder the path names now: another one after an installer renamed the new version into its place."""
+    try:
+        found = os.stat(folder)
+    except OSError:
+        return None
+    return found.st_dev, found.st_ino
+
+
+def start_again(argv: list, home: str, folder: str) -> None:
+    """For the hook runner whose own files, replaced one by one, could not be imported together: start it again (the call
+    is not read yet, and the process keeps its age, so its deadline). Still not after :data:`STARTS`: a tool call is
+    refused while an upgrade is under way; returns when it is not, or for an event that can not stop anything."""
+    starts = os.environ.get(_STARTS_VARIABLE, "")
+    done = int(starts) if starts.isascii() and starts.isdigit() else 0
+    if done < STARTS and os.name == "posix":
+        time.sleep(START_PAUSE_SECONDS)
+        os.environ[_STARTS_VARIABLE] = str(done + 1)
+        os.execv(sys.executable, [sys.executable, "-I", "-S", *argv])   # windows-footgun: ok -- POSIX only (above)
+    if len(argv) < 3 or argv[2] != "pre_tool" or not under_way(home, folder):
+        return
+    try:
+        from answers import deny_output
+        out, code = deny_output(argv[1], BEING_UPDATED)
+    except Exception:   # health: allow BLE001 -- the answers are what is being replaced: most agents read exit code 2 as "refused"
+        out, code = "", 2
+    sys.stdout.write(out)
+    sys.stderr.write(BEING_UPDATED + "\n")
+    sys.exit(code)
+
+
+__all__ = ["BEING_UPDATED", "LOCK_COUNTS_SECONDS", "LOCK_NAME", "RECENT_SECONDS", "STILL_SECONDS", "Load", "changed_since", "start_again", "under_way", "wait_still"]

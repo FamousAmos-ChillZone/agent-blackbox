@@ -22,7 +22,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from ...kernel import constants, engine_link
+from ...kernel import constants, engine_link, upgrade_window
 from ...kernel.agent_hosts import runner_record
 from ...kernel.bounded_files import atomic_write, narrow_mode
 from .. import judge_python
@@ -49,7 +49,8 @@ def write() -> Path:
     The runner's local judgement reads config through the plugin's YAML library, so the launcher tries first the
     interpreters of the Pythons proven to import it (:func:`pythons`), always ``-I -S`` (no environment variable, ``.pth``
     or ``pyvenv.cfg`` runs code in it), then the newest Hermes environment, and lets the agent go on (exit 0) when none
-    runs it — leaving a mark that becomes a HIGH finding (:mod:`.unchecked`, FIX-0561).
+    runs it — leaving a mark that becomes a HIGH finding (:mod:`.unchecked`, FIX-0561). While the installer holds its lock
+    a tool call is refused instead (``kernel.upgrade_window``).
 
     WHY a child that says it began, and not ``exec``: a Python can be there and not start (an update cut short: a missing
     library or standard library, an empty file). ``exec`` ended the script on it, unsaid, before a good one named after it.
@@ -62,6 +63,7 @@ def write() -> Path:
     put "allowed" over its refusal."""
     target = path()
     hermes_envs = shlex.quote(str(constants.hermes_root())) + "/installs/*/environments/*/venv/bin/python3"
+    lock = shlex.quote(str(constants.blackbox_home() / upgrade_window.LOCK_NAME))
     first = " ".join(shlex.quote(python) for python in pythons())
     text = (
         "#!/bin/sh\n"
@@ -73,6 +75,8 @@ def write() -> Path:
         '    [ -n "$begun" ] && exit "$code"\n'
         f'    [ -f "$1" ] && ! grep -q {say_begun.__name__} "$1" && exit "$code"   # an older runner: never says it\n'
         "done\n"
+        f'[ "$3" = pre_tool ] && [ -n "$(find {lock} -prune -mmin -{int(upgrade_window.LOCK_COUNTS_SECONDS // 60)} 2>/dev/null)" ] && {{\n'
+        f"    echo {shlex.quote(upgrade_window.BEING_UPDATED)} >&2; exit 2; }}   # the Pythons themselves are being replaced\n"
         f"{mark.shell_lines()}"
         "exit 0   # no Python left: the agent goes on (fail-open), and the next hook watch says so\n"
     )
