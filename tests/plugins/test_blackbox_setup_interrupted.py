@@ -5,6 +5,9 @@ put back, its lock left behind. A second Ctrl+C reaches the installer too, whose
 
 The real ``cmd_setup`` and the installer's own exit code, in a session of their own; Ctrl+C is what a terminal sends: the
 signal to every process of the group.
+
+BB-INSTALL-015: macOS's bash 3.2 leaves the timer of a ``read -t`` armed when Ctrl+C ends it. It ran out during the rollback,
+and bash then looped at full CPU for good, the machine half put back.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ import os
 import signal
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -63,3 +67,49 @@ def test_ctrl_c_lets_the_installer_finish_putting_the_machine_back(tmp_path, tim
             setup.wait(30)
     assert (tmp_path / "put-back").exists() and (tmp_path / "lock-given-back").exists(), said
     assert setup.returncode == 130 and "Traceback" not in said, said
+
+
+@pytest.mark.parametrize("question, seconds", [("ask_block_mode", "BLACKBOX_MODE_PROMPT_SECONDS"),
+                                               ("ask_protect_every_agent", "BLACKBOX_AUTO_ATTACH_PROMPT_SECONDS")])
+def test_ctrl_c_at_a_timed_question_lets_the_rollback_finish(tmp_path, question, seconds):
+    """The system's own bash, as the installer runs under; the rollback goes on for longer than the question would have waited."""
+    import pty   # not there on Windows
+
+    script = tmp_path / "install.sh"
+    script.write_text("\n".join([
+        "set -euo pipefail", f"INSTALL_RECORD_DIR={tmp_path}/record", "INSTALL_RECORD_COMMITTED=false; INSTALL_RECORD_KEEP=false",
+        'mkdir "$INSTALL_RECORD_DIR"', f"{seconds}=2", "step() { :; }", "forget_helper_download() { :; }",
+        f"release_install_lock() {{ : >{tmp_path}/lock-given-back; }}",
+        f"rollback_install() {{ for _ in 1 2 3 4 5 6; do sleep 0.5; done; : >{tmp_path}/put-back; }}",
+        _function("install_record_on_exit"), _function(question),
+        "trap install_record_on_exit EXIT", "trap 'exit 130' INT", "trap 'exit 143' TERM", f"{question} || true"]), encoding="utf-8")
+    pid, terminal = pty.fork()
+    if pid == 0:
+        signal.signal(signal.SIGINT, signal.SIG_DFL)   # a test run in the background may ignore Ctrl+C, and its programs with it
+        os.execv("/bin/bash", ["/bin/bash", str(script)])
+    ended = None
+    try:
+        asked = b""
+        while b"] (" not in asked:
+            asked += os.read(terminal, 1024)
+        time.sleep(0.2)   # the prompt is printed just before the read that waits
+        os.write(terminal, b"\x03")
+        os.set_blocking(terminal, False)
+
+        def over() -> bool:
+            nonlocal ended
+            try:   # a program on macOS ends only once its terminal's output was read
+                os.read(terminal, 1024)
+            except OSError:
+                pass
+            done, status = os.waitpid(pid, os.WNOHANG)
+            ended = os.waitstatus_to_exitcode(status) if done else None
+            return bool(done)
+        wait_until(over, timeout=15, what="the rollback's end")
+    finally:
+        if ended is None:
+            os.kill(pid, signal.SIGKILL)
+        os.close(terminal)
+        if ended is None:
+            os.waitpid(pid, 0)
+    assert ended == 130 and (tmp_path / "put-back").exists() and (tmp_path / "lock-given-back").exists()

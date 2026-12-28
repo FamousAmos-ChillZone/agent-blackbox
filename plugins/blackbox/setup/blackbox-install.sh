@@ -5455,6 +5455,10 @@ install_record_commit() {
 
 install_record_on_exit() {
     local code=$?
+    # First, before anything that takes time: ends the timer of a question Ctrl+C stopped. macOS's bash 3.2 leaves it armed,
+    # and loops for good when it runs out during the rollback (BB-INSTALL-015). WHY not `trap '' ALRM`: every program the
+    # rollback starts again would ignore that signal too.
+    IFS= read -r -t 1 _ </dev/null || true
     trap - EXIT
     trap '' INT TERM   # a second Ctrl+C never cuts the rollback short, nor a program it runs (BB-INSTALL-012)
     if [ -n "$INSTALL_RECORD_DIR" ] && [ "$INSTALL_RECORD_COMMITTED" != true ]; then
