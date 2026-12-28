@@ -3835,60 +3835,70 @@ configure_blackbox_mode() {
 # review, KI-429 / LES-067: never a silent default). That yes is asked ONCE
 # (product decision, 2026-11-19: "every new profile and every new instance, automatically"):
 # protect every agent here now AND every one added later (`auto_attach: true`, kept
-# by the dashboard's sweep within a minute of a new agent appearing). Enter, or no
-# answer in time, is yes — the question is on screen; no terminal at all (a script)
-# asks nothing and protects only $HERMES_HOME. BLACKBOX_AUTO_ATTACH=1/0 answers it
-# for scripts and for `blackbox setup` (Hermes Desktop's switch); an earlier yes is kept on
-# a re-run. BLACKBOX_ATTACH_ALL=1 still protects every agent here now, once.
+# by the dashboard's sweep within a minute of a new agent appearing). Enter is yes, and on
+# a new install so is no answer in time — the question is on screen; no terminal at all (a
+# script) asks nothing and protects only $HERMES_HOME. BLACKBOX_AUTO_ATTACH=1/0 answers it
+# for scripts and for `blackbox setup` (Hermes Desktop's switch). An earlier answer, yes or no,
+# is kept on a re-run (BB-458: only a yes was, so an upgrade nobody watched turned a no into a
+# yes); with none saved, an upgrade nobody answers changes nothing. BLACKBOX_ATTACH_ALL=1 still protects every agent here now, once.
 BLACKBOX_AUTO_ATTACH_PROMPT_SECONDS="${BLACKBOX_AUTO_ATTACH_PROMPT_SECONDS:-30}"
 
-# Prints the saved plugins.entries.blackbox.auto_attach ("true"/"false"). Read only:
-# the one writer is `blackbox attach --auto / --no-auto` (shared with Windows and setup).
+# Prints the saved plugins.entries.blackbox.auto_attach: "true", "false", "" (no answer saved)
+# or "unreadable" (the file is there and can not be read whole). Read only: the one writer is `blackbox attach --auto / --no-auto` (shared with Windows and setup).
 saved_auto_attach() {
     "$VENV_DIR/bin/python" - "$HERMES_HOME/config.yaml" <<'PYEOF'
-import sys, os
+import sys
 try:
     try:
         import hermes_yaml as yaml  # Hermes 0.21.7+
     except ImportError:
         import yaml
     with open(sys.argv[1], encoding="utf-8-sig") as f:
-        data = yaml.safe_load(f) or {}
+        data = yaml.safe_load(f)
+    entry = ((data.get("plugins") or {}).get("entries") or {}).get("blackbox") or {}
+    saved = entry.get("auto_attach")
+except FileNotFoundError:
+    saved = None
 except Exception:
-    data = {}
-entry = ((data.get("plugins") or {}).get("entries") or {}).get("blackbox") or {}
-print("true" if entry.get("auto_attach") is True else "false")
+    print("unreadable")
+    raise SystemExit(0)
+if saved is not None:
+    print("true" if str(saved).strip().lower() in ("1", "true", "yes", "on") else "false")
 PYEOF
 }
 
-# 0 = protect every agent, now and later; 1 = not asked or declined.
+# 0 = protect every agent, now and later; 1 = the person said no; 2 = nobody answered.
 ask_protect_every_agent() {
-    local answer=""
+    local answer="" silence="no change"
+    [ "${BLACKBOX_NEW_INSTALL:-}" != true ] || silence=yes
     if ! { exec 9<>/dev/tty; } 2>/dev/null; then
-        return 1
+        return 2
     fi
     step "Each Hermes profile and OpenClaw workspace is a separate agent. Blackbox can protect"
     step "all of them — the ones on this machine now and every one you add later — with the"
     step "same rules and settings, each one's findings labelled on the dashboard."
-    printf "Protect every agent, now and later, automatically? [Y/n] (yes in %ss) " "$BLACKBOX_AUTO_ATTACH_PROMPT_SECONDS" >&9
-    IFS= read -r -t "$BLACKBOX_AUTO_ATTACH_PROMPT_SECONDS" answer <&9 || answer=""
+    printf "Protect every agent, now and later, automatically? [Y/n] (%s in %ss) " "$silence" "$BLACKBOX_AUTO_ATTACH_PROMPT_SECONDS" >&9
+    IFS= read -r -t "$BLACKBOX_AUTO_ATTACH_PROMPT_SECONDS" answer <&9 || answer="$silence"
     printf '\n' >&9
     exec 9>&-
     case "$answer" in
         n|N|no|NO|No) return 1 ;;
+        "no change") return 2 ;;
         *) return 0 ;;
     esac
 }
 
-# "true", "false" or "" (ask): the answer BLACKBOX_AUTO_ATTACH or an earlier yes gives.
+# "true", "false" or "" (ask): the answer BLACKBOX_AUTO_ATTACH or a saved one gives.
 auto_attach_answer() {
     case "$(printf '%s' "${BLACKBOX_AUTO_ATTACH:-}" | tr '[:upper:]' '[:lower:]')" in
         1|true|yes|on) echo true; return 0 ;;
         0|false|no|off) echo false; return 0 ;;
     esac
-    if [ "$(saved_auto_attach 2>/dev/null)" = true ]; then
-        echo true
-    fi
+    case "$(saved_auto_attach 2>/dev/null || echo unreadable)" in
+        true) echo true ;;
+        "") ;;
+        *) echo false ;;   # a saved no; or it could not be told, and then nothing is decided for the person
+    esac
 }
 
 attach_all_agents() {
@@ -3900,10 +3910,13 @@ attach_all_agents() {
         warn "Could not protect $HERMES_HOME (this is non-fatal)."
         step "Re-run anytime with:  blackbox attach $HERMES_HOME"
     fi
-    local every
+    local every asked=0
     every="$(auto_attach_answer)"
     if [ -z "$every" ]; then
-        if ask_protect_every_agent; then every=true; else every=false; fi
+        ask_protect_every_agent || asked=$?
+        if [ "$asked" -eq 0 ]; then every=true; else every=false; fi
+        # A no is saved, so no later run asks again and takes silence for a yes (BB-458).
+        [ "$asked" -ne 1 ] || "$HERMES_BIN" blackbox attach --no-auto || warn "Your answer could not be saved; the next run of this installer asks again."
     fi
     if [ "$every" = true ]; then
         step "Protecting every agent here, now and later (Hermes profiles, OpenClaw workspaces and coding agents like Claude Code) ..."
@@ -3922,7 +3935,7 @@ attach_all_agents() {
             "$HERMES_BIN" blackbox attach --all --leave-switched-off || warn "Could not protect every agent (this is non-fatal)."
             return 0 ;;
     esac
-    # Answered no (or no terminal): change nothing more — the question is asked once only.
+    # Answered no, now or before (or nobody answered): change nothing more.
     step "Other agents stay unprotected until you switch them on (dashboard: Connected agents)."
     step "Protect every agent, now and later:  blackbox attach --all --auto   (or dashboard: Settings → Agents)"
 }

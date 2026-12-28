@@ -9,7 +9,8 @@ every Hermes profile is its own trust and credential boundary.
 (``auto_attach``, kept by the dashboard's sweep). It is the ONE writer every installer and
 ``blackbox setup`` uses, so the Mac/Linux and Windows installers never each write the
 config themselves: ``blackbox attach --all --auto`` protects every agent now and later. ``--no-auto`` turns protection
-down, so it is never written here: the person confirms it through the engine (``stop_new_agents``, BB-288).
+down, so the person confirms it through the engine (``stop_new_agents``, BB-288); while it is off already, it only
+saves the answer.
 
 ``--refresh`` is for an updater: after the engine's files were replaced, it brings the plugin
 copy of each Hermes home that already has one (the named ones, or every one found) in line with
@@ -21,6 +22,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import logging
+import os
 from pathlib import Path
 from typing import Any, Callable
 from .. import attach
@@ -187,12 +189,18 @@ def _refresh_copies(named: list[str]) -> int:
 
 def _save_new_agents(protect: bool, stop: Callable[[], bool] | None) -> bool:
     """Save ``auto_attach`` = *protect*. On is written here; off, unless it is off already, only by *stop*
-    (``approvals.stop_new_agents``, handed in by the CLI: ``attach`` may not import it), which asks the person."""
+    (``approvals.stop_new_agents``, handed in by the CLI: ``attach`` may not import it), which asks the person.
+    Off already, the no is written too, so an upgrade finds an answer and does not ask again (BB-458). WHY not while
+    ``BLACKBOX_AUTO_ATTACH`` is set: its value hides a saved yes, which would be turned off without asking."""
+    write = protect
     if not protect:
         now = settings.read_settings()   # "starting": the saved settings are not read yet, so its value is only a default
-        if (now["starting"] or now["auto_attach"]) and (stop is None or not stop()):
-            return False
-    result = settings.write_settings({"auto_attach": True}) if protect else {"ok": True}
+        if now["starting"] or now["auto_attach"]:
+            if stop is None or not stop():
+                return False
+        else:
+            write = "BLACKBOX_AUTO_ATTACH" not in os.environ
+    result = settings.write_settings({"auto_attach": protect}) if write else {"ok": True}
     if not result.get("ok"):
         print("Could not save the setting: " + "; ".join(result.get("errors") or ["unknown error"]))
         return False

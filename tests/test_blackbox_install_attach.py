@@ -4,9 +4,9 @@ Hermes catalog review (22cb7e62, KI-429 / LES-067): every Hermes profile is its 
 credential boundary, so Blackbox must not join them by a silent default. 2026-11-19 (product decision:
 "every new profile and every new instance, automatically"): the installer asks ONCE whether to
 protect every agent on the machine now and every one added later. Enter or no answer is yes (the
-question is on screen); "n" changes nothing more; no terminal asks nothing and protects only the
+question is on screen; on an upgrade no answer changes nothing); "n" is saved and changes nothing more; no terminal asks nothing and protects only the
 installer's own home. BLACKBOX_AUTO_ATTACH=1/0 answers for scripts and for Hermes Desktop's setup switch,
-an earlier yes is kept on a re-run, and the one writer of the setting is
+an earlier yes or no is kept on a re-run (BB-458), and the one writer of the setting is
 `blackbox attach --all --auto` (tests/plugins/test_blackbox_attach_auto.py). These tests run the
 installer's real functions with a fake `hermes` that records what it is asked.
 
@@ -19,9 +19,11 @@ protects it again.
 from __future__ import annotations
 
 import os
+import pty
 import re
 import shlex
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -38,9 +40,9 @@ def _body(name: str) -> str:
     return match["body"]
 
 
-def _run(tmp_path: Path, *, answer: str = "no-terminal", saved: str = "false", env: dict[str, str] | None = None) -> list[str]:
+def _run(tmp_path: Path, *, answer: str = "no-terminal", saved: str = "", env: dict[str, str] | None = None) -> list[str]:
     """Run attach_all_agents; *answer* is what the terminal question returns: "yes", "no" or
-    "no-terminal" (the real ask returns 1 without a terminal, like "no"); *saved* the saved setting."""
+    "no-terminal" (the real ask returns 2 when nobody answered); *saved* the saved setting ("" none)."""
     calls = tmp_path / "calls"
     calls.write_text("", encoding="utf-8")
     hermes = tmp_path / "hermes"
@@ -52,7 +54,7 @@ HERMES_BIN={shlex.quote(str(hermes))}
 HERMES_HOME={shlex.quote(str(tmp_path / "hermes-home"))}
 heading() {{ :; }}; step() {{ :; }}; ok() {{ :; }}; warn() {{ :; }}
 saved_auto_attach() {{ echo {shlex.quote(saved)}; }}
-ask_protect_every_agent() {{ echo asked > {shlex.quote(str(asked))}; [ {shlex.quote(answer)} = yes ]; }}
+ask_protect_every_agent() {{ echo asked > {shlex.quote(str(asked))}; return {dict(yes=0, no=1).get(answer, 2)}; }}
 auto_attach_answer() {{
 {_body("auto_attach_answer")}
 }}
@@ -76,11 +78,12 @@ def test_a_yes_protects_every_agent_now_and_later(tmp_path):
 
 
 def test_a_no_changes_nothing_more_and_is_asked_once(tmp_path):
-    assert _run(tmp_path, answer="no") == [_own(tmp_path), "<asked>"]
+    assert _run(tmp_path, answer="no") == [_own(tmp_path), "blackbox attach --no-auto", "<asked>"], "and is saved (BB-458)"
 
 
 def test_with_no_terminal_only_the_installers_own_home_is_protected(tmp_path):
     calls = _run(tmp_path, answer="no-terminal")
+    assert "blackbox attach --no-auto" not in calls, "nobody said no"
     assert calls[:1] == [_own(tmp_path)] and not any("--all" in call or "--auto" in call for call in calls)
 
 
@@ -101,7 +104,66 @@ def test_an_earlier_yes_is_kept_on_a_rerun_without_asking(tmp_path):
 @pytest.mark.parametrize("value", ["1", "true", "YES"])
 def test_attach_all_still_protects_every_agent_now_after_a_no(tmp_path, value):
     calls = _run(tmp_path, answer="no", env={"BLACKBOX_ATTACH_ALL": value})
-    assert calls == [_own(tmp_path), "blackbox attach --all --leave-switched-off", "<asked>"]
+    assert calls == [_own(tmp_path), "blackbox attach --no-auto", "blackbox attach --all --leave-switched-off", "<asked>"]
+
+
+def test_an_earlier_no_is_kept_on_an_upgrade_without_asking(tmp_path):
+    """BB-458: only a saved yes was remembered; the question came again and 30 s of silence turned protection on."""
+    assert _run(tmp_path, answer="yes", saved="false") == [_own(tmp_path)]
+
+
+def test_settings_that_can_not_be_read_are_not_answered_for_the_person(tmp_path):
+    assert _run(tmp_path, answer="yes", saved="unreadable") == [_own(tmp_path)]
+
+
+@pytest.mark.parametrize("config, said", [
+    (None, ""), ("model: x\n", ""), ("plugins:\n  entries:\n    blackbox:\n      mode: block\n", ""),
+    ("plugins:\n  entries:\n    blackbox:\n      auto_attach: true\n", "true"),
+    ("plugins:\n  entries:\n    blackbox:\n      auto_attach: false\n", "false"),
+    ("plugins:\n  entries:\n    blackbox:\n      auto_attach: 'no'\n", "false"),
+    ("plugins: [unclosed\n", "unreadable"), ("", "unreadable")])
+def test_the_saved_answer_is_a_yes_a_no_none_or_could_not_tell(tmp_path, config, said):
+    if config is not None:
+        (tmp_path / "config.yaml").write_text(config, encoding="utf-8")
+    (tmp_path / "bin").mkdir()
+    python = tmp_path / "bin" / "python"   # a wrapper: a link would lose the environment's YAML library
+    python.write_text(f'#!/bin/sh\nexec {shlex.quote(sys.executable)} "$@"\n', encoding="utf-8")
+    python.chmod(0o755)
+    script = f"VENV_DIR={shlex.quote(str(tmp_path))}\nHERMES_HOME={shlex.quote(str(tmp_path))}\nsaved_auto_attach() {{\n{_body('saved_auto_attach')}\n}}\nsaved_auto_attach"
+    done = subprocess.run(["bash", "-c", script], capture_output=True, text=True, check=False)
+    assert done.stdout.strip() == said, done.stderr
+
+
+def _asked(tmp_path: Path, typed: bytes, *, new: bool) -> int:
+    """What the real question answers on a terminal where *typed* is typed (b"": nobody answers)."""
+    script = f"""step() {{ :; }}
+BLACKBOX_AUTO_ATTACH_PROMPT_SECONDS=1
+BLACKBOX_NEW_INSTALL={"true" if new else "false"}
+ask_protect_every_agent() {{
+{_body("ask_protect_every_agent")}
+}}
+ask_protect_every_agent"""
+    path = tmp_path / "ask.sh"
+    path.write_text(script, encoding="utf-8")
+    pid, terminal = pty.fork()
+    if pid == 0:
+        os.execvp("bash", ["bash", str(path)])
+    if typed:
+        os.write(terminal, typed)
+    try:
+        while os.read(terminal, 1024):
+            pass
+    except OSError:
+        pass   # the terminal closed: the script ended
+    return os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+
+
+@pytest.mark.parametrize("typed, new, answered", [
+    (b"n\n", True, 1), (b"n\n", False, 1), (b"\n", True, 0), (b"\n", False, 0), (b"y\n", False, 0),
+    (b"", True, 0),      # a new install: the question says silence is yes
+    (b"", False, 2)])    # an upgrade: silence changes nothing
+def test_silence_is_a_yes_only_on_a_new_install(tmp_path, typed, new, answered):
+    assert _asked(tmp_path, typed, new=new) == answered
 
 
 def test_the_question_says_now_and_later_and_defaults_to_yes():

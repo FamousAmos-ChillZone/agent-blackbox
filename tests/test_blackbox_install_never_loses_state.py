@@ -130,6 +130,20 @@ mv() {{
     assert [path.name for path in plugin.parent.iterdir()] == ["blackbox"]
 
 
+def test_the_live_plugin_folder_is_whole_all_the_while_the_saved_one_is_copied(tmp_path):
+    """UPG-07: the folder was moved away and the saved one copied in file by file, so for about a second an agent's hook
+    found no plugin, or half of one, and 3 of 99 calls went through unchecked."""
+    plugin = _plugin(tmp_path / "home" / "plugins" / "blackbox", "new")
+    saved = _plugin(tmp_path / "saved", "old")
+    seen = tmp_path / "seen"
+    look = f"""
+cp() {{ ls {shlex.quote(str(plugin))} >>{shlex.quote(str(seen))} 2>&1; command cp "$@"; local code=$?
+       ls {shlex.quote(str(plugin))} >>{shlex.quote(str(seen))} 2>&1; return $code; }}"""
+    _put_back(tmp_path, plugin, saved, before=look)
+    assert seen.read_text(encoding="utf-8").split() == ["only_in_new.py", "plugin.yaml"] * 2, "whole before and after the copy"
+    assert _files(plugin) == _files(saved)
+
+
 @as_person
 def test_the_saved_copy_of_a_file_that_could_not_go_back_is_kept(tmp_path):
     paths = _sandbox(tmp_path)
