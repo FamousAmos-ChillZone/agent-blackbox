@@ -542,6 +542,9 @@ confirmed with your system password instead.
   says it beside "protection: on", and no longer advises a sync that a paused node refuses.
 - **Sync status is accurate.** A failed or running sync no longer blanks when the last finished sync
   ended, and the threat-graph status and the automatic-sync log no longer show "0 community" rules.
+- **The dashboard uses less memory on Linux.** While the threat graph downloads and each time its rules
+  refresh, the dashboard kept memory it no longer needed. Its service now limits this: in our test it
+  settled at about 350 MB instead of 510 MB after a first download.
 - **The threat-graph node no longer freezes on a 4 GB Linux machine.** During the first download a memory
   limit slowed the node and its store almost to a stop until the node was restarted. The hard memory cap
   stays. The node also reads community data from one peer at a time there, so that the verified download
