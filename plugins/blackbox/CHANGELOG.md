@@ -219,6 +219,9 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **An agent you switched off stays off when you upgrade.** With "protect every agent" on, the installer switched protection
+  back on for Hermes profiles and OpenClaw workspaces you had switched off, and forgot that you had. Now only you switch them
+  on again: on the dashboard, or with `blackbox attach`.
 - **An upgrade never loses your settings.** The installer rewrote Hermes's settings file in place, so it was empty for a moment;
   a running dashboard could read that as "Blackbox was taken out" and write a new file, losing your mode, protected folders,
   rules and Hermes's own settings. The installer now swaps the finished file in, also when it rolls back. Blackbox never writes
