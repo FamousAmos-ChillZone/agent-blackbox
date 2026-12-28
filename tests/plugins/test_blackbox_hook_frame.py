@@ -168,8 +168,8 @@ def test_nothing_is_left_running_when_the_agent_stops_the_hook_early(machine):
 
 
 def test_the_time_counts_from_the_start_of_this_process_here_too():
-    started = subprocess.run([sys.executable, "-c", "import time; from plugins.blackbox.agent_hooks.protect import judge_apart; "
-                              "a = judge_apart.process_age(); t = time.perf_counter(); print(a)"], capture_output=True, text=True, check=True,
+    started = subprocess.run([sys.executable, "-c", "import time; from plugins.blackbox.agent_hooks.protect import identity; "
+                              "a = identity.process_age(); t = time.perf_counter(); print(a)"], capture_output=True, text=True, check=True,
                              cwd=Path(__file__).resolve().parents[2])
     age = float(started.stdout)
     assert (0.0 < age < 60.0) if sys.platform in ("linux", "darwin") else age == 0.0

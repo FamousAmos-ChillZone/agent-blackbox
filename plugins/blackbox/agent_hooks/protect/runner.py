@@ -49,8 +49,8 @@ from typing import NamedTuple
 if __package__:
     from .answers import allow_output, deny_output, note_output, post_output, prompt_output, say_begun
     from .judge_here import BLOCKING_EVENTS, NOT_READ, TIMEOUT_SECONDS, Verdict, answer_in_time, ask, keep, payload_limit_bytes
-    from .identity import AGENT_TURN_MARKS, MODEL_EVENTS, identity, inside_sandbox, protection_stopped, transcript_model, workspace
-    from .judge_apart import UNFRAMED, again, framed, possible, process_age
+    from .identity import AGENT_TURN_MARKS, MODEL_EVENTS, identity, inside_sandbox, process_age, protection_stopped, transcript_model, workspace
+    from .judge_apart import UNFRAMED, again, framed, possible
     from .tool_shapes import READ_MANY_NAMES, cline_tool, edit_shape, first as _first, many_read, parsed_json, patch_text, plain_body
 else:   # run with -I (isolated): its own folder is put first by hand, never PYTHONPATH or the user site
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -58,8 +58,8 @@ else:   # run with -I (isolated): its own folder is put first by hand, never PYT
     sys.dont_write_bytecode = not os.access(sys.path[0], os.W_OK)
     from answers import allow_output, deny_output, note_output, post_output, prompt_output, say_begun
     from judge_here import BLOCKING_EVENTS, NOT_READ, TIMEOUT_SECONDS, Verdict, answer_in_time, ask, keep, payload_limit_bytes
-    from identity import AGENT_TURN_MARKS, MODEL_EVENTS, identity, inside_sandbox, protection_stopped, transcript_model, workspace
-    from judge_apart import UNFRAMED, again, framed, possible, process_age
+    from identity import AGENT_TURN_MARKS, MODEL_EVENTS, identity, inside_sandbox, process_age, protection_stopped, transcript_model, workspace
+    from judge_apart import UNFRAMED, again, framed, possible
     from tool_shapes import READ_MANY_NAMES, cline_tool, edit_shape, first as _first, many_read, parsed_json, patch_text, plain_body
 
 #: The most of stdin read by default (a write tool's whole file, or the file Cursor's beforeReadFile is

@@ -50,42 +50,6 @@ MAX_ANSWER_BYTES = 256 * 1024
 ENDED = "Blackbox could not finish checking this action, so it was refused. Try a simpler or shorter form of it."
 
 
-#: The kernel's record of this process (its start time, field 22) and the time since boot, where the
-#: system keeps them as files (Linux); elsewhere the budget counts from the runner's own start.
-_SELF_STAT, _UPTIME = "/proc/self/stat", "/proc/uptime"
-
-
-def process_age() -> float:
-    """Seconds since this process started (0.0 where that can not be read). WHY (bb-l7-u24, load
-    10): the interpreter's own start took up to 5 s there, and the agent's 10 s wait began before
-    it — a budget counted from ``main()`` answered at 11.8 s, after the agent had stopped waiting."""
-    if sys.platform == "darwin":
-        return _age_on_a_mac()
-    try:
-        with open(_SELF_STAT, "rb") as handle:
-            fields = handle.read(4096).rsplit(b")", 1)[1].split()
-        with open(_UPTIME, "rb") as handle:
-            up = float(handle.read(256).split()[0])
-        return max(0.0, up - int(fields[19]) / os.sysconf("SC_CLK_TCK"))
-    except (OSError, ValueError, IndexError):
-        return 0.0
-
-
-def _age_on_a_mac() -> float:
-    """Seconds since this process started, from the kernel's record of it (``sysctl kern.proc.pid``)."""
-    try:
-        import ctypes
-        record, size = ctypes.create_string_buffer(1024), ctypes.c_size_t(1024)
-        asked = (ctypes.c_int * 4)(1, 14, 1, os.getpid())   # CTL_KERN, KERN_PROC, KERN_PROC_PID
-        if ctypes.CDLL(None).sysctl(asked, 4, record, ctypes.byref(size), None, 0) != 0:
-            return 0.0
-        seconds, micros = struct.unpack_from("@qi", record.raw)   # the record opens with the start time
-        age = time.time() - seconds - micros / 1e6
-        return age if 0.0 <= age < 86400 else 0.0
-    except (OSError, ValueError, ImportError, AttributeError, struct.error):
-        return 0.0
-
-
 def possible() -> bool:
     """True in the installed runner on a system with processes to kill by group (POSIX)."""
     return not __package__ and os.name == "posix" and bool(sys.executable)
