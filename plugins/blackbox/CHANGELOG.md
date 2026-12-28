@@ -38,6 +38,14 @@ that the two version fields agree.
 
 ## [Unreleased]
 
+### Fixed
+
+- **An agent's `sudo` no longer loses what is piped into it.** In the agent sandbox, a command such as
+  `echo … | sudo tee file` was asked and approved, then ran without its input: the file was left empty
+  and the agent was told it had worked. Blackbox now refuses an administrator command that is given
+  piped or redirected input, before you are asked, and tells the agent why. Commands without input
+  are asked as before.
+
 ## [1.10.0] - 2026-12-27
 
 A feature release. Blackbox becomes an engine other programs can build on: a versioned local API

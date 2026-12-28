@@ -26,6 +26,9 @@ The ``open`` and ``osascript`` stand-ins run it with ``--action open-link`` / ``
 link and the action itself run in it), followed through ``GET …/action-job``, waited on while busy
 the same way (KI-632's pattern for every broker, wave 9).
 
+``sudo`` (``--action admin``) is refused here, before Blackbox is asked, when it is given piped or redirected input
+(:func:`_input_refusal`, BB-456): the input could be neither shown to the person nor handed to the command.
+
 A package manager's shim (``npm``, ``pipx``, ``pip``, ``cargo``, ``gem``, ``uv``) runs it with
 ``--manager <id>`` for a global install: ``POST …/install`` and ``GET …/install-job`` instead.
 
@@ -37,8 +40,10 @@ Usage (what the shim runs)::
 
 from __future__ import annotations
 
+import errno
 import json
 import os
+import select
 import sys
 import time
 import urllib.error
@@ -55,6 +60,14 @@ BUSY_SECONDS = 120
 HELD = 428
 #: The person has not answered the permission request yet (``packages.WAITING``).
 WAITING = 423
+#: How long ``sudo``'s input may stay open and silent before the client stops waiting to learn whether it holds anything.
+INPUT_SECONDS = 2.0
+INPUT_GIVEN = ("Blackbox's sandbox refused this (sudo with piped or redirected input): Blackbox can not show that input to the "
+               "person or hand it to the command, which would run without it and could leave a file empty. Nothing was run "
+               "and nobody was asked. Ask the person to run it in their own terminal.")
+INPUT_OPEN = ("Blackbox's sandbox refused this (sudo with its input left open): something could still be written to it, and "
+              "Blackbox can not hand that to the command. Nothing was run and nobody was asked. If the command needs no "
+              "input, run it again with </dev/null after it; if it does, ask the person to run it in their own terminal.")
 #: Where the client was when Blackbox stopped answering (the message differs: KI-632).
 BEFORE, ASKED, RUNNING = "before", "asked", "running"
 
@@ -159,6 +172,26 @@ def _follow(url: str, endpoint: str, token: str, job: str, refused: str) -> int:
         time.sleep(POLL_SECONDS)
 
 
+def _input_refusal() -> str:
+    """Why an administrator's command can not be asked for with the input it was given, or "" when it was given none.
+
+    WHY (BB-456): only its words reach Blackbox, and it starts with no input, so ``echo … | sudo tee file`` emptied the
+    file and said it had worked, and the question never showed the text. Only this process sees the input. It reads one
+    byte: any means input, the end of it means none. An input still open and silent after :data:`INPUT_SECONDS` can not
+    be told from a slow one, so it is refused too, with how to say there is none. A terminal is not piped input."""
+    try:
+        if os.isatty(0):
+            return ""
+        if not select.select([0], [], [], INPUT_SECONDS)[0]:
+            return INPUT_OPEN
+        if not os.read(0, 1):
+            return ""
+    except OSError as error:
+        if error.errno == errno.EBADF:   # closed, or not open for reading: no input
+            return ""
+    return INPUT_GIVEN
+
+
 def _brokered(url: str, endpoint: str, follow: str, program: str, words: list, extra: dict) -> int:
     """Asks Blackbox at *endpoint* to do *words* (``brew``, ``install`` or an action), waits while
     the person is asked, then follows the job at ``<follow>-job``: its exit code, or 1 with why."""
@@ -197,6 +230,9 @@ def _brokered(url: str, endpoint: str, follow: str, program: str, words: list, e
 
 def main(argv: list) -> int:
     url, words = argv[1].rstrip("/"), argv[2:]
+    if words[:2] == ["--action", "admin"] and (refusal := _input_refusal()):
+        print(refusal, file=sys.stderr)
+        return 1
     if words[:1] == ["--action"] and len(words) > 1:
         return _brokered(url, words[1], "action", _ACTION_PROGRAM.get(words[1], words[1]), words[2:], {})
     manager = words[1] if words[:1] == ["--manager"] and len(words) > 1 else ""

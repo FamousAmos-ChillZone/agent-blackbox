@@ -200,7 +200,8 @@ PERMISSIONS: tuple[Permission, ...] = (
                when_blocked="security finds no item but the agent's own sign-in; dumping or exporting the keychain is "
                             "refused in every mode"),
     Permission("admin-commands", "Commands as an administrator", "sudo <command>: one command at a time, shown whole "
-               "in your system's password dialog and run once outside the sandbox (nothing is remembered)",
+               "in your system's password dialog and run once outside the sandbox (nothing is remembered); one given piped or "
+               "redirected input is refused",
                "the command runs as root for the whole machine", Route.BROKER, Mode.ASK, (Mode.BLOCK, Mode.ASK),
                when_blocked="sudo is refused inside the sandbox; run the command yourself"),
     Permission("mounts", "Mounting disk images and network shares", "attaching a disk image (hdiutil attach) or mounting a "

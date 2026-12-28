@@ -8,6 +8,8 @@ own dialog and its own run: no password, grant or sudo timestamp is kept between
 * Only ``sudo <command>`` is served: sudo's own options (``-u`` another user, ``-s``/``-i`` a shell, ``-E`` the
   environment …) are refused, as are control or hidden characters (they would hide part of the command in the
   dialog) and a command too long to show whole (:data:`MAX_COMMAND_CHARS`).
+* The command runs with no input: a ``sudo`` given piped or redirected input never reaches this door, its client refuses
+  it (``packages.client``, BB-456).
 * The hooks have judged the agent's command line before it reached the sandbox (``root-writes``, the never-list):
   this go-between adds the person's own yes, never a way round those.
 * The run is a job (the dialog waits for the person); the audit row names the program and the exit code, never the
