@@ -35,6 +35,7 @@ observe = load_blackbox("agent_hooks.observe")
 store = load_blackbox("agent_hooks.instances.store")
 model = load_blackbox("agent_hooks.instances.model")
 tracking = load_blackbox("agent_hooks.tracking")
+wording = load_blackbox("notify.wording")
 
 REPO = Path(__file__).resolve().parents[2]
 CHAT = "/opt/h/venv/bin/python3 /opt/h/venv/bin/hermes chat -q hello"
@@ -335,6 +336,45 @@ def test_lines_the_old_dashboard_told_as_one_finding_are_not_told_again(upgraded
     (constants.blackbox_home() / "agent-hooks" / "hermes-unguarded.json").unlink()   # a version that kept no such record
     hermes_load._reported.clear()
     assert hermes_load.catch_up() == 0 and len(_findings()) == 1
+
+
+OPEN = ("Hermes is running without Blackbox", "Nothing this Hermes session does is checked or recorded. Close it and start it again.")
+
+
+@pytest.mark.parametrize("started, title, says", [
+    (303, *OPEN), (400, "A Hermes may still run without Blackbox", "Close every Hermes you had open during the upgrade and start it again"),
+    (None, "Hermes started without Blackbox", "If it is still open, close it and start it again")], ids=["open", "may-be-open", "closed"])
+@pytest.mark.parametrize("profile", ["", "work"])
+def test_the_notice_of_a_stored_finding_says_what_is_known_of_the_session(upgraded, started, title, says, profile):
+    """Written by the real watcher and read back from the audit, as the notifier does (LES-PENDING-44a153)."""
+    log, table = upgraded
+    if profile:
+        log = log.parents[1] / "profiles" / profile / "logs" / "errors.log"
+        log.parent.mkdir(parents=True)
+    log.write_text(_line(300), encoding="utf-8")
+    if started is not None:
+        _runs(table, started)
+    assert hermes_load.catch_up() == 1
+    notice = wording.finding(_findings()[0])
+    assert notice.title == title + (" (profile work)" if profile else "") and says in notice.body
+    assert not re.search(r"Your Hermes|\.hermes|hermes-root|No module|/", notice.title + notice.body)   # no path, not the log's words
+    for row in hermes_load.still_running():               # the live view's notice of the same session reads the same
+        assert (wording.unprotected(row, 0.0).title, wording.unprotected(row, 0.0).body) == (notice.title, notice.body)
+
+
+def test_the_notice_of_a_refusal_does_not_say_that_starting_again_helps(upgraded):
+    log, table = upgraded
+    log.write_text(_line(300).split("WARNING")[0] + "WARNING hermes_cli.plugins: Refusing to load plugin 'blackbox' \u2014 removed from the "
+                   "Hermes plugin catalog: recalled\n", encoding="utf-8")
+    _runs(table, 303)
+    assert hermes_load.catch_up() == 1
+    notice = wording.finding(_findings()[0])
+    assert notice.title == "Hermes refuses to load Blackbox" and "does not help" in notice.body
+
+
+def test_the_notice_reads_the_fields_the_watcher_writes():
+    words = load_blackbox("notify.unguarded_words")
+    assert (words.STATE, words.OPEN, words.MAY_BE_OPEN, words.REFUSED) == (hermes_load.STATE, hermes_load.OPEN, hermes_load.MAY_BE_OPEN, hermes_load.REFUSED)
 
 
 def test_health_names_the_session_and_is_never_ok_while_it_runs():

@@ -94,6 +94,8 @@ MATCHED = "hermes-without-blackbox"
 LOAD, START, REFUSED, LOST = "load", "start", "refused", "lost"
 #: A load that failed during an upgrade, in a Hermes that could not be told among those still open.
 UNTIED = "untied"
+#: The finding's field that says whether that Hermes is still open, for the notice (``notify.unguarded_words``).
+STATE, OPEN, MAY_BE_OPEN = "state", "open", "may-be-open"
 #: The most read from one log in one look, and on the first look at it (its end only).
 MAX_READ_BYTES = 512 * 1024
 FIRST_LOOK_BYTES = 256 * 1024
@@ -162,7 +164,7 @@ def _call_id(path: Path, line: str) -> str:
     return "hermes-load:" + hashlib.sha256(f"{path}\n{line}".encode("utf-8", "replace")).hexdigest()[:24]
 
 
-def _finding(home: str, reason: str, stamp: str, kind: str = LOAD) -> dict[str, Any]:
+def _finding(home: str, reason: str, stamp: str, kind: str = LOAD, state: str = "") -> dict[str, Any]:
     if kind == LOST:
         return {"identifier": UNRECORDED_ID, "category": "escalation", "severity": "medium",
                 "title": f"A {HERMES_NAME} session was not fully recorded"[:200], "tool_name": HERMES_ID, "matched": MATCHED,
@@ -177,7 +179,7 @@ def _finding(home: str, reason: str, stamp: str, kind: str = LOAD) -> dict[str, 
             "evidence": f"{stamp}: {reason}"[:300], "confirmed": False, "source": "custom", "kind": "flag-only",
             "advice": (f"Hermes did not load Blackbox at this start, so nothing that {HERMES_NAME} session did was checked "
                        f"or recorded. {_what_to_do(home, kind)}"),
-            "fields": {"agent": HERMES_ID, "folder": home[:400]}}
+            "fields": {"agent": HERMES_ID, "folder": home[:400], STATE: REFUSED if kind == REFUSED else state}}
 
 
 def _what_to_do(home: str, kind: str) -> str:
@@ -204,8 +206,8 @@ def _install_times() -> tuple[float, float]:
     return began, ended if ended >= began else 0.0
 
 
-#: One matching line: (call id, reason, stamp, its kind).
-Match = tuple[str, str, str, str]
+#: One matching line: (call id, reason, stamp, its kind, whether its Hermes is still open: OPEN, MAY_BE_OPEN or "").
+Match = tuple[str, str, str, str, str]
 
 
 def _kind_and_reason(found: re.Match[str]) -> tuple[str, str]:
@@ -229,20 +231,20 @@ def _matches(path: Path, text: str, first: bool) -> Iterable[Match]:
         if found is None or (first and (not since or _when(found["at"]) < since)):
             continue
         kind, reason = _kind_and_reason(found)
-        yield _call_id(path, line.strip()), reason, found["at"], kind
+        yield _call_id(path, line.strip()), reason, found["at"], kind, ""
 
 
 def _summary(matches: list[Match]) -> list[Match]:
     """A first look's matches as ONE: the earliest, counted (BB-LINUX-PENDING-d3b0c1 — never a burst)."""
     if len(matches) <= 1:
         return matches
-    _first_id, reason, stamp, kind = matches[0]
-    kinds = {match[3] for match in matches}
+    _first_id, reason, stamp, kind, _state = matches[0]
+    kinds, states = {match[3] for match in matches}, {match[4] for match in matches}
     if len(kinds) > 1:   # a start without Blackbox outweighs a lost record, and a refusal has its own advice
         kind = next((each for each in (REFUSED, LOAD, START) if each in kinds), UNTIED)
     joined = "hermes-load:" + hashlib.sha256("\n".join(match[0] for match in matches).encode("utf-8")).hexdigest()[:24]
     return [(joined, f"{len(matches)} times since Blackbox was installed, last at {matches[-1][2]}; first: {reason}",
-             stamp, kind)]
+             stamp, kind, next((state for state in (OPEN, MAY_BE_OPEN) if state in states), ""))]
 
 
 def _unseen(table: Mapping[int, observe.Proc]) -> list[hermes_process.Hermes]:
@@ -301,18 +303,19 @@ def _with_their_process(matches: list[Match], home: str, first: bool) -> list[Ma
     stands = now - record.untied_at <= MAY_STILL_RUN_SECONDS and _may_be(unseen, record.untied_at, named)
     untied_at = record.untied_at if stands else 0.0
     for match in matches:
-        call_id, reason, stamp, kind = match
+        call_id, reason, stamp, kind, _state = match
         at = min(_when(stamp), now)   # anything can write to the log: a line dated ahead is one of now
         in_upgrade = bool(began) and int(began) <= at < int(until)
         proc = None if kind == LOST else hermes_process.wrote(unseen, at, [row["pid"] for row in named])
         if proc is not None:
+            match = (call_id, reason, stamp, kind, OPEN)
             if all(row["pid"] != proc.pid for row in named):
                 named.append({"pid": proc.pid, "started": proc.started, "home": home[:400]})
         elif in_upgrade and kind != LOST and _may_be(unseen, at, named):
             said, untied_at = bool(untied_at), max(untied_at, at)
             if said and not first:
                 continue
-            match = (call_id, reason, stamp, kind if kind == REFUSED else UNTIED)
+            match = (call_id, reason, stamp, kind if kind == REFUSED else UNTIED, MAY_BE_OPEN)
         told.append(match)
     hermes_record.keep(hermes_record.Record(named, untied_at, record.install))
     return told
@@ -350,7 +353,7 @@ def catch_up() -> int:
             cursor = read_json_object(_cursor_path()) or {}
             began, record = _install_times()[0], hermes_record.recorded()
             again = bool(began) and record.install != began   # the first look since this upgrade began
-            fresh: list[tuple[str, str, str, str, str]] = []
+            fresh: list[tuple[str, str, str, str, str, str]] = []
             for path in logs():
                 text, entry, first = _new_lines(path, cursor)
                 if entry is None:
@@ -373,11 +376,11 @@ def catch_up() -> int:
                 return 0
             known = {str(found.get("tool_call_id") or "") for found in audit.read_findings(limit=RECENT_SCANNED)}
             recorded = 0
-            for call_id, reason, stamp, kind, home in fresh:
+            for call_id, reason, stamp, kind, state, home in fresh:
                 _reported.add(call_id)
                 if call_id in known:
                     continue
-                audit.record_for(HERMES_ID, event="unguarded_run", workspace=home, findings=[_finding(home, reason, stamp, kind)],
+                audit.record_for(HERMES_ID, event="unguarded_run", workspace=home, findings=[_finding(home, reason, stamp, kind, state)],
                                  detail={"decision": "flag", "tool_name": HERMES_ID, "tool_call_id": call_id,
                                          "agent": HERMES_ID, "workspace": home})
                 recorded += 1
