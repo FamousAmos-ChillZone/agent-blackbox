@@ -332,6 +332,23 @@ def test_a_runner_whose_files_never_fit_together_refuses_only_while_they_are_new
     assert code == 1 and not out and b"ImportError" in err, (code, out, err)
 
 
+@pytest.mark.parametrize("answers_too", [False, True], ids=["", "its answers as well"])
+@pytest.mark.parametrize("agent, wanted", [("claude-code", 0), ("windsurf", 2)])
+def test_that_refusal_reaches_the_agent_once_through_the_launcher_it_really_starts(machine, monkeypatch, agent, wanted, answers_too):
+    """2026-12-28: the refusal was not marked as this hook's answer, so the launcher asked the next Python too: two answers in
+    a row for Claude Code, and exit 0 for Windsurf, which then ran the call. No installer lock here: git or Hermes updates."""
+    _runner_half_replaced(machine)
+    if answers_too:
+        (machine.runner / "answers.py").write_text("", encoding="utf-8")
+        wanted = 2
+    monkeypatch.setattr(launcher, "pythons", lambda: [sys.executable, sys.executable])
+    done = subprocess.run([str(launcher.write()), str(machine.runner / "runner.py"), agent, "pre_tool", DOWN], input=json.dumps(CALL).encode(),
+                          capture_output=True, timeout=60, check=False)
+    assert (done.returncode, done.stderr.count(b"being updated")) == (wanted, 1), done
+    if wanted == 0:
+        assert json.loads(done.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
 @pytest.mark.parametrize("event, installing, code", [("pre_tool", True, 2), ("pre_tool", False, 0), ("post_tool", True, 0)])
 def test_with_every_python_being_replaced_the_launcher_refuses_a_tool_call(machine, monkeypatch, event, installing, code):
     monkeypatch.setattr(launcher, "pythons", lambda: [str(machine.folder / "gone" / "python3")])

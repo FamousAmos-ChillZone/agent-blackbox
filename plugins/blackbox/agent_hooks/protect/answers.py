@@ -41,10 +41,6 @@ def note_signature(key: str, entry: dict) -> str:
     return hmac.new(key.encode("utf-8"), json.dumps(said, sort_keys=True).encode("utf-8"), hashlib.sha256).hexdigest()
 
 
-#: Set by the hook launcher (``agent_hooks.launcher``) for the runner it starts.
-BEGUN = "BLACKBOX_HOOK_BEGUN"
-
-
 #: What the fork sends before its answer: exit code, length of stdout, length of stderr.
 HEAD = struct.Struct(">iII")
 
@@ -73,14 +69,6 @@ def whole_answer(reader: int, deadline: float) -> tuple[tuple[int, str, str] | N
     code, out, _err = HEAD.unpack(data[:HEAD.size])
     text = data[HEAD.size:wanted]
     return (code, text[:out].decode("utf-8", "replace"), text[out:].decode("utf-8", "replace")), False
-
-
-def say_begun() -> None:
-    """Tell the hook launcher that this Python runs the hook, before the call is read: until then it may try another one.
-    It names the open file it listens on in :data:`BEGUN`; nothing is written when something else started this script."""
-    if os.environ.pop(BEGUN, "") == "3":
-        os.write(3, b"1")
-        os.close(3)   # the launcher waits for its end: nothing started from here may hold it
 
 
 def deny_output(agent: str, reason: str) -> tuple[str, int]:

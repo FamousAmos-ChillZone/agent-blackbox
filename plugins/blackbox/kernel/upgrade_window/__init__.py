@@ -17,6 +17,7 @@ Usage::
     under_way(home, plugin_folder)             # refuse what could not be judged now?
     Load(plugin_folder, until).whole()         # raises unless one version was there from the load to the answer
     start_again(argv, home, runner_folder)     # the runner's own files did not fit together
+    say_begun()                                # the runner to its launcher: this Python answers the call
 """
 
 from __future__ import annotations
@@ -139,6 +140,19 @@ def _which(folder: str) -> tuple | None:
     return found.st_dev, found.st_ino
 
 
+#: Set by the hook launcher (``agent_hooks.launcher``) for the runner it starts.
+BEGUN = "BLACKBOX_HOOK_BEGUN"
+
+
+def say_begun() -> None:
+    """Tell the hook launcher that this Python answers the call, before it is read: until then it may try another one.
+    It names the open file it listens on in :data:`BEGUN`; nothing is written when something else started this script.
+    WHY here: :func:`start_again` answers with nothing but this file to rely on."""
+    if os.environ.pop(BEGUN, "") == "3":
+        os.write(3, b"1")
+        os.close(3)   # the launcher waits for its end: nothing started from here may hold it
+
+
 def start_again(argv: list, home: str, folder: str) -> None:
     """For the hook runner whose own files, replaced one by one, could not be imported together: start it again (the call
     is not read yet, and the process keeps its age, so its deadline). Still not after :data:`STARTS`: a tool call is
@@ -156,9 +170,10 @@ def start_again(argv: list, home: str, folder: str) -> None:
         out, code = deny_output(argv[1], BEING_UPDATED)
     except Exception:   # health: allow BLE001 -- the answers are what is being replaced: most agents read exit code 2 as "refused"
         out, code = "", 2
+    say_begun()   # this is the answer: the next Python would add its own to it, or let the call pass
     sys.stdout.write(out)
     sys.stderr.write(BEING_UPDATED + "\n")
     sys.exit(code)
 
 
-__all__ = ["BEING_UPDATED", "LOCK_COUNTS_SECONDS", "LOCK_NAME", "RECENT_SECONDS", "STILL_SECONDS", "Changed", "Load", "changed_since", "start_again", "under_way", "wait_still"]
+__all__ = ["BEGUN", "BEING_UPDATED", "LOCK_COUNTS_SECONDS", "LOCK_NAME", "RECENT_SECONDS", "STILL_SECONDS", "Changed", "Load", "changed_since", "say_begun", "start_again", "under_way", "wait_still"]
