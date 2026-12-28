@@ -988,15 +988,15 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,172 Python files, 176,069 lines, counted from the code on 2026-12-28 (`scripts/blackbox-readme-inventory.py`).
+1,172 Python files, 176,072 lines, counted from the code on 2026-12-28 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 221 | 31,899 | `████████████████████` |
+| `shields/` | 221 | 31,901 | `████████████████████` |
 | `kernel/` | 160 | 21,693 | `██████████████` |
 | `detection/` | 97 | 16,445 | `██████████` |
 | `curate/` | 88 | 14,848 | `█████████` |
-| `agent_hooks/` | 76 | 14,451 | `█████████` |
+| `agent_hooks/` | 76 | 14,452 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,836 | `██████` |
 | `ruleset/` | 49 | 9,239 | `██████` |
@@ -1215,7 +1215,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 221 files · 31,899 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 221 files · 31,901 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -2003,7 +2003,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 76 files · 14,451 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 76 files · 14,452 lines</summary>
 
 | File | What it does |
 |---|---|
