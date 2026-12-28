@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import copy
 import logging
+import os
 import time
 from pathlib import Path
 from typing import Any, Mapping, Optional
@@ -108,7 +109,39 @@ def _file_entry(path: Path) -> Optional[dict[str, Any]]:
 def _last_good() -> Optional[dict[str, Any]]:
     """The settings of the main config file as read last: here, else by any process; None when never."""
     here = _last["entry"] if _last["of"] == _main_config() else None
-    return here if here is not None else entry_snapshot.last_kept(_main_config())
+    return here or entry_snapshot.last_kept(_main_config()) or here
+
+
+def _lost(config: Mapping[str, Any]) -> bool:
+    """Whether *config*, the main config file as parsed, names Blackbox nowhere: neither its settings nor, in
+    ``plugins.enabled``, the plugin. Blackbox's own switch-off leaves its settings, and a person who resets them leaves the
+    plugin, so this is another program's doing (a file made anew from defaults)."""
+    plugins = config.get("plugins")
+    enabled = plugins.get("enabled") if isinstance(plugins, Mapping) else None
+    return not yaml_files.blackbox_entry(config) and not (isinstance(enabled, list) and "blackbox" in enabled)
+
+
+#: What :func:`put_back_lost` did with settings another program lost.
+SETTINGS_BACK, SETTINGS_GONE = "back", "gone"
+
+
+def put_back_lost(path: Path, config: dict[str, Any]) -> str:
+    """Put the settings kept last back into *config* (read from *path* to be changed and written) when another program lost
+    them: :data:`SETTINGS_BACK`; :data:`SETTINGS_GONE` when no copy was kept; "" when none are missing. Every writer that puts
+    Blackbox back into the main config, or a setting into it, calls this first: it would make the loss final."""
+    main = _main_config()
+    if os.path.realpath(path) != os.path.realpath(main) or not _lost(config):
+        return ""
+    kept = entry_snapshot.kept(main)
+    if not kept:
+        return SETTINGS_GONE if kept is None else ""
+    node = config
+    for key in yaml_files.BLACKBOX_ENTRY_PATH[:-1]:
+        if not isinstance(node.get(key), dict):
+            node[key] = {}
+        node = node[key]
+    node[yaml_files.BLACKBOX_ENTRY_PATH[-1]] = kept
+    return SETTINGS_BACK
 
 
 def _main_config() -> Path:
@@ -117,19 +150,26 @@ def _main_config() -> Path:
 
 def _unfinished(path: Path, entry: dict[str, Any]) -> bool:
     """Whether *entry*, read from *path*, is no answer: the file holds nothing, or was just written without the entry it
-    had. WHY (2026-12-28): empty YAML is valid, so Hermes answers its defaults for it, and a hook that judged in the 0.6 s
+    had, or lost it (:func:`_lost`) while the settings from before are known. WHY (2026-12-28): empty YAML is valid, so Hermes answers its defaults for it, and a hook that judged in the 0.6 s
     a program took to rewrite the file let a protected file be read. Costs one ``stat`` when there is an entry."""
     try:
         now = path.stat()
         if entry and now.st_size:
             return False
-        yaml_files.load_for_edit(path)
+        config = yaml_files.load_for_edit(path)
     except yaml_files.UnreadableYaml as exc:
         if unreadable_reason(exc) == UNREADABLE_PERMISSION:
             return False   # closed to this process: what it was given instead stands
         _failed(exc)
         return True
+    except FileNotFoundError:
+        now, config = None, {}
     except OSError:
+        return False
+    if not entry and _lost(config) and _last_good():
+        _failed("the config file does not hold Blackbox's settings any more; the last ones stay in force until they are back")
+        return True
+    if now is None:
         return False   # no file: nothing is being written in it
     if time.time() - now.st_ctime < BEING_WRITTEN_SECONDS and _last_good():
         _failed("the config file was just changed and Blackbox's settings are not in it")

@@ -15,9 +15,8 @@ under any Python: the judgement itself lives in the dashboard, which holds the c
 memory. WHEN THE DASHBOARD DOES NOT ANSWER (stopped, killed, hung, restarting) the runner judges
 the call itself, locally and offline (:func:`judge_here`): it loads the installed plugin's own
 judgement (``events.record_event`` — the same guard, ruleset file and local checks) from the
-folder ``agent_hooks`` named in :data:`JUDGE_HERE_FILE`, so stopping the dashboard no longer
-switches the hooks off (private security finding (2026-11-24),
-Linux round L1: an agent killed the dashboard and then read a protected file). The dashboard and that judgement
+folder ``agent_hooks`` named in :data:`JUDGE_HERE_FILE`, so stopping the dashboard no longer switches the hooks off
+(Linux round L1, 2026-11-24: an agent killed it and then read a protected file). The dashboard and that judgement
 share ONE deadline (:mod:`.judge_here`: ``BUDGET_SECONDS``, inside the 10 s each agent waits): a tool call
 not judged by then is refused, never left for the agent to run once it stops waiting, and a locally
 judged event is recorded after the answer (Linux round L7). FAIL-OPEN for genuine breakage still holds: when that
@@ -45,7 +44,8 @@ from typing import NamedTuple
 
 # Run as a script from Blackbox's data folder (its siblings beside it), and imported as a module by the plugin.
 if __package__:
-    from .answers import allow_output, deny_output, note_output, post_output, prompt_output, say_begun
+    from ...kernel.upgrade_window import say_begun
+    from .answers import allow_output, deny_output, note_output, post_output, prompt_output
     from .judge_here import BLOCKING_EVENTS, NOT_READ, TIMEOUT_SECONDS, Verdict, answer_in_time, ask, keep, payload_limit_bytes
     from .identity import AGENT_TURN_MARKS, MODEL_EVENTS, identity, inside_sandbox, process_age, protection_stopped, transcript_model, workspace
     from .judge_apart import UNFRAMED, again, framed, possible, upgrading
@@ -55,7 +55,8 @@ else:   # run with -I (isolated): its own folder is put first by hand, never PYT
     # Inside the sandbox this folder is closed: every call would try to save the compiled copies again, a refusal each.
     sys.dont_write_bytecode = not os.access(sys.path[0], os.W_OK)
     try:
-        from answers import allow_output, deny_output, note_output, post_output, prompt_output, say_begun
+        from upgrade_window import say_begun
+        from answers import allow_output, deny_output, note_output, post_output, prompt_output
         from judge_here import BLOCKING_EVENTS, NOT_READ, Verdict, answer_in_time, ask, keep, payload_limit_bytes
         from identity import AGENT_TURN_MARKS, MODEL_EVENTS, identity, inside_sandbox, process_age, protection_stopped, transcript_model, workspace
         from judge_apart import UNFRAMED, again, framed, possible, upgrading
@@ -264,8 +265,7 @@ def sandboxed() -> bool:
 
 
 def summary(agent: str, event: str, payload: dict) -> dict:
-    """The one shape the dashboard checks: the tool call, and the TEXT to check for injection (a
-    prompt, a tool's output, a file about to be read). The text is checked, never recorded."""
+    """The one shape the dashboard checks: the call, and the TEXT to check for injection (never recorded)."""
     body = {"agent": agent, "event": event, "session": _session(payload),
             "cwd": workspace(payload, _first)[:500],
             "sandboxed": sandboxed(), **identity(agent, payload, _first)}

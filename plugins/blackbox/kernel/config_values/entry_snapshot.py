@@ -90,9 +90,9 @@ def read(config_path: Path) -> Optional[dict[str, Any]]:
     return snapshot["entry"]
 
 
-def last_kept(config_path: Path) -> Optional[dict[str, Any]]:
-    """The entry kept last of *config_path*, whatever it holds now; None when none is kept. Only for a reader that can not tell what
-    they hold (``saved_entry``): the settings from before are the person's, the defaults never are."""
+def kept(config_path: Path) -> Optional[dict[str, Any]]:
+    """The entry kept last of *config_path*, whatever that file holds now ({}: the person had no settings); None when no copy is
+    kept. Only for a reader that can not tell what the file holds, or that finds the settings lost (``saved_entry``)."""
     try:
         snapshot = json.loads(read_small_text(str(_path()), MAX_SNAPSHOT_BYTES, nofollow=True) or "null")
     except ValueError:
@@ -100,7 +100,12 @@ def last_kept(config_path: Path) -> Optional[dict[str, Any]]:
     if not isinstance(snapshot, dict) or snapshot.get("of", str(config_path)) != str(config_path):   # 1.9.2's names no file
         return None
     entry = snapshot.get("entry")
-    return entry if isinstance(entry, dict) and entry else None
+    return entry if isinstance(entry, dict) else None
+
+
+def last_kept(config_path: Path) -> Optional[dict[str, Any]]:
+    """:func:`kept`, None where it holds no settings: those from before are the person's, the defaults never are."""
+    return kept(config_path) or None
 
 
 def _expands(path: Optional[Path]) -> bool:
@@ -118,10 +123,14 @@ def _expands(path: Optional[Path]) -> bool:
 def keep(key: Optional[list[int]], config_path: Path, entry: dict[str, Any]) -> None:
     """Save *entry* — read through Hermes from *config_path* after :func:`signature` answered *key* —
     for the processes that read :func:`read`. Writes only when it changed, only into an existing
-    Blackbox home, and never when Hermes expanded ``${…}`` in Blackbox's entry there."""
+    Blackbox home, and never when Hermes expanded ``${…}`` in Blackbox's entry there. An empty *entry* never replaces kept
+    settings: it may be another program that lost them, and that copy is the only one."""
     if isinstance(entry.get("llm"), dict) and "api_key" in entry["llm"]:
         entry = {**entry, "llm": {name: value for name, value in entry["llm"].items() if name != "api_key"}}
     if key is None or _written["key"] == (key, entry) or not constants.blackbox_home().is_dir():
+        return
+    if not entry and last_kept(config_path):
+        _written["key"] = (key, entry)
         return
     try:
         from hermes_cli import managed_scope
@@ -136,4 +145,4 @@ def keep(key: Optional[list[int]], config_path: Path, entry: dict[str, Any]) -> 
         logger.debug("blackbox: the settings snapshot was not saved", exc_info=True)
 
 
-__all__ = ["HERMES_CONFIG_MODULE", "SNAPSHOT_NAME", "keep", "last_kept", "read", "signature"]
+__all__ = ["HERMES_CONFIG_MODULE", "SNAPSHOT_NAME", "keep", "kept", "last_kept", "read", "signature"]
