@@ -13,6 +13,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from _blackbox_long_installed import long_installed
 
 from plugins.blackbox import agent_hooks
 from plugins.blackbox.kernel.config_values import entry_snapshot, saved_entry
+from tests.waiting import wait_until
 
 REPO = Path(__file__).resolve().parents[2]
 SETTINGS = ("model: mine\nplugins:\n  enabled: [blackbox]\n  entries:\n    blackbox:\n      mode: block\n"
@@ -88,6 +90,15 @@ def test_the_settings_read_last_protect_while_the_file_holds_none(home, written)
         assert _refused(home, "cat ~/Private/plan.txt")
         assert not _refused(home, "echo hello")   # the person's settings, not a stop of everything
         assert _kept(home).read_bytes() == kept   # another process that reads now does not write "no settings" over them
+
+
+def test_settings_another_program_lost_still_protect_long_after(home):
+    """A valid file that names Blackbox nowhere: after five seconds a hook took it for "no settings" and let the read go."""
+    kept, config = _kept(home).read_bytes(), home / ".hermes" / "config.yaml"
+    config.write_text("model: theirs\nplugins:\n  enabled: [other]\n", encoding="utf-8")
+    wait_until(lambda: time.time() - config.stat().st_ctime > saved_entry.BEING_WRITTEN_SECONDS + 0.5, timeout=30, what="the file left alone")
+    assert _refused(home, "cat ~/Private/plan.txt") and not _refused(home, "echo hello")
+    assert _kept(home).read_bytes() == kept
 
 
 def test_with_no_settings_ever_read_the_action_is_refused(home):

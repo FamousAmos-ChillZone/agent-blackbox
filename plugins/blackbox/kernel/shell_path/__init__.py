@@ -47,7 +47,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .. import agent_hosts, constants
-from ..bounded_files import ChangedMeanwhile, atomic_write, read_bytes, read_small_text, replace_as_read
+from ..bounded_files import ChangedMeanwhile, atomic_write, maybe_unfinished, read_bytes, read_small_text, replace_as_read
 from ..linear_search import AnyOf, Chain
 
 BEGIN = "# >>> Blackbox agent sandbox >>> (managed by Blackbox — `blackbox uninstall` removes it)"
@@ -238,12 +238,11 @@ def add(folder: Path, home: Optional[Path] = None) -> list[Path]:
     """Puts the block for *folder* at the END of each startup file — again, when a line after it could undo it;
     answers the files changed. A file that may not be acted on (a link, not a regular file) is left alone."""
     home = home or Path.home()
-    changed = []
-    wanted_block = block(folder)
+    changed, wanted_block, was_there = [], block(folder), present(home)
     for path in _files(home):
         text = _read(path)
-        if text is None or _holds(text, wanted_block, path.name):
-            continue   # never through a link; a whole block nothing undoes stays where it is
+        if text is None or _holds(text, wanted_block, path.name) or (was_there and maybe_unfinished(path)):
+            continue   # never through a link; a whole block nothing undoes stays; one emptied just now is looked at again
         if _with_block(text, wanted_block) != text:
             missing = _kind(path) == "missing"
             if missing:

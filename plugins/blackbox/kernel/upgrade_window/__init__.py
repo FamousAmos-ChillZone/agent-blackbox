@@ -17,6 +17,7 @@ Usage::
     under_way(home, plugin_folder)             # refuse what could not be judged now?
     Load(plugin_folder, until).whole()         # raises unless one version was there from the load to the answer
     start_again(argv, home, runner_folder)     # the runner's own files did not fit together
+    say_begun()                                # the runner to its launcher: this Python answers the call
 """
 
 from __future__ import annotations
@@ -26,9 +27,11 @@ import sys
 import time
 
 #: The installer's lock in Blackbox's home (``blackbox-install.sh`` ``INSTALL_LOCK_DIR``: taken before its first change,
-#: given back last, after a rollback too; the installer's process id is in ``pid``), and how long one counts whose
-#: process is not seen: a killed install leaves its lock behind, and a sandbox may hide the process.
+#: given back last, after a rollback too; the installer's process id is in ``pid``), and how long one counts unless the
+#: process that made it is seen: a killed install leaves its lock behind, and a sandbox may hide the process.
 LOCK_NAME, LOCK_COUNTS_SECONDS = ".install.lock", 900.0
+#: How much later than its lock an install may seem to have started (``ps`` counts whole seconds), and the longest ``ps`` may take.
+START_SLACK_SECONDS, PS_SECONDS = 2.0, 1.0
 #: How long after a program file last changed an upgrade may still be going on.
 RECENT_SECONDS = 60.0
 #: How long the files must have been left alone to be one whole version (git writes a checkout in about a second).
@@ -67,18 +70,35 @@ def under_way(home: str, *folders: str) -> bool:
 
 def _locked(lock: str) -> bool:
     try:
-        if time.time() - os.stat(lock).st_mtime < LOCK_COUNTS_SECONDS:
+        made = os.stat(lock).st_mtime
+        if time.time() - made < LOCK_COUNTS_SECONDS:
             return True
         with open(os.path.join(lock, "pid"), encoding="utf-8-sig") as handle:
             holder = int(handle.read(32))
         if os.name != "posix" or holder <= 1:
             return False
         os.kill(holder, 0)   # windows-footgun: ok -- POSIX only (above); an install that takes long still holds it
+        started = _started(holder)
     except PermissionError:
         return os.path.isdir(lock) and time.time() - os.path.getmtime(lock) < LOCK_COUNTS_SECONDS
     except (OSError, ValueError):
         return False   # none there, not to be seen from here, or its process is gone: the files decide
-    return True
+    return started is not None and started <= made + START_SLACK_SECONDS   # one started later only got the install's number
+
+
+def _started(pid: int) -> float | None:
+    """When the process *pid* started (epoch seconds); None when that can not be read. ``ps -o etime`` is the one way every
+    POSIX system has (``[[days-]hours:]minutes:seconds``). It is asked only about a lock past its limit."""
+    import subprocess   # late: a hook's start does not pay for it
+    try:
+        said = subprocess.run(["/bin/ps", "-o", "etime=", "-p", str(pid)], capture_output=True, timeout=PS_SECONDS, check=True, stdin=subprocess.DEVNULL)
+        days, _, clock = said.stdout.decode("ascii").strip().rpartition("-")
+        seconds = 0
+        for part in clock.split(":"):
+            seconds = seconds * 60 + int(part)
+        return time.time() - int(days or 0) * 86400 - seconds
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
 
 
 def wait_still(until: float, *folders: str) -> None:
@@ -139,6 +159,19 @@ def _which(folder: str) -> tuple | None:
     return found.st_dev, found.st_ino
 
 
+#: Set by the hook launcher (``agent_hooks.launcher``) for the runner it starts.
+BEGUN = "BLACKBOX_HOOK_BEGUN"
+
+
+def say_begun() -> None:
+    """Tell the hook launcher that this Python answers the call, before it is read: until then it may try another one.
+    It names the open file it listens on in :data:`BEGUN`; nothing is written when something else started this script.
+    WHY here: :func:`start_again` answers with nothing but this file to rely on."""
+    if os.environ.pop(BEGUN, "") == "3":
+        os.write(3, b"1")
+        os.close(3)   # the launcher waits for its end: nothing started from here may hold it
+
+
 def start_again(argv: list, home: str, folder: str) -> None:
     """For the hook runner whose own files, replaced one by one, could not be imported together: start it again (the call
     is not read yet, and the process keeps its age, so its deadline). Still not after :data:`STARTS`: a tool call is
@@ -156,9 +189,10 @@ def start_again(argv: list, home: str, folder: str) -> None:
         out, code = deny_output(argv[1], BEING_UPDATED)
     except Exception:   # health: allow BLE001 -- the answers are what is being replaced: most agents read exit code 2 as "refused"
         out, code = "", 2
+    say_begun()   # this is the answer: the next Python would add its own to it, or let the call pass
     sys.stdout.write(out)
     sys.stderr.write(BEING_UPDATED + "\n")
     sys.exit(code)
 
 
-__all__ = ["BEING_UPDATED", "LOCK_COUNTS_SECONDS", "LOCK_NAME", "RECENT_SECONDS", "STILL_SECONDS", "Changed", "Load", "changed_since", "start_again", "under_way", "wait_still"]
+__all__ = ["BEGUN", "BEING_UPDATED", "LOCK_COUNTS_SECONDS", "LOCK_NAME", "RECENT_SECONDS", "STILL_SECONDS", "Changed", "Load", "changed_since", "say_begun", "start_again", "under_way", "wait_still"]

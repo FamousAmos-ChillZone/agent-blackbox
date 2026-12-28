@@ -6,6 +6,7 @@ that moment it looks like a file without Blackbox's part, and Blackbox's copy of
 
 * a file changed less than :data:`STILL_SECONDS` ago is waited for: its writer may not be done;
 * a file that no longer holds what was read is left as it is (:class:`ChangedMeanwhile`): read it again, or try later;
+* an EMPTY file Blackbox was in before is left for a later look (:func:`maybe_unfinished`): its writer may be slower than that;
 * the write is one rename, onto the file a link points to, and keeps the file's permission bits.
 
 Usage::
@@ -30,8 +31,37 @@ from .atomic_write import atomic_write
 STILL_SECONDS = 0.5
 #: The longest a write waits for a file that keeps changing.
 WAIT_SECONDS = 5.0
+#: How long an emptied file must have been left alone to count as empty (:func:`maybe_unfinished`), and the longest it is
+#: waited for when it is emptied again and again: emptying a file must be no way to keep Blackbox out of it.
+EMPTY_COUNTS_SECONDS, EMPTY_AT_MOST_SECONDS = 5.0, 30.0
+#: Since when each file was empty at every look of this process.
+_empty_since: dict[str, float] = {}
 #: The files this process renamed into place itself, as they were then: whole by construction, never waited for.
 _written_here: dict[str, tuple[int, ...]] = {}
+
+
+def _now() -> float:
+    return time.time()
+
+
+def _changed_at(facts: os.stat_result) -> float:
+    return facts.st_ctime
+
+
+def maybe_unfinished(path: Path) -> bool:
+    """Whether *path* is empty, and perhaps only because the program that writes it is not done. For a file Blackbox was in:
+    leave it, and ask again at the next look. A program can empty a file and go on seconds later, on the file it holds open;
+    one renamed into its place meanwhile loses all it writes."""
+    try:
+        facts = os.stat(path)
+    except OSError:
+        facts = None
+    if facts is None or facts.st_size:
+        _empty_since.pop(str(path), None)
+        return False
+    now = _now()
+    since = min(_empty_since.setdefault(str(path), now), now)
+    return now - _changed_at(facts) < EMPTY_COUNTS_SECONDS and now - since < EMPTY_AT_MOST_SECONDS
 
 
 class ChangedMeanwhile(OSError):

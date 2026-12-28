@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from ..kernel import constants, engine_link
-from ..kernel.bounded_files import atomic_write, narrow_mode
+from ..kernel.bounded_files import atomic_write, maybe_unfinished, narrow_mode
 from .. import audit
 from ..kernel.config import hook_payload_limit_mb, load_blackbox_config
 from . import hermes_sessions, judge_python, launcher, owners, process_facts, profiles, prompt_text, tracking, versions
@@ -164,6 +164,8 @@ def _variants(host: Host) -> list[Host]:
 def install(host: Host) -> config_edit.EditResult:
     """Install Blackbox's hooks for *host* (one config home) and remember what was written, so the
     hook watch (:func:`keep_hooks`) tells Blackbox's own install from a change made outside it."""
+    if _emptied(host):
+        return config_edit.EditResult(False, str(host.config_path(_home())), EMPTIED)
     invocations = _invocations(host)
     if host.style in _OWN_FILE_STYLES:
         result = own_files.install(host, _home(), invocations)
@@ -171,6 +173,15 @@ def install(host: Host) -> config_edit.EditResult:
         result = config_edit.install(host, _home(), {event: command for event, (_argv, command) in invocations.items()})
     _remember(host)
     return result
+
+
+#: Why Blackbox's hooks were not put into a config found empty (:func:`_emptied`).
+EMPTIED = "the config file is empty now: another program may be writing it. Try again in a moment"
+
+
+def _emptied(host: Host) -> bool:
+    """Whether *host*'s config, which Blackbox's hooks were in, was just emptied: no proof that anybody took them out."""
+    return host.style not in _OWN_FILE_STYLES and bool(hook_watch.known(_watch_key(host))) and maybe_unfinished(host.config_path(_home()))
 
 
 def _watch_key(host: Host) -> str:
@@ -246,7 +257,7 @@ def keep_hooks() -> list[dict[str, Any]]:
                     hook_watch.remember(key, now)   # adopted: installed by a Blackbox before this watch
                 continue
             lost = hook_watch.changed(key, now) or hook_watch.cut_off(variant, _home())   # a cut-off wait: not in the fingerprint
-            if not lost:
+            if not lost or _emptied(variant):
                 continue
             restored, moved = _put_back(variant, lost)
             if not restored:

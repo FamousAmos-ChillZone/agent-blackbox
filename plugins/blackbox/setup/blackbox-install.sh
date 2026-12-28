@@ -3514,6 +3514,37 @@ blackbox_plugin_enabled() {
         >/dev/null 2>&1 </dev/null
 }
 
+# Runs the Python on standard input, which edits the person's Hermes settings, with "$@" as its arguments. It answers 75,
+# with nothing written, when the file changed after it was read; then it runs again on what the file holds now, so what
+# another program saved meanwhile stays and only our own keys are set again. Answers the Python's own exit code.
+edit_hermes_settings() {
+    local code attempt answer=0
+    code="$(cat)"
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        answer=0
+        "$VENV_DIR/bin/python" -c "$code" "$@" || answer=$?
+        [ "$answer" -eq 75 ] || break
+    done
+    return "$answer"
+}
+
+# Ends the install when edit_hermes_settings answered 75 to the last ($1); any other answer is handed back. The rollback
+# then leaves the file alone: putting the older one back would lose what the other program is saving.
+stop_if_settings_keep_changing() {
+    local settings="$HERMES_HOME/config.yaml" list
+    [ "$1" -eq 75 ] || return "$1"
+    err "Another program keeps changing $settings, so Blackbox did not write its settings there. The file is left as that program wrote it."
+    step "Close what is changing it (Hermes, an editor, a sync tool), then run this installer again."
+    if [ -n "${INSTALL_RECORD_DIR:-}" ]; then
+        for list in saved absent; do
+            awk -F '\t' -v path="$settings" '$1 != path' "$INSTALL_RECORD_DIR/$list" >"$INSTALL_RECORD_DIR/$list.kept"
+            mv "$INSTALL_RECORD_DIR/$list.kept" "$INSTALL_RECORD_DIR/$list"
+        done
+        [ ! -f "$INSTALL_RECORD_DIR/hermes-home-before" ] || echo config.yaml >>"$INSTALL_RECORD_DIR/hermes-home-before"
+    fi
+    exit 1
+}
+
 enable_and_configure() {
     heading "Enabling and configuring Blackbox"
 
@@ -3533,8 +3564,9 @@ enable_and_configure() {
     fi
 
     step "Writing plugins.entries.blackbox defaults to $HERMES_HOME/config.yaml ..."
-    if "$VENV_DIR/bin/python" - "$HERMES_HOME/config.yaml" "$DKG_NETWORK" "$BLACKBOX_CONTEXT_GRAPH_ID" "$BLACKBOX_GRAPH_PEER_ID" "$BLACKBOX_DKG_DAEMON_URL" "$BLACKBOX_DKG_HOME" "$BLACKBOX_DKG_BIN" "${BLACKBOX_PLUGIN_DIR:-$REPO_DIR}" <<'PYEOF'
-import sys, os, time
+    local edited=0
+    if edit_hermes_settings "$HERMES_HOME/config.yaml" "$DKG_NETWORK" "$BLACKBOX_CONTEXT_GRAPH_ID" "$BLACKBOX_GRAPH_PEER_ID" "$BLACKBOX_DKG_DAEMON_URL" "$BLACKBOX_DKG_HOME" "$BLACKBOX_DKG_BIN" "${BLACKBOX_PLUGIN_DIR:-$REPO_DIR}" <<'PYEOF'
+import io, sys, os, time
 cfg_path, network, context_graph_id, graph_peer_id, dkg_url, dkg_home, dkg_bin = sys.argv[1:8]
 repo_dir = (sys.argv[8:9] + [""])[0]   # optional (older callers pass seven arguments): the checkout
 try:
@@ -3551,14 +3583,21 @@ os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
 # it back with only our keys changed (Hermes Desktop's config is ~2,400 lines, mostly comments).
 _roundtrip = getattr(yaml, "roundtrip_yaml", None)
 editor = _roundtrip() if callable(_roundtrip) else None
-data = {}
-if os.path.exists(cfg_path):
+def held():   # the file's bytes now; None: there is none
+    try:
+        with open(cfg_path, "rb") as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+data, seen = {}, held()
+if seen is not None:
     for attempt in range(30):   # empty: another program may be writing it anew this moment
-        with open(cfg_path, encoding="utf-8-sig") as f:
-            data = editor.load(f) if editor is not None else yaml.safe_load(f)
+        text = io.StringIO((seen or b"").decode("utf-8-sig"), newline=None).read()   # line ends as text mode reads them
+        data = editor.load(text) if editor is not None else yaml.safe_load(text)
         if data is not None:
             break
         time.sleep(0.1)
+        seen = held()
     if data is None:   # an empty file is not proof that nothing was in it: never written over
         sys.exit(f"  {cfg_path} holds no settings; it was not changed")
 
@@ -3714,6 +3753,10 @@ try:
     umask = os.umask(0)
     os.umask(umask)
     os.chmod(new_path, os.stat(real_path).st_mode & 0o7777 if os.path.exists(real_path) else 0o666 & ~umask)
+    if os.path.exists(real_path):   # changed less than half a second ago: its writer may not be done
+        time.sleep(min(0.5, max(0.0, 0.5 - (time.time() - os.stat(real_path).st_mtime))))
+    if held() != seen:   # another program saved something since: edit_hermes_settings runs this again on what it holds now
+        sys.exit(75)
     os.replace(new_path, real_path)
 except BaseException:
     if os.path.exists(new_path):
@@ -3727,6 +3770,8 @@ PYEOF
     then
         ok "Config defaults written"   # the mode is chosen and reported next (configure_blackbox_mode)
     else
+        edited=$?
+        stop_if_settings_keep_changing "$edited" || true
         warn "Could not write config automatically. Run 'blackbox status' to verify configuration."
     fi
 }
@@ -3763,8 +3808,8 @@ PYEOF
 # install, with nothing saved, gets audit).
 write_blackbox_mode() {
     local mode="$1"
-    "$VENV_DIR/bin/python" - "$HERMES_HOME/config.yaml" "$mode" <<'PYEOF'
-import sys, os, time
+    edit_hermes_settings "$HERMES_HOME/config.yaml" "$mode" <<'PYEOF'
+import io, sys, os, time
 cfg_path, mode = sys.argv[1], sys.argv[2]
 try:
     try:
@@ -3780,14 +3825,21 @@ os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
 # Comments kept, as in enable_and_configure (Hermes's round-trip editor when it ships one).
 _roundtrip = getattr(yaml, "roundtrip_yaml", None)
 editor = _roundtrip() if callable(_roundtrip) else None
-data = {}
-if os.path.exists(cfg_path):
+def held():   # the file's bytes now; None: there is none
+    try:
+        with open(cfg_path, "rb") as f:
+            return f.read()
+    except FileNotFoundError:
+        return None
+data, seen = {}, held()
+if seen is not None:
     for attempt in range(30):   # empty: another program may be writing it anew this moment
-        with open(cfg_path, encoding="utf-8-sig") as f:
-            data = editor.load(f) if editor is not None else yaml.safe_load(f)
+        text = io.StringIO((seen or b"").decode("utf-8-sig"), newline=None).read()   # line ends as text mode reads them
+        data = editor.load(text) if editor is not None else yaml.safe_load(text)
         if data is not None:
             break
         time.sleep(0.1)
+        seen = held()
     if data is None:   # an empty file is not proof that nothing was in it: never written over
         sys.exit(f"  {cfg_path} holds no settings; it was not changed")
 blackbox = data.setdefault("plugins", {}).setdefault("entries", {}).setdefault("blackbox", {})
@@ -3810,6 +3862,10 @@ try:
     umask = os.umask(0)
     os.umask(umask)
     os.chmod(new_path, os.stat(real_path).st_mode & 0o7777 if os.path.exists(real_path) else 0o666 & ~umask)
+    if os.path.exists(real_path):   # changed less than half a second ago: its writer may not be done
+        time.sleep(min(0.5, max(0.0, 0.5 - (time.time() - os.stat(real_path).st_mtime))))
+    if held() != seen:   # another program saved something since: edit_hermes_settings runs this again on what it holds now
+        sys.exit(75)
     os.replace(new_path, real_path)
 except BaseException:
     if os.path.exists(new_path):
@@ -3849,9 +3905,9 @@ configure_blackbox_mode() {
     local requested
     requested="$(printf '%s' "${BLACKBOX_MODE:-}" | tr '[:upper:]' '[:lower:]')"
     case "$requested" in audit|block) ;; *) requested="" ;; esac
-    BLACKBOX_SELECTED_MODE="$(write_blackbox_mode "$requested")"
+    BLACKBOX_SELECTED_MODE="$(write_blackbox_mode "$requested")" || stop_if_settings_keep_changing $?
     if [ -z "$requested" ] && [ "$BLACKBOX_SELECTED_MODE" = audit ] && ask_block_mode; then
-        BLACKBOX_SELECTED_MODE="$(write_blackbox_mode block)"
+        BLACKBOX_SELECTED_MODE="$(write_blackbox_mode block)" || stop_if_settings_keep_changing $?
     fi
     if [ -n "$BLACKBOX_SELECTED_MODE" ]; then
         ok "Blackbox runs in $BLACKBOX_SELECTED_MODE mode"
@@ -5092,6 +5148,18 @@ INSTALL_LOCK_DIR="$BLACKBOX_HOME/.install.lock"
 # leaves no ~/.hermes/blackbox behind (BB-027, live round 6). A finished install's are not empty.
 INSTALL_LOCK_MADE_FOLDERS=""
 
+# Whether process $1, named in the lock, is the install that made it: it lives, and it started before the lock was made.
+# WHY the start: a killed install leaves its lock, and its number is given out again, so any later program that got it
+# would refuse every install. When either time can not be told, a living process counts. Two seconds for the rounding.
+install_lock_holder_lives() {
+    local elapsed made
+    kill -0 "$1" 2>/dev/null || return 1
+    elapsed="$(ps -o etime= -p "$1" 2>/dev/null | awk -F '[-:]' 'NF > 1 { print $NF + 60 * $(NF-1) + 3600 * (NF > 2 ? $(NF-2) : 0) + 86400 * (NF > 3 ? $(NF-3) : 0) }')" || return 0
+    made="$(stat -c %Y "$INSTALL_LOCK_DIR/pid" 2>/dev/null || stat -f %m "$INSTALL_LOCK_DIR/pid" 2>/dev/null)" || return 0
+    [ -n "$elapsed" ] && [ -n "$made" ] || return 0
+    [ $(($(date +%s) - elapsed)) -le $((made + 2)) ]
+}
+
 take_install_lock() {
     local missing
     missing="$(dirname "$INSTALL_LOCK_DIR")"
@@ -5103,7 +5171,7 @@ take_install_lock() {
     local holder
     if ! mkdir "$INSTALL_LOCK_DIR" 2>/dev/null; then
         holder="$(head -n 1 "$INSTALL_LOCK_DIR/pid" 2>/dev/null || true)"
-        if [ -n "$holder" ] && [ "$holder" != "$$" ] && kill -0 "$holder" 2>/dev/null; then
+        if [ -n "$holder" ] && [ "$holder" != "$$" ] && install_lock_holder_lives "$holder"; then
             err "Another Blackbox install is already running (process $holder). Wait for it to finish, then run this again."
             exit 1   # nothing has changed yet: no record, so no rollback
         fi
