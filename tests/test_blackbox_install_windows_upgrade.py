@@ -222,7 +222,7 @@ def _agents(tmp_path: Path, config: str | None, *, typed: bytes | None = b"", tr
     for trace in traces:
         (home / trace).parent.mkdir(parents=True, exist_ok=True)
         (home / trace).write_text("{}", encoding="utf-8")
-    names = ("Stop-UnreadableSettings", "Invoke-SettingsPython", "Get-BlackboxSettings", "Get-BlackboxMode", "Enable-AndConfigure",
+    names = ("Stop-UnreadableSettings", "Invoke-SettingsPython", "Get-BlackboxSettings", "Get-BlackboxMode", "Restore-LostSettings", "Enable-AndConfigure",
              "Test-InteractiveConsole", "Read-AnswerWithin", "Test-BlackboxDkgState", "Test-EarlierInstall", "Get-AutoAttachAnswer",
              "Request-ProtectEveryAgent", "Protect-AllAgents")
     file = tmp_path / "agents.ps1"

@@ -251,6 +251,12 @@ confirmed with your system password instead.
   removes anything, and keeps the saved copies when one could not be put back. A failed install moves the threat-graph node of
   the oldest layout back with its keys. An upgrade keeps your "no" to protecting new agents and leaves the main Hermes home
   off when you switched it off; no answer in 30 seconds is a yes on a first install only.
+- **On Windows, an install that fails keeps what you saved while it ran.** The rollback put the settings file from before the
+  install back over it, so a Block saved meanwhile went back to Audit. The file is left as you saved it now, and the
+  installer names it and the copy from before.
+- **On Windows, an upgrade gives lost settings back.** When another program had deleted or remade Hermes's `config.yaml`, the
+  installer wrote the defaults and Block became Audit. Your last settings are put back first. The file also keeps its own
+  access rights.
 - **`hermes blackbox setup` starts on every Windows.** One character in the installer kept Windows PowerShell 5.1 from reading it
   on machines with a Western language, since 1.9.0 at least. The script is plain ASCII now.
 - **On Windows, too, an action that cannot be checked during an upgrade is refused.** The installer now marks an upgrade from

@@ -2005,14 +2005,108 @@ function Show-DkgManualHint {
 }
 
 # -- Enable plugin + write config defaults (idempotent) ----------------------
+# -- Hermes's config.yaml through a run ---------------------------------------
+# Every step of this run that may write the file runs inside Invoke-OwnSettingsStep. It notes what the file held before
+# and after, so the rollback can tell this run's own writes from what the person saved meanwhile (a save made while such
+# a step runs is not told apart), and it keeps the file's access rights: each writer, Hermes's and the engine's too,
+# swaps in a new file, which has its folder's rights.
+$script:SettingsDigest = $null            # the file as the run found it, then as its own last step left it (Start-InstallRecord)
+$script:SettingsSavedMeanwhile = $false   # somebody else changed it since
+$script:SettingsLeft = $false             # the rollback left it as it is (Get-InstallKeptPaths)
+
+# What $Path holds: its SHA-256, "none" when there is no such file, "" when that cannot be told.
+function Get-SettingsDigest([string]$Path) {
+    for ($attempt = 1; $attempt -le 10; $attempt++) {
+        if (-not (Test-Path -LiteralPath $Path)) { return "none" }
+        try {   # shared fully: this look never stops another program from replacing the file
+            $stream = [IO.File]::Open($Path, "Open", "Read", "ReadWrite,Delete")
+            try { return (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash } finally { $stream.Dispose() }
+        } catch { Start-Sleep -Milliseconds 100 }
+    }
+    return ""
+}
+
+# Who may read and write the settings file, as text (SDDL); "" when there is no file or that cannot be read.
+function Get-SettingsRights {
+    try { return (Get-Acl -LiteralPath (Join-Path $HermesHome "config.yaml")).GetSecurityDescriptorSddlForm("Access") } catch { return "" }
+}
+
+function Restore-SettingsRights([string]$Rights) {
+    $path = Join-Path $HermesHome "config.yaml"
+    if (-not $Rights -or -not (Test-Path -LiteralPath $path) -or (Get-SettingsRights) -eq $Rights) { return }
+    try {
+        $acl = New-Object Security.AccessControl.FileSecurity
+        $acl.SetSecurityDescriptorSddlForm($Rights, "Access")
+        $file = New-Object IO.FileInfo $path
+        # Windows PowerShell 5.1 has it on the file itself, PowerShell 7 as an extension.
+        if ($file.PSObject.Methods["SetAccessControl"]) { $file.SetAccessControl($acl) }
+        else { [IO.FileSystemAclExtensions]::SetAccessControl($file, $acl) }
+    } catch {
+        Write-Warn2 "The access rights of $path could not be kept ($($_.Exception.Message)). It has its folder's rights now."
+    }
+}
+
+function Invoke-OwnSettingsStep([scriptblock]$Step) {
+    $path = Join-Path $HermesHome "config.yaml"
+    if ((Get-SettingsDigest $path) -ne $script:SettingsDigest) { $script:SettingsSavedMeanwhile = $true }
+    $rights = Get-SettingsRights
+    try { & $Step } finally {
+        Restore-SettingsRights $rights
+        $script:SettingsDigest = Get-SettingsDigest $path
+    }
+}
+
+# Puts the person's Blackbox settings back when another program lost them from config.yaml (the engine's own rule and its
+# own copy). It runs before anything writes the file: Hermes's `plugins enable` makes an entry there, and from then on the
+# loss looks like the person's choice and the defaults apply (Block became Audit).
+function Restore-LostSettings {
+    $restorer = @'
+import importlib, importlib.util, os, sys
+from pathlib import Path
+path, checkout = Path(sys.argv[1]), sys.argv[2]
+os.environ["HERMES_HOME"] = str(path.parent)
+name = "plugins.blackbox"
+if os.path.isfile(os.path.join(checkout, "plugin.yaml")):   # setup-only mode passes the plugin folder itself
+    name = "_installed_blackbox"
+    spec = importlib.util.spec_from_file_location(name, os.path.join(checkout, "__init__.py"), submodule_search_locations=[checkout])
+    sys.modules[name] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sys.modules[name])
+else:
+    sys.path.insert(0, checkout)
+config, yaml_files = (importlib.import_module(name + ".kernel." + part) for part in ("config", "yaml_files"))
+try:
+    data = yaml_files.load_for_edit(path)
+except yaml_files.UnreadableYaml:
+    sys.exit(3)
+answer = config.put_back_lost_settings(path, data)
+if answer == config.SETTINGS_BACK:
+    yaml_files.dump_yaml(path, data)
+print("lost-settings=" + answer)
+'@
+    $settings = Join-Path $HermesHome "config.yaml"
+    $said = Invoke-SettingsPython $restorer @($settings, $(if ($env:BLACKBOX_PLUGIN_DIR) { $env:BLACKBOX_PLUGIN_DIR } else { $RepoDir }))
+    if ($LASTEXITCODE -eq 3) { Stop-UnreadableSettings $settings }
+    if ($LASTEXITCODE -ne 0) {
+        Write-Err2 "Stopping: it could not be checked whether $settings still holds your Blackbox settings (the reason is above)."
+        exit 1
+    }
+    if ($said -contains "lost-settings=back") {
+        Write-Ok "Another program had lost Blackbox's settings from $settings. Your settings are back."
+    } elseif ($said -contains "lost-settings=gone" -and $script:EarlierInstall) {
+        Write-Warn2 "Blackbox's settings are gone from $settings, and no copy of them was kept. The defaults apply now (Audit mode)."
+        Write-Step "Set the protection you want again in the dashboard."
+    }
+}
+
 function Enable-AndConfigure {
     Write-Heading "Enabling and configuring Blackbox"
     $hermesConfig = Join-Path $HermesHome "config.yaml"
     $null = Get-BlackboxMode   # stops here on settings that cannot be read, before Hermes's own command writes the file
+    Invoke-OwnSettingsStep { Restore-LostSettings }
 
     Write-Step "Enabling the blackbox plugin without privileged tool overrides ..."
     try {
-        & $HermesBin plugins enable blackbox --no-allow-tool-override 2>&1 | Out-Null
+        Invoke-OwnSettingsStep { & $HermesBin plugins enable blackbox --no-allow-tool-override 2>&1 | Out-Null }
         if ($LASTEXITCODE -ne 0) { throw "hermes exit $LASTEXITCODE" }
         Write-Ok "Plugin enabled"
     } catch {
@@ -2220,8 +2314,10 @@ finally:
 print("  configured: " + ", ".join(added) if added else "  already configured - no changes")
 '@
     try {
-        Invoke-SettingsPython $configWriter @($hermesConfig, $DkgDaemonUrl, $DkgHome, $DkgBin, $ContextGraphId, $GraphPeerId,
-            $(if ($env:BLACKBOX_PLUGIN_DIR) { $env:BLACKBOX_PLUGIN_DIR } else { $RepoDir })) | Write-Host
+        Invoke-OwnSettingsStep {
+            Invoke-SettingsPython $configWriter @($hermesConfig, $DkgDaemonUrl, $DkgHome, $DkgBin, $ContextGraphId, $GraphPeerId,
+                $(if ($env:BLACKBOX_PLUGIN_DIR) { $env:BLACKBOX_PLUGIN_DIR } else { $RepoDir })) | Write-Host
+        }
         if ($LASTEXITCODE -eq 3) { Stop-UnreadableSettings $hermesConfig }
         if ($LASTEXITCODE -ne 0) { throw "config update exit $LASTEXITCODE" }
         Write-Ok "Config defaults written"   # the mode is chosen and reported next (Configure-BlackboxMode)
@@ -2358,7 +2454,7 @@ finally:
         os.unlink(new_path)
 '@
     $hermesConfig = Join-Path $HermesHome "config.yaml"
-    Invoke-SettingsPython $writer @($hermesConfig, $Mode) | Write-Host
+    Invoke-OwnSettingsStep { Invoke-SettingsPython $writer @($hermesConfig, $Mode) | Write-Host }
     if ($LASTEXITCODE -eq 3) { Stop-UnreadableSettings $hermesConfig }
     return ($LASTEXITCODE -eq 0)
 }
@@ -2456,7 +2552,7 @@ function Protect-AllAgents {
     Write-Step "Protecting the Hermes home at $HermesHome (blackbox attach) ..."
     try {
         # --leave-switched-off here too: nobody was asked, so one the person switched off stays off (BB-459).
-        & $HermesBin blackbox attach $HermesHome --leave-switched-off
+        Invoke-OwnSettingsStep { & $HermesBin blackbox attach $HermesHome --leave-switched-off }
         if ($LASTEXITCODE -ne 0) { throw "hermes exit $LASTEXITCODE" }
         Write-Ok "Checked ${HermesHome}: the lines above say whether it is protected"
     } catch {
@@ -2468,13 +2564,13 @@ function Protect-AllAgents {
         $answer = Request-ProtectEveryAgent
         $every = if ($answer -eq "yes") { "true" } else { "false" }
         if ($answer -eq "no") {   # saved, so no later run asks again and takes silence for a yes (BB-458)
-            & $HermesBin blackbox attach --no-auto
+            Invoke-OwnSettingsStep { & $HermesBin blackbox attach --no-auto }
             if ($LASTEXITCODE -ne 0) { Write-Warn2 "Your answer could not be saved; the next run of this installer asks again." }
         }
     }
     if ($every -eq "true") {
         Write-Step "Protecting every agent here, now and later (Hermes profiles, OpenClaw workspaces and coding agents like Claude Code) ..."
-        & $HermesBin blackbox attach --all --auto --leave-switched-off
+        Invoke-OwnSettingsStep { & $HermesBin blackbox attach --all --auto --leave-switched-off }
         if ($LASTEXITCODE -eq 0) {
             Write-Ok "Every agent you add later is protected automatically (switch: dashboard Settings -> Agents)"
         } else {
@@ -2484,7 +2580,7 @@ function Protect-AllAgents {
     }
     if (@('1', 'true', 'yes') -contains "$env:BLACKBOX_ATTACH_ALL".ToLower()) {
         Write-Step "BLACKBOX_ATTACH_ALL is set: protecting every Hermes home + OpenClaw workspace found ..."
-        & $HermesBin blackbox attach --all --leave-switched-off
+        Invoke-OwnSettingsStep { & $HermesBin blackbox attach --all --leave-switched-off }
         if ($LASTEXITCODE -ne 0) { Write-Warn2 "Could not protect every agent (this is non-fatal)." }
         return
     }
@@ -2760,11 +2856,14 @@ function Start-InstallRecord {
         $record.Absent += @($top, $path) | Select-Object -Unique
     }
     $index = 0
+    $settings = Join-Path $HermesHome "config.yaml"
+    $script:SettingsDigest = "none"
     foreach ($path in @(Get-InstallRewrittenPaths)) {
         if (-not (Test-Path -LiteralPath $path)) { continue }
         $copy = Join-Path $dir "copies\$index"
         Copy-Item -LiteralPath $path -Destination $copy -Recurse -Force
         $record.Saved += [pscustomobject]@{ Path = $path; Copy = $copy }
+        if ($path -eq $settings) { $script:SettingsDigest = Get-SettingsDigest $copy }
         $index++
     }
     if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
@@ -2851,11 +2950,12 @@ function Restore-MovedNode {
     return Restore-InstallPath $moved.Config (Join-Path $moved.From "config.json")
 }
 
-# What a rollback must not delete inside a folder it removes: the lock (held until the run ends) and a node that could
-# not go back.
+# What a rollback must not delete inside a folder it removes: the lock (held until the run ends), a node that could
+# not go back, and settings somebody else saved.
 function Get-InstallKeptPaths {
     if ($script:InstallLock) { $InstallLockDir }
     if ($script:MovedNode -and (Test-Path -LiteralPath $script:MovedNode.To)) { $script:MovedNode.To }
+    if ($script:SettingsLeft) { Join-Path $HermesHome "config.yaml" }
 }
 
 function Remove-InstallPath([string]$Path) {
@@ -2879,6 +2979,12 @@ function Test-InstallPathLeft([string]$Path) {
     return $false
 }
 
+# Whether config.yaml holds what somebody else saved during this run: the file from before the run would undo that.
+function Test-SettingsSavedMeanwhile {
+    $now = Get-SettingsDigest (Join-Path $HermesHome "config.yaml")
+    return $now -ne "none" -and ($script:SettingsSavedMeanwhile -or $now -ne $script:SettingsDigest)
+}
+
 function Undo-Install {
     $record = $script:InstallRecord
     Write-Host ""
@@ -2898,7 +3004,16 @@ function Undo-Install {
     Update-InstallLock
     $allRestored = Restore-MovedNode
     Undo-InstallCheckout $record
+    $settings = Join-Path $HermesHome "config.yaml"
+    if (Test-SettingsSavedMeanwhile) {
+        $script:SettingsLeft = $true
+        Write-Warn2 "$settings was changed by you or another program while this ran, so it is left as it is now."
+        $before = @($record.Saved | Where-Object { $_.Path -eq $settings })
+        if ($before) { Write-Step "As it was before this run: $($before[0].Copy)"; $allRestored = $false }
+        else { Write-Step "There was no such file before this run." }
+    }
     foreach ($saved in @($record.Saved)) {
+        if ($script:SettingsLeft -and $saved.Path -eq $settings) { continue }
         if (-not (Test-InstallPathRemovable $saved.Path)) { continue }
         if (-not (Restore-InstallPath $saved.Copy $saved.Path)) { $allRestored = $false }
     }
