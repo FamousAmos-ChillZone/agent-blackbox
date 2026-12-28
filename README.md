@@ -988,7 +988,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,171 Python files, 175,945 lines, counted from the code on 2026-12-28 (`scripts/blackbox-readme-inventory.py`).
+1,172 Python files, 175,972 lines, counted from the code on 2026-12-28 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -996,7 +996,7 @@ plugins/blackbox/
 | `kernel/` | 160 | 21,693 | `██████████████` |
 | `detection/` | 97 | 16,445 | `██████████` |
 | `curate/` | 88 | 14,848 | `█████████` |
-| `agent_hooks/` | 75 | 14,329 | `█████████` |
+| `agent_hooks/` | 76 | 14,356 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,836 | `██████` |
 | `ruleset/` | 49 | 9,239 | `██████` |
@@ -2003,7 +2003,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 75 files · 14,329 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 76 files · 14,356 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2013,6 +2013,7 @@ Click a module to open its file list.
 | `hermes_load.py` | The back-stop for a Hermes that started WITHOUT Blackbox: its plugin did not load, or its guard |
 | `hermes_sessions.py` | The Hermes agent — Blackbox's own host — in the instance tree, beside the coding agents |
 | `instances/__init__.py` | Every instance of every coding agent: live, and kept as history |
+| `instances/hermes_record.py` | The record of the Hermes sessions known to run without Blackbox: ``agent-hooks/hermes-unguarded.json`` |
 | `instances/kernel_refusals.py` | A refusal the OS sandbox made, shown on the agent instance whose program it stopped |
 | `instances/links.py` | Which session a sub-agent belongs to when its agent reports it as a session of its own |
 | `instances/model.py` | The records of the agent-instance view: what ran, inside what, and what it did |

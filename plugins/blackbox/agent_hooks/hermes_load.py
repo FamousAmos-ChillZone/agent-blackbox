@@ -55,7 +55,6 @@ import logging
 import re
 import threading
 import time
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional
 
@@ -63,7 +62,7 @@ from ..kernel import constants
 from ..kernel.agent_hosts import HERMES_ID, HERMES_NAME, hermes_catalog
 from ..kernel.bounded_files import read_json_object, write_json_object
 from . import observe
-from .instances import store
+from .instances import hermes_record, store
 from .observe import hermes_process
 from .unguarded import UNGUARDED_ID
 
@@ -99,8 +98,6 @@ FIRST_LOOK_BYTES = 256 * 1024
 INSTALL_MANIFEST = ("install-manifest", "manifest.tsv")
 #: Its time is the START of the last upgrade: the installers write it before their first change.
 UPGRADE_BEGAN = "upgrade-began"
-#: The most sessions without Blackbox kept.
-MAX_UNGUARDED = 32
 #: How long after its log line "a Hermes may still run without Blackbox" is said. WHY it ends: a gateway from before the
 #: upgrade, idle for days, would keep it said for ever; the finding stays, so a day of saying it in status is enough.
 MAY_STILL_RUN_SECONDS = 24 * 3600.0
@@ -245,27 +242,6 @@ def _summary(matches: list[Match]) -> list[Match]:
              stamp, kind)]
 
 
-def _unguarded_path() -> Path:
-    return constants.blackbox_home() / "agent-hooks" / "hermes-unguarded.json"
-
-
-@dataclass
-class _Record:
-    """What the log said of Hermes processes: *named*, each load failure tied to its process; *untied_at*, the time of
-    the newest line of an upgrade that could not be tied to one (0.0: none)."""
-
-    named: list[dict[str, Any]]
-    untied_at: float = 0.0
-
-
-def _recorded() -> _Record:
-    held = read_json_object(_unguarded_path()) or {}
-    rows, untied = held.get("sessions"), held.get("untied_at")
-    return _Record([row for row in (rows if isinstance(rows, list) else [])
-                    if isinstance(row, dict) and isinstance(row.get("pid"), int) and isinstance(row.get("started"), (int, float))],
-                   float(untied) if isinstance(untied, (int, float)) else 0.0)
-
-
 def _unseen(table: Mapping[int, observe.Proc]) -> list[observe.Proc]:
     """The Hermes processes in which Blackbox has seen nothing since they started: one it has seen loaded it."""
     last: dict[int, float] = {}
@@ -290,7 +266,7 @@ def _may_be(unseen: list[observe.Proc], logged_at: float, named: list[dict[str, 
 def still_running() -> list[dict[str, Any]]:
     """The Hermes processes known to run without Blackbox now, as the live view's ``unprotected`` rows. The process list
     is read only when one is on record. The reason never repeats the log's words: any program can write there."""
-    rows = _recorded().named
+    rows = hermes_record.recorded().named
     return [{"pid": row["pid"], "agent": HERMES_ID, "name": HERMES_NAME, "launch": "interactive", "profile": str(row.get("home") or ""),
              "started": float(row["started"]), "status": "unprotected", "folder": "",
              "reason": "Hermes could not load Blackbox when this session started. Close it and start it again."}
@@ -301,7 +277,7 @@ def may_still_run() -> bool:
     """Whether a Hermes that lost Blackbox during the last upgrade may still run without being named: a line could not be
     tied to a process, and a Hermes from before that line, in which Blackbox has seen nothing, is still open.
     False :data:`MAY_STILL_RUN_SECONDS` after that line, whatever runs: the finding has said it."""
-    record = _recorded()
+    record = hermes_record.recorded()
     if time.time() - record.untied_at > MAY_STILL_RUN_SECONDS:
         return False
     unseen = _unseen(observe.read_table())
@@ -315,7 +291,7 @@ def _with_their_process(matches: list[Match], home: str, first: bool) -> list[Ma
     number of lines (an agent can write to this log, and the look that waits for this also puts removed hooks back)."""
     if not matches:
         return matches
-    (began, ended), unseen, record = _install_times(), _unseen(observe.read_table()), _recorded()
+    (began, ended), unseen, record = _install_times(), _unseen(observe.read_table()), hermes_record.recorded()
     named, told = _still_named(record.named, unseen), []
     now, until = time.time(), ended or began + MAY_STILL_RUN_SECONDS   # an upgrade that never finished is over a day later
     stands = now - record.untied_at <= MAY_STILL_RUN_SECONDS and _may_be(unseen, record.untied_at, named)
@@ -336,7 +312,7 @@ def _with_their_process(matches: list[Match], home: str, first: bool) -> list[Ma
         elif in_upgrade and first:
             continue
         told.append(match)
-    write_json_object(_unguarded_path(), {"sessions": named[-MAX_UNGUARDED:], "untied_at": untied_at}, what="the Hermes sessions without Blackbox")
+    hermes_record.keep(hermes_record.Record(named, untied_at))
     return told
 
 
