@@ -26,7 +26,7 @@ INSTALL_PS1 = Path(__file__).resolve().parents[1] / "scripts" / "blackbox-instal
 TEXT = INSTALL_PS1.read_text(encoding="utf-8")
 PWSH = os.environ.get("BLACKBOX_TEST_PWSH") or shutil.which("pwsh")
 FUNCTIONS = ("Write-Step", "Write-Ok", "Write-Warn2", "Write-Err2", "Get-InstallCreatedPaths", "Get-InstallRewrittenPaths",
-             "Test-InstallPathRemovable", "Start-InstallRecord", "Complete-InstallRecord", "Restore-InstallPath", "Undo-Install",
+             "Test-InstallPathRemovable", "Set-UpgradeBegan", "Start-InstallRecord", "Complete-InstallRecord", "Restore-InstallPath", "Undo-Install",
              "Undo-InstallCheckout", "Get-InstallLeftovers", "Remove-UserPathEntry", "Test-WasHere", "Test-PathInside", "Update-InstallLock",
              "Get-InstallKeptPaths", "Remove-InstallPath", "Test-InstallPathLeft", "Restore-MovedNode",
              "Get-SettingsDigest", "Get-SettingsRights", "Restore-SettingsRights", "Invoke-OwnSettingsStep", "Test-SettingsSavedMeanwhile")
