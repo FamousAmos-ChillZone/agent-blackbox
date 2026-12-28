@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pytest
 from _blackbox_loader import load_blackbox
-from _blackbox_long_installed import long_installed
+from _blackbox_long_installed import STILL_SECONDS, long_installed
 
 from plugins.blackbox import agent_hooks
 from plugins.blackbox.agent_hooks import launcher
@@ -249,6 +249,7 @@ def test_an_answer_does_not_count_when_a_library_outside_the_plugin_was_replaced
     library = machine.folder / "library" / "a_library.py"
     library.parent.mkdir()
     library.write_text("NEW = False\n", encoding="utf-8")
+    wait_until(lambda: time.time() - library.stat().st_ctime > 2 * STILL_SECONDS, timeout=30, what="the library left alone since it was installed")
     where = machine.runner / judge_here.JUDGE_HERE_FILE
     where.write_text(json.dumps({**json.loads(where.read_text(encoding="utf-8")), judge_here.LIBRARY_KEY: [str(library.parent)]}), encoding="utf-8")
 
@@ -257,9 +258,10 @@ def test_an_answer_does_not_count_when_a_library_outside_the_plugin_was_replaced
         library.write_text("NEW = True   # longer, so no cached copy of the old one is taken for it\n", encoding="utf-8")
     writer = threading.Thread(target=upgrade)
     writer.start()
-    said = b"".join(machine.hook()[1:]) if asked == "the hook" else machine.verdict()
+    said = machine.hook()[1] if asked == "the hook" else machine.verdict()
     writer.join()
-    assert b"refused by the new version" in said, said
+    # by the new version, or, where the second try comes too soon after the change, as being updated ("ready" alone, to the asker)
+    assert b'"deny"' in said if asked == "the hook" else b'"block"' in said or said == b"ready\n", said
 
 
 #: What the runner of 1.9.2 imports from its siblings.

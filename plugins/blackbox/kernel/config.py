@@ -173,8 +173,8 @@ def _blackbox_entry() -> dict[str, Any]:
 
 #: What a status route says for the mode before the saved settings were ever read in this process.
 MODE_STARTING = "starting"
-#: Why the saved settings were never readable here, in plain words ("" once read, and while no read failed: starting).
-settings_unread_reason = saved_entry.unread_reason
+#: Why the saved settings were never readable here ("" once read, and while no read failed: starting); whether an entry stands for such.
+settings_unread_reason, settings_could_not_tell = saved_entry.unread_reason, saved_entry.could_not_tell
 
 
 def settings_known() -> bool:
