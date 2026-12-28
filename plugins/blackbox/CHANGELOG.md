@@ -228,6 +228,11 @@ confirmed with your system password instead.
   over a settings file that is empty, half written or changed since it read it, whether Hermes's, OpenClaw's, a coding agent's
   or your shell's, and keeps the file's permissions and a link to it. Setup keeps the comments in Hermes's settings, and an
   upgrade keeps what you set for Blackbox in OpenClaw itself.
+- A failed update never loses what was there. From the oldest layout, a failed install removed the threat-graph node's folder
+  with its keys; it now moves back. The plugin folder is swapped in again when a running hook gets in between, and goes
+  back whole when that never works. When a file can not be restored, its saved copy is kept and named.
+- The installer stops when the node's `config.json` is empty or damaged, and leaves the file as it is. It used to write
+  default settings over it.
 - **An action checked while Blackbox is being upgraded is not let through unchecked.** When the dashboard did not answer, an
   agent's hook checks the action itself, and an upgrade that replaced Blackbox's files in that second could make the check fail,
   so the action ran. The hook now waits for the new files and checks again. An action that still can not be checked while an

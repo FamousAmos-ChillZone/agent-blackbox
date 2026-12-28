@@ -1029,6 +1029,32 @@ wait_for_blackbox_dkg_runtime() {
     ok "DKG daemon is ready on npm build ${expected_commit:0:12}"
 }
 
+# Whether the node's settings file $1 can be read whole; a missing one can (a new node). WHY before anything reads it
+# (BB-INSTALL-007): a damaged or empty file was read as "no settings" and defaults were written over it, so the node's
+# name, relays and store choice were lost. The node may be writing it right now, so it is read again for a few seconds.
+node_settings_are_readable() {
+    "$VENV_DIR/bin/python" - "$1" <<'PYEOF' && return 0
+import json
+import sys
+import time
+from pathlib import Path
+
+for _ in range(10):
+    try:
+        if isinstance(json.loads(Path(sys.argv[1]).read_bytes().decode("utf-8-sig")), dict):
+            raise SystemExit(0)
+    except FileNotFoundError:
+        raise SystemExit(0)
+    except (OSError, ValueError):
+        pass
+    time.sleep(0.5)
+raise SystemExit(1)
+PYEOF
+    err "The settings of Blackbox's DKG node can not be read: $1 is empty or damaged. It was not changed."
+    step "Put a good copy of that file back, or move it away to start with new settings, then run this installer again."
+    return 1
+}
+
 migrate_legacy_blackbox_dkg_home() {
     local legacy_home="$HOME/.hermes/blackbox/dkg"
     local legacy_bin="$HOME/.hermes/blackbox/dkg-cli/node_modules/.bin/dkg"
@@ -1036,6 +1062,9 @@ migrate_legacy_blackbox_dkg_home() {
     [ "$(cd "$(dirname "$BLACKBOX_DKG_HOME")" 2>/dev/null && pwd -P)/$(basename "$BLACKBOX_DKG_HOME")" != \
         "$(cd "$(dirname "$legacy_home")" 2>/dev/null && pwd -P)/$(basename "$legacy_home")" ] || return 0
     [ -f "$legacy_home/config.json" ] || return 0
+    if [ ! -e "$BLACKBOX_DKG_HOME" ] && ! node_settings_are_readable "$legacy_home/config.json"; then
+        exit 1   # before its node is stopped or moved
+    fi
 
     [ -f "$legacy_home/daemon.pid" ] && legacy_pid="$(tr -dc '0-9' <"$legacy_home/daemon.pid")"
     if [ -n "$legacy_pid" ] && kill -0 "$legacy_pid" 2>/dev/null; then
@@ -1061,7 +1090,8 @@ migrate_legacy_blackbox_dkg_home() {
     fi
 
     if [ ! -e "$BLACKBOX_DKG_HOME" ]; then
-        if ! move_node_folder "$legacy_home" "$BLACKBOX_DKG_HOME"; then
+        if ! install_record_node_move "$legacy_home" "$BLACKBOX_DKG_HOME" ||
+            ! move_node_folder "$legacy_home" "$BLACKBOX_DKG_HOME"; then
             BLACKBOX_INSTALL_INCOMPLETE=true
             BLACKBOX_THREAT_GRAPH_INCOMPLETE=true
             warn "The Blackbox DKG at $legacy_home could not be moved to $BLACKBOX_DKG_HOME; it is whole where it was, with its keys."
@@ -1320,10 +1350,8 @@ import sys
 from pathlib import Path
 
 cfg = Path(sys.argv[1]).expanduser() / "config.json"
-try:
-    data = json.loads(cfg.read_text(encoding="utf-8"))
-except Exception:
-    data = {}
+# Only a missing file is a new node; one that can not be read ends this (node_settings_are_readable said so before).
+data = json.loads(cfg.read_bytes().decode("utf-8-sig")) if cfg.exists() else {}
 store = data.get("store") if isinstance(data.get("store"), dict) else {}
 options = store.get("options") if isinstance(store.get("options"), dict) else {}
 print(data.get("name") or "agent-blackbox")
@@ -1331,7 +1359,7 @@ print(store.get("backend") or "")
 print(options.get("url") or "")
 print("true" if options.get("managedByDkg") is True else "false")
 PYEOF
-    )"
+    )" || return 1
     namespace="$(printf '%s\n' "$existing_state" | sed -n '1p')"
     BLACKBOX_DKG_STORE_NAMESPACE="$namespace"
     existing_backend="$(printf '%s\n' "$existing_state" | sed -n '2p')"
@@ -1566,15 +1594,38 @@ sync_inflight = int(sys.argv[9]) if len(sys.argv) > 9 and sys.argv[9] else 10
 sync_queue = int(sys.argv[10]) if len(sys.argv) > 10 and sys.argv[10] else 20
 home.mkdir(parents=True, exist_ok=True)
 cfg_path = home / "config.json"
-original = None
-if cfg_path.exists():
+# Only a missing file is a new node. One that can not be read whole ends the install with nothing written: never
+# defaults over what the person set (BB-INSTALL-007).
+held = cfg_path.read_bytes() if cfg_path.exists() else None
+original, data = None, {}
+if held is not None:
     try:
-        original = cfg_path.read_text(encoding="utf-8")
+        original = held.decode("utf-8-sig")
         data = json.loads(original)
-    except Exception:
-        data = {}
-else:
-    data = {}
+        if not isinstance(data, dict):
+            raise ValueError("it holds no settings")
+    except ValueError as why:
+        raise SystemExit(f"{cfg_path} can not be read ({why}); it was not changed")
+
+
+def swap_in(text):
+    """The settings made whole beside and renamed into place, only while the file still holds what was read."""
+    target = Path(os.path.realpath(cfg_path))
+    staged = target.with_name(f".{target.name}.blackbox-{os.getpid()}")
+    try:
+        with open(staged, "w", encoding="utf-8") as file:
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        if held is not None:
+            shutil.copymode(target, staged)
+        if (target.read_bytes() if target.exists() else None) != held:
+            raise SystemExit(f"{cfg_path} was changed by another program meanwhile; it was not changed. Run this again.")
+        os.replace(staged, target)
+    finally:
+        staged.unlink(missing_ok=True)
+
+
 
 data.setdefault("name", "agent-blackbox")
 data["apiPort"] = api_port
@@ -1679,7 +1730,7 @@ else:
 rendered = json.dumps(data, indent=2) + "\n"
 changed = rendered != original
 if changed:
-    cfg_path.write_text(rendered, encoding="utf-8")
+    swap_in(rendered)
 if not auto_update_mark.exists():
     auto_update_mark.write_text("Blackbox turned this node's auto-update off.\n", encoding="utf-8")
 
@@ -1695,7 +1746,7 @@ if not token_path.exists():
     changed = True
 print("switched" if switched else ("changed" if changed else "unchanged"))
 PYEOF
-    )"
+    )" || { err "The settings of Blackbox's DKG node were not written (the reason is above)."; exit 1; }
     if [ "$config_state" = "switched" ]; then
         BLACKBOX_DKG_ACCEPT_STORE_RESET=true
         BLACKBOX_DKG_RESTART_REQUIRED=true
@@ -2854,6 +2905,7 @@ import importlib.util
 import os
 import shutil
 import sys
+import time
 from pathlib import Path
 
 repo = Path(sys.argv[1]).resolve()
@@ -2887,17 +2939,55 @@ def ignore_openclaw(_dir, names):
 # best effort, OUTSIDE plugins/ (Hermes never sees it as a plugin). Fails before the swap: the old
 # copy stays whole.
 aside = home / ".blackbox-plugin-refresh"
-staged, old_copy = aside / f"new-{os.getpid()}", aside / f"old-{os.getpid()}"
-shutil.rmtree(aside, ignore_errors=True)
+staged, run = aside / f"new-{os.getpid()}", f"{os.getpid()}-{time.time_ns()}"
+if (dest / "plugin.yaml").exists():   # else a stopped run may have left the only whole copy in there
+    shutil.rmtree(aside, ignore_errors=True)
+shutil.rmtree(staged, ignore_errors=True)
 aside.mkdir(parents=True, exist_ok=True)
 home.joinpath("plugins").mkdir(parents=True, exist_ok=True)
 shutil.copytree(src, staged, ignore=ignore_runtime)
 if openclaw_src.is_dir():
     shutil.copytree(openclaw_src, staged / "_openclaw", ignore=ignore_openclaw)
 (staged / ".blackbox-source-root").write_text(str(repo), encoding="utf-8")
-if dest.exists() or dest.is_symlink():
-    os.rename(dest, old_copy)
-os.rename(staged, dest)
+
+
+def there():
+    return dest.exists() or dest.is_symlink()
+
+
+def put_back(copy):
+    """*copy* (what was at dest first) at dest again, unless a whole copy is there by now."""
+    for _ in range(SWAP_ATTEMPTS):
+        if (dest / "plugin.yaml").exists():
+            return
+        shutil.rmtree(dest, ignore_errors=True)   # only the caches a hook wrote there meanwhile
+        try:
+            os.rename(copy, dest)
+            return
+        except OSError:
+            time.sleep(SWAP_PAUSE_S)
+    print(f"The Blackbox plugin that was there is kept in {copy}", file=sys.stderr)
+
+
+# WHY more than once (BB-INSTALL-004): a hook still running from the folder writes its Python cache between the two
+# renames, the folder is there again, and the second one fails ("Directory not empty"; 2 of about 45 swaps). Tried
+# again, and when it never gets through, the copy that was there goes back whole.
+SWAP_ATTEMPTS, SWAP_PAUSE_S = 5, 0.1
+first = None
+for attempt in range(1, SWAP_ATTEMPTS + 1):
+    if there():
+        moved = aside / f"old-{run}-{attempt}"
+        os.rename(dest, moved)
+        first = first or moved
+    try:
+        os.rename(staged, dest)
+        break
+    except OSError:
+        if attempt == SWAP_ATTEMPTS or not there():
+            if first is not None:
+                put_back(first)
+            raise
+        time.sleep(SWAP_PAUSE_S)
 shutil.rmtree(aside, ignore_errors=True)
 PYEOF
     then
@@ -3222,6 +3312,7 @@ install_dkg() {
         dkg_manual_hint
         return 0
     fi
+    node_settings_are_readable "$BLACKBOX_DKG_HOME/config.json" || exit 1   # before the node is changed
     if ! prepare_blackbox_dkg_process_environment; then
         BLACKBOX_INSTALL_INCOMPLETE=true
         BLACKBOX_THREAT_GRAPH_INCOMPLETE=true
@@ -4769,6 +4860,8 @@ verify_install() {
 # only the files this run changes inside it are restored.
 INSTALL_RECORD_DIR=""
 INSTALL_RECORD_COMMITTED=false
+INSTALL_RECORD_KEEP=false   # set when a saved copy could not go back: the record then holds the only one
+INSTALL_KEPT_NODE=""        # the node's folder a rollback could not move back: never deleted
 BLACKBOX_OPENED_DOCKER_DESKTOP=false   # set when this run opened Docker Desktop (rollback closes it)
 # The user's command folder: Hermes's setup can add tools there (uv, launchers) besides hermes.
 BLACKBOX_USER_BIN_DIR="$HOME/.local/bin"
@@ -4882,6 +4975,18 @@ install_record_note() {
             printf '%s\t%s\n' "$path" "$copy" >>"$INSTALL_RECORD_DIR/saved"
         fi
     fi
+}
+
+# Noted before the node's folder $1 (its identity, keys and graph) moves to $2, a folder this run may have made: a
+# rollback moves it back first (rollback_node_folder). WHY (BB-INSTALL-005): it removed the new checkout with the only
+# copy of the keys in it. The settings this run rewrites inside it are saved too. Fails when they could not be.
+install_record_node_move() {
+    [ -n "$INSTALL_RECORD_DIR" ] || return 0
+    install_record_note "$1/config.json" rewritten
+    install_record_note "$1/.blackbox-auto-update-off" rewritten
+    install_record_note "$1/.blackbox-store-reset-pending" rewritten
+    grep -qF -- "$1/config.json" "$INSTALL_RECORD_DIR/saved" || return 1
+    printf '%s\t%s\n' "$1" "$2" >"$INSTALL_RECORD_DIR/node-moved"
 }
 
 # How long one npm network step (the DKG package's pack and install) may take, and npm's own
@@ -5187,7 +5292,7 @@ install_record_on_exit() {
         [ "$code" -ne 0 ] || code=1
         set +e
         rollback_install
-        rm -rf "$INSTALL_RECORD_DIR"
+        [ "$INSTALL_RECORD_KEEP" = true ] || rm -rf "$INSTALL_RECORD_DIR"
     fi
     forget_helper_download
     release_install_lock
@@ -5203,6 +5308,7 @@ rollback_install() {
     move_blazegraph back || warn "Could not bring back the Blazegraph container; the node's next start settles it."
     rollback_docker_store
     rollback_docker_desktop
+    rollback_node_folder   # before rollback_files, which removes the folder it was moved into
     rollback_launchers   # before rollback_files: a set-aside command goes back over the new one
     rollback_files
     rollback_repo_head
@@ -5341,34 +5447,72 @@ rollback_docker_desktop() {
     return 0
 }
 
-# Put back every rewritten file, then remove every path that did not exist, deepest first.
-# Puts the saved *copy* back at *path*. A folder is moved aside first by one rename and the copy put
-# in its place before the old one is deleted (KI-644, security round 7): `rm -rf` of the plugin copy
-# raced the running dashboard's fresh __pycache__ folders, failed, and `cp` then filled the survivor —
-# a copy mixing two commits, "(not restored)". The aside is beside the copy's parent folder, never
-# inside it (plugins/ holds only plugins).
-rollback_put_back() {
-    local path="$1" copy="$2" aside=""
-    if [ -d "$path" ] && [ ! -L "$path" ]; then
-        aside="$(dirname "$(dirname "$path")")/.blackbox-rollback-$$-$(basename "$path")"
-        rm -rf "$aside" 2>/dev/null
-        mv "$path" "$aside" 2>/dev/null || aside=""
+# The node's folder this run moved (install_record_node_move) goes back where it was, with its keys. When it can not,
+# it stays where it is and is named: nothing below deletes it.
+rollback_node_folder() {
+    local from to list
+    # node-copied: from another disk, so the first folder was never touched and the copy may go.
+    [ -s "$INSTALL_RECORD_DIR/node-moved" ] && [ ! -e "$INSTALL_RECORD_DIR/node-copied" ] || return 0
+    IFS="$(printf '\t')" read -r from to <"$INSTALL_RECORD_DIR/node-moved"
+    install_path_exists "$to" || return 0
+    if ! install_path_exists "$from" && mkdir -p "$(dirname "$from")" && mv "$to" "$from"; then
+        ok "Blackbox's DKG node is back at $from, with its keys."
+        return 0
     fi
+    INSTALL_KEPT_NODE="$to"
+    warn "Blackbox's DKG node could not go back to $from. It is kept, with its keys, at $to."
+    for list in saved absent; do   # its settings stay beside its keys
+        grep -vF -- "$from/" "$INSTALL_RECORD_DIR/$list" >"$INSTALL_RECORD_DIR/$list.kept"
+        mv "$INSTALL_RECORD_DIR/$list.kept" "$INSTALL_RECORD_DIR/$list"
+    done
+    return 0
+}
+
+# Puts back every rewritten file, then removes every path that did not exist, deepest first.
+# Puts the saved *copy* back at *path*: made whole beside, then renamed into place, and what was there is deleted only
+# after that. So a program that reads it meanwhile never finds it half there, and when the copy can not be made (a full
+# disk) what is there stays. A folder's copy is made beside its PARENT folder (plugins/ holds only plugins).
+rollback_put_back() {
+    local path="$1" copy="$2" beside
     mkdir -p "$(dirname "$path")"
-    if [ -f "$copy" ] || [ -L "$copy" ]; then
-        # A file (the person's settings among them): made whole beside, then renamed, so a program that reads it
-        # meanwhile never finds it missing or half there, and a full disk leaves the one that is there.
+    if { [ -f "$copy" ] || [ -L "$copy" ]; } && [ ! -d "$path" ]; then
         if cp -pP "$copy" "$path.blackbox-restore-$$" && mv -f "$path.blackbox-restore-$$" "$path"; then
             return 0
         fi
         rm -f "$path.blackbox-restore-$$"
-        warn "Could not restore $path (a copy is in $copy)."
-        return 0
+    else
+        beside="$(dirname "$(dirname "$path")")/.blackbox-rollback-$$-$(basename "$path")"
+        rm -rf "$beside" "$beside".* 2>/dev/null
+        if cp -pRP "$copy" "$beside" && rollback_swap_in "$beside" "$path"; then
+            rm -rf "$beside".* 2>/dev/null
+            return 0
+        fi
+        rm -rf "$beside" 2>/dev/null
     fi
-    [ -z "$aside" ] && rm -rf "$path"
-    cp -pRP "$copy" "$path" || warn "Could not restore $path (a copy is in $copy)."
-    [ -n "$aside" ] && rm -rf "$aside" 2>/dev/null
+    INSTALL_RECORD_KEEP=true
+    warn "Could not restore $path (a copy is in $copy). Put it back before you restart this machine: a restart can clear that folder."
     return 0
+}
+
+# Renames *staged* to *path*; what is there waits as "<staged>.<n>" until the caller deletes it. WHY more than once: a
+# hook still running from the folder writes its Python cache between the two renames, and `mv` then puts *staged* INTO
+# the folder that is there again (KI-644, BB-INSTALL-004). Fails with what was there first back in its place.
+rollback_swap_in() {
+    local staged="$1" path="$2" attempt inside
+    inside="$path/$(basename "$staged")"
+    for attempt in 1 2 3 4 5; do
+        if install_path_exists "$path"; then
+            mv "$path" "$staged.$attempt" 2>/dev/null || break
+        fi
+        mv "$staged" "$path" 2>/dev/null
+        install_path_exists "$inside" || install_path_exists "$staged" || return 0
+        if install_path_exists "$inside"; then mv "$inside" "$staged"; fi
+    done
+    if install_path_exists "$staged.1"; then
+        rm -rf "$path" 2>/dev/null
+        install_path_exists "$path" || mv "$staged.1" "$path"
+    fi
+    return 1
 }
 
 # The commands set_old_launchers_aside moved go back under their own names.
@@ -5412,13 +5556,15 @@ rollback_files() {
 # Removes $1 whole, except the install lock when it lies inside: the lock is held until this run ends, and
 # release_install_lock then takes it and the folders it made (on a clean machine ~/.hermes and
 # ~/.hermes/blackbox: they were not there before, so they go; BB-LINUX-108's rollback side).
+# The node's folder that could not be moved back (INSTALL_KEPT_NODE) stays in the same way.
 rollback_remove() {
-    local entry
-    case "$INSTALL_LOCK_DIR/" in
-        "$1"/*) ;;
-        *) rm -rf "$1"; return 0 ;;
-    esac
-    [ "$1" != "$INSTALL_LOCK_DIR" ] || return 0
+    local entry kept holds=false
+    for kept in "$INSTALL_LOCK_DIR" "$INSTALL_KEPT_NODE"; do
+        [ -n "$kept" ] || continue
+        case "$1/" in "$kept"/*) return 0 ;; esac
+        case "$kept/" in "$1"/*) holds=true ;; esac
+    done
+    [ "$holds" = true ] || { rm -rf "$1"; return 0; }
     for entry in "$1"/* "$1"/.[!.]* "$1"/..?*; do
         install_path_exists "$entry" && rollback_remove "$entry"
     done
@@ -6872,6 +7018,7 @@ move_node_folder() {
         mv "$from" "$to"
         return
     fi
+    [ -z "$INSTALL_RECORD_DIR" ] || : >"$INSTALL_RECORD_DIR/node-copied"   # $from is only read from here on
     rm -rf "${incoming:?}"   # a copy an earlier run did not finish
     step "Copying the DKG node's folder to another disk; the old one is kept ..."
     cp -pR "$from" "$incoming" 2>/dev/null || true

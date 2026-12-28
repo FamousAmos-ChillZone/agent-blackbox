@@ -72,7 +72,9 @@ _ORDINARY_TOOLS = ("awk", "cat", "chmod", "cksum", "cp", "mv", "cut", "dirname",
                    # rollback_leftovers compares each restored file with its copy (diff) and the
                    # checkout layout with the one before (cmp): without them every file read as
                    # "not restored" (fix wave 7).
-                   "diff", "cmp")
+                   "diff", "cmp",
+                   # the node's folder is moved and, on a rollback, moved back; a folder is put back by renames
+                   "mv", "df", "readlink", "basename")
 _SERVICE_TOOLS = ("launchctl", "systemctl", "loginctl", "osascript", "docker", "pgrep", "open")
 
 

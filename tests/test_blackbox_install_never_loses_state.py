@@ -1,0 +1,287 @@
+"""An install, an update or a failed one never loses the node's keys, the plugin copy or the node's settings.
+
+BB-INSTALL-005: from the oldest layout (the node in ``~/.hermes/blackbox/dkg``) the node's folder is moved into the
+new checkout; a later failure removed that checkout, keys and all. BB-INSTALL-004: a running hook that writes its
+Python cache between the two renames of the plugin swap left the plugin folder nearly empty. BB-INSTALL-007: a
+damaged node ``config.json`` read as empty and was written back as defaults.
+
+The installer's own functions run in a sandbox HOME (the harness of ``test_blackbox_install_all_or_nothing``).
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+from tests.plugins._blackbox_installer_shell import functions_with_callees
+from tests.test_blackbox_install_all_or_nothing import TEXT, _function, _run, _sandbox
+
+KEYS = {"config.json": '{"name": "mine", "relayPeers": ["/ip4/1"]}', "agent-keystore.json": "the only copy",
+        "auth.token": "token", "store/data.bin": "graph"}
+#: The installer's move of the node's folder, with what it calls.
+_MOVE = "".join(_function(name) for name in ("node_settings_are_readable", "disk_of", "node_copy_is_whole", "move_node_folder",
+                                             "migrate_legacy_blackbox_dkg_home") if f"\n{name}() {{\n" in TEXT)
+as_person = pytest.mark.skipif(os.geteuid() == 0, reason="root writes into a read-only folder anyway")
+
+
+def _files(root: Path) -> dict[str, str]:
+    return {str(path.relative_to(root)): path.read_text(encoding="utf-8") for path in root.rglob("*") if path.is_file()}
+
+
+# ── the node's keys (BB-INSTALL-005) ────────────────────────────────────────────────────────
+
+
+def _failed_install_from_the_oldest_layout(tmp_path: Path, *, before: str = "", after: str = "") -> tuple[dict, Path, str]:
+    paths = _sandbox(tmp_path)
+    legacy = paths["hermes"] / "blackbox" / "dkg"
+    for name, text in KEYS.items():
+        (legacy / name).parent.mkdir(parents=True, exist_ok=True)
+        (legacy / name).write_text(text, encoding="utf-8")
+    (tmp_path / "venv" / "bin").mkdir(parents=True)
+    (tmp_path / "venv" / "bin" / "python").symlink_to(sys.executable)
+    done = _run(paths, f"""
+VENV_DIR={shlex.quote(str(tmp_path / "venv"))}
+{_MOVE}
+{before}
+install_record_begin
+mkdir -p "$BLACKBOX_INSTALL_ROOT/plugins"
+migrate_legacy_blackbox_dkg_home
+[ -f "$BLACKBOX_DKG_HOME/agent-keystore.json" ] && echo "NODE-IS-IN-THE-CHECKOUT"
+echo '{{"rewritten": true}}' >"$BLACKBOX_DKG_HOME/config.json"
+: >"$BLACKBOX_DKG_HOME/.blackbox-auto-update-off"
+{after}
+exit 1
+""")
+    said = done.stdout + done.stderr
+    assert done.returncode == 1 and "NODE-IS-IN-THE-CHECKOUT" in said, said
+    return paths, legacy, said
+
+
+def test_a_failed_install_puts_the_oldest_layouts_node_back_with_its_keys(tmp_path):
+    paths, legacy, said = _failed_install_from_the_oldest_layout(tmp_path)
+    assert legacy.is_dir(), said
+    assert _files(legacy) == KEYS, "its settings too, as they were before this run"
+    assert not paths["root"].exists() and "Nothing from this install attempt was left behind" in said
+
+
+def test_a_node_copied_from_another_disk_stays_whole_where_it_was(tmp_path):
+    paths, legacy, _said = _failed_install_from_the_oldest_layout(tmp_path, before='disk_of() { echo "$1"; }')
+    assert _files(legacy) == KEYS and not paths["root"].exists()
+
+
+def test_a_node_that_can_not_go_back_is_kept_where_it_is_and_named(tmp_path):
+    paths, _legacy, said = _failed_install_from_the_oldest_layout(
+        tmp_path, after='mkdir -p "$HOME/.hermes/blackbox/dkg/in-the-way"')
+    node = paths["root"] / ".dkg"
+    assert (node / "agent-keystore.json").read_text(encoding="utf-8") == "the only copy"
+    assert sorted(path.name for path in paths["root"].iterdir()) == [".dkg"], "the rest of the attempt still goes"
+    assert str(node) in said and "Nothing from this install attempt" not in said
+
+
+# ── a rollback deletes nothing before the saved copy is in place ────────────────────────────
+
+
+def _put_back(tmp_path: Path, path: Path, copy: Path, before: str = "") -> subprocess.CompletedProcess[str]:
+    script = f"""warn() {{ printf '%s\\n' "$*" >&2; }}
+{before}
+{functions_with_callees(TEXT, ["rollback_put_back"], provided=["warn"])}
+rollback_put_back "$1" "$2"
+"""
+    return subprocess.run(["/bin/bash", "-c", script, "bash", str(path), str(copy)],
+                          capture_output=True, text=True, timeout=60, check=False)
+
+
+def _plugin(folder: Path, version: str) -> Path:
+    folder.mkdir(parents=True)
+    (folder / "plugin.yaml").write_text(f"version: {version}\n", encoding="utf-8")
+    (folder / f"only_in_{version}.py").write_text("x = 1\n", encoding="utf-8")
+    return folder
+
+
+def test_a_folder_whose_saved_copy_can_not_be_read_stays_as_it_is(tmp_path):
+    plugin = _plugin(tmp_path / "home" / "plugins" / "blackbox", "new")
+    whole = _files(plugin)
+    done = _put_back(tmp_path, plugin, tmp_path / "gone")
+    assert plugin.is_dir() and _files(plugin) == whole and "Could not restore" in done.stderr
+
+
+def test_a_rollback_swap_that_meets_a_running_hook_is_whole(tmp_path):
+    plugin = _plugin(tmp_path / "home" / "plugins" / "blackbox", "new")
+    saved = _plugin(tmp_path / "saved", "old")
+    hook = f"""
+mv() {{
+    command mv "$@" || return 1
+    if [ ! -e {shlex.quote(str(plugin))} ] && [ ! -e {shlex.quote(str(tmp_path / "once"))} ]; then
+        : >{shlex.quote(str(tmp_path / "once"))}
+        mkdir -p {shlex.quote(str(plugin / "__pycache__"))} && : >{shlex.quote(str(plugin / "__pycache__" / "a.pyc"))}
+    fi
+}}"""
+    _put_back(tmp_path, plugin, saved, before=hook)
+    assert (tmp_path / "once").exists(), "the hook ran between the two renames"
+    assert _files(plugin) == _files(saved)
+    assert [path.name for path in plugin.parent.iterdir()] == ["blackbox"]
+
+
+@as_person
+def test_the_saved_copy_of_a_file_that_could_not_go_back_is_kept(tmp_path):
+    paths = _sandbox(tmp_path)
+    paths["hermes"].mkdir()
+    config = paths["hermes"] / "config.yaml"
+    config.write_text("mine: true\n", encoding="utf-8")
+    try:
+        done = _run(paths, 'install_record_begin\necho "other: 1" >"$HERMES_HOME/config.yaml"\nchmod 500 "$HERMES_HOME"\nexit 1\n')
+    finally:
+        paths["hermes"].chmod(0o700)
+    said = done.stdout + done.stderr
+    kept = re.search(r"\(a copy is in (\S+)\)", said)
+    assert kept, said
+    assert Path(kept.group(1)).read_text(encoding="utf-8") == "mine: true\n"
+
+
+# ── the plugin swap (BB-INSTALL-004) ────────────────────────────────────────────────────────
+
+#: Stands in for a hook running from the plugin folder: right after the folder is renamed away it writes its Python
+#: cache there again, the first *TIMES* times.
+_HOOK = """
+import os as _os
+_rename, _left = _os.rename, [{times}]
+def _hooked(src, dst):
+    _rename(src, dst)
+    if str(src) == {dest!r} and _left[0]:
+        _left[0] -= 1
+        _os.makedirs({dest!r} + "/__pycache__")
+        open({dest!r} + "/__pycache__/a.pyc", "wb").close()
+_os.rename = _hooked
+"""
+
+
+def _refresh(tmp_path: Path, times: int) -> tuple[subprocess.CompletedProcess[str], Path]:
+    repo, home = tmp_path / "repo", tmp_path / "home"
+    source, dest = _plugin(repo / "plugins" / "blackbox", "new"), _plugin(home / "plugins" / "blackbox", "old")
+    (source / "kernel" / "os_layout").mkdir(parents=True)
+    (source / "kernel" / "os_layout" / "__init__.py").write_text("def other_os_entries(folder, names):\n    return []\n", encoding="utf-8")
+    block = re.search(r"<<'PYEOF'\n(.*?)\nPYEOF", _function("refresh_blackbox_plugin_copy"), re.DOTALL)
+    assert block
+    script = tmp_path / "refresh.py"
+    script.write_text(_HOOK.format(times=times, dest=str(dest)) + block.group(1), encoding="utf-8")
+    return subprocess.run([sys.executable, "-I", str(script), str(repo), str(home)],
+                          capture_output=True, text=True, timeout=60, check=False), dest
+
+
+def test_a_swap_that_meets_a_running_hook_is_tried_again(tmp_path):
+    done, dest = _refresh(tmp_path, times=2)
+    assert done.returncode == 0, done.stderr
+    assert (dest / "only_in_new.py").exists() and not (dest / "only_in_old.py").exists()
+
+
+def test_a_swap_that_never_gets_through_puts_the_old_copy_back_whole(tmp_path):
+    done, dest = _refresh(tmp_path, times=1000)
+    assert done.returncode != 0
+    assert (dest / "plugin.yaml").read_text(encoding="utf-8") == "version: old\n" and (dest / "only_in_old.py").exists()
+
+
+# ── the node's settings (BB-INSTALL-007) ────────────────────────────────────────────────────
+
+DAMAGED = [b"", b" \n", b'{"name": "mine", "relayPe', b'["not", "settings"]', b"\xff\xfe\x00"]
+
+
+def _write_config(tmp_path: Path, held: bytes | None) -> tuple[subprocess.CompletedProcess[str], Path]:
+    home = tmp_path / "dkg"
+    home.mkdir()
+    if held is not None:
+        (home / "config.json").write_bytes(held)
+    block = re.search(r"<<'PYEOF'\n(.*?)\nPYEOF", _function("ensure_blackbox_dkg_config"), re.DOTALL)
+    assert block
+    script = tmp_path / "writer.py"
+    script.write_text(block.group(1), encoding="utf-8")
+    return subprocess.run([sys.executable, "-I", str(script), str(home), "9320", "oxigraph-server", "", "false", "g", "g", "10080"],
+                          capture_output=True, text=True, timeout=60, check=False), home
+
+
+@pytest.mark.parametrize("held", DAMAGED)
+def test_damaged_node_settings_are_never_written_over(tmp_path, held):
+    done, home = _write_config(tmp_path, held)
+    assert done.returncode != 0
+    assert (home / "config.json").read_bytes() == held
+    assert [path.name for path in home.iterdir()] == ["config.json"], "nothing else was made either"
+
+
+def test_whole_node_settings_are_kept_and_swapped_in(tmp_path):
+    held = b"\xef\xbb\xbf" + json.dumps({"name": "mine", "relayPeers": ["/ip4/1"], "own": 7}).encode()
+    (tmp_path / "dkg").mkdir()
+    before = tmp_path / "dkg" / "config.json"
+    before.write_bytes(held)
+    before.chmod(0o600)
+    os.link(before, tmp_path / "the-old-file")
+    block = re.search(r"<<'PYEOF'\n(.*?)\nPYEOF", _function("ensure_blackbox_dkg_config"), re.DOTALL)
+    assert block
+    done = subprocess.run([sys.executable, "-I", "-c", block.group(1), str(tmp_path / "dkg"), "9320", "oxigraph-server", "", "false", "g", "g", "10080"],
+                          capture_output=True, text=True, timeout=60, check=False)
+    assert done.returncode == 0, done.stderr
+    now = json.loads(before.read_text(encoding="utf-8"))
+    assert now["name"] == "mine" and now["own"] == 7 and "/ip4/1" in now["relayPeers"]
+    assert (tmp_path / "the-old-file").read_bytes() == held, "a new file renamed in, never written in place"
+    assert before.stat().st_mode & 0o777 == 0o600
+
+
+def test_a_new_node_still_gets_its_settings(tmp_path):
+    done, home = _write_config(tmp_path, None)
+    assert done.returncode == 0 and json.loads((home / "config.json").read_text(encoding="utf-8"))["apiPort"] == 9320
+
+
+def _check(tmp_path: Path, config: Path) -> subprocess.CompletedProcess[str]:
+    (tmp_path / "venv" / "bin").mkdir(parents=True)
+    (tmp_path / "venv" / "bin" / "python").symlink_to(sys.executable)
+    script = f"""VENV_DIR={shlex.quote(str(tmp_path / "venv"))}
+err() {{ echo "err: $1"; }}; step() {{ echo "step: $1"; }}
+{_function("node_settings_are_readable")}
+node_settings_are_readable {shlex.quote(str(config))}"""
+    return subprocess.run(["/bin/bash", "-c", script], capture_output=True, text=True, timeout=60, check=False)
+
+
+def test_the_check_names_the_damaged_file_and_passes_a_whole_or_missing_one(tmp_path):
+    config = tmp_path / "config.json"
+    assert _check(tmp_path / "a", config).returncode == 0, "no file: a new node"
+    config.write_text("{", encoding="utf-8")
+    done = _check(tmp_path / "b", config)
+    assert done.returncode != 0 and str(config) in done.stdout and "not changed" in done.stdout
+    config.write_text("{}", encoding="utf-8")
+    assert _check(tmp_path / "c", config).returncode == 0
+
+
+def test_the_check_waits_for_a_file_that_is_being_written(tmp_path):
+    config = tmp_path / "config.json"
+    config.write_text('{"name": ', encoding="utf-8")
+    writer = threading.Timer(0.6, lambda: config.write_text('{"name": "mine"}', encoding="utf-8"))
+    writer.start()
+    try:
+        assert _check(tmp_path, config).returncode == 0
+    finally:
+        writer.join()
+
+
+def test_damaged_settings_of_the_oldest_layout_stop_the_install_before_the_node_moves(tmp_path):
+    paths = _sandbox(tmp_path)
+    legacy = paths["hermes"] / "blackbox" / "dkg"
+    legacy.mkdir(parents=True)
+    (legacy / "config.json").write_text("{", encoding="utf-8")
+    (tmp_path / "venv" / "bin").mkdir(parents=True)
+    (tmp_path / "venv" / "bin" / "python").symlink_to(sys.executable)
+    done = _run(paths, f"""
+VENV_DIR={shlex.quote(str(tmp_path / "venv"))}
+{_MOVE}
+install_record_begin
+migrate_legacy_blackbox_dkg_home
+echo "went on"
+install_record_commit
+""")
+    assert "went on" not in done.stdout and done.returncode != 0
+    assert (legacy / "config.json").read_text(encoding="utf-8") == "{"
