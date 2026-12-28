@@ -256,6 +256,13 @@ confirmed with your system password instead.
   on machines with a Western language, since 1.9.0 at least. The script is plain ASCII now.
 - **On Windows, too, an action that cannot be checked during an upgrade is refused.** The installer now marks an upgrade from
   its first change to its last, as on macOS and Linux, and a second install started meanwhile stops.
+- **Deleting `config.yaml` no longer resets Blackbox.** A lost file is no proof that you wanted that, so Blackbox keeps to the
+  settings it read last and puts them back. To start again with the defaults, take out only Blackbox's own section
+  (`plugins.entries.blackbox`) and leave `blackbox` under `plugins.enabled`.
+- **Ctrl+C during `blackbox setup` no longer stops the installer half way.** Setup killed the installer while it was putting your
+  machine back. It now waits until that is done, and a second Ctrl+C does not cut it short on macOS and Linux.
+- **Without a YAML library Blackbox says so.** It asked you to put right a `config.yaml` that was fine; it now names the missing
+  library and what to do.
 - **An action checked while Blackbox is being upgraded is not let through unchecked.** When the dashboard did not answer, an
   agent's hook checks the action itself, and an upgrade that replaced Blackbox's files in that second could make the check fail,
   so the action ran. The hook now waits for the new files and checks again. An action that still can not be checked while an

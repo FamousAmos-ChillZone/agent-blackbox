@@ -28,6 +28,7 @@ from typing import Any, Mapping, Optional
 
 from .. import action_context, constants, yaml_files
 from ..host_command.hermes_root import home_deleted
+from ..upgrade_window import changed_at
 from . import entry_snapshot, schema
 
 logger = logging.getLogger(__name__)
@@ -45,6 +46,7 @@ BEING_WRITTEN_SECONDS = 5.0
 UNREADABLE_PERMISSION = "the config file could not be read: permission denied"
 UNREADABLE_IO = "the config file could not be read"
 UNREADABLE_PARSE = "the config file could not be parsed: it is not valid YAML settings"
+UNREADABLE_LIBRARY = yaml_files.NO_LIBRARY
 
 
 class UnreadEntry(dict):
@@ -68,7 +70,7 @@ def unreadable_reason(error: object) -> str:
         return UNREADABLE_PERMISSION
     if isinstance(cause, OSError):
         return UNREADABLE_IO
-    return UNREADABLE_PARSE
+    return UNREADABLE_LIBRARY if isinstance(error, yaml_files.NoYamlLibrary) else UNREADABLE_PARSE
 
 
 def _hermes_config() -> Any:
@@ -171,7 +173,7 @@ def _unfinished(path: Path, entry: dict[str, Any]) -> bool:
         return True
     if now is None:
         return False   # no file: nothing is being written in it
-    if time.time() - now.st_ctime < BEING_WRITTEN_SECONDS and _last_good():
+    if time.time() - changed_at(now) < BEING_WRITTEN_SECONDS and _last_good():
         _failed("the config file was just changed and Blackbox's settings are not in it")
         return True
     return False

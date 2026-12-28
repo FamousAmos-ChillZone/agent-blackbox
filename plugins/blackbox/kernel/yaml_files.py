@@ -51,6 +51,9 @@ logger = logging.getLogger(__name__)
 # read would come back empty and Blackbox would silently run on defaults — so say so loudly.
 #: The YAML modules config is read with, in the order the imports below try them.
 YAML_MODULES = ("hermes_yaml", "yaml")
+#: Why config.yaml can not be read then: nothing is wrong with the file. And what the person does about it.
+NO_LIBRARY = "the Python that Blackbox runs with has no YAML library, so config.yaml can not be read"
+NO_LIBRARY_ADVICE = "This is not a mistake in config.yaml. Run `blackbox setup` to repair the installation."
 try:
     import hermes_yaml as yaml  # type: ignore[import-not-found]
 except ImportError:
@@ -58,8 +61,8 @@ except ImportError:
         import yaml  # type: ignore[no-redef]
     except ImportError:  # pragma: no cover - no YAML library at all
         yaml = None  # type: ignore[assignment]
-        logger.warning("blackbox: no YAML library (hermes_yaml or PyYAML) — config.yaml cannot be read; "
-                       "Blackbox is running on its defaults")
+        logger.warning("blackbox: %s (hermes_yaml or PyYAML). Blackbox keeps to the settings it read last; with none kept, "
+                       "it refuses every action. %s", NO_LIBRARY, NO_LIBRARY_ADVICE)
 
 
 # ---------------------------------------------------------------------------
@@ -113,6 +116,10 @@ class UnreadableYaml(ValueError):
     """A YAML file that exists but cannot be read as a mapping; it must not be written over."""
 
 
+class NoYamlLibrary(UnreadableYaml):
+    """No file can be read here: this Python has no YAML library (:data:`NO_LIBRARY`)."""
+
+
 def load_for_edit(path: Path) -> dict[str, Any]:
     """*path*'s mapping, for code that will change it and write it back.
 
@@ -124,7 +131,7 @@ def load_for_edit(path: Path) -> dict[str, Any]:
     if not path.exists():
         return _as_read({}, None)
     if yaml is None:
-        raise UnreadableYaml(f"{path} cannot be read: no YAML library")
+        raise NoYamlLibrary(NO_LIBRARY)
     try:
         seen = path.read_bytes()
         text = io.StringIO(seen.decode("utf-8-sig"), newline=None).read()   # line ends as text mode reads them

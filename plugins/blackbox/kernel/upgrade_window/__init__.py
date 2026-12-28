@@ -32,6 +32,8 @@ import time
 LOCK_NAME, LOCK_COUNTS_SECONDS = ".install.lock", 900.0
 #: How much later than its lock an install may seem to have started (``ps`` counts whole seconds), and the longest ``ps`` may take.
 START_SLACK_SECONDS, PS_SECONDS = 2.0, 1.0
+#: How far a file's time may be ahead of the clock's (they tick apart).
+CLOCK_SLACK_SECONDS = 2.0
 #: How long after a program file last changed an upgrade may still be going on.
 RECENT_SECONDS = 60.0
 #: How long the files must have been left alone to be one whole version (git writes a checkout in about a second).
@@ -43,16 +45,28 @@ _STARTS_VARIABLE = "BLACKBOX_RUNNER_STARTS"
 BEING_UPDATED = "Blackbox is being updated and could not check this action, so it was refused. Try it again in a moment."
 
 
+#: Windows: ``st_ctime`` is when the file was made there, not when it last changed.
+_CTIME_IS_CREATION = os.name == "nt"
+
+
+def changed_at(facts: os.stat_result) -> float:
+    """When the file with these *facts* (``os.stat``) last changed, epoch seconds: the inode's change time, which a copy that
+    keeps an older modification time can not hide. On Windows, which has none, the newer of made and written; a time
+    written ahead of the clock does not count there (it would say "just changed" until then)."""
+    if not _CTIME_IS_CREATION:
+        return facts.st_ctime
+    return max(facts.st_ctime, facts.st_mtime if facts.st_mtime <= time.time() + CLOCK_SLACK_SECONDS else 0.0)
+
+
 def _last_change(folders: tuple) -> float:
-    """When a Python file in *folders* last changed; 0.0 when none can be read. The inode's change time, which a copy that
-    keeps an older modification time can not hide. Files only: loading the plugin itself makes cache folders."""
+    """When a Python file in *folders* last changed; 0.0 when none can be read. Files only: loading the plugin itself makes cache folders."""
     newest = 0.0
     for folder in folders:
         for path, _folders, names in os.walk(folder or os.devnull):
             for name in names:
                 if name.endswith(".py"):
                     try:
-                        newest = max(newest, os.stat(os.path.join(path, name)).st_ctime)
+                        newest = max(newest, changed_at(os.stat(os.path.join(path, name))))
                     except OSError:
                         newest = time.time()   # listed and gone: it is being replaced now
     return newest
@@ -143,7 +157,7 @@ def _files_in_use() -> set:
 
 def _changed(file: str, since: float) -> bool:
     try:
-        return os.stat(file).st_ctime > since
+        return changed_at(os.stat(file)) > since
     except FileNotFoundError:
         return True
     except OSError:

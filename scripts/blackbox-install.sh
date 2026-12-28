@@ -5443,7 +5443,8 @@ install_record_commit() {
 
 install_record_on_exit() {
     local code=$?
-    trap - EXIT INT TERM
+    trap - EXIT
+    trap '' INT TERM   # a second Ctrl+C never cuts the rollback short, nor a program it runs (BB-INSTALL-012)
     if [ -n "$INSTALL_RECORD_DIR" ] && [ "$INSTALL_RECORD_COMMITTED" != true ]; then
         [ "$code" -ne 0 ] || code=1
         set +e

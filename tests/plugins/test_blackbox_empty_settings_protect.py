@@ -127,3 +127,27 @@ def test_one_homes_settings_never_stand_in_for_another_homes(home, tmp_path, mon
     assert saved_entry.could_not_tell(saved_entry.read())
     (other / "config.yaml").write_text("model: theirs\n", encoding="utf-8")
     assert saved_entry.read() == {}
+
+
+def test_without_a_yaml_library_the_refusal_and_health_name_the_library_not_the_file(home):
+    """The refusal is right (nobody knows what is protected), but it sent the person to mend a file that is fine."""
+    say = """
+import sys
+sys.modules["hermes_yaml"] = sys.modules["yaml"] = sys.modules["hermes_cli"] = None   # as in a Python without them
+import logging
+logging.basicConfig(level=logging.WARNING, format="LOG %(message)s")
+from plugins.blackbox.guard import judgement
+from plugins.blackbox.kernel.config_values import saved_entry
+from plugins.blackbox.kernel.health import config_read
+print("REASON", saved_entry.unread_reason())
+for finding in judgement._without_settings("Bash"):
+    print("REFUSED", finding.advice)
+for _kind, message, todo in config_read.alarms(saved_entry.problem()):
+    print("HEALTH", message, "|", todo)
+"""
+    done = subprocess.run([sys.executable, "-c", say], cwd=REPO, capture_output=True, text=True, check=True, timeout=60)
+    said = {line.split(" ", 1)[0]: line for line in (done.stdout + done.stderr).splitlines()}
+    for part in ("REASON", "REFUSED", "HEALTH", "LOG"):
+        assert "YAML library" in said[part], (part, done.stdout, done.stderr)
+        assert "not valid" not in said[part] and "has a mistake" not in said[part] and "fix the file" not in said[part], said[part]
+    assert "on its defaults" not in said["LOG"]

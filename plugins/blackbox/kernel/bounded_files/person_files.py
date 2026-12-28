@@ -24,6 +24,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from ..upgrade_window import changed_at
 from .atomic_write import atomic_write
 
 #: How long a file must have been left alone before it counts as whole. WHY this much: an in-place writer hands its text
@@ -44,8 +45,7 @@ def _now() -> float:
     return time.time()
 
 
-def _changed_at(facts: os.stat_result) -> float:
-    return facts.st_ctime
+_changed_at = changed_at
 
 
 def maybe_unfinished(path: Path) -> bool:
