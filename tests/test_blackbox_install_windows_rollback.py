@@ -91,7 +91,8 @@ Set-Content -Path (Join-Path $BlackboxShimDir 'blackbox.cmd') -Value '@echo off'
 exit 1
 """)
     assert done.returncode == 1, done.stderr
-    assert "Nothing from this install attempt was left behind." in done.stdout
+    assert "Checked: the Blackbox program and your settings are as they were before this attempt." in done.stdout
+    assert "Blackbox's hooks in their settings. Running the installer again uses them." in done.stdout   # not looked at, so said
     assert _tree(home) == before
     assert not (home / ".local" / "bin" / "blackbox.cmd").exists()
 
@@ -108,7 +109,7 @@ New-Item -ItemType Directory -Force -Path (Join-Path $HermesHome 'plugins/blackb
 throw 'the DKG node did not start'
 """)
     assert done.returncode != 0
-    assert "Nothing from this install attempt was left behind." in done.stdout, done.stdout + done.stderr
+    assert "Checked: the Blackbox program and your settings are as they were before this attempt." in done.stdout, done.stdout + done.stderr
     assert (home / ".hermes" / "config.yaml").read_text(encoding="utf-8") == "model: mine\n"
     assert (home / ".hermes" / "blackbox" / "audit.jsonl").read_text(encoding="utf-8") == "history\n"
     assert not (home / ".hermes" / "plugins").exists()
@@ -131,7 +132,7 @@ exit 1
 """)
     assert done.returncode == 1, done.stderr
     now = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=True).stdout.strip()
-    assert now == first and "Nothing from this install attempt was left behind." in done.stdout
+    assert now == first and "Checked: the Blackbox program and your settings are as they were before this attempt." in done.stdout
 
 
 def test_a_committed_install_is_kept(tmp_path):

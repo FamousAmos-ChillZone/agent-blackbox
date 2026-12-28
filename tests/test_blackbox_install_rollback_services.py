@@ -197,4 +197,4 @@ def test_a_service_the_person_had_stopped_stays_stopped(machine: Machine) -> Non
 def test_a_machine_without_blackbox_waits_for_nothing(tmp_path: Path) -> None:
     result = _run(_sandbox(tmp_path), "install_record_begin\nfalse\n")
 
-    assert "Waiting for the DKG node" not in result.stdout and "Nothing from this install attempt was left behind." in result.stdout
+    assert "Waiting for the DKG node" not in result.stdout and "Checked: the Blackbox program and your settings are as they were before this attempt." in result.stdout

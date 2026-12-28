@@ -174,7 +174,7 @@ def test_the_new_dashboard_writes_nothing_after_the_files_are_back(machine_of, m
     wait_until(lambda: machine.releases()[-1] == "old" and machine.runs(), timeout=10, what="the old dashboard")
     assert machine.releases() == ["old", "new", "old"], done.stdout + done.stderr
     assert machine.zshrc.read_text(encoding="utf-8") == "mine\n", done.stdout + done.stderr
-    assert "Nothing from this install attempt was left behind." in done.stdout
+    assert "Checked: the Blackbox program and your settings are as they were before this attempt." in done.stdout
 
 
 @EVERY

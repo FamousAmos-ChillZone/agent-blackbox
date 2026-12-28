@@ -3040,11 +3040,14 @@ function Undo-Install {
     }
     $left = @(Get-InstallLeftovers $record)
     if ($left.Count -eq 0) {
-        Write-Ok "Nothing from this install attempt was left behind."
+        Write-Ok "Checked: the Blackbox program and your settings are as they were before this attempt."
     } else {
         Write-Warn2 "Not everything could be put back; still here:"
         foreach ($line in $left) { Write-Host "    $line" }
     }
+    # Always said: Get-InstallLeftovers does not look at these (BB-INSTALL-021, BB-INSTALL-022).
+    Write-Step "Some newer Blackbox files may remain, and coding agents protected during this attempt may still have"
+    Write-Step "Blackbox's hooks in their settings. Running the installer again uses them."
     Write-Step "Fix the reason shown above, then run the installer again."
     if ($allRestored) {
         Remove-Item -LiteralPath $record.Dir -Recurse -Force -ErrorAction SilentlyContinue

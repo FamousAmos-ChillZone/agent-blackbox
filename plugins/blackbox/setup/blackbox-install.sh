@@ -5519,11 +5519,14 @@ rollback_install() {
     rollback_restart_dashboard
     rollback_confirm_services
     if [ -z "$left" ]; then
-        ok "Nothing from this install attempt was left behind."
+        ok "Checked: the Blackbox program and your settings are as they were before this attempt."
     else
         warn "Not everything could be put back; still here:"
         printf '%s\n' "$left" | sed 's/^/    /' >&2
     fi
+    # Always said: rollback_leftovers does not look at these (BB-INSTALL-021, BB-INSTALL-022).
+    step "Some newer Blackbox files may remain (its command, its system helper, the agents' sandbox), and coding agents"
+    step "protected during this attempt may still have Blackbox's hooks in their settings. Running the installer again uses them."
     step "Fix the reason shown above, then run the installer again."
 }
 
