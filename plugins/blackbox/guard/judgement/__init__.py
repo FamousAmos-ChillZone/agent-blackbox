@@ -11,7 +11,7 @@ from dataclasses import replace
 from typing import Any, Callable, Iterable, Optional
 
 from ... import detection, killlist, shields, watch
-from ...kernel import action_context, scan_windows
+from ...kernel import action_context, scan_windows, yaml_files
 from ...kernel.config import BlackboxConfig, settings_could_not_tell, shield_entry
 from .. import dependency_files
 
@@ -59,11 +59,15 @@ def checks(cfg: BlackboxConfig, rs: Any, notes: list[str]) -> list[tuple[str, Ch
 def _without_settings(tool_name: str) -> list[detection.Finding]:
     """The refusal of a call while the person's settings can not be read and none read before stand in: what they
     protected is not known (``kernel.config.settings_could_not_tell``)."""
-    if not settings_could_not_tell(shield_entry()):
+    entry = shield_entry()
+    if not settings_could_not_tell(entry):
         return []
+    advice = "Try again in a moment. If it stays, the settings file (config.yaml) is empty or has a mistake in it: put it right."
+    if getattr(entry, "reason", "") == yaml_files.NO_LIBRARY:
+        advice = f"{yaml_files.NO_LIBRARY[0].upper()}{yaml_files.NO_LIBRARY[1:]}. {yaml_files.NO_LIBRARY_ADVICE}"
     return [replace(detection.unread_finding(tool_name, ["Blackbox's settings"], every_mode=True),
                     title="Blackbox could not read its settings, so this action was not checked",
-                    advice="Try again in a moment. If it stays, the settings file (config.yaml) is empty or has a mistake in it: put it right.")]
+                    advice=advice)]
 
 
 def raw_findings(cfg: BlackboxConfig, rs: Any, tool_name: str, args: Any,

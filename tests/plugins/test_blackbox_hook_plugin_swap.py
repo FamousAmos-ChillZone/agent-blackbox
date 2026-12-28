@@ -24,6 +24,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from _blackbox_loader import load_blackbox
@@ -416,3 +417,39 @@ def test_a_tool_output_the_hook_can_not_read_passes_and_says_so(machine, monkeyp
     monkeypatch.setattr(runner.sys, "stdin", io.TextIOWrapper(io.BytesIO(b"[]")))
     assert runner.main(["runner.py", "claude-code", "post_tool", DOWN]) == 0
     assert UNCHECKED.decode() in capsys.readouterr().err
+
+
+def test_a_file_written_in_place_counts_as_changed_on_windows_too(monkeypatch):
+    """``st_ctime`` is the time a file was MADE there, so one written over in place looked untouched. Elsewhere it is the time of
+    the last change, and the modification time, which any program may set, is not asked."""
+    now = time.time()
+    written, copied = (SimpleNamespace(st_ctime=c, st_mtime=m) for c, m in ((now - 9000, now - 1), (now - 1, now - 9000)))
+    ahead = SimpleNamespace(st_ctime=now - 9000, st_mtime=now + 9000)   # a wrong clock: never "just changed" for hours
+    monkeypatch.setattr(upgrade_window, "_CTIME_IS_CREATION", True)
+    assert [upgrade_window.changed_at(facts) for facts in (written, copied, ahead)] == [now - 1, now - 1, now - 9000]
+    monkeypatch.setattr(upgrade_window, "_CTIME_IS_CREATION", False)
+    assert [upgrade_window.changed_at(facts) for facts in (written, copied, ahead)] == [now - 9000, now - 1, now - 9000]
+
+
+def test_every_look_at_a_files_age_asks_for_its_last_change(machine, monkeypatch, tmp_path):
+    """The upgrade's sign, the settings file and an emptied file, each on a file made long ago and written over just now."""
+    from plugins.blackbox.kernel.bounded_files import person_files
+    from plugins.blackbox.kernel.config_values import saved_entry
+    real, now = os.stat, time.time()
+
+    def as_on_windows(path, *rest, **options):
+        facts = real(path, *rest, **options)
+        fields = {name: getattr(facts, name) for name in dir(facts) if name.startswith("st_")}
+        return SimpleNamespace(**{**fields, "st_ctime": now - 9000})
+    folder, empty = tmp_path / "program", tmp_path / "settings.json"
+    folder.mkdir()
+    (folder / "a.py").write_text("", encoding="utf-8")
+    empty.write_text("", encoding="utf-8")
+    monkeypatch.setattr(upgrade_window, "_CTIME_IS_CREATION", True)
+    monkeypatch.setattr(os, "stat", as_on_windows)
+    assert upgrade_window.changed_since(now - 60, str(folder)) and upgrade_window._changed(str(folder / "a.py"), now - 60)
+    assert person_files.maybe_unfinished(empty)
+    monkeypatch.setattr(saved_entry, "_last_good", lambda: {"mode": "block"})
+    settings = tmp_path / "config.yaml"
+    settings.write_text("plugins:\n  enabled: [blackbox]\n", encoding="utf-8")
+    assert saved_entry._unfinished(settings, {})

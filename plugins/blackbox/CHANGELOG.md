@@ -231,6 +231,13 @@ confirmed with your system password instead.
   over a settings file that is empty, half written or changed since it read it, whether Hermes's, OpenClaw's, a coding agent's
   or your shell's, and keeps the file's permissions and a link to it. Setup keeps the comments in Hermes's settings, and an
   upgrade keeps what you set for Blackbox in OpenClaw itself.
+- **Deleting `config.yaml` no longer resets Blackbox.** A lost file is no proof that you wanted that, so Blackbox keeps to the
+  settings it read last and puts them back. To start again with the defaults, take out only Blackbox's own section
+  (`plugins.entries.blackbox`) and leave `blackbox` under `plugins.enabled`.
+- **Ctrl+C during `blackbox setup` no longer stops the installer half way.** Setup killed the installer while it was putting your
+  machine back. It now waits until that is done, and a second Ctrl+C does not cut it short on macOS and Linux.
+- **Without a YAML library Blackbox says so.** It asked you to put right a `config.yaml` that was fine; it now names the missing
+  library and what to do.
 - **An action checked while Blackbox is being upgraded is not let through unchecked.** When the dashboard did not answer, an
   agent's hook checks the action itself, and an upgrade that replaced Blackbox's files in that second could make the check fail,
   so the action ran. The hook now waits for the new files and checks again. An action that still can not be checked while an
