@@ -26,8 +26,9 @@ INSTALL_PS1 = Path(__file__).resolve().parents[1] / "scripts" / "blackbox-instal
 TEXT = INSTALL_PS1.read_text(encoding="utf-8")
 PWSH = os.environ.get("BLACKBOX_TEST_PWSH") or shutil.which("pwsh")
 FUNCTIONS = ("Write-Step", "Write-Ok", "Write-Warn2", "Write-Err2", "Get-InstallCreatedPaths", "Get-InstallRewrittenPaths",
-             "Test-InstallPathRemovable", "Start-InstallRecord", "Complete-InstallRecord", "Undo-Install",
-             "Undo-InstallCheckout", "Get-InstallLeftovers", "Remove-UserPathEntry")
+             "Test-InstallPathRemovable", "Start-InstallRecord", "Complete-InstallRecord", "Restore-InstallPath", "Undo-Install",
+             "Undo-InstallCheckout", "Get-InstallLeftovers", "Remove-UserPathEntry", "Test-WasHere", "Test-PathInside", "Update-InstallLock",
+             "Get-InstallKeptPaths", "Remove-InstallPath", "Test-InstallPathLeft", "Restore-MovedNode")
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "init.defaultBranch=main"]
 
 pytestmark = pytest.mark.skipif(PWSH is None, reason="PowerShell (pwsh) is not installed")
@@ -54,7 +55,8 @@ def _run(home: Path, body: str) -> subprocess.CompletedProcess[str]:
         "$DkgDaemonUrl = 'http://127.0.0.1:9'",   # nothing answers: no node was running
         "$BlackboxShimDir = Join-Path $TestHome '.local/bin'",
         "$StartupTaskNames = @('Agent Blackbox DKG node', 'Agent Blackbox dashboard')",
-        "$script:InstallRecord = $null", "$script:InstallCommitted = $false", "$script:AddedUserPath = $null",
+        "$InstallLockDir = Join-Path $BlackboxHome '.install.lock'; $script:InstallLock = ''; $script:InstallLockMadeFolders = @()",
+        "$script:MovedNode = $null", "$script:InstallRecord = $null", "$script:InstallCommitted = $false", "$script:AddedUserPath = $null",
         "function Invoke-BlackboxDkgControl { }",
         *(_function(name) for name in FUNCTIONS),
         "try {", body, "} finally {",

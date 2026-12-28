@@ -177,10 +177,10 @@ def test_the_windows_installer_asks_the_same_once_and_uses_the_same_writer():
     text = INSTALL_PS1.read_text(encoding="utf-8-sig")
     body = text[text.index("function Get-AutoAttachAnswer"):text.index("# ── Guided next steps")]
     calls = [line.strip() for line in body.splitlines() if line.strip().startswith("& $HermesBin blackbox attach")]
-    assert calls == ["& $HermesBin blackbox attach $HermesHome", "& $HermesBin blackbox attach --all --auto --leave-switched-off",
+    assert calls == ["& $HermesBin blackbox attach $HermesHome --leave-switched-off", "& $HermesBin blackbox attach --no-auto",
+                     "& $HermesBin blackbox attach --all --auto --leave-switched-off",
                      "& $HermesBin blackbox attach --all --leave-switched-off"]
-    assert "[Y/n]" in body and "BLACKBOX_AUTO_ATTACH" in body and "IsInputRedirected" in body
-    assert "-notmatch '^(n|no)$'" in body   # only an explicit no declines
+    assert "[Y/n]" in body and "BLACKBOX_AUTO_ATTACH" in body and "Test-InteractiveConsole" in body   # run: test_blackbox_install_windows_upgrade.py
 
 
 def test_both_installer_copies_are_identical():
