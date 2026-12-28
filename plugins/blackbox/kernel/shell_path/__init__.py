@@ -44,10 +44,10 @@ import re
 import stat
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 from .. import agent_hosts, constants
-from ..bounded_files import atomic_write, read_small_text
+from ..bounded_files import ChangedMeanwhile, atomic_write, read_bytes, read_small_text, replace_as_read
 from ..linear_search import AnyOf, Chain
 
 BEGIN = "# >>> Blackbox agent sandbox >>> (managed by Blackbox — `blackbox uninstall` removes it)"
@@ -97,14 +97,19 @@ def read_start_file(path: Path) -> Optional[str]:
     return _read(path)
 
 
-def _write(path: Path, text: str) -> None:
-    """*text* into *path* by temp file + rename (a link put there meanwhile is replaced, never written through),
-    keeping the file's mode."""
+def _write(path: Path, text: str, wanted: Callable[[str], str]) -> bool:
+    """*wanted* of what *path* holds into it, by one rename that keeps its mode; False when it no longer reads as *text*
+    or is still being written (an editor empties it first): the next round looks again. Bytes, and what is no UTF-8
+    kept as it is: the file is the person's."""
     try:
-        mode = os.lstat(path).st_mode & 0o777
-    except OSError:
-        mode = 0o644
-    atomic_write(path, text, mode=mode)
+        seen = read_bytes(path)
+        if _read(path) != text:
+            return False
+        holds = (seen or b"").decode("utf-8", "surrogateescape")
+        replace_as_read(path, wanted(holds).encode("utf-8", "surrogateescape"), seen, follow=False)
+    except ChangedMeanwhile:
+        return False
+    return True
 
 
 def _files(home: Path) -> list[Path]:
@@ -115,15 +120,18 @@ def _files(home: Path) -> list[Path]:
 
 def without_block(text: str) -> str:
     """Startup-file *text* with the block's lines (markers included) taken out, every other line as it was."""
-    out, inside = [], False
+    out, inside, held = [], False, []
     for line in text.splitlines(keepends=True):
         if line.rstrip("\n") == BEGIN:
-            inside = True
+            inside, held = True, []
             continue
         if inside:
             inside = line.rstrip("\n") != END
+            held.append(line)
             continue
         out.append(line)
+    if inside:   # its end marker is gone: only Blackbox's own lines go, never the person's after them
+        out += [line for line in held if FUNCTION not in line and "/agent-bin" not in line]
     return "".join(out)
 
 
@@ -236,14 +244,20 @@ def add(folder: Path, home: Optional[Path] = None) -> list[Path]:
         text = _read(path)
         if text is None or _holds(text, wanted_block, path.name):
             continue   # never through a link; a whole block nothing undoes stays where it is
-        base = without_block(text)
-        wanted = base + ("" if not base or base.endswith("\n") else "\n") + wanted_block
-        if wanted != text:
-            if _kind(path) == "missing":
+        if _with_block(text, wanted_block) != text:
+            missing = _kind(path) == "missing"
+            if missing:
                 _write_created(_created() | {str(path)})
-            _write(path, wanted)
-            changed.append(path)
+            if _write(path, text, lambda holds: _with_block(holds, wanted_block)):
+                changed.append(path)
+            elif missing:   # the person's program made it first
+                _write_created(_created() - {str(path)})
     return changed
+
+
+def _with_block(text: str, wanted_block: str) -> str:
+    base = without_block(text)
+    return base + ("" if not base or base.endswith("\n") else "\n") + wanted_block
 
 
 def remove(home: Optional[Path] = None) -> list[Path]:
@@ -260,8 +274,8 @@ def remove(home: Optional[Path] = None) -> list[Path]:
             path.unlink()   # Blackbox made it for its block, and only the block was in it
             changed.append(path)
         elif cleaned != text:
-            _write(path, cleaned)
-            changed.append(path)
+            if _write(path, text, without_block):
+                changed.append(path)
         created.discard(str(path))
     _write_created(created)
     return changed

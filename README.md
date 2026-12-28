@@ -988,23 +988,23 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,168 Python files, 175,181 lines, counted from the code on 2026-12-27 (`scripts/blackbox-readme-inventory.py`).
+1,169 Python files, 175,372 lines, counted from the code on 2026-12-27 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
 | `shields/` | 221 | 31,897 | `████████████████████` |
-| `kernel/` | 158 | 21,321 | `█████████████` |
+| `kernel/` | 159 | 21,468 | `█████████████` |
 | `detection/` | 97 | 16,445 | `██████████` |
 | `curate/` | 88 | 14,848 | `█████████` |
-| `agent_hooks/` | 74 | 14,112 | `█████████` |
+| `agent_hooks/` | 74 | 14,123 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,836 | `██████` |
 | `ruleset/` | 49 | 9,239 | `██████` |
 | `dashboard/` | 71 | 8,791 | `██████` |
 | `sdk/` | 70 | 8,561 | `█████` |
 | `sync/` | 43 | 7,540 | `█████` |
-| `setup/` | 23 | 3,254 | `██` |
-| `attach/` | 18 | 3,213 | `██` |
+| `setup/` | 23 | 3,256 | `██` |
+| `attach/` | 18 | 3,237 | `██` |
 | `guard/` | 20 | 2,913 | `██` |
 | `audit/` | 15 | 2,582 | `██` |
 | `approvals/` | 15 | 2,027 | `█` |
@@ -1013,7 +1013,7 @@ plugins/blackbox/
 | `desktop/` | 4 | 923 | `█` |
 | `playground/` | 5 | 608 | `█` |
 | `killlist/` | 5 | 574 | `█` |
-| `chat/` | 3 | 501 | `█` |
+| `chat/` | 3 | 508 | `█` |
 | `watch/` | 3 | 422 | `█` |
 | `docs/` | 19 | 396 | `█` |
 | `model_connect/` | 3 | 392 | `█` |
@@ -1678,7 +1678,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>attach/</code></b> · 18 files · 3,213 lines · Finds every local agent and wires protection into it.</summary>
+<summary><b><code>attach/</code></b> · 18 files · 3,237 lines · Finds every local agent and wires protection into it.</summary>
 
 | File | What it does |
 |---|---|
@@ -1824,7 +1824,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>chat/</code></b> · 3 files · 501 lines · The Blackbox operator chat.</summary>
+<summary><b><code>chat/</code></b> · 3 files · 508 lines · The Blackbox operator chat.</summary>
 
 | File | What it does |
 |---|---|
@@ -1835,7 +1835,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 158 files · 21,321 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 159 files · 21,468 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|
@@ -1863,6 +1863,7 @@ Click a module to open its file list.
 | `bounded_files/jsonl.py` | Line-per-record log files (JSONL) — the one append and the one read |
 | `bounded_files/kept_json.py` | A small JSON object on disk that still holds in this process when the disk refuses it |
 | `bounded_files/locking.py` | One cross-process file lock — the platform branches, written once |
+| `bounded_files/person_files.py` | Change a file that belongs to the PERSON (an agent's settings, a shell's start file) without ever losing it |
 | `bounded_files/probe_stamp.py` | One shared "last probe" time across every Blackbox process on this machine |
 | `browser_boundary/__init__.py` | The browser boundary two web apps share |
 | `bundled_sdk/__init__.py` | The engine SDK's Python client that ships inside the plugin (``sdk/python/blackbox``), for Blackbox's own programs |
@@ -2001,7 +2002,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>agent_hooks/</code></b> · 74 files · 14,112 lines</summary>
+<summary><b><code>agent_hooks/</code></b> · 74 files · 14,123 lines</summary>
 
 | File | What it does |
 |---|---|
@@ -2365,7 +2366,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>setup/</code></b> · 23 files · 3,254 lines</summary>
+<summary><b><code>setup/</code></b> · 23 files · 3,256 lines</summary>
 
 | File | What it does |
 |---|---|

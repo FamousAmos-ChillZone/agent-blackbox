@@ -301,9 +301,8 @@ def _is_error_list(errors: Any) -> bool:
 @yaml_files.edits_config
 def _persist(updates: dict[str, Any]) -> bool:
     """Merge *updates* into the blackbox config entry (a typed reviewer key goes to its own file). Prefer hermes' writer.
-    Held under the kernel's one config-edit lock (``yaml_files.edits_config``) so
-    concurrent saves, and a save beside an attach, can never lose updates (KI-030);
-    both writers end in atomic tmp+rename inside their respective helpers.
+    Held under the kernel's one config-edit lock (``yaml_files.edits_config``) so concurrent saves, and a save beside
+    an attach, can never lose updates (KI-030); both writers end in an atomic rename inside their respective helpers.
     """
     return reviewer_key.save_apart(updates, _persist_locked)
 
@@ -317,11 +316,12 @@ def _persist_locked(updates: dict[str, Any]) -> bool:
     try:
         from hermes_cli import config as hconfig
 
+        path = constants.hermes_root() / "config.yaml"
+        seen = yaml_files.load_for_edit(path)   # raises where Hermes's reader answers {}, which its writer would save
         raw = hconfig.read_raw_config()
-        if not isinstance(raw, dict):
-            raw = {}
         entry = _dig(raw, _GEAR_KEYS)
         _apply(entry, updates)
+        yaml_files.check_unchanged(path, seen)
         hconfig.save_config(raw, strip_defaults=False, preserve_keys={_GEAR_KEYS})
         return True
     except Exception as exc:

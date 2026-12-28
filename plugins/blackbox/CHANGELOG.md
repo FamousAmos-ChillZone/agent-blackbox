@@ -219,6 +219,12 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **An upgrade never loses your settings.** The installer rewrote Hermes's settings file in place, so it was empty for a moment;
+  a running dashboard could read that as "Blackbox was taken out" and write a new file, losing your mode, protected folders,
+  rules and Hermes's own settings. The installer now swaps the finished file in, also when it rolls back. Blackbox never writes
+  over a settings file that is empty, half written or changed since it read it, whether Hermes's, OpenClaw's, a coding agent's
+  or your shell's, and keeps the file's permissions and a link to it. Setup keeps the comments in Hermes's settings, and an
+  upgrade keeps what you set for Blackbox in OpenClaw itself.
 - **An action checked while Blackbox is being upgraded is not let through unchecked.** When the dashboard did not answer, an
   agent's hook checks the action itself, and an upgrade that replaced Blackbox's files in that second could make the check fail,
   so the action ran. The hook now waits for the new files and checks again. An action that still can not be checked while an
