@@ -239,3 +239,30 @@ printf '#!/bin/sh\nexit 1\n' >"$VENV_DIR/bin/python"
 enable_and_configure""")
     assert done.returncode == 1 and "STEPS-DONE" not in done.stdout and "could not be put back" in done.stdout, done.stdout + done.stderr
     assert not config.exists() and json.loads(kept.read_text(encoding="utf-8"))["entry"] == MINE
+
+
+#: The engine's restore fails, every other Python of the installer works.
+_RESTORE_FAILS = """
+mv "$VENV_DIR/bin/python" "$VENV_DIR/bin/python-real"
+printf '#!/bin/sh\\ncase "$*" in *before_start.py*) exit 1 ;; esac\\nexec "%s" "$@"\\n' "$VENV_DIR/bin/python-real" >"$VENV_DIR/bin/python"
+chmod 755 "$VENV_DIR/bin/python"
+"""
+
+
+@pytest.mark.parametrize("now", ["# see ~/notes/blackbox.md\nmodel: theirs\n", "plugins:\n  enabled: other-blackbox\n",
+                                 "plugins:\n  enabled:\n  - other\n  entries:\n    other:\n      note: blackbox\n"],
+                         ids=["a-comment", "part-of-a-name", "another-plugins-value"])
+def test_the_word_blackbox_is_no_proof_that_the_settings_are_there(tmp_path, now):
+    """After a failed restore any "blackbox" in the file let the defaults replace the settings and the kept copy."""
+    done, config, kept = _install_that_finds(tmp_path, now, _RESTORE_FAILS + "enable_and_configure\nconfigure_blackbox_mode")
+    said = done.stdout + done.stderr
+    assert done.returncode == 1 and "STEPS-DONE" not in said and "could not be put back" in said, said
+    assert config.read_text(encoding="utf-8") == now and json.loads(kept.read_text(encoding="utf-8"))["entry"] == MINE
+
+
+def test_a_failed_restore_does_not_stop_an_install_whose_settings_are_there(tmp_path):
+    now = yaml.safe_dump({"plugins": {"enabled": ["blackbox"], "entries": {"blackbox": MINE}}})
+    done, config, _kept = _install_that_finds(tmp_path, now, _RESTORE_FAILS + "enable_and_configure\nconfigure_blackbox_mode")
+    assert "STEPS-DONE" in done.stdout, done.stdout + done.stderr
+    entry = yaml.safe_load(config.read_text(encoding="utf-8"))["plugins"]["entries"]["blackbox"]
+    assert {name: entry.get(name) for name in MINE} == MINE

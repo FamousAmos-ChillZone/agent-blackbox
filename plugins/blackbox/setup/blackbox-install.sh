@@ -3941,7 +3941,19 @@ put_back_lost_settings() {
     [ -f "$BLACKBOX_HOME/settings-snapshot.json" ] && [ -f "$script" ] || return 0
     HERMES_HOME="$HERMES_HOME" BLACKBOX_HOME="$BLACKBOX_HOME" own_settings_write "$VENV_DIR/bin/python" \
         -X pycache_prefix="$BLACKBOX_HOME/pycache" -P "$script" --settings "$HERMES_HOME/config.yaml" </dev/null && return 0
-    ! grep -qs blackbox "$HERMES_HOME/config.yaml" || return 0   # they are there: nothing was lost
+    # Nothing was lost when the file, parsed, holds Blackbox's section or names it in plugins.enabled (the engine's rule);
+    # the word alone proves nothing: it can be in a comment. No answer stops the install too.
+    "$VENV_DIR/bin/python" - "$HERMES_HOME/config.yaml" <<'PYEOF' 2>/dev/null && return 0
+import sys
+try:
+    import hermes_yaml as yaml  # Hermes 0.21.7+
+except ImportError:
+    import yaml
+with open(sys.argv[1], encoding="utf-8-sig") as f:
+    plugins = yaml.safe_load(f)["plugins"]
+entry, enabled = (plugins.get("entries") or {}).get("blackbox"), plugins.get("enabled")
+raise SystemExit(0 if (isinstance(entry, dict) and entry) or (isinstance(enabled, list) and "blackbox" in enabled) else 1)
+PYEOF
     err "Blackbox's settings are gone from $HERMES_HOME/config.yaml and could not be put back, so nothing was written there."
     step "A copy of them is kept in $BLACKBOX_HOME/settings-snapshot.json. Run this installer again."
     exit 1
