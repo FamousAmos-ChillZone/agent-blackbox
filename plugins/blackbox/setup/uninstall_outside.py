@@ -44,6 +44,16 @@ def bundled_in_hermes() -> bool:
     return any((root / "hermes_cli").is_dir() and (root / "plugins" / "blackbox" / "plugin.yaml").is_file() for root in roots)
 
 
+def _running_hermes_bundles() -> bool:
+    """True when the Hermes running this command loads Blackbox from its OWN plugins folder, which Hermes names itself.
+    It needs no install list (1.5.0 wrote none: BB-INSTALL-030), and is never true of a person's Hermes without it."""
+    try:
+        from hermes_cli.plugins import get_bundled_plugins_dir
+    except ImportError:
+        return False
+    return (get_bundled_plugins_dir() / "blackbox" / "plugin.yaml").is_file()
+
+
 def _disable_bundled(data: dict) -> bool:
     """``blackbox`` added to *data*'s ``plugins.disabled`` (a parsed config.yaml); True when changed."""
     plugins = data.setdefault("plugins", {})
@@ -131,9 +141,9 @@ def _remove_from_agents(plan: UninstallPlan, report: list[str]) -> list[Path]:
             if not entries:   # Blackbox's entry was the only one: no empty ``entries: {}`` is left behind
                 del plugins["entries"]
         changed = forget_update_record(data) or changed   # else a later Hermes update turns Blackbox back on
-        # Only a Hermes Blackbox's installer set up bundles Blackbox (its checkout is Blackbox's own);
-        # a Hermes the person had before is never given a "disabled" entry.
-        if readable and config.is_file() and plan.manifest.has_host and bundled_in_hermes() and _disable_bundled(data):
+        # Only a Hermes that carries Blackbox itself: a person's own Hermes is never given a "disabled" entry.
+        bundled = _running_hermes_bundles() or (plan.manifest.has_host and bundled_in_hermes())
+        if readable and config.is_file() and bundled and _disable_bundled(data):
             changed = True
             report.append(f"switched off the copy of Blackbox bundled with the Hermes in {home}")
         if changed:

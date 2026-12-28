@@ -8,6 +8,8 @@ that stayed: Blackbox loaded again at its next start and made its files anew. Co
 * the plugin is taken out of every Hermes home that stays on disk, whatever was answered or asked for;
 * with the installer's Hermes the question says what goes with it, only a "yes" (or ``--remove-host``) removes it, and
   ``--yes`` alone never does;
+* a Hermes that carries Blackbox among its own plugins has it switched off, with an empty install list too (BB-INSTALL-030:
+  1.5.0 wrote none), and one that does not is given no entry;
 * what is shown before anything changes names all that ``--remove-host`` deletes, and promises nothing that goes.
 
 The real command runs, in a temporary home; the services, sudo and Hermes itself are fakes that record.
@@ -17,11 +19,13 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
+import shutil
 from pathlib import Path
 
 import pytest
 
-from plugins.blackbox.setup import uninstall
+from plugins.blackbox.kernel import yaml_files
+from plugins.blackbox.setup import uninstall, uninstall_outside
 from plugins.blackbox.setup.platform import macos as platform_macos
 
 BLOCK = "\n# added while Blackbox was installed\nexport ADDED=1\n"
@@ -84,6 +88,7 @@ def machine(tmp_path, monkeypatch, capsys):
     monkeypatch.delenv("BLACKBOX_HOME", raising=False)
     monkeypatch.delenv("BLACKBOX_DKG_HOME", raising=False)
     monkeypatch.setattr(uninstall, "os_platform", platform_macos)
+    monkeypatch.setenv("HERMES_BUNDLED_PLUGINS", str(tmp_path / "bundled"))   # the running Hermes's own plugins: no Blackbox
     made = Machine(home)
     build, execute = uninstall.build_plan, uninstall.execute
     monkeypatch.setattr(uninstall, "build_plan", lambda **asked: dataclasses.replace(
@@ -193,3 +198,22 @@ def test_the_text_shown_first_names_what_remove_host_deletes(machine, listed, ch
     assert home_goes is (".hermes" in listed) and (WHAT_GOES in shown) is home_goes
     assert "Your Hermes itself" not in shown and "you are asked" not in shown
     assert ("its other settings and comments stay" in shown) is not home_goes
+
+
+# ------------------------------------------------------------------ a Hermes that carries Blackbox itself
+
+
+@pytest.mark.parametrize("bundles", [True, False], ids=["it carries Blackbox", "the person's own"])
+def test_with_no_install_list_only_a_hermes_that_carries_blackbox_has_it_switched_off(machine, tmp_path, bundles):
+    """The code under test runs from a checkout that is a Hermes with Blackbox in it: as when a person attached their
+    own Hermes from a clone. That alone switches nothing off; what the running Hermes loads does."""
+    machine.install()
+    shutil.rmtree(machine.hermes / "blackbox" / "install-manifest")
+    assert uninstall_outside.bundled_in_hermes(), "the checkout this test runs from no longer looks like that Hermes"
+    if bundles:
+        (tmp_path / "bundled" / "blackbox").mkdir(parents=True)
+        (tmp_path / "bundled" / "blackbox" / "plugin.yaml").write_text("name: blackbox\n", encoding="utf-8")
+    machine.run("y")
+    plugins = yaml_files.load_yaml(machine.hermes / "config.yaml").get("plugins") or {}
+    assert plugins.get("disabled") == (["blackbox"] if bundles else None)
+    assert not plugins.get("enabled") and machine.theirs_stay()

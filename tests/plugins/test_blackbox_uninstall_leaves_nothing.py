@@ -64,6 +64,7 @@ def home(tmp_path, monkeypatch):
         (root / name).parent.mkdir(parents=True, exist_ok=True)
         (root / name).write_text(text, encoding="utf-8")
     monkeypatch.setenv("HOME", str(root))
+    monkeypatch.setenv("HERMES_BUNDLED_PLUGINS", str(tmp_path / "bundled"))   # the person's own Hermes carries no Blackbox (this repo does)
     monkeypatch.setenv("HERMES_HOME", str(root / ".hermes"))
     monkeypatch.delenv("BLACKBOX_HOME", raising=False)
     monkeypatch.delenv("BLACKBOX_DKG_HOME", raising=False)
