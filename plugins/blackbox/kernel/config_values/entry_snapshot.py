@@ -90,6 +90,19 @@ def read(config_path: Path) -> Optional[dict[str, Any]]:
     return snapshot["entry"]
 
 
+def last_kept(config_path: Path) -> Optional[dict[str, Any]]:
+    """The entry kept last of *config_path*, whatever it holds now; None when none is kept. Only for a reader that can not tell what
+    they hold (``saved_entry``): the settings from before are the person's, the defaults never are."""
+    try:
+        snapshot = json.loads(read_small_text(str(_path()), MAX_SNAPSHOT_BYTES, nofollow=True) or "null")
+    except ValueError:
+        return None
+    if not isinstance(snapshot, dict) or snapshot.get("of", str(config_path)) != str(config_path):   # 1.9.2's names no file
+        return None
+    entry = snapshot.get("entry")
+    return entry if isinstance(entry, dict) and entry else None
+
+
 def _expands(path: Optional[Path]) -> bool:
     """Whether Hermes expands a reference in Blackbox's entry of *path* (yes when that can not be told). WHY only the entry:
     one ``${…}`` in any other section lost the copy, and a hook that may not read the config then took Block for Audit."""
@@ -117,10 +130,10 @@ def keep(key: Optional[list[int]], config_path: Path, entry: dict[str, Any]) -> 
             _path().unlink(missing_ok=True)
             _written["key"] = (key, entry)   # looked at: the next read of the same files does not parse them again
             return
-        atomic_write(_path(), json.dumps({"key": key, "entry": entry}), mode=0o600)
+        atomic_write(_path(), json.dumps({"key": key, "of": str(config_path), "entry": entry}), mode=0o600)
         _written["key"] = (key, entry)
     except (OSError, TypeError, ValueError):
         logger.debug("blackbox: the settings snapshot was not saved", exc_info=True)
 
 
-__all__ = ["HERMES_CONFIG_MODULE", "SNAPSHOT_NAME", "keep", "read", "signature"]
+__all__ = ["HERMES_CONFIG_MODULE", "SNAPSHOT_NAME", "keep", "last_kept", "read", "signature"]

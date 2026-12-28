@@ -19,6 +19,8 @@ discovery = load_blackbox("attach.openclaw_discovery")
 openclaw_bridge = load_blackbox("attach.openclaw_bridge")
 agent_hooks = load_blackbox("agent_hooks")
 settings = load_blackbox("kernel.settings")
+hermes_homes = load_blackbox("attach.hermes_homes")
+yaml_files = load_blackbox("kernel.yaml_files")
 
 KINDS = ("hermes", "openclaw")
 #: The commands an installer runs by itself, with the agents each is about.
@@ -98,3 +100,47 @@ def test_a_damaged_list_is_kept_beside_the_new_one_and_one_that_can_not_be_read_
     monkeypatch.setattr(declined, "_load", refused)
     assert attach.set_protection("hermes", str(agents["hermes"]), False)["ok"]
     assert path.read_bytes() == before
+
+
+@pytest.fixture
+def from_1_9_2(agents):
+    """What 1.9.2 left of a switched-off main Hermes home and profile: on its list, and out of Hermes's plugins."""
+    homes = {"main": agents["hermes"].parent.parent, "profile": agents["hermes"]}
+    for home in homes.values():
+        (home / "config.yaml").write_text("model: mine\nplugins:\n  enabled: [other]\n", encoding="utf-8")
+    path = declined.constants.blackbox_home() / declined.FILE_NAME
+    path.write_text(json.dumps({"targets": sorted(declined.key("hermes", home) for home in homes.values())}), encoding="utf-8")
+    return homes
+
+
+def _enable(home):
+    """``hermes plugins enable blackbox``, as the installer runs it in the main home."""
+    data = yaml_files.load_for_edit(home / "config.yaml")
+    data["plugins"]["enabled"].append("blackbox")
+    yaml_files.dump_yaml(home / "config.yaml", data)
+
+
+@pytest.mark.parametrize("argv", [["--all", "--auto"], ["--all"], ["the main home"]], ids=["all, now and later", "all", "by name"])
+def test_a_main_home_switched_off_in_1_9_2_stays_off_when_the_upgrade_enables_the_plugin(from_1_9_2, capsys, argv):
+    main, listed = from_1_9_2["main"], _listed()
+    _enable(main)
+    assert attach.is_attached("hermes", main)   # the control: enabled alone, its hooks would run
+    assert _attach(*[str(main) if word == "the main home" else word for word in argv], "--leave-switched-off") == 0
+    assert not any(attach.is_attached("hermes", home) for home in from_1_9_2.values()) and _listed() == listed
+    assert "blackbox" in yaml_files.load_yaml(main / "config.yaml")["plugins"]["enabled"]   # its command stays
+    assert "left off, as you switched it off" in capsys.readouterr().out
+    attach.attach_all(auto_attach=True)   # the dashboard's sweep, after the upgrade
+    assert not attach.is_attached("hermes", main)
+
+
+def test_a_profile_the_person_enabled_in_hermes_after_that_is_not_switched_off(from_1_9_2):
+    _enable(from_1_9_2["profile"])
+    assert _attach("--all", "--auto", "--leave-switched-off") == 0
+    assert attach.is_attached("hermes", from_1_9_2["profile"])
+
+
+def test_a_home_that_could_not_be_switched_off_again_is_said(from_1_9_2, capsys, monkeypatch):
+    _enable(from_1_9_2["main"])
+    monkeypatch.setattr(hermes_homes, "detach_hermes", lambda _home: {"ok": False, "error": "disk full"})
+    _attach("--all", "--leave-switched-off")
+    assert "is on again, though you switched it off: disk full" in capsys.readouterr().out
