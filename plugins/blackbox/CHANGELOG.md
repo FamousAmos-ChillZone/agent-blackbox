@@ -253,6 +253,10 @@ confirmed with your system password instead.
   used to get default settings.
 - A setting you save while the installer runs is kept. The installer wrote back what it had read, so a Block saved meanwhile
   could go back to Audit. It now looks again right before it writes, and stops when the file keeps changing.
+- **The threat graph's store no longer fills the disk with its own log.** The log grew until the DKG node was restarted, by up to
+  2.3 GB an hour on our test machines. The installer now has the node clear it at 2 GB, at most once an hour. The threat graph
+  can not be asked while that runs. A limit you set yourself (`store.options.walRestartThresholdBytes` in the node's
+  `config.json`) stays. This is for the Oxigraph store; an existing install gets it with its next upgrade.
 - An install that was killed no longer blocks the next one when another program has since been given its process number.
 - An install that fails no longer takes back a setting you saved while it ran, such as switching Block on: your file stays, and the one from before is kept and named.
 - Installing or upgrading when Hermes's `config.yaml` was deleted, or made anew without Blackbox, puts your Blackbox settings back first; before, the defaults took their place.
