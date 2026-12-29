@@ -38,6 +38,11 @@ that the two version fields agree.
 
 ## [Unreleased]
 
+### Fixed
+
+- When the threat graph's store stops in the middle of an answer, Blackbox now says that it could not check, as it does when
+  the store does not answer at all.
+
 ## [1.10.0] - 2026-12-29
 
 A feature release. Blackbox becomes an engine other programs can build on: a versioned local API
