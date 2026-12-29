@@ -46,6 +46,7 @@ from .....kernel.display_safety import show_hidden
 from .....kernel.settings import write_settings
 from ....shield_api import ShieldApiError, ShieldContext
 from ... import mode as mode_module
+from .. import platform
 from .catalogue import ALWAYS_ON, BY_ID, NEVER, NOT_CONTROLLABLE, PERMISSIONS
 from .judge import section_weakening
 from .model import Access, FolderRule, Mode, Never, Permission, Route, Rule, Scope, Settings, canonical_target
@@ -255,9 +256,11 @@ def _mode_row(settings: Settings, agent: str) -> dict[str, str]:
 def _permission_row(settings: Settings, each: Permission, scope: Scope) -> dict[str, Any]:
     """One permission as the read shows it, its ``mode`` the one in force for *scope*, and
     ``set_here`` True when a rule for exactly that scope decides it (so the page can offer to
-    clear it and fall back to the wider setting)."""
+    clear it and fall back to the wider setting). ``when_blocked`` is the catalogue's, or what stays open while it is
+    blocked where this machine can not close it."""
     rule = settings.rule(each.id, scope.agent, scope.project_path())
-    return {"id": each.id, "name": each.name, "unlocks": each.unlocks, "when_blocked": each.when_blocked, "cost": each.cost,
+    return {"id": each.id, "name": each.name, "unlocks": each.unlocks,
+            "when_blocked": platform.still_open(each.id) or each.when_blocked, "cost": each.cost,
             "route": each.route.value, "default": each.default.value, "modes": [mode.value for mode in each.modes],
             "mode": settings.mode(each, scope.agent, scope.project_path()).value, "applies": APPLIES[each.route],
             "applies_line": APPLIES_LINE[each.route], "set_here": rule is not None and rule.scope == scope,

@@ -47,6 +47,8 @@ else:
     from . import unsupported as _this_os
 # Which running agents started without their internet limit; None on an OS where none starts that way (LES-160).
 internet_limits = getattr(_this_os, "internet_limits", internet_limit.no_such_start)
+# What the person is told where blocking a permission does not close it on this machine; "" on an OS that measured none.
+still_open = getattr(_this_os, "still_open", lambda _permission: "")
 process_is_sandboxed = getattr(_this_os, "process_is_sandboxed", sandbox_check.not_told)
 
 if sys.platform != "darwin":
@@ -107,6 +109,7 @@ __all__ = [
     "shell_shim",
     "spawn_brew",
     "startup_places",
+    "still_open",
     "stop_group",
     "terminate",
     "unavailable",
