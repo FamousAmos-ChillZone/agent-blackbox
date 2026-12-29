@@ -495,6 +495,9 @@ confirmed with your system password instead.
   restarting kept no address to ask it at, so listed packages, domains, addresses and wallets were not looked
   up, for up to an hour or longer. The dashboard now compiles them again within about two minutes of the store
   answering, also for rules an earlier version saved.
+- **Lookups work right after an upgrade from 1.8.0 or older.** Those versions saved the threat rules with the address the
+  graph store had then, and the upgrade moves the store. Until the rules were next compiled, up to an hour later, packages,
+  domains, addresses and wallets were not checked against the threat graph. They are now looked up at the store's present address.
 - **A refused SDK program is told why.** When Blackbox can not read which program started yours (for
   example one started directly over SSH), it still refuses the owner key and records a high finding.
   The error, the finding and the notification now say that, and how to start the program instead.
