@@ -548,8 +548,10 @@ confirmed with your system password instead.
 - **Sync status is accurate.** A failed or running sync no longer blanks when the last finished sync
   ended, and the threat-graph status and the automatic-sync log no longer show "0 community" rules.
 - **The dashboard uses less memory on Linux.** It returns more of the memory it has finished with to the system.
-- **An open dashboard page no longer makes memory grow during a threat-graph download.** On a Mac whose node had a long
-  log, the dashboard could pass 1 GB while the page was open.
+- **An open dashboard page no longer loads a large part of the node's log into memory at every look.** During a
+  threat-graph download, on a Mac whose node had a long log, the dashboard could pass 1 GB that way. Its memory still
+  rises for a while after a start, while Blackbox reads in the threat lists (about 630 MB at most on our synced test
+  Mac), and then drops again.
 - **The threat-graph node no longer freezes on a 4 GB Linux machine.** During the first download a memory
   limit slowed the node and its store almost to a stop until the node was restarted. The hard memory cap
   stays. The node also reads community data from one peer at a time there, so that the verified download
