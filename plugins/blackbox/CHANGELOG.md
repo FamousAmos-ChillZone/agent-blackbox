@@ -38,6 +38,13 @@ that the two version fields agree.
 
 ## [Unreleased]
 
+### Fixed
+
+- One short pause of the threat graph is counted once, however many agents are running. It could be
+  counted twice and shown as "the threat graph keeps stopping" when nothing was wrong.
+- `blackbox read-front recompile --wait` tries again until its time is over when the node refuses the
+  rebuild for a moment, instead of failing at once.
+
 ## [1.10.0] - 2026-12-29
 
 A feature release. Blackbox becomes an engine other programs can build on: a versioned local API

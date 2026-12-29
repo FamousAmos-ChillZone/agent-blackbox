@@ -5,6 +5,9 @@ keeps "no store", so every lookup stays could-not-tell after the front is back, 
 The installer runs this once its rollback has the node and the front running; it is the last step of "the machine
 is as it was", so it ends with a real lookup, never with "compiled".
 
+The node can refuse a rebuild's queries for up to a minute while its store is about to reopen, and the front still
+answers then (BB-495): a refused rebuild is tried again until the wait is over. The rules in force stay whole meanwhile.
+
 Usage::
 
     "$HERMES_BIN" blackbox read-front recompile --wait 60     # exit 0: lookups answer; 1: why not, on stderr
@@ -21,6 +24,8 @@ from ...kernel.dkg_client import DkgClient, DkgError
 #: A package no graph lists: the lookup that proves the store is asked and answers.
 _PROBE_PACKAGE = ("npm", "blackbox-lookup-probe", "0.0.0")
 _PAUSE_SECONDS = 1.0
+#: Between two tries of a refused rebuild: each reads the node again from the start.
+_REBUILD_PAUSE_SECONDS = 5.0
 #: How long one lookup may take on a store that has just started, on top of the pause between lookups.
 _ANSWER_SECONDS = 10.0
 
@@ -37,10 +42,14 @@ def compile_again(wait: float) -> str:
         time.sleep(_PAUSE_SECONDS)
     if reads_graph_directly(cfg):
         return ""   # nothing is compiled: every lookup asks the store that just answered
-    try:
-        rules = ruleset.refresh(cfg, client, force_query=True)
-    except (ruleset.RulesetRefreshUnavailable, ruleset.RulesetRefreshIncomplete, DkgError) as exc:
-        return f"the rules could not be compiled again ({exc})"
+    while True:
+        try:
+            rules = ruleset.refresh(cfg, client, force_query=True)
+            break
+        except (ruleset.RulesetRefreshUnavailable, ruleset.RulesetRefreshIncomplete, DkgError) as exc:
+            if time.monotonic() + _REBUILD_PAUSE_SECONDS >= deadline:
+                return f"the rules could not be compiled again ({exc})"
+        time.sleep(_REBUILD_PAUSE_SECONDS)
     return _first_answer(rules, max(deadline, time.monotonic() + ruleset.live.lookup.RETRY_AFTER_SECONDS + _ANSWER_SECONDS))
 
 

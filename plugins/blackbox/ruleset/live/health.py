@@ -10,6 +10,10 @@ Why this exists (LES-011): a lookup that could not tell lets the action through
 the fallback index off by default, this file is how "verified protection is
 paused" reaches the operator.
 
+One gap, however many processes meet it (BB-488): each one starts and ends it at its own moment, so before a change of
+state is recorded it is joined with what the others wrote (:func:`joined`). Kept apart, one gap of 50 seconds read as
+two, and the second as a store that keeps stopping, which the person is told.
+
 Pattern: Global Object — one :data:`HEALTH` recorder per process, like
 ``community.PULSE``; tests build their own :class:`LookupHealth` on a temp path.
 """
@@ -35,6 +39,9 @@ UNKNOWN = "unknown"
 
 #: While degraded, the file is refreshed (failure count, last time) at most this often.
 WRITE_INTERVAL_SECONDS = 60.0
+#: A failed lookup this soon after ANOTHER process recorded the store's return was asked while the store was away (a
+#: lookup may take ``lookup.LOOKUP_TIMEOUT_SECONDS``, 2 s, to fail): it opens no gap. The next failed one does.
+LATE_FAILURE_SECONDS = 2.5
 
 
 @dataclass(frozen=True)
@@ -114,16 +121,23 @@ class LookupHealth:
             return True
 
     def _record_locked(self, known: bool, reason: str, now: float, store_answers: bool) -> None:
-        current = self._state or self._read_file()
+        if known and self._state is not None and self._state.state == OK:
+            return                                       # steady state: the hot path never re-reads the file
+        own, shared = self._state, self._read_file()
+        current = joined(own, shared)
         if known:
             if current.state == OK:
-                self._state = current   # kept: the hot path never re-reads the file in steady state
-                return                                   # steady state: nothing to write
+                self._state = current                    # another process recorded the end of this gap: nothing to write
+                return
             ended = (current.since, now, current.reason, current.failures) if current.degraded else \
                 (current.ended_since, current.ended_until, current.ended_reason, current.ended_failures)
             answered = current.store_answers if current.degraded else current.ended_store_answers
             self._state = LookupState(OK, "", now, 0, now, *ended, ended_store_answers=answered)
             self._write(now, force=True)
+            return
+        ended_by_another = current.state == OK and own is not None and own.ended_until != current.ended_until
+        if ended_by_another and not store_answers and 0 <= now - current.ended_until < LATE_FAILURE_SECONDS:
+            self._state = current
             return
         if current.degraded:
             self._state = replace(current, reason=reason or current.reason, failures=current.failures + 1, last_at=now,
@@ -183,6 +197,22 @@ class LookupHealth:
             self._written_at = now
         except OSError as exc:  # pragma: no cover - fail open: the state is still in memory
             logger.debug("blackbox: lookup state not written: %s", exc)
+
+
+def joined(own: Optional[LookupState], shared: LookupState) -> LookupState:
+    """What is true now, from this process's view (*own*, None: it has none yet) and the file every process writes
+    (*shared*). A gap this process still holds is over when the file says one ended after it began; a gap both hold is
+    the file's, so every process gives it the same start. A file that proves nothing leaves the view as it is::
+
+        joined(LookupState(DEGRADED, since=110.0), LookupState(OK, ended_since=100.0, ended_until=150.0))   # the file's: over
+    """
+    if own is None or shared.state not in (OK, DEGRADED):
+        return own or shared
+    if own.degraded:
+        if shared.degraded:
+            return replace(shared, failures=max(own.failures, shared.failures))
+        return shared if shared.ended_until >= own.since else own
+    return shared if shared.degraded or shared.ended_until >= own.ended_until else own
 
 
 def _generation(state: LookupState) -> tuple[str, float, int, float]:
