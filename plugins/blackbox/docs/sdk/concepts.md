@@ -89,7 +89,7 @@ decision: block
 checked: no - engine_connection_lost
 ```
 
-If you want **fail-closed** (nothing runs unchecked), pass `on_unavailable="block"`
+If you want **fail-closed** (nothing runs without Blackbox's verdict), pass `on_unavailable="block"`
 (`onUnavailable: "block"` in TypeScript). Pass it to `connect()` to set it for every check, or to
 one `check()` to set it for that call only.
 
