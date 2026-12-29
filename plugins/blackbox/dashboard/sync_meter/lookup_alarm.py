@@ -13,6 +13,10 @@ Rate limit: one finding per degraded episode (keyed on the episode's start, kept
 :data:`STATE_NAME` so a dashboard restart does not say it again), and never more than one per
 :data:`MIN_INTERVAL_SECONDS` whatever the store does (a flapping store is one finding).
 
+A gap that ends by itself within :data:`SHORT_GAP_SECONDS` (the store reopening to clear its log) is recorded under
+:data:`SHORT_GAP_ID`, which the notifier does not tell; it has its own rate limit, so it never holds back the
+finding of a real outage. An outage still on is said once it is that old.
+
 Usage (the dashboard's background look, every few seconds)::
 
     lookup_alarm.check()    # True when it recorded the finding now
@@ -35,6 +39,10 @@ UNAVAILABLE_EVENT = "threat_graph_unavailable"
 TITLE = "Threat graph unavailable — packages are not being checked against it"
 #: BB-095: the store answers, but some verified assets are not believed — checks run, clear nothing.
 PARTIAL_TITLE = "Threat graph incomplete — verified checks can not clear packages"
+#: A gap that ended by itself this soon: on record, never a notification (``notify.wording.GRAPH_SHORT_GAP``, its kind).
+SHORT_GAP_ID = "blackbox:threat-graph-short-gap"
+SHORT_GAP_TITLE = "Threat graph did not answer for a moment — it answers again"
+SHORT_GAP_SECONDS = 120.0
 #: At most one finding this often, however often the store goes away.
 MIN_INTERVAL_SECONDS = 30 * 60
 #: The record of what was last said (the episode's start and when), in Blackbox's home.
@@ -77,6 +85,13 @@ def _episode(state: Any) -> Optional[tuple[float, float, str, int, bool]]:
     return None
 
 
+def _short_gap(reason: str, since: float, until: float) -> dict[str, Any]:
+    """The finding for a gap that ended by itself: nothing for the person to do."""
+    return {**finding(reason, since, until), "identifier": SHORT_GAP_ID, "title": SHORT_GAP_TITLE,
+            "matched": "threat-graph-short-gap", "advice": "Nothing to do. Packages and addresses used in that time were not "
+            "checked against the threat graph."}
+
+
 def check(health: Optional[Any] = None, now: Optional[float] = None) -> bool:
     """Record the finding for a degraded episode — on now, or over — that was not said yet (and the
     last one said is :data:`MIN_INTERVAL_SECONDS` old). Fail-open: False on any error."""
@@ -88,15 +103,17 @@ def check(health: Optional[Any] = None, now: Optional[float] = None) -> bool:
         since, until, reason, failures, store_answers = episode
         now = time.time() if now is None else now
         said = read_json_object(_state_path()) or {}
-        if said.get("since") == since or now - float(said.get("at") or 0.0) < MIN_INTERVAL_SECONDS:
+        short = not store_answers and 0 <= (until or now) - since < SHORT_GAP_SECONDS
+        last = "short_at" if short else "at"   # each kind its own limit: a short gap never holds back a real outage
+        if (short and not until) or said.get("since") == since or now - float(said.get(last) or 0.0) < MIN_INTERVAL_SECONDS:
             return False
-        audit.record(event=UNAVAILABLE_EVENT, findings=[finding(reason, since, until, store_answers)],
-                     detail={"decision": "flag", "failures": failures})
-        write_json_object(_state_path(), {"since": since, "at": now}, what="the threat-graph alarm's record")
+        audit.record(event=UNAVAILABLE_EVENT, detail={"decision": "flag", "failures": failures},
+                     findings=[_short_gap(reason, since, until) if short else finding(reason, since, until, store_answers)])
+        write_json_object(_state_path(), {**said, "since": since, last: now}, what="the threat-graph alarm's record")
         return True
     except Exception:   # health: allow BLE001 -- fail open: the look goes on; status and the panel still say it
         logger.debug("blackbox: the threat-graph alarm was not recorded", exc_info=True)
         return False
 
 
-__all__ = ["MIN_INTERVAL_SECONDS", "PARTIAL_TITLE", "TITLE", "UNAVAILABLE_ID", "check", "finding"]
+__all__ = ["MIN_INTERVAL_SECONDS", "PARTIAL_TITLE", "SHORT_GAP_ID", "SHORT_GAP_SECONDS", "TITLE", "UNAVAILABLE_ID", "check", "finding"]

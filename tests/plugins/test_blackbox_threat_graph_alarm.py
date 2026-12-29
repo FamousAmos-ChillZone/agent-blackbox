@@ -14,6 +14,7 @@ import pytest
 from plugins.blackbox import audit
 from plugins.blackbox.dashboard import sync_meter
 from plugins.blackbox.dashboard.agent_hooks_routes import _Sweeper
+from plugins.blackbox.notify import wording
 from plugins.blackbox.ruleset.live.health import DEGRADED, OK, LookupState
 
 alarm = sync_meter.lookup_alarm
@@ -49,11 +50,37 @@ def test_an_outage_that_ended_before_the_dashboard_looked_is_still_said_once(hom
     health = LookupHealth(tmp_path / "lookups.json")
     health.record(False, "store did not answer", now=5000.0)
     health.record(False, "store did not answer", now=5030.0)
-    health.record(True, now=5100.0)                                     # back before anyone looked
+    health.record(True, now=5200.0)                                     # back before anyone looked
     state = LookupHealth(tmp_path / "lookups.json").read()               # another process reads the file
-    assert not state.degraded and (state.ended_since, state.ended_until) == (5000.0, 5100.0)
+    assert not state.degraded and (state.ended_since, state.ended_until) == (5000.0, 5200.0)
     assert alarm.check(state, now=6000.0) is True
     assert "From " in _said()[0]["evidence"] and alarm.check(state, now=99999.0) is False
+
+
+def _told() -> list[str]:
+    """What the notifier says of the rows the audit really kept."""
+    return [notice.detail for row in audit.read_findings(limit=50) if (notice := wording.finding(row))]
+
+
+def test_a_gap_that_ends_by_itself_is_on_record_and_not_told_and_never_holds_back_a_real_outage(home):
+    """The store reopens to clear its log and answers nothing for up to a minute, at most hourly: a HIGH notification each
+    time would teach the person to ignore the one that matters."""
+    assert alarm.check(LookupState(DEGRADED, "timed out", 5000.0, 1, 5000.0), now=5060.0) is False            # still on, still young
+    over = LookupState(OK, "", 5060.0, 0, 5060.0, ended_since=5000.0, ended_until=5060.0, ended_reason="timed out")
+    assert alarm.check(over, now=5065.0) is True and alarm.check(over, now=99999.0) is False
+    [row] = audit.read_findings(limit=50)
+    assert row["identifier"] == alarm.SHORT_GAP_ID and "timed out" in row["evidence"] and _told() == []
+    down = LookupState(DEGRADED, "timed out", 5300.0, 1, 5300.0)
+    assert alarm.check(down, now=5300.0 + alarm.SHORT_GAP_SECONDS - 1) is False
+    assert alarm.check(down, now=5300.0 + alarm.SHORT_GAP_SECONDS) is True and alarm.check(down, now=9e4) is False
+    assert len(_said()) == 1 and len(_told()) == 1
+
+
+def test_short_gaps_are_rate_limited_and_verified_assets_not_believed_are_said_at_once(home):
+    def ended(at: float) -> LookupState:
+        return LookupState(OK, "", at + 30, 0, at + 30, ended_since=at, ended_until=at + 30, ended_reason="timed out")
+    assert [alarm.check(ended(at), now=at + 35) for at in (5000.0, 5200.0, 5400.0)] == [True, False, False]
+    assert alarm.check(LookupState(DEGRADED, "1 changed", 6000.0, 1, 6000.0, store_answers=True), now=6001.0) is True
 
 
 def test_the_dashboards_background_look_raises_it(home, monkeypatch):

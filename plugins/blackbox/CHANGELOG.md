@@ -255,7 +255,7 @@ confirmed with your system password instead.
   could go back to Audit. It now looks again right before it writes, and stops when the file keeps changing.
 - **The threat graph's store no longer fills the disk with its own log.** The log grew until the DKG node was restarted, by up to
   2.3 GB an hour on our test machines. The installer now has the node clear it at 2 GB, at most once an hour. The threat graph
-  can not be asked while that runs. A limit you set yourself (`store.options.walRestartThresholdBytes` in the node's
+  can not be asked while that runs; a gap that ends within two minutes is recorded, without a notification. A limit you set yourself (`store.options.walRestartThresholdBytes` in the node's
   `config.json`) stays. This is for the Oxigraph store; an existing install gets it with its next upgrade.
 - An install that was killed no longer blocks the next one when another program has since been given its process number.
 - An install that fails no longer takes back a setting you saved while it ran, such as switching Block on: your file stays, and the one from before is kept and named.

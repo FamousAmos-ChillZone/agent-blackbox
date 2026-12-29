@@ -64,8 +64,8 @@ OWN_HOOK_IDS = {
                                           "which agent, and whether the hook is back.",
     "self-protection:hook-interpreter-changed": "What the hooks report is not believed until you protect the agent again on "
                                                 "Blackbox's dashboard. Do that only if you know why the program changed."}
-#: The finding that Blackbox's threat graph is not answering (``dashboard.sync_meter.lookup_alarm``, its kind).
-GRAPH_UNAVAILABLE = "threat-graph-unavailable"
+#: The threat graph is not answering, or did not for a moment, which is never told (``dashboard.sync_meter.lookup_alarm``).
+GRAPH_UNAVAILABLE, GRAPH_SHORT_GAP = "threat-graph-unavailable", "threat-graph-short-gap"
 #: Whose rule protected a path (``detection``'s protected-path finding, ``fields["protected_by"]``): Blackbox's default.
 PROTECTED_BY_DEFAULT = "default"
 
@@ -281,9 +281,9 @@ def _by_the_sandbox(identifier: str, key: str, row: Mapping[str, Any], common: d
 
 
 def finding(row: Mapping[str, Any]) -> Optional[Notice]:
-    """The notice for one audit finding row (``audit.read_findings``); None for a row with no identifier or an agent's own start."""
+    """The notice for one audit finding row (``audit.read_findings``); None for no identifier, an agent's own start or a short graph gap."""
     identifier = str(row.get("identifier") or "")
-    if not identifier or _is_own_start(identifier, row):
+    if not identifier or _is_own_start(identifier, row) or _kind(row) == GRAPH_SHORT_GAP:
         return None
     agent = str(row.get("framework") or "hermes")
     # A Hermes row's workspace is its Hermes home: the folder the agent works in names the project (KI-603).

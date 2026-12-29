@@ -410,7 +410,8 @@ Prompt injection is checked on prompts and on tool output. Detail and limits:
 
 **When the threat graph cannot answer** (its store stopped, starting or stuck), `blackbox status`
 says `DEGRADED: verified rules cannot be looked up`, and one HIGH finding per outage says
-"Threat graph unavailable — packages are not being checked against it". Meanwhile what the graph
+"Threat graph unavailable — packages are not being checked against it". An outage that ends by itself
+within two minutes is only recorded, without a notification. Meanwhile what the graph
 would have judged passes (Blackbox never breaks the agent); protected files, secrets,
 self-protection, the startup places and the sandbox keep working.
 
