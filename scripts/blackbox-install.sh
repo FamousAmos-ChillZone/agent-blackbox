@@ -1682,7 +1682,11 @@ data["relayReservationCount"] = int(data.get("relayReservationCount") or 4)
 # Keep native durable reconciliation resumable from the first node start. The
 # foreground pinned catch-up runs before a fresh install subscribes, while an
 # upgrade must not interrupt an existing checkpointed transfer.
-data["syncOnConnectEnabled"] = True
+# syncOnConnectEnabled and vmRecoveryPrefetchEnabled are only STARTED here: from then on the sync writes them for the
+# mode in use, at every run (sync/node_profile.node_sync_settings). WHY never written over (BB-493): the default
+# install syncs by snapshot, which turns both off; turned on again here, every later install found "changed"
+# settings and restarted the node for nothing.
+data.setdefault("syncOnConnectEnabled", True)
 data["durableSyncEnabled"] = True
 # Umanitek's default graph uses the DKG 10.0.21 native profile (KI-282, the same
 # profile `blackbox sync` persists in sync/managed_node.py): the node's VM
@@ -1692,7 +1696,7 @@ native_profile = context_graph_id == default_context_graph_id
 data["syncReconcilerEnabled"] = not native_profile
 if native_profile:
     data["vmReconcilerEnabled"] = True
-    data["vmRecoveryPrefetchEnabled"] = True
+    data.setdefault("vmRecoveryPrefetchEnabled", True)
 data.pop("syncAgentsMeta", None)
 data["syncGlobalMaxInflight"] = sync_inflight   # verified and community data side by side, sized for the machine
 data["syncGlobalQueueLimit"] = sync_queue

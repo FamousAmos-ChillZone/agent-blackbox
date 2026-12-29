@@ -38,6 +38,10 @@ that the two version fields agree.
 
 ## [Unreleased]
 
+### Fixed
+
+- macOS and Linux: installing or updating Blackbox no longer restarts its DKG node when nothing about the node changed.
+
 ## [1.10.0] - 2026-12-29
 
 A feature release. Blackbox becomes an engine other programs can build on: a versioned local API
