@@ -118,13 +118,14 @@ def check(health: Optional[Any] = None, now: Optional[float] = None) -> bool:
         keeps_stopping = short and since - float(said.get("short_at") or 0.0) < KEEPS_STOPPING_SECONDS
         told = keeps_stopping or not short
         held_back = told and now - float(said.get("at") or 0.0) < MIN_INTERVAL_SECONDS
-        if held_back and not short:
-            return False
         if not held_back:
             found = _short_gap(reason, since, until, keeps_stopping) if short else finding(reason, since, until, store_answers)
             audit.record(event=UNAVAILABLE_EVENT, findings=[found], detail={"decision": "flag", "failures": failures})
-        said |= {"since": since, **({"short_at": until} if short else {}), **({"at": now} if told and not held_back else {})}
-        write_json_object(_state_path(), said, what="the threat-graph alarm's record")   # short_at: held back or not, it counts
+        # One held back stays open, to be said once the limit is over; its end is kept, so the next short gap counts from it.
+        kept = said | ({"short_at": until} if until and not store_answers else {}) \
+            | ({} if held_back else {"since": since, **({"at": now} if told else {})})
+        if kept != said:
+            write_json_object(_state_path(), kept, what="the threat-graph alarm's record")
         return not held_back
     except Exception:   # health: allow BLE001 -- fail open: the look goes on; status and the panel still say it
         logger.debug("blackbox: the threat-graph alarm was not recorded", exc_info=True)

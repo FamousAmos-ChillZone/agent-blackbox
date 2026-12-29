@@ -100,6 +100,24 @@ def test_gaps_that_go_on_are_told_every_30_minutes_and_one_held_back_still_count
     assert said == [True, True, False, True] and len(_told()) == 2
 
 
+def test_an_outage_the_limit_held_back_is_told_later_though_a_short_gap_came_after_it(home):
+    """10 minutes down at minute 5 (told at 7), 5 minutes down at 18 (held back), 60 s at 26: told again at 37."""
+    start, looks = 1_000_000.0, []
+    downs = [(5, 15), (18, 23), (26, 27)]
+    for tenth in range(600):
+        minute = tenth / 10
+        begun = [down for down in downs if down[0] <= minute]
+        if not begun:
+            continue
+        since, until = (start + at * MINUTE for at in begun[-1])
+        now = start + minute * MINUTE
+        state = LookupState(DEGRADED, "timed out", since, 1, now) if now < until else \
+            LookupState(OK, "", until, 0, now, ended_since=since, ended_until=until, ended_reason="timed out")
+        if alarm.check(state, now=now):
+            looks.append(minute)
+    assert looks == [7.0, 37.0] and len(_told()) == 2
+
+
 def test_short_gaps_an_hour_apart_stay_silent(home):
     start = 1_000_000.0
     assert [_gap(start + hour * 60 * MINUTE, seconds=60.0) for hour in range(4)] == [True] * 4
