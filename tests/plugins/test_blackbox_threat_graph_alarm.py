@@ -76,10 +76,37 @@ def test_a_gap_that_ends_by_itself_is_on_record_and_not_told_and_never_holds_bac
     assert len(_said()) == 1 and len(_told()) == 1
 
 
-def test_short_gaps_are_rate_limited_and_verified_assets_not_believed_are_said_at_once(home):
-    def ended(at: float) -> LookupState:
-        return LookupState(OK, "", at + 30, 0, at + 30, ended_since=at, ended_until=at + 30, ended_reason="timed out")
-    assert [alarm.check(ended(at), now=at + 35) for at in (5000.0, 5200.0, 5400.0)] == [True, False, False]
+MINUTE = 60.0
+
+
+def _gap(at: float, seconds: float = 30.0) -> bool:
+    """A gap that began at *at* and ended by itself; whether the look right after it recorded a finding."""
+    end = at + seconds
+    return alarm.check(LookupState(OK, "", end, 0, end, ended_since=at, ended_until=end, ended_reason="timed out"), now=end + 5)
+
+
+def test_a_second_short_gap_within_45_minutes_is_told_as_a_graph_that_keeps_stopping(home):
+    """A store that crashes again and again, back within a minute each time, must not go silent."""
+    start = 1_000_000.0
+    assert _gap(start) is True and _told() == []
+    assert _gap(start + 40 * MINUTE) is True
+    [body] = [wording.finding(row).body for row in audit.read_findings(limit=50) if row["identifier"] == alarm.KEEPS_STOPPING_ID]
+    assert "threat graph keeps stopping" in body and len(_told()) == 1
+
+
+def test_gaps_that_go_on_are_told_every_30_minutes_and_one_held_back_still_counts(home):
+    start = 1_000_000.0
+    said = [_gap(start + minutes * MINUTE) for minutes in (0, 10, 35, 65)]   # 65 is 55 after the last one TOLD, 30 after the last gap
+    assert said == [True, True, False, True] and len(_told()) == 2
+
+
+def test_short_gaps_an_hour_apart_stay_silent(home):
+    start = 1_000_000.0
+    assert [_gap(start + hour * 60 * MINUTE, seconds=60.0) for hour in range(4)] == [True] * 4
+    assert _told() == [] and len(audit.read_findings(limit=50)) == 4
+
+
+def test_verified_assets_not_believed_are_said_at_once(home):
     assert alarm.check(LookupState(DEGRADED, "1 changed", 6000.0, 1, 6000.0, store_answers=True), now=6001.0) is True
 
 

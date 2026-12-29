@@ -64,8 +64,8 @@ OWN_HOOK_IDS = {
                                           "which agent, and whether the hook is back.",
     "self-protection:hook-interpreter-changed": "What the hooks report is not believed until you protect the agent again on "
                                                 "Blackbox's dashboard. Do that only if you know why the program changed."}
-#: The threat graph is not answering, or did not for a moment, which is never told (``dashboard.sync_meter.lookup_alarm``).
-GRAPH_UNAVAILABLE, GRAPH_SHORT_GAP = "threat-graph-unavailable", "threat-graph-short-gap"
+#: What the threat graph does, by the finding's kind (``dashboard.sync_meter.lookup_alarm``); a single short gap is never told.
+GRAPH_DOES, GRAPH_SHORT_GAP = {"threat-graph-unavailable": "is not answering", "threat-graph-keeps-stopping": "keeps stopping"}, "threat-graph-short-gap"
 #: Whose rule protected a path (``detection``'s protected-path finding, ``fields["protected_by"]``): Blackbox's default.
 PROTECTED_BY_DEFAULT = "default"
 
@@ -109,8 +109,8 @@ def _reason(row: Mapping[str, Any], what: str, why: str) -> tuple[str, str]:
     if kind == OUTSIDE_SANDBOX:
         return ("acted without being proven to run inside Blackbox's sandbox",
                 "an agent here runs inside the sandbox, and this one could not be shown to")
-    if kind == GRAPH_UNAVAILABLE:
-        return ("could not have its packages and addresses checked: Blackbox's threat graph is not answering",
+    if kind in GRAPH_DOES:
+        return (f"could not have its packages and addresses checked: Blackbox's threat graph {GRAPH_DOES[kind]}",
                 "Blackbox watches that its threat graph answers")
     if isinstance(fields, Mapping) and fields.get("protected_by") == PROTECTED_BY_DEFAULT:
         return what, "it is a file Blackbox protects by default"
