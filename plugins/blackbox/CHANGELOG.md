@@ -257,8 +257,8 @@ confirmed with your system password instead.
   2.3 GB an hour on our test machines. The installer now has the node clear it at 2 GB, at most once an hour. The threat graph
   can not be asked while that runs; a gap that ends within three minutes is recorded, without a notification, unless the next one comes within 45 minutes. A limit you set yourself (`store.options.walRestartThresholdBytes` in the node's
   `config.json`) stays. This is for the Oxigraph store; an existing install gets it with its next upgrade.
-- When the threat graph's store stops in the middle of an answer, Blackbox now says that it could not check, as it does when
-  the store does not answer at all.
+- For a package: when the threat graph's store stops in the middle of an answer, Blackbox now says that it could not check, as
+  it does when the store does not answer at all.
 - An install that was killed no longer blocks the next one when another program has since been given its process number.
 - An install that fails no longer takes back a setting you saved while it ran, such as switching Block on: your file stays, and the one from before is kept and named.
 - Installing or upgrading when Hermes's `config.yaml` was deleted, or made anew without Blackbox, puts your Blackbox settings back first; before, the defaults took their place.
