@@ -411,7 +411,7 @@ Prompt injection is checked on prompts and on tool output. Detail and limits:
 **When the threat graph cannot answer** (its store stopped, starting or stuck), `blackbox status`
 says `DEGRADED: verified rules cannot be looked up`, and one HIGH finding per outage says
 "Threat graph unavailable — packages are not being checked against it". An outage that ends by itself
-within two minutes is only recorded; a second one within 45 minutes is a HIGH finding too. Meanwhile actions
+within three minutes is only recorded; a second one within 45 minutes is a HIGH finding too. Meanwhile actions
 are not checked against the graph, and Block mode refuses package installs, unless you allowed unchecked ones.
 Protected files, secrets, self-protection, the startup places and the sandbox keep working.
 
@@ -989,7 +989,7 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,173 Python files, 176,491 lines, counted from the code on 2026-12-29 (`scripts/blackbox-readme-inventory.py`).
+1,173 Python files, 176,493 lines, counted from the code on 2026-12-29 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
@@ -1001,7 +1001,7 @@ plugins/blackbox/
 | `community/` | 73 | 11,032 | `███████` |
 | `engine/` | 66 | 9,836 | `██████` |
 | `ruleset/` | 49 | 9,330 | `██████` |
-| `dashboard/` | 71 | 8,833 | `██████` |
+| `dashboard/` | 71 | 8,835 | `██████` |
 | `sdk/` | 70 | 8,561 | `█████` |
 | `sync/` | 43 | 7,533 | `█████` |
 | `attach/` | 18 | 3,334 | `██` |
@@ -1600,7 +1600,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>dashboard/</code></b> · 71 files · 8,833 lines · The loopback web UI and its API.</summary>
+<summary><b><code>dashboard/</code></b> · 71 files · 8,835 lines · The loopback web UI and its API.</summary>
 
 | File | What it does |
 |---|---|

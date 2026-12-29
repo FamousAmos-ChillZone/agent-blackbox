@@ -43,7 +43,9 @@ PARTIAL_TITLE = "Threat graph incomplete — verified checks can not clear packa
 #: A gap that ended by itself this soon: on record, never a notification (``notify.wording.GRAPH_SHORT_GAP``, its kind).
 SHORT_GAP_ID = "blackbox:threat-graph-short-gap"
 SHORT_GAP_TITLE = "Threat graph did not answer for a moment — it answers again"
-SHORT_GAP_SECONDS = 120.0
+#: WHY three minutes: a store reopening with a 2.3 GB log took 46 s on a fast server, the checks up to 21 s more, and the
+#: end is noticed 20 to 30 s late; a slower disk needs the rest, or every reopening would be a false notification.
+SHORT_GAP_SECONDS = 180.0
 #: WHY 45 minutes: the store reopens to clear its log at most once an hour, so a short gap that begins sooner after the
 #: last one ended is no reopening: the store crashes, or something keeps stopping it.
 KEEPS_STOPPING_SECONDS = 45 * 60

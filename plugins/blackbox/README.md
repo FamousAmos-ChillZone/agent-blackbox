@@ -692,7 +692,7 @@ starting or stuck:
   checked against the threat graph";
 - one HIGH finding (and notification), **"Threat graph unavailable — packages are not being checked
   against it"**, says so, at most every 30 minutes — also for an outage that ended before the dashboard looked;
-- an outage that ends by itself within two minutes is only recorded; a second one within 45 minutes is told as
+- an outage that ends by itself within three minutes is only recorded; a second one within 45 minutes is told as
   **"The threat graph keeps stopping"**;
 - meanwhile actions are not checked against the graph, and Block mode refuses package installs, unless you
   allowed unchecked ones. Your protected files, secrets, self-protection, the startup

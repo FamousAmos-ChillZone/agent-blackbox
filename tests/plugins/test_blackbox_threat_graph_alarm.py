@@ -37,7 +37,7 @@ def test_a_store_that_cannot_answer_is_one_high_finding_per_episode(home):
     [found] = _said()
     assert found["severity"] == "high" and "not being checked" in found["title"]
     assert alarm.check(LookupState(DEGRADED, "connection refused", 1000.0, 9, 1500.0), now=2100.0) is False   # same episode
-    assert alarm.check(LookupState(DEGRADED, "timed out", 2050.0, 1, 2050.0), now=2200.0) is False            # flapping: rate-limited
+    assert alarm.check(LookupState(DEGRADED, "timed out", 2050.0, 1, 2050.0), now=2300.0) is False            # flapping: rate-limited
     assert alarm.check(LookupState(DEGRADED, "timed out", 9000.0, 1, 9000.0), now=2000.0 + alarm.MIN_INTERVAL_SECONDS + 1) is True
     assert len(_said()) == 2
     assert alarm.check(LookupState(OK, "", 9100.0, 0, 9100.0), now=99999.0) is False
@@ -101,7 +101,7 @@ def test_gaps_that_go_on_are_told_every_30_minutes_and_one_held_back_still_count
 
 
 def test_an_outage_the_limit_held_back_is_told_later_though_a_short_gap_came_after_it(home):
-    """10 minutes down at minute 5 (told at 7), 5 minutes down at 18 (held back), 60 s at 26: told again at 37."""
+    """10 minutes down at minute 5 (told at 8), 5 minutes down at 18 (held back), 60 s at 26: told again at 38."""
     start, looks = 1_000_000.0, []
     downs = [(5, 15), (18, 23), (26, 27)]
     for tenth in range(600):
@@ -115,7 +115,7 @@ def test_an_outage_the_limit_held_back_is_told_later_though_a_short_gap_came_aft
             LookupState(OK, "", until, 0, now, ended_since=since, ended_until=until, ended_reason="timed out")
         if alarm.check(state, now=now):
             looks.append(minute)
-    assert looks == [7.0, 37.0] and len(_told()) == 2
+    assert looks == [8.0, 38.0] and len(_told()) == 2
 
 
 def test_short_gaps_an_hour_apart_stay_silent(home):
