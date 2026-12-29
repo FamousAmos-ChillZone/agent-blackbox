@@ -41,7 +41,7 @@ from .network import NetworkRules
 from .launchers import ONCE_MINUTES, ONCE_SUFFIX, PROJECT_INDEX, RUN_INFIX, command_shim, launcher_script, shell_shim
 from .opener import FOLDER_OPENER, find_app, find_person_app, is_driver, open_folder, open_url, open_with
 from . import probe
-from .probe import unavailable
+from .probe import still_open, unavailable
 from .processes import SYSTEM_NAME, ProcessFacts, describe, is_system, terminate
 from .profile import PROFILE_SUFFIX, SANDBOX, hides_socket, render
 from .shims import BREW_PATHS, BREW_READ_ONLY, MANAGER_FOLDERS, brew_shim, broker_shims, manager_shims, open_shim, osascript_shim, spawn_brew, stop_group
@@ -147,6 +147,7 @@ __all__ = [
     "shell_shim",
     "spawn_brew",
     "startup_places",
+    "still_open",
     "stop_group",
     "terminate",
     "unavailable",

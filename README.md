@@ -989,11 +989,11 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,173 Python files, 176,500 lines, counted from the code on 2026-12-29 (`scripts/blackbox-readme-inventory.py`).
+1,173 Python files, 176,530 lines, counted from the code on 2026-12-29 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 221 | 32,016 | `████████████████████` |
+| `shields/` | 221 | 32,046 | `████████████████████` |
 | `kernel/` | 160 | 21,722 | `██████████████` |
 | `detection/` | 97 | 16,478 | `██████████` |
 | `curate/` | 88 | 14,848 | `█████████` |
@@ -1216,7 +1216,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 221 files · 32,016 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 221 files · 32,046 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|

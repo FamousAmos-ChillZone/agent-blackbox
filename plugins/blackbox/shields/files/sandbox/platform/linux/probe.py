@@ -5,6 +5,7 @@ Usage::
 
     unavailable()     # None, or why agents can not be sandboxed here
     layers()          # [{"layer": "files", "enforced": "yes", "note": "…"}, …]
+    still_open("clipboard")   # "", or what the person is told where blocking it does not close it here
 """
 
 from __future__ import annotations
@@ -34,6 +35,13 @@ RETRY_SECONDS = 15.0
 #: The last answer that said agents can be sandboxed here, in the sandbox's folder.
 LAST_GOOD_FILE = "probe-last-good.json"
 MAX_ANSWER_BYTES = 64 * 1024
+#: The kernel's list of the machine's unix sockets, and how an X server's abstract socket reads in it (``@`` stands for
+#: the NUL an abstract name begins with).
+UNIX_SOCKETS, X11_ABSTRACT, MAX_UNIX_SOCKETS_BYTES = "/proc/net/unix", "@/tmp/.X11-unix/X", 4 * 1024 * 1024   # no-tmp: ok — X11's name
+_CLIPBOARD_OPEN = "On this computer, Block can't fully close the clipboard: an agent may still read what you copy. Reason: "
+CLIPBOARD_OPEN_X11 = _CLIPBOARD_OPEN + "X11 desktop with a Linux kernel older than 6.12."
+#: The same on a Wayland desktop, which runs an X server for older apps.
+CLIPBOARD_OPEN_XWAYLAND = _CLIPBOARD_OPEN + "X11 runs here for older apps, with a Linux kernel older than 6.12."
 _cache: dict[str, tuple[float, dict[str, object]]] = {}
 logger = logging.getLogger(__name__)
 
@@ -174,6 +182,21 @@ def _not_started_because(found: dict[str, object]) -> str:
     return NO_FRESH_PROC if found.get("fresh_proc") is False else ""
 
 
+def still_open(permission: str) -> str:
+    """What the person is told where blocking *permission* does not close it on this machine, "" where it does.
+
+    The clipboard is the X server's. Block hides the server's socket file, and only Landlock's scope (kernel 6.12+)
+    also closes its abstract socket, which has no file: measured on 6.8, a blocked agent read the copied text. A
+    socket list that can not be read counts as an X server there."""
+    found = probe() if permission == "clipboard" else {}
+    if not found or found.get("abstract_sockets") == "landlock-scope":
+        return ""
+    sockets = read_small_text(UNIX_SOCKETS, MAX_UNIX_SOCKETS_BYTES)
+    if sockets is not None and X11_ABSTRACT not in sockets:
+        return ""
+    return CLIPBOARD_OPEN_XWAYLAND if any(Path(runtime_dir()).glob("wayland-*")) else CLIPBOARD_OPEN_X11
+
+
 def layers(sandbox: str = SANDBOX, runtime: str = "") -> list[dict[str, str]]:
     """Each layer of the sandbox, enforced here or why not (for the status page)."""
     found = probe(sandbox)
@@ -215,4 +238,4 @@ def layers(sandbox: str = SANDBOX, runtime: str = "") -> list[dict[str, str]]:
     return [{"layer": layer, "enforced": "yes" if on else "no", "note": yes if on else no} for layer, on, yes, no in rows]
 
 
-__all__ = ["CACHE_SECONDS", "NOT_INSTALLED", "NO_FRESH_PROC", "UNBOUND_FOLDER", "layers", "probe", "unavailable", "unbound_starts"]
+__all__ = ["CACHE_SECONDS", "NOT_INSTALLED", "NO_FRESH_PROC", "UNBOUND_FOLDER", "layers", "probe", "still_open", "unavailable", "unbound_starts"]

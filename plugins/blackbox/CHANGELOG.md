@@ -38,6 +38,11 @@ that the two version fields agree.
 
 ## [Unreleased]
 
+### Fixed
+
+- Linux: File Shield's page says when blocking the clipboard does not fully close it on this computer: on an X11 desktop
+  with a kernel older than 6.12, an agent may still read what you copy. It said such a read fails.
+
 ## [1.10.0] - 2026-12-29
 
 A feature release. Blackbox becomes an engine other programs can build on: a versioned local API
