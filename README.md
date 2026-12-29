@@ -989,13 +989,13 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,173 Python files, 176,500 lines, counted from the code on 2026-12-29 (`scripts/blackbox-readme-inventory.py`).
+1,173 Python files, 176,534 lines, counted from the code on 2026-12-29 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 221 | 32,016 | `████████████████████` |
-| `kernel/` | 160 | 21,722 | `██████████████` |
-| `detection/` | 97 | 16,478 | `██████████` |
+| `shields/` | 221 | 32,022 | `████████████████████` |
+| `kernel/` | 160 | 21,749 | `██████████████` |
+| `detection/` | 97 | 16,479 | `██████████` |
 | `curate/` | 88 | 14,848 | `█████████` |
 | `agent_hooks/` | 76 | 14,462 | `█████████` |
 | `community/` | 73 | 11,032 | `███████` |
@@ -1054,7 +1054,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 97 files · 16,478 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 97 files · 16,479 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1216,7 +1216,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 221 files · 32,016 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 221 files · 32,022 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1836,7 +1836,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>kernel/</code></b> · 160 files · 21,722 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
+<summary><b><code>kernel/</code></b> · 160 files · 21,749 lines · Shared infrastructure owned by no feature. Depends on nothing.</summary>
 
 | File | What it does |
 |---|---|

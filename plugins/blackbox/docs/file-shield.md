@@ -126,6 +126,14 @@ sandbox with real agents).
   (the same for the existing folders above a settings or startup file it keeps closed),
   or change Blackbox itself. The kernel refuses it; no hook is needed and none can be skipped.
   Each refusal is shown with the program's name and counts as a File Shield hit.
+- **Your private apps are closed to every agent.** On macOS: Mail, Messages, Safari, Photos and the system's other private
+  data. On Linux: the keyring files (GNOME Keyring, KWallet) and the folders of Thunderbird,
+  Evolution, Signal and Telegram, their snap and Flatpak versions too. In the sandbox the list is fixed and needs no
+  setting. Outside it, a call that names such a folder is flagged in Audit mode and refused in Block mode; if you saved
+  your own list of protected paths, add the folders there. A search or a backup of a folder that holds one of them, such
+  as `~/.config`, says "Permission denied" for it and goes on. If you told an app to keep its data somewhere else, add
+  that folder to your protected list. On Linux, restart running agents after the update, and after installing one of
+  these apps.
 - **Virtual machine tools and your ssh settings.** Lima writes `~/.lima/<name>/ssh.config` at every start and stops when it
   can not. If your `~/.ssh/config` includes that file, it is closed to agents, so an agent's `limactl start` fails with
   Lima's own error: start the machine yourself, or take the `Include` line out. Colima only notes that it could not write

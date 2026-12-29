@@ -88,8 +88,10 @@ def test_the_stores_are_listed_on_macos():
 
 
 @pytest.mark.parametrize("system", ["linux", "win32", "freebsd14"])
-def test_no_store_is_listed_on_any_other_system(system):
-    assert protected_defaults.sandbox_closed_stores(system) == ()
+def test_no_macos_store_is_listed_on_any_other_system(system):
+    # Linux has a list of its own (test_blackbox_linux_private_stores.py), never macOS's places.
+    assert protected_defaults.sandbox_closed_stores(system) == (protected_defaults.LINUX_PRIVATE_STORES if system == "linux" else ())
+    assert not set(protected_defaults.LINUX_PRIVATE_STORES) & set(protected_defaults.MACOS_PRIVATE_STORES)
     assert protected_defaults.sandbox_closed_store_names(system) == ()
 
 

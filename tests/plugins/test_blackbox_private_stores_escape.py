@@ -74,9 +74,9 @@ ADDED_STORES = ("journal", "journal-shared", "wallet-passes", "contacts-app", "c
 
 REAL = pytest.mark.skipif(sys.platform != "darwin" or not os.access("/usr/bin/sandbox-exec", os.X_OK),
                           reason="a real Seatbelt sandbox needs macOS")
-#: The stores are macOS's: elsewhere ``sandbox_closed_stores()`` is () by design, so the hooks add none and the policy the
-#: running OS builds closes none (LES-295: the profile tests below render that policy, so they are macOS's too).
-MACOS = pytest.mark.skipif(sys.platform != "darwin", reason="the private stores are macOS's: elsewhere the list is empty")
+#: The stores are macOS's: elsewhere ``sandbox_closed_stores()`` holds none of them, so neither do the hooks nor the policy
+#: the running OS builds (LES-295: the profile tests below render that policy, so they are macOS's too).
+MACOS = pytest.mark.skipif(sys.platform != "darwin", reason="these private stores are macOS's: no other system lists them")
 _ENTRY = re.compile(r'\((subpath|literal|regex) (#?"(?:[^"\\]|\\.)*")\)')
 
 
@@ -157,10 +157,11 @@ def test_the_hooks_see_a_shell_command_dumping_the_tcc_database(home):
     assert verdict.get("findings"), f"a shell dump of TCC.db passed the hooks with no finding: {verdict}"
 
 
-def test_elsewhere_the_hooks_add_no_store_paths():
-    """On Linux and Windows no store exists: the protected paths carry none of them."""
+def test_elsewhere_the_hooks_add_no_macos_store_paths():
+    """Linux adds its own stores and Windows none: the protected paths carry no macOS place there."""
     from plugins.blackbox.kernel import protected_defaults
-    assert protected_defaults.private_store_paths("linux") == () and protected_defaults.private_store_paths("win32") == ()
+    assert protected_defaults.private_store_paths("win32") == ()
+    assert not any("Library" in path for path in protected_defaults.private_store_paths("linux"))
 
 
 @MACOS

@@ -10,7 +10,7 @@ the dashboard's pairing would then trust. One HIGH finding per root. A root made
 installed by root in the system's own program folders (``kernel.root_owned``: a distribution package,
 a system snap, a system Flatpak known by its app id) raises none; a browser in the person's own folders
 (``~/.local/bin``, a ``flatpak --user`` install) does not count, since an agent can put one there. The
-first look only records what is there.
+first look only records what is there, and so does the first look at a root a newer release added to the list.
 
 Usage::
 
@@ -33,10 +33,14 @@ from ......kernel.root_owned import held_by_root
 FINDING_ID = "agent:browser-profile-prepared"
 #: Where the roots already seen are kept (in the sandbox's state folder).
 SEEN_FILE = "browser-roots-seen.json"
+#: Before a root in that file: this root was on the watched list at a look. WHY: a release that adds a root to the kernel's
+#: list would report the folder a person has had for years. It stands in the same plain list because 1.10.0 and older read
+#: that and pass over an entry that is no folder's path (a rollback raises nothing).
+_WATCHED = "watched:"
 #: Which programs make each root (a root's folder name after the home → the browser's program names);
 #: a Flatpak root is matched by its app id first (:data:`_FLATPAK_APP`).
 _PROGRAMS = (
-    ("/.mozilla/", ("firefox", "firefox-esr")), ("/snap/firefox/", ("firefox",)),
+    ("/.mozilla/", ("firefox", "firefox-esr")), ("/.config/mozilla/", ("firefox", "firefox-esr")), ("/snap/firefox/", ("firefox",)),
     ("google-chrome", ("google-chrome", "google-chrome-stable", "google-chrome-beta", "google-chrome-unstable")),
     ("chromium", ("chromium", "chromium-browser")),
     ("Brave-Browser", ("brave-browser", "brave")), ("microsoft-edge", ("microsoft-edge", "microsoft-edge-stable")),
@@ -81,21 +85,23 @@ def _roots(home: str) -> list[str]:
 
 def check(home: str, state: Path) -> list[str]:
     """Records the roots there now; reports each one new since the last look whose browser is not
-    installed (the first look reports nothing). Answers the roots reported."""
+    installed (the first look, and the first at a root the list did not have, reports nothing). Answers the roots reported."""
     seen_file = state / SEEN_FILE
     first = not seen_file.exists()
     try:
         seen = set(json.loads(read_small_text(str(seen_file), 64 * 1024) or "[]"))
     except ValueError:
         seen = set()
-    present = [root for root in _roots(home) if os.path.isdir(root)]
+    roots = _roots(home)
+    watched = {_WATCHED + root for root in roots}
+    present = [root for root in roots if os.path.isdir(root)]
     new = [root for root in present if root not in seen]
-    reported = [] if first else [root for root in new if not _installed(_programs(root))]
+    reported = [] if first else [root for root in new if _WATCHED + root in seen and not _installed(_programs(root))]
     if reported:
         _report(home, reported)
-    if new or first:
+    if new or first or not watched <= seen:
         state.mkdir(parents=True, exist_ok=True)
-        atomic_write(seen_file, json.dumps(sorted(seen | set(present))), mode=0o600)
+        atomic_write(seen_file, json.dumps(sorted(seen | set(present) | watched)), mode=0o600)
     return reported
 
 

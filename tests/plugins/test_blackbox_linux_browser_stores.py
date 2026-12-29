@@ -44,7 +44,9 @@ def test_chromes_network_cookies_and_firefoxs_profile_stores_are_reached(tmp_pat
     home = str(tmp_path / "home")
     hidden = _hidden_globs(home)
     for path in (f"{home}/.config/google-chrome/Default/Network/Cookies", f"{home}/.config/google-chrome/Profile 1/Login Data",
-                 f"{home}/.mozilla/firefox/abcd.default-release/cookies.sqlite", f"{home}/.mozilla/firefox/abcd.default-release/key4.db"):
+                 f"{home}/.mozilla/firefox/abcd.default-release/cookies.sqlite", f"{home}/.mozilla/firefox/abcd.default-release/key4.db",
+                 f"{home}/.config/mozilla/firefox/abcd.default-release/cookies.sqlite",
+                 f"{home}/.var/app/org.mozilla.firefox/config/mozilla/firefox/abcd.default-release/key4.db"):
         assert any(_launcher_matches(glob, path) for glob in hidden), f"{path} is readable inside the Linux sandbox"
 
 

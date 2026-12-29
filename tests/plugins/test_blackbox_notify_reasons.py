@@ -19,7 +19,7 @@ from __future__ import annotations
 import pytest
 
 from plugins.blackbox.detection.paths import protected
-from plugins.blackbox.kernel import config, constants
+from plugins.blackbox.kernel import config, constants, protected_defaults
 from plugins.blackbox.notify import wording
 
 
@@ -53,6 +53,15 @@ def test_a_protected_path_is_said_as_protected_by_default_or_as_the_persons_own(
     found, = protected.detect_custom_fileaccess("read_file", {"path": target}, patterns)
     notice = wording.finding(_row(**found.to_dict()))
     assert said in notice.body and not_said not in notice.body, notice.body
+
+
+@pytest.mark.skipif(not protected_defaults.private_store_paths(), reason="this system has no list of private app folders")
+def test_blackboxs_own_folders_and_a_private_apps_are_never_said_to_be_the_persons_own_rule():
+    """The private apps' folders and Blackbox's own state join the defaults per system, outside the fixed list."""
+    for pattern in protected_defaults.default_protected_paths()[len(config.DEFAULT_PROTECTED_PATHS):]:
+        found, = protected.detect_custom_fileaccess("read_file", {"path": pattern.replace("*", "x")}, [pattern])
+        body = wording.finding(_row(**found.to_dict())).body
+        assert "Blackbox protects by default" in body and "your own rules" not in body, (pattern, body)
 
 
 @pytest.mark.platforms("linux")

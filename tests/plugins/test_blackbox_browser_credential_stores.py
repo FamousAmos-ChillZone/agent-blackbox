@@ -21,6 +21,8 @@ STORES = {
     "firefox-mac": "Library/Application Support/Firefox/Profiles/a1b2.default-release/cookies.sqlite",
     "firefox-linux": ".mozilla/firefox/a1b2.default-release/logins.json",
     "firefox-key": ".mozilla/firefox/a1b2.default-release/key4.db",
+    "firefox-config": ".config/mozilla/firefox/a1b2.default-release/cookies.sqlite",
+    "firefox-flatpak-config": ".var/app/org.mozilla.firefox/config/mozilla/firefox/a1b2.default-release/logins.json",
     "firefox-snap": "snap/firefox/common/.mozilla/firefox/a1b2.default/cookies.sqlite",
     "chrome-mac": "Library/Application Support/Google/Chrome/Profile 1/Network/Cookies",
     "chromium-linux": ".config/chromium/Default/Cookies",

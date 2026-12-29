@@ -166,6 +166,26 @@ MACOS_PRIVATE_STORES: tuple[str, ...] = (
 #: any disk and under any name (``~/Pictures/Photos Library.photoslibrary`` is only the default).
 MACOS_PRIVATE_STORE_NAMES: tuple[str, ...] = ("*.photoslibrary",)
 
+#: Linux's private app stores, closed to every agent as macOS's are and read by the same two layers (LES-137): the desktop
+#: keyrings' files (GNOME Keyring, KWallet), the
+#: mail clients Thunderbird (``logins.json`` and ``key4.db``, as Firefox) and Evolution, Signal's app (``config.json``
+#: holds the key to its messages) and Telegram's (``tdata`` is the signed-in account).
+#:
+#: * A snap or Flatpak app is closed as its whole folder, which holds that app's data only: a snap keeps a copy per
+#:   revision behind the link ``current``, and a Flatpak's profile moved between versions.
+#: * Both mail clients keep fetched mail in ``~/.cache`` too: Evolution's IMAP folders, and Thunderbird's disk cache, where
+#:   whole messages go by default.
+#: * Thunderbird makes a new profile in ``~/.config/thunderbird`` when ``~/.thunderbird`` is not there.
+#: * A folder an app is told to keep its data in instead (``XDG_CONFIG_HOME``) goes in File Shield's list.
+LINUX_PRIVATE_STORES: tuple[str, ...] = (
+    "~/.local/share/keyrings", "~/.local/share/kwalletd",
+    "~/.thunderbird", "~/.config/thunderbird", "~/.cache/thunderbird", "~/snap/thunderbird", "~/.var/app/org.mozilla.Thunderbird",
+    "~/.var/app/org.mozilla.thunderbird", "~/.var/app/org.mozilla.thunderbird_esr",
+    "~/.local/share/evolution", "~/.config/evolution", "~/.cache/evolution", "~/.var/app/org.gnome.Evolution",
+    "~/.config/Signal", "~/snap/signal-desktop", "~/.var/app/org.signal.Signal",
+    "~/.local/share/TelegramDesktop/tdata", "~/snap/telegram-desktop", "~/.var/app/org.telegram.desktop",
+)
+
 
 #: Every browser's saved sign-ins and cookies, on macOS and Linux: a session cookie is the account, and
 #: Firefox's ``cookies.sqlite`` (and Chromium's without a keyring) is plain text. WHY built in, for every
@@ -192,8 +212,11 @@ _CHROMIUM_ROOTS = ("~/Library/Application Support/Google/Chrome", "~/Library/App
 _ROOT_PROFILES = ("~/.config/opera", "~/.var/app/com.opera.Opera/config/opera")
 _CHROMIUM_STORES = ("Cookies", "Cookies-journal", "Login Data", "Login Data-journal", "Login Data For Account", "Web Data",
                     "Web Data-journal")
-_FIREFOX_ROOTS = ("~/Library/Application Support/Firefox/Profiles", "~/.mozilla/firefox", "~/snap/firefox/common/.mozilla/firefox",
-                  "~/.var/app/org.mozilla.firefox/.mozilla/firefox")
+#: Firefox 147 and later makes a new Linux profile in ``~/.config/mozilla`` when ``~/.mozilla`` is not there; a Flatpak's
+#: ``~/.config`` is its own ``config`` folder.
+_FIREFOX_ROOTS = ("~/Library/Application Support/Firefox/Profiles", "~/.mozilla/firefox", "~/.config/mozilla/firefox",
+                  "~/snap/firefox/common/.mozilla/firefox",
+                  "~/.var/app/org.mozilla.firefox/.mozilla/firefox", "~/.var/app/org.mozilla.firefox/config/mozilla/firefox")
 _FIREFOX_STORES = ("cookies.sqlite", "cookies.sqlite-wal", "logins.json", "logins-backup.json", "key4.db", "key3.db", "signons.sqlite")
 #: Every browser's own profile folders (the dashboard's pairing refuses a browser run on a profile elsewhere).
 BROWSER_PROFILE_ROOTS: tuple[str, ...] = (*_CHROMIUM_ROOTS, *_FIREFOX_ROOTS)
@@ -216,9 +239,12 @@ BROWSER_CREDENTIAL_STORES: tuple[str, ...] = (
 
 
 def sandbox_closed_stores(system: str = "") -> tuple[str, ...]:
-    """:data:`MACOS_PRIVATE_STORES` on macOS (*system* defaults to this machine's ``sys.platform``),
-    ``()`` elsewhere."""
-    return MACOS_PRIVATE_STORES if (system or sys.platform) == "darwin" else ()
+    """:data:`MACOS_PRIVATE_STORES` on macOS, :data:`LINUX_PRIVATE_STORES` on Linux (*system* defaults to this
+    machine's ``sys.platform``), ``()`` elsewhere."""
+    system = system or sys.platform
+    if system == "darwin":
+        return MACOS_PRIVATE_STORES
+    return LINUX_PRIVATE_STORES if system.startswith("linux") else ()
 
 
 def sandbox_closed_store_names(system: str = "") -> tuple[str, ...]:
@@ -267,7 +293,7 @@ def default_protected_paths() -> tuple[str, ...]:
 
 
 def private_store_paths(system: str = "") -> tuple[str, ...]:
-    """The macOS private stores (:data:`MACOS_PRIVATE_STORES`, every Photos library by name) as
+    """The system's private stores (:func:`sandbox_closed_stores`; on macOS every Photos library by name too) as
     protected paths, so the HOOKS read the same list the sandbox closes (LES-137). WHY (LOOP-002
     cycle 7, scorecard M-A3): an agent the sandbox launcher did not start (one hosted in an editor
     app, or with the sandbox off) read ``chat.db`` or dumped ``TCC.db`` with no finding at all; a
@@ -343,6 +369,7 @@ __all__ = [
     "KEYCHAINS_FOLDER",
     "KEYCHAIN_SETTINGS_DOMAIN",
     "KEYCHAIN_SETTINGS_FILE",
+    "LINUX_PRIVATE_STORES",
     "MACOS_PRIVATE_STORES",
     "MACOS_PRIVATE_STORE_NAMES",
     "PENDING_RECORDS",

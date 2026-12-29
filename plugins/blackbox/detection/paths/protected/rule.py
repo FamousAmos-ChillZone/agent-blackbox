@@ -131,5 +131,6 @@ PROTECTED_BY, DEFAULT, PERSON = "protected_by", "default", "person"
 
 
 def _built_in(pattern: str, browsers: Iterable[str], history: Iterable[str]) -> bool:
-    """Whether *pattern* is one of Blackbox's own protected paths, not one the person added."""
-    return pattern in protected_defaults.DEFAULT_PROTECTED_PATHS or pattern in browsers or pattern in history
+    """Whether *pattern* is one of Blackbox's own protected paths (the private apps' folders and its own state among
+    them), not one the person added."""
+    return pattern in protected_defaults.default_protected_paths() or pattern in browsers or pattern in history
