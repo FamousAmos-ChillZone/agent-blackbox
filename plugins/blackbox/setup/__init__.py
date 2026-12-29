@@ -25,9 +25,12 @@ import argparse
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Iterator
 
 from ..kernel import constants, engine_link
 from . import installed_node
@@ -50,6 +53,19 @@ def _hermes_bin() -> str:
     # Through the stable link either way (FIX-0577): an engine that keeps `hermes` in its own `bin`
     # is found on PATH by the path of the copy an update replaces.
     return engine_link.stable(str(beside) if beside.is_file() else (shutil.which("hermes") or ""))
+
+
+def _environment_folder() -> str:
+    """The Python environment the installer works with: the one whose own Python reads Hermes's settings.
+
+    WHY not ``sys.prefix`` alone (BB-452): Hermes's launcher runs a Python shared by every environment and adds the
+    chosen one's library folder by hand. The shared one has no YAML library, so setup could neither read nor save the
+    settings, and the launchers it wrote could not put a lost entry back. Without a proven one: ``sys.prefix``, as before.
+    """
+    from ..agent_hooks import judge_python   # late: setup alone needs it
+    best = next(iter(judge_python.judgement_pythons()), sys.executable)
+    folder = Path(best).parent.parent
+    return str(folder) if best != sys.executable and (folder / "bin" / "python").is_file() else sys.prefix
 
 
 def _revision() -> str:
@@ -81,7 +97,7 @@ def setup_environment(base: dict[str, str] | None = None, *, protect_new_agents:
     env.update({
         "BLACKBOX_SETUP_ONLY": "true",
         "HERMES_BIN": _hermes_bin(),
-        "VENV_DIR": engine_link.stable(sys.prefix),   # paths the installer writes go through the stable link
+        "VENV_DIR": engine_link.stable(_environment_folder()),   # paths the installer writes go through the stable link
         "HERMES_HOME": str(constants.hermes_home()),
         "BLACKBOX_INSTALL_DIR": str(node.root if node else installed_node.default_root()),
         "BLACKBOX_HELPER_DIR": engine_link.stable(str(HERE)),
@@ -121,6 +137,22 @@ def inherited_fds(environ: dict[str, str]) -> tuple[int, ...]:
     return (int(named),)
 
 
+@contextmanager
+def _ctrl_c_is_the_installers() -> Iterator[None]:
+    """While the installer runs, Ctrl+C is its to answer: the terminal sends it to both, the installer puts the machine back and
+    ends, and setup waits for that. WHY (BB-INSTALL-012): Python kills the program it waits for 0.25 s after Ctrl+C, in the middle
+    of that rollback. A handler that does nothing, not "ignore": the installer would inherit that and never hear Ctrl+C."""
+    try:
+        before = signal.signal(signal.SIGINT, lambda _number, _frame: None)
+    except ValueError:   # not the main thread: Ctrl+C is not raised here
+        yield
+        return
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGINT, before)
+
+
 def cmd_setup(args: argparse.Namespace) -> int:
     """Run the installer in setup-only mode; its exit code is this command's."""
     from .agent_home import BEFORE_ENV, agent_home, person_entries
@@ -150,8 +182,9 @@ def cmd_setup(args: argparse.Namespace) -> int:
     # The installer asks its questions on the terminal itself (/dev/tty), never on stdin.
     protect = getattr(args, "setup_protect_new_agents", None)
     env = {**setup_environment(protect_new_agents=protect, node=node), BEFORE_ENV: "\n".join(before)}
-    completed = subprocess.run(   # health: allow HX006 -- the installer IS the setup: it ends by itself (rollback on failure, no sync wait)
-        _installer_command(store), env=env, stdin=subprocess.DEVNULL, check=False, pass_fds=inherited_fds(env))
+    with _ctrl_c_is_the_installers():
+        completed = subprocess.run(   # health: allow HX006 -- the installer IS the setup: it ends by itself (rollback on failure, no sync wait)
+            _installer_command(store), env=env, stdin=subprocess.DEVNULL, check=False, pass_fds=inherited_fds(env))
     return completed.returncode
 
 

@@ -121,6 +121,7 @@ read_blackbox_mode() {{ echo audit; }}
 REPO_URL=https://example.invalid/agent-blackbox.git
 BLACKBOX_DKG_DAEMON_URL=http://127.0.0.1:9
 HERMES_BIN={shlex.quote(str(machine['hermes']))}
+{_function("restart_agents_notice")}
 {_function("unprotected_agents_notice")}
 {_function("next_steps")}
 next_steps </dev/null
@@ -165,6 +166,7 @@ print_sharing_notice() {{ echo "(sharing notice)"; }}
 blackbox_store_description() {{ echo oxigraph; }}
 read_blackbox_mode() {{ echo audit; }}
 saved_auto_attach() {{ echo false; }}
+own_settings_write() {{ "$@"; }}
 REPO_URL=https://example.invalid/agent-blackbox.git
 BLACKBOX_DKG_DAEMON_URL=http://127.0.0.1:9
 HERMES_BIN={shlex.quote(str(machine['hermes']))}
@@ -173,6 +175,7 @@ BLACKBOX_AUTO_ATTACH={shlex.quote(answer)}
 {_function("ask_protect_every_agent")}
 {_function("auto_attach_answer")}
 {_function("attach_all_agents")}
+{_function("restart_agents_notice")}
 {_function("unprotected_agents_notice")}
 {_function("next_steps")}
 attach_all_agents </dev/null

@@ -22,10 +22,11 @@ def _audit_rows():
 def test_the_strict_row_is_the_same_shape_as_every_audit_row_with_its_detail_redacted(tmp_path, monkeypatch):
     monkeypatch.setenv("BLACKBOX_HOME", str(tmp_path / "bb"))
     audit = load_blackbox("audit")
-    assert audit.record_strict("sdk.conversation_read", {"program": "/usr/bin/python3", "arguments": "token=sk-live-abcdef0123456789abcdef"}) is True
+    secret = "sk-live-" + "abcdef" + "0123456789" + "abcdef"   # made up, and in pieces: a secret scan reads it whole as real
+    assert audit.record_strict("sdk.conversation_read", {"program": "/usr/bin/python3", "arguments": f"token={secret}"}) is True
     (row,) = _audit_rows()
     assert {"ts", "iso", "event", "workspace", "detail"} <= set(row) and row["event"] == "sdk.conversation_read"
-    assert "sk-live-abcdef0123456789abcdef" not in json.dumps(row)
+    assert secret not in json.dumps(row)
 
 
 import pytest

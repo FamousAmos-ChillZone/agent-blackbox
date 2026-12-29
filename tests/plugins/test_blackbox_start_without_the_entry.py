@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import sys
+import sysconfig
 import time
 from pathlib import Path
 
@@ -91,7 +92,7 @@ def _constant(name: str) -> str:
     return re.search(rf"^{name}=\S+", INSTALLER.read_text(encoding="utf-8"), re.MULTILINE).group(0)
 
 
-def _install(home: Home, system: str, *lines: str) -> None:
+def _install(home: Home, system: str, *lines: str, venv: str = "") -> None:
     """Runs the installer's own functions for *home* on a machine that says it is *system*; services are stubs."""
     stubs = home.folder / "bin"
     stubs.mkdir(exist_ok=True)
@@ -107,7 +108,7 @@ def _install(home: Home, system: str, *lines: str) -> None:
         "set -euo pipefail", 'ok() { :; }', 'warn() { echo "WARN $*" >&2; }', "step() { :; }", "sleep() { :; }", "id() { echo 1000; }",
         "ensure_user_lingering() { :; }", "xml_escape() { printf '%s' \"$1\"; }", "run_detached() { :; }",
         f"HOME={home.folder}", f"HERMES_HOME={home.hermes}", f"BLACKBOX_HOME={home.state}", f"REPO_DIR={ROOT}",
-        f"VENV_DIR={home.folder}/venv", f"HERMES_BIN={home.folder}/venv/bin/hermes", "BLACKBOX_AUTO_DASHBOARD=1",
+        f"VENV_DIR={venv or home.folder / 'venv'}", f"HERMES_BIN={home.folder}/venv/bin/hermes", "BLACKBOX_AUTO_DASHBOARD=1",
         f"BLACKBOX_SYSTEMD_RUNTIME_DIR={home.folder}", f"BLACKBOX_SYSTEMD_DIR={home.folder}/etc-systemd",
         *(_constant(name) for name in ("BLACKBOX_SERVICE_SYSTEM_PATH", "BLACKBOX_DASHBOARD_LAUNCHD_LABEL", "BLACKBOX_DASHBOARD_ANSWER_WAIT_SECONDS",
                                        "BLACKBOX_DASHBOARD_RESTART_PENDING", "BLACKBOX_DASHBOARD_UNIT_OWNS", "BLACKBOX_LAUNCHD_GONE_TRIES")),
@@ -156,7 +157,23 @@ def test_a_start_puts_a_lost_entry_back_and_leaves_the_loss_to_be_said(home, sta
     done = start(home, "--help")   # --help: the command is there; no dashboard is started
     assert done.returncode == 0 and "--port" in done.stdout, done.stderr
     assert "blackbox" in home.plugins()["enabled"] and "disk-cleanup" in home.plugins()["enabled"]
-    assert home.losses() == [{"kind": "hermes", "target": str(home.hermes), "outcome": "restored"}]
+    # This home never had settings, and nothing read them: there is no copy to tell that by.
+    assert home.losses() == [{"kind": "hermes", "target": str(home.hermes), "outcome": "restored", "settings": "gone"}]
+
+
+@pytest.mark.parametrize("lost", ["the section", "the file"])
+def test_a_start_puts_settings_lost_with_the_entry_back_too(home, lost):
+    mine = {"mode": "block", "protected_paths": ["~/Private/**"]}
+    config = yaml_files.load_for_edit(home.config)
+    config["plugins"]["entries"] = {"blackbox": mine}
+    yaml_files.dump_yaml(home.config, config)
+    home.python("import hermes_cli.config\nfrom plugins.blackbox.kernel.config_values import saved_entry\nsaved_entry.read()")
+    home.config.unlink()
+    if lost == "the section":
+        home.config.write_text("plugins:\n  enabled:\n  - disk-cleanup\n", encoding="utf-8")
+    assert _systemd(home, "--help").returncode == 0
+    assert "blackbox" in home.plugins()["enabled"] and home.plugins()["entries"]["blackbox"] == mine
+    assert [loss.get("settings") for loss in home.losses()] == ["back"]
 
 
 @STARTS
@@ -224,3 +241,24 @@ def test_a_check_an_older_version_does_not_have_is_passed_over_without_a_word(ho
     check.unlink()
     done = home.run(*map(str, written))
     assert (done.returncode, done.stdout, done.stderr) == (0, "reached blackbox status\n", "")
+
+
+def test_setup_run_by_hermess_shared_python_names_the_environment_that_reads_the_settings(home):
+    """BB-452: Hermes's launcher runs a shared Python and adds its environment's library folder by hand, so ``blackbox setup``
+    named the shared one: no YAML library, and both the dashboard's launcher and the ``blackbox`` command put nothing back."""
+    bare, environment = getattr(sys, "_base_executable", sys.executable), home.folder / "environments" / "1" / "venv"
+    subprocess.run([bare, "-m", "venv", "--without-pip", str(environment)], check=True, capture_output=True, timeout=120)
+    library = next(environment.glob("lib/python*/site-packages"))
+    (library / "hermes.pth").write_text(f"{ROOT}\nimport site; site.addsitedir({sysconfig.get_paths()['purelib']!r})\n", encoding="utf-8")
+    as_hermes_starts = f"import site, sys; site.addsitedir({str(library)!r}); sys.path.insert(0, {str(ROOT)!r}); "
+    setup = home.run(bare, "-P", "-c", as_hermes_starts + "from plugins.blackbox import setup; print(setup.setup_environment()['VENV_DIR'])", PYTHONPATH="")
+    assert setup.returncode == 0, setup.stderr
+    folder = home.folder / ".local" / "bin"
+    folder.mkdir(parents=True)
+    (folder / "hermes").symlink_to(home.folder / "venv" / "bin" / "hermes")
+    (home.folder / "venv/bin/hermes").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    _install(home, "Darwin", "register_dashboard_service", f'install_blackbox_shim "{folder}"', venv=setup.stdout.strip())
+    for command in ((str(home.state / "bin" / "Blackbox"), "blackbox", "status"), (str(folder / "blackbox"), "status")):
+        home.take_the_entry_out()
+        done = home.run(*command, PYTHONPATH="")
+        assert "blackbox" in home.plugins()["enabled"] and "defaults" not in done.stderr, done.stderr

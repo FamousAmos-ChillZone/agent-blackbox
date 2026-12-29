@@ -1,4 +1,4 @@
-/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:2a310bbca64d48c228b3ef92afa3c1ed34e00e24f52c73daad712fabc4176a5a */
+/* @umanitek/blackbox-openclaw — built from src/ by `npm run build`; do not edit. source sha256:43ac1e6164405b8684742f80878f8a697750f70ff6d3117137e47c9e504da30c */
 var __defProp = Object.defineProperty;
 var __getOwnPropNames = Object.getOwnPropertyNames;
 var __esm = (fn, res, err) => function __init() {
@@ -1330,8 +1330,9 @@ function shellFileArgs(command) {
   const keep = (found) => {
     for (const each of found) {
       const arg = fromFolder(each, folder);
-      if (!seen.has(arg.path)) {
-        seen.add(arg.path);
+      const use = JSON.stringify([arg.path, arg.recursive, arg.destination]);
+      if (!seen.has(use)) {
+        seen.add(use);
         out.push(arg);
       }
     }
@@ -8778,6 +8779,9 @@ var AgentClient = class {
    * and `reason` says why: nothing listening, an ordinary site instead of an engine, or an engine still starting, gives `onUnavailable` (the client's,
    * "allow" by default); an engine that was reached and gave anything but a verdict, connecting or checking (late,
    * an error, a half-formed answer, a connection cut without one) is a block.
+   *
+   * `checked` true means Blackbox judged the call, not that the threat graph was asked: do not read it as clean
+   * (`Verdict` says what can pass while the graph does not answer, and how to tell).
    */
   async check(tool, args = {}, options2 = {}) {
     const onUnavailable = options2.onUnavailable ?? this.options.onUnavailable;

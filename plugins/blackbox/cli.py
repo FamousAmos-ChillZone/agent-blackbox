@@ -19,6 +19,7 @@ from .approvals import add_terminal_parsers, stop_new_agents
 from .kernel import agent_hosts, health, node_pause, system_helper
 from .kernel.config import load_blackbox_config, reads_graph_directly
 from .kernel.dkg_client import DkgClient, DkgError
+from .kernel.store import current_store_url
 from .attach import add_attach_parsers
 from .chat import add_blackbox_chat_args, add_lookup_parser, cmd_chat, rules_from_engine
 from .community import add_report_parser, print_community_status
@@ -289,11 +290,12 @@ def _verified_lookups_text(rs: Any) -> str:
         return f"PAUSED to protect the disk ({paused}): packages are not being checked against the threat graph"
     if scope is None or not scope.ready:
         return "not live yet (no verified scope — compiled rules only)"
-    state, where = ruleset.live.HEALTH.read(), f"live against {scope.store_url} ({len(scope.assertion_graphs)} verified assets)"
+    state, asked = ruleset.live.HEALTH.read(), current_store_url(scope.store_url)
+    where = f"live against {asked} ({len(scope.assertion_graphs)} verified assets)"
     if not state.degraded and ruleset.live.first_load.still_loading(getattr(rs, "context_graph_id", "")):
         return f"NOT live yet — {ruleset.live.first_load.STATUS_TEXT}"   # BB-020
     if not state.degraded:   # that is the last lookup; whether the store answers NOW is asked (BB-249)
-        return where if ruleset.live.graph_reachable(scope) is not False else f"NOT answering now ({scope.store_url}): packages are not being checked against the threat graph"
+        return where if ruleset.live.graph_reachable(scope) is not False else f"NOT answering now ({asked}): packages are not being checked against the threat graph"
     if state.store_answers:   # BB-095: the store answers; only some assets are not believed
         answering = "verified checks still run and flag what they match, but clear no package until this ends"
     elif scope.fallback == "index":
@@ -332,6 +334,7 @@ def _print_health(cfg: Any, rs: Any, client: DkgClient, reachable: bool) -> None
             read = community.read_verified_reports(client, cfg)
         except Exception as exc:  # pragma: no cover - status must never crash on the node
             logger.debug("blackbox status: community read skipped: %s", exc)
+    from . import agent_hooks   # late: only status, attach and detach read the agents
     retries = community.share_retry_stats()
     lookups = ruleset.live.HEALTH.read()
     items = health.operator_health(health.gather(cfg, rs, reachable, read, audit.blocked_counts_by_identifier(), time.time(),
@@ -339,7 +342,7 @@ def _print_health(cfg: Any, rs: Any, client: DkgClient, reachable: bool) -> None
                                                  sharing_consent_problem=community.consent.why_not(),
                                                  verified_lookup_problem=lookups.problem(), verified_lookup_store_answers=lookups.store_answers,
                                                  node_starting=not reachable and sync.node_starting(cfg),
-                                                 store_damage="" if reachable else sync.store_damage(cfg), store_open=sync.store_open(cfg),
+                                                 store_damage="" if reachable else sync.store_damage(cfg), store_open=sync.store_open(cfg), hermes_unguarded=agent_hooks.tracking.hermes_unguarded(), hermes_may_be_unguarded=agent_hooks.tracking.hermes_may_be_unguarded(),
                                                  graph_sync_problem=sync.unfinished_reason(cfg), first_download=ruleset.live.first_load.still_loading(cfg.context_graph_id)))
     items += status_health_items(time.time())   # a curator node's own alarms: self-test suspension, halted quorum
     if cfg.context_graph_id:   # who curates, who is trusted, what is confirmed (the dashboard's trust panel shows the same)

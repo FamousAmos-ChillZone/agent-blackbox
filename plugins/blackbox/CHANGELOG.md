@@ -38,7 +38,7 @@ that the two version fields agree.
 
 ## [Unreleased]
 
-## [1.10.0] - 2026-12-25
+## [1.10.0] - 2026-12-29
 
 A feature release. Blackbox becomes an engine other programs can build on: a versioned local API
 (`/api/v1`) with official Python and TypeScript clients, and the dashboard's own screens now run on
@@ -219,6 +219,83 @@ confirmed with your system password instead.
 
 ### Fixed
 
+- **Uninstall knows a Hermes you installed yourself.** It asked whether to remove Hermes as if Blackbox had set it
+  up, and after a yes the plugin stayed in it, so Blackbox came back at the next start. It now asks only about a
+  Hermes its installer set up, says that your notes, skills, sessions and settings go with it, and always takes the
+  plugin out of a Hermes that stays. With `--remove-host` it lists what goes before anything changes.
+  On an install that began with 1.5.0 or older, Blackbox no longer comes back at the next Hermes start.
+- **An empty settings file no longer means "nothing is protected".** While another program rewrote Hermes's `config.yaml`,
+  or after a mistake left it empty, Blackbox judged with its defaults: Audit, and none of your protected files. It now keeps to
+  the settings it read last, and refuses an action when it has none to keep to.
+- **A Hermes session that lost Blackbox during an upgrade is named.** A Hermes you opened while an upgrade was replacing
+  Blackbox's files could start without it and stay unprotected, while `blackbox status` said there was nothing to do. The
+  dashboard and `blackbox status` now name it until you close it, and a finding tells you once (macOS and Linux). When
+  Blackbox cannot tell which one it is, it says for up to a day that a Hermes may still run without it. On Windows, where
+  Blackbox reads no list of running programs, only the finding tells you. The installer's last lines tell you to close and
+  start again every agent you opened during the upgrade, Hermes too.
+- Upgrading from 1.5.0 or older on macOS and Linux: the old dashboard is stopped while its files are replaced, so an agent
+  started during the upgrade no longer misses Blackbox.
+- **An agent you switched off stays off when you upgrade.** With "protect every agent" on, the installer switched protection
+  back on for Hermes profiles and OpenClaw workspaces you had switched off, and forgot that you had. Now only you switch them
+  on again: on the dashboard, or with `blackbox attach`. That holds for a Hermes you switched off in 1.9.2 or older, too.
+- **An upgrade never loses your settings.** The installer rewrote Hermes's settings file in place, so it was empty for a moment;
+  a running dashboard could read that as "Blackbox was taken out" and write a new file, losing your mode, protected folders,
+  rules and Hermes's own settings. The installer now swaps the finished file in, also when it rolls back. Blackbox never writes
+  over a settings file that is empty, half written or changed since it read it, whether Hermes's, OpenClaw's, a coding agent's
+  or your shell's, and keeps the file's permissions and a link to it. Setup keeps the comments in Hermes's settings, and an
+  upgrade keeps what you set for Blackbox in OpenClaw itself.
+- A failed update never loses what was there. From the oldest layout, a failed install removed the threat-graph node's folder
+  with its keys; it now moves back. The plugin folder is swapped in again when a running hook gets in between, and goes
+  back whole when that never works. When a file can not be restored, its saved copy is kept and named.
+- The installer stops when the node's `config.json` is empty or damaged, and leaves the file as it is. It used to write
+  default settings over it.
+- The installer also stops when Hermes's `config.yaml` is empty or damaged, and leaves the file as it is. One that stayed empty
+  used to get default settings.
+- A setting you save while the installer runs is kept. The installer wrote back what it had read, so a Block saved meanwhile
+  could go back to Audit. It now looks again right before it writes, and stops when the file keeps changing.
+- **The threat graph's store no longer fills the disk with its own log.** The log grew until the DKG node was restarted, by up to
+  2.3 GB an hour on our test machines. The installer now has the node clear it at 2 GB, at most once an hour. The threat graph
+  can not be asked while that runs; a gap that ends within three minutes is recorded, without a notification, unless the next one comes within 45 minutes. A limit you set yourself (`store.options.walRestartThresholdBytes` in the node's
+  `config.json`) stays. This is for the Oxigraph store; an existing install gets it with its next upgrade.
+- For a package: when the threat graph's store stops in the middle of an answer, Blackbox now says that it could not check, as
+  it does when the store does not answer at all.
+- An install that was killed no longer blocks the next one when another program has since been given its process number.
+- An install that fails no longer takes back a setting you saved while it ran, such as switching Block on: your file stays, and the one from before is kept and named.
+- Installing or upgrading when Hermes's `config.yaml` was deleted, or made anew without Blackbox, puts your Blackbox settings back first; before, the defaults took their place.
+- An upgrade keeps your "no" to protecting new agents automatically. Only a "yes" was remembered: the installer asked again, and
+  30 seconds without an answer turned it on. A "no" is now saved, and an upgrade nobody answers changes nothing, also
+  from versions that had no such setting to show.
+- **The Windows installer never loses your settings either.** It swaps Hermes's settings file and the DKG node's `config.json` in
+  whole, reads them as UTF-8, and stops without changing them when one cannot be read. A rollback puts your files back before it
+  removes anything, and keeps the saved copies when one could not be put back. A failed install moves the threat-graph node of
+  the oldest layout back with its keys. An upgrade keeps your "no" to protecting new agents and leaves the main Hermes home
+  off when you switched it off; no answer in 30 seconds is a yes on a first install only.
+- **On Windows, an install that fails keeps what you saved while it ran.** The rollback put the settings file from before the
+  install back over it, so a Block saved meanwhile went back to Audit. The file is left as you saved it now, and the
+  installer names it and the copy from before.
+- **On Windows, an upgrade gives lost settings back.** When another program had deleted or remade Hermes's `config.yaml`, the
+  installer wrote the defaults and Block became Audit. Your last settings are put back first. The file also keeps its own
+  access rights.
+- **`hermes blackbox setup` starts on every Windows.** One character in the installer kept Windows PowerShell 5.1 from reading it
+  on machines with a Western language, since 1.9.0 at least. The script is plain ASCII now.
+- **On Windows, too, an action that cannot be checked during an upgrade is refused.** The installer now marks an upgrade from
+  its first change to its last, as on macOS and Linux, and a second install started meanwhile stops.
+- **Deleting `config.yaml` no longer resets Blackbox.** A lost file is no proof that you wanted that, so Blackbox keeps to the
+  settings it read last and puts them back. To start again with the defaults, take out only Blackbox's own section
+  (`plugins.entries.blackbox`) and leave `blackbox` under `plugins.enabled`.
+- **Ctrl+C during `blackbox setup` no longer stops the installer half way.** Setup killed the installer while it was putting your
+  machine back. It now waits until that is done, and a second Ctrl+C does not cut it short on macOS and Linux.
+- **Without a YAML library Blackbox says so.** It asked you to put right a `config.yaml` that was fine; it now names the missing
+  library and what to do.
+- **An action checked while Blackbox is being upgraded is not let through unchecked.** When the dashboard did not answer, an
+  agent's hook checks the action itself, and an upgrade that replaced Blackbox's files in that second could make the check fail,
+  so the action ran. The hook now waits for the new files and checks again. An action that still can not be checked while an
+  upgrade is under way is refused, whichever step of the upgrade is the cause, also in Hermes itself. If Blackbox really is
+  broken, the agent still works, and the hook always says that the action was not checked. Upgrading from 1.9.2 or older still
+  runs the old hook until the upgrade ends: close your agents while you upgrade.
+- **Blackbox protects again in the newest Hermes.** A Hermes update removed something Blackbox's optional AI reviewer used, and
+  the whole guard then failed to load: agents' actions were not checked and `hermes blackbox` had no commands. The guard no
+  longer needs any of Hermes's own code to load, so a change like that can not switch it off again.
 - **Linux: fewer false alerts about your paired browser.** A browser that was starting a helper process at the moment Blackbox
   looked could read as "could not be placed", with a HIGH alert. Blackbox now looks at the helper again before it judges.
 - **Network Shield says exactly what the agent network lockdown and your block list check.** In Block mode they refuse an
@@ -237,6 +314,14 @@ confirmed with your system password instead.
   could lift it: a local unfreeze never drops an organisation's full freeze. A freeze lifted while the helper was
   away is remembered, so if the helper comes back still holding it the unfreeze is sent again until it lifts; and the
   agents' pause is never left off while any freeze still stands.
+- **A new freeze keeps AI agents paused from the moment you ask.** Agents could run again for a moment, until the
+  system protection helper had taken the freeze.
+- **Freezing again right after asking to unfreeze keeps this computer frozen.** The second freeze was lost when the
+  system protection helper had not yet acted on the unfreeze: it lifted the first freeze and nothing followed.
+- **A freeze with an automatic release ends on time while it waits for the system protection helper.** The pause of
+  AI agents went on past that time, and a second freeze waiting behind a first one could stay on without an end.
+- **Requests to freeze or unfreeze this computer are readable by your account only.** They wait in a file in
+  Blackbox's folder that other accounts on the computer could read.
 - **A freeze now tells you when it starts and ends.** Freezing this computer cut the network and paused AI agents
   as it should, but you were told only on Network Shield's page — no notification when it began, ended, or when
   something tampered with it. These now reach the notifier with a lock-screen-safe message (the trigger, the
@@ -396,13 +481,29 @@ confirmed with your system password instead.
   port. It now finds the node from Blackbox's settings, or from the node's service when the settings name
   none, keeps it on its port and says so. When it can not tell where the node is, it stops and changes
   nothing.
+- **A failed install says what it checked.** It said nothing was left behind, but it does not look everywhere. It now says
+  that the program and your settings are as they were, that some newer Blackbox files and the hooks in your coding agents'
+  settings may remain, and that running the installer again uses them.
+- **After a failed upgrade the next try works.** Coming from an older version such as 1.5.0, an upgrade that failed and was put back
+  left a git setting (`index.sparse`) that made every later install stop with "This checkout's git settings hold something
+  that would run". That setting runs nothing and is now accepted, also where it was already left behind. When a setting is
+  refused, the message names the file it is in.
+- **The installer still updates Blackbox after `hermes update`.** That command writes a few git settings that run nothing,
+  and adds the official Hermes repository as a second remote if you say yes. The installer then refused every update with
+  the same message. It accepts exactly those now, and still installs only from Blackbox's own repository.
 - **An install that is rolled back leaves Blackbox running.** After a failed install or `blackbox setup`,
   the threat-graph node, its read front and the dashboard that ran before are started again on their own
   settings, and the rules are compiled again, so package lookups answer. The installer says so only after
   the node and a lookup answered, and otherwise says what to run.
 - **`blackbox status` says "live" only while the graph store answers.** It asks the store now, instead of
-  repeating how the last lookup went. Rules compiled while the store was away are refreshed after two
-  minutes, not after an hour.
+  repeating how the last lookup went.
+- **Threat-graph lookups come back by themselves after an upgrade.** Rules compiled while the graph store was
+  restarting kept no address to ask it at, so listed packages, domains, addresses and wallets were not looked
+  up, for up to an hour or longer. The dashboard now compiles them again within about two minutes of the store
+  answering, also for rules an earlier version saved.
+- **Lookups work right after an upgrade from 1.8.0 or older.** Those versions saved the threat rules with the address the
+  graph store had then, and the upgrade moves the store. Until the rules were next compiled, up to an hour later, packages,
+  domains, addresses and wallets were not checked against the threat graph. They are now looked up at the store's present address.
 - **A refused SDK program is told why.** When Blackbox can not read which program started yours (for
   example one started directly over SSH), it still refuses the owner key and records a high finding.
   The error, the finding and the notification now say that, and how to start the program instead.
@@ -455,6 +556,11 @@ confirmed with your system password instead.
   says it beside "protection: on", and no longer advises a sync that a paused node refuses.
 - **Sync status is accurate.** A failed or running sync no longer blanks when the last finished sync
   ended, and the threat-graph status and the automatic-sync log no longer show "0 community" rules.
+- **The dashboard uses less memory on Linux.** It returns more of the memory it has finished with to the system.
+- **An open dashboard page no longer loads a large part of the node's log into memory at every look.** During a
+  threat-graph download, on a Mac whose node had a long log, the dashboard could pass 1 GB that way. Its memory still
+  rises for a while after a start, while Blackbox reads in the threat lists (about 630 MB at most on our synced test
+  Mac), and then drops again.
 - **The threat-graph node no longer freezes on a 4 GB Linux machine.** During the first download a memory
   limit slowed the node and its store almost to a stop until the node was restarted. The hard memory cap
   stays. The node also reads community data from one peer at a time there, so that the verified download
@@ -681,6 +787,8 @@ confirmed with your system password instead.
 
 ### Security
 
+- **Commands are read with the folder they run in.** Blackbox judges a file named in a command by the folder
+  the agent reports for it.
 - **SSH settings your own settings include are kept from agents too.** An agent can read, but no longer change, the files your
   `~/.ssh/config` includes, wherever they are, and the public keys you have (`~/.ssh/*.pub`), as it already could not change
   `~/.ssh/config`. Making a new key, reading them, `ssh -F`, `ssh-keygen -l` and choosing a signing key in git work as before.
