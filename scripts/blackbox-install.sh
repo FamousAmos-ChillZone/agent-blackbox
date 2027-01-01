@@ -869,7 +869,9 @@ ensure_user_lingering() {
     local user
     user="$(id -un)"
     [ -e "$BLACKBOX_LINGER_DIR/$user" ] && return 0
-    if loginctl enable-linger "$user" >/dev/null 2>&1 || "$(system_sudo)" -n loginctl enable-linger "$user" >/dev/null 2>&1; then
+    local sudo
+    sudo="$(system_sudo)" || sudo=""
+    if loginctl enable-linger "$user" >/dev/null 2>&1 || { [ -n "$sudo" ] && "$sudo" -n loginctl enable-linger "$user" >/dev/null 2>&1; }; then
         ok "Lingering on for $user: Blackbox's services keep running after logout and start at boot"
     else
         warn "Blackbox's services stop when $user logs out and start again only at the next login."
@@ -4687,7 +4689,7 @@ BLACKBOX_PACKAGE_RETRY_PAUSE_SECONDS=10
 # lists again (a new machine's can be missing or old). A refused sudo is not asked twice. When it still fails
 # it prints the last lines the command said, for the caller to show. Its messages go to stderr.
 install_node_library() {
-    local try said=""
+    local try said="" sudo
     for try in 1 2; do
         if [ "$try" = 2 ]; then
             step "That did not work; trying once more in $BLACKBOX_PACKAGE_RETRY_PAUSE_SECONDS seconds" >&2
@@ -4696,7 +4698,9 @@ install_node_library() {
         fi
         said="$(sudo_with_tty "$@" 2>&1)" || true
         if node_library_present; then return 0; fi
-        [ "$(id -u)" = 0 ] || "$(system_sudo)" -n true 2>/dev/null || break
+        if [ "$(id -u)" != 0 ]; then
+            sudo="$(system_sudo)" && "$sudo" -n true 2>/dev/null || break
+        fi
     done
     printf '%s\n' "$said" | tr '\r' '\n' | grep -v '^[[:space:]]*$' | tail -n 5 || true
     return 1
@@ -4727,7 +4731,7 @@ preflight_node_library() {
         [ -z "$lock_wait" ] || step "If this machine is installing updates, this waits for them, up to $((BLACKBOX_PACKAGE_LOCK_WAIT_SECONDS / 60)) minutes at a time"
         # shellcheck disable=SC2086 # the command's words are meant to split
         said="$(install_node_library "${install_command%% *}" $lock_wait ${install_command#* })" || true
-        "$(system_sudo)" -k 2>/dev/null || true
+        forget_sudo
     fi
     if node_library_present; then
         ok "Node's library libatomic.so.1: installed"
@@ -7678,9 +7682,10 @@ helper_obstacle() {
         return 0
     fi
     [ "$(id -u)" != 0 ] || return 0
-    if ! command -v "$(system_sudo)" >/dev/null 2>&1; then
-        echo "sudo is not installed, so this account can not act as the administrator"
-    elif "$(system_sudo)" -n true >/dev/null 2>&1; then
+    local sudo
+    if ! sudo="$(system_sudo)"; then
+        echo "$(no_system_sudo_reason), so this account can not act as the administrator"
+    elif "$sudo" -n true >/dev/null 2>&1; then
         return 0   # a machine set up without a password
     elif [ "$OS" = macos ] && ! id -Gn | tr ' ' '\n' | grep -qx admin; then
         echo "this account is not an administrator of this Mac"
@@ -7692,6 +7697,8 @@ helper_obstacle() {
 # What to do about the reason $1, as one line.
 helper_advice() {
     case "$1" in
+        *"runs sudo only from"*) echo "If that is your system's own sudo, an administrator can put a link to it at /usr/bin/sudo; then run this again." ;;
+        *"not the system's own"*) echo "Look at that program: a sudo that is not root's can take your password. Remove it if you did not put it there, install your system's own sudo, then run this again." ;;
         *systemd*) echo "Blackbox needs a Linux that runs systemd. In WSL2, set [boot] systemd=true in /etc/wsl.conf, restart WSL and run this again." ;;
         *"not an administrator"*) echo "Run this again from an administrator's account, or ask an administrator of this Mac to make yours one." ;;
         *terminal*)
@@ -7849,15 +7856,54 @@ fetch_helper_binary() {
     printf '%s\n' "$expected"
 }
 
-# The system's own sudo by its fixed place, never one found on PATH. WHY (security review 2026-12-03):
-# the installer puts the person's ~/.local/bin and the venv first on PATH, and an AI agent running as
-# them can leave a "sudo" there that would receive the password prompt.
+# Where the system's own sudo is, in order: the same list as kernel/admin_prompt's on Linux (a test holds
+# the two together). Always set here, never taken from the environment.
+BLACKBOX_SYSTEM_SUDO_PROGRAMS="/usr/bin/sudo /bin/sudo /run/wrappers/bin/sudo /usr/sbin/sudo"
+
+# The system's own sudo by its fixed place, never one found on PATH, and only when it is the system's own
+# (system_program); nothing, and fails, when this machine has none: then nothing is run as root. WHY
+# (security review 2026-12-03): the person's ~/.local/bin and the venv come first on PATH, and the program
+# that asks for the administrator password must be the system's.
 system_sudo() {
-    local place
-    for place in /usr/bin/sudo /bin/sudo /run/wrappers/bin/sudo /usr/sbin/sudo; do
-        if [ -x "$place" ]; then printf '%s' "$place"; return 0; fi
+    # shellcheck disable=SC2086 # the places are words without spaces
+    system_program $BLACKBOX_SYSTEM_SUDO_PROGRAMS
+}
+
+# Prints the first of the places $@ that is the system's own set-user-id program and that this account may
+# run: a plain file of root's (links followed), set-user-id, writable by nobody else, in a folder of root's
+# nobody else may write; nothing (and fails) when there is none.
+system_program() {
+    local place mode owner folder_mode folder_owner
+    for place in "$@"; do
+        [ -x "$place" ] || continue
+        read -r mode _ owner _ < <(LC_ALL=C ls -ldnL -- "$place" 2>/dev/null) || continue
+        read -r folder_mode _ folder_owner _ < <(LC_ALL=C ls -ldnL -- "$(dirname -- "$place")" 2>/dev/null) || continue
+        case "$mode" in -??[sS]*) ;; *) continue ;; esac
+        [ "$owner" = 0 ] && [ "${mode:5:1}" != w ] && [ "${mode:8:1}" != w ] || continue
+        case "$folder_mode" in d*) ;; *) continue ;; esac
+        [ "$folder_owner" = 0 ] && [ "${folder_mode:5:1}" != w ] && [ "${folder_mode:8:1}" != w ] || continue
+        printf '%s' "$place"
+        return 0
     done
-    PATH=/usr/bin:/bin:/usr/sbin:/sbin command -v sudo || printf 'sudo'
+    return 1
+}
+
+# Why system_sudo found none, for the person. It names a sudo that is somewhere else and never runs it: the
+# system's own in a place Blackbox does not use, or a program of that name that is not the system's.
+no_system_sudo_reason() {
+    local found other=""
+    while IFS= read -r found; do
+        if system_program "$found" >/dev/null; then
+            printf "this machine's sudo is at %q, and Blackbox runs sudo only from %s" "$found" "${BLACKBOX_SYSTEM_SUDO_PROGRAMS// /, }"
+            return 0
+        fi
+        [ -n "$other" ] || other="$found"
+    done < <(type -aP sudo 2>/dev/null)
+    if [ -n "$other" ]; then
+        printf "the sudo at %q is not the system's own, and Blackbox does not run it" "$other"
+    else
+        printf 'sudo is not installed'
+    fi
 }
 
 # sudo with the terminal for its password prompt (under `curl | bash` stdin is the pipe); with no
@@ -7867,12 +7913,17 @@ sudo_with_tty() {
         "$@"
         return
     fi
+    local sudo
+    if ! sudo="$(system_sudo)"; then
+        warn "Nothing was run as root: $(no_system_sudo_reason). An administrator can do this step by hand."
+        return 1
+    fi
     if { exec 9<>/dev/tty; } 2>/dev/null; then
         exec 9>&-
         # shellcheck disable=SC2024 # the redirect is meant to be the person's own terminal
-        "$(system_sudo)" "$@" </dev/tty
+        "$sudo" "$@" </dev/tty
     else
-        "$(system_sudo)" -n "$@"
+        "$sudo" -n "$@"
     fi
 }
 
@@ -8017,7 +8068,11 @@ install_system_protection() {
 # Forgets the password sudo just took (`sudo -k`): WHY — sudo keeps it for minutes per terminal, and
 # an AI agent started from this terminal right after the install would inherit root without asking
 # (Linux round L1: with sudo cached or passwordless, agents wrote /etc).
-forget_sudo() { "$(system_sudo)" -k >/dev/null 2>&1 || true; }
+forget_sudo() {
+    local sudo
+    sudo="$(system_sudo)" || return 0   # no system sudo: none was run, so there is nothing to forget
+    "$sudo" -k >/dev/null 2>&1 || true
+}
 
 # Blackbox's own notifier (macOS): notifications appear under Blackbox's name. The archive is the
 # release's blackbox-notify-darwin.zip checked against the SHA-256 in this checkout's helper

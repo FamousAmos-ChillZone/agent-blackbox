@@ -56,6 +56,10 @@ that the two version fields agree.
 - Linux: the saved sign-ins and cookies of a Firefox profile in `~/.config/mozilla`, where Firefox 147 and later makes a
   new one, are closed to agents too, for the Flatpak as well.
 - macOS and Linux: installing or updating Blackbox no longer restarts its DKG node when nothing about the node changed.
+- The installer runs only the system's own `sudo`: root's program at `/usr/bin/sudo`, `/bin/sudo`,
+  `/run/wrappers/bin/sudo` (NixOS) or `/usr/sbin/sudo`. On a machine with none there, it says which `sudo` it found, if
+  any, and what to do. A new install then stops before it changes anything; an update goes on and keeps the system
+  protection you have.
 
 ## [1.10.0] - 2026-12-29
 
