@@ -128,6 +128,23 @@ def test_rules_that_can_not_be_compiled_are_said_never_ok(machine, monkeypatch, 
     assert "could not be read" in capsys.readouterr().err
 
 
+def test_a_rebuild_the_node_refuses_for_a_while_is_tried_again_within_the_wait(machine, monkeypatch):
+    """BB-495: the node refuses a rebuild's queries while its store is about to reopen, and the front still answers."""
+    machine.start_front()
+    machine.refresh()   # the first of the two equal readings that make the assets believed
+    compile_now, refused = ruleset.refresh, []
+
+    def refused_twice(*args, **kwargs):
+        if len(refused) < 2:
+            refused.append(1)
+            raise ruleset.RulesetRefreshUnavailable("the node starts no query now")
+        return compile_now(*args, **kwargs)
+    monkeypatch.setattr(ruleset, "refresh", refused_twice)
+    monkeypatch.setattr(recompile, "_REBUILD_PAUSE_SECONDS", 0.0)
+    assert _recompile("30") == 0
+    assert len(refused) == 2 and machine.rules.dependency_rules([WATCHED]).outcome == live.HIT
+
+
 def test_a_generation_compiled_while_the_front_was_away_is_refreshed_soon_not_after_an_hour(machine, monkeypatch):
     monkeypatch.setattr(refresh_cycle.time, "time", lambda: 1_000_000.0)
     monkeypatch.setattr(refresh_cycle.partitions, "catching_up", lambda _graph: False)
