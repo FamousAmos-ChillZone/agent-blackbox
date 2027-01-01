@@ -40,8 +40,7 @@ that the two version fields agree.
 
 ### Fixed
 
-- Linux: File Shield's page says when blocking the clipboard does not fully close it on this computer: on an X11 desktop
-  with a kernel older than 6.12, an agent may still read what you copy. It said such a read fails.
+- Linux: File Shield's page now says how far blocking the clipboard reaches on this computer.
 - One short pause of the threat graph is counted once, however many agents are running. It could be
   counted twice and shown as "the threat graph keeps stopping" when nothing was wrong.
 - `blackbox read-front recompile --wait` tries again until its time is over when the node refuses the
