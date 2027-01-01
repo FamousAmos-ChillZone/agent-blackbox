@@ -133,6 +133,35 @@ def test_a_skip_for_a_missing_module_is_not_green(repo, monkeypatch):
     assert _main(repo, "tests/plugins/test_blackbox_alpha.py") != 0
 
 
+def _skips_of(folder: Path, source: str) -> list:
+    """The skips of a test file holding *source*, from the report pytest itself writes."""
+    (folder / "test_gone.py").write_text(source, encoding="utf-8")
+    subprocess.run([sys.executable, "-m", "pytest", "test_gone.py", "-q", "-p", "no:cacheprovider", "-o", "junit_family=xunit1",
+                    "--junitxml=report.xml"], cwd=folder, env={"PATH": "/usr/bin:/bin", "HOME": str(folder)},
+                   capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    return run_targeted.read_reports(folder)[1]
+
+
+@pytest.mark.parametrize("skip, reason, missing", [
+    ('pytest.importorskip("no_such_module")', "could not import 'no_such_module'", True),
+    ('pytest.importorskip("no_such_module", reason="backs the store; CI installs it")', "backs the store; CI installs it", True),
+    ('found = pytest.importorskip(\n    "no_such_module",\n    reason="backs the store")', "backs the store", True),
+    ('pytest.skip("only on Linux", allow_module_level=True)', "only on Linux", False),
+], ids=["missing module", "missing module, own reason", "over several lines", "another reason"])
+def test_a_file_skipped_whole_is_named_with_its_reason(tmp_path, capsys, skip, reason, missing):
+    """pytest's message is only "collection skipped", and an importorskip with a reason of its own never says a module is missing."""
+    skips = _skips_of(tmp_path, f"import pytest\n{skip}\n\ndef test_a():\n    pass\n")
+    problems = run_targeted.summarise(["test_gone.py"], ["test_gone.py"], skips)
+    assert f"SKIPPED test_gone.py::(the whole file) — {reason}" in capsys.readouterr().out
+    assert problems == (["skipped for a missing module: test_gone.py::(the whole file)"] if missing else [])
+
+
+def test_a_test_skipped_by_an_importorskip_with_its_own_reason_is_a_missing_module(tmp_path):
+    skips = _skips_of(tmp_path, 'import pytest\n\ndef test_a():\n    pytest.importorskip("no_such_module", reason="draws")\n'
+                                '\ndef test_b():\n    pytest.skip("only on Linux")\n')
+    assert {(skip.test, skip.reason): skip.missing_module for skip in skips} == {("test_a", "draws"): True, ("test_b", "only on Linux"): False}
+
+
 def test_a_file_that_wrote_no_report_is_not_green(repo, capsys, monkeypatch):
     monkeypatch.setenv("FAKE_NAMES", "1")
     assert _main(repo, "tests/plugins/test_blackbox_*.py") != 0
@@ -150,6 +179,22 @@ def test_a_runner_that_does_not_name_the_pinned_interpreter_is_stopped(repo, cap
 def test_an_interpreter_that_does_not_exist_is_refused(tmp_path):
     with pytest.raises(run_targeted.Refused):
         run_targeted.check_python(tmp_path / "no-such-python")
+
+
+@pytest.mark.parametrize("answer, said", [
+    ("echo 7.6.0 0.5.8", None),
+    ("echo 7.6.0 0.5.7", "has pyoxigraph 0.5.7"),
+    ("echo 7.5.0 0.5.8", "has rdflib 7.5.0"),
+    ("exit 1", "cannot import pytest, rdflib, pyoxigraph"),
+], ids=["as CI", "another pyoxigraph", "another rdflib", "one is missing"])
+def test_an_interpreter_without_what_ci_installs_is_refused(tmp_path, answer, said):
+    python = tmp_path / "python"
+    python.write_text(f"#!/bin/sh\n{answer}\n", encoding="utf-8")
+    python.chmod(0o755)
+    if said is None:
+        return run_targeted.check_python(python)
+    with pytest.raises(run_targeted.Refused, match=said):
+        run_targeted.check_python(python)
 
 
 # ---------------------------------------------------------------- the workers
