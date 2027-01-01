@@ -19,12 +19,11 @@ came out empty (LES-146, LES-152). This wrapper:
    (even when the others match), and anything that is not a ``test_*.py`` file. Then it
    prints the count.
 2. **Pins the interpreter.** It sets ``HERMES_PYTHON`` to the team's ``.venv-test`` in the
-   main checkout (or ``--python``), checks that interpreter has pytest and
-   ``rdflib==7.6.0``, and stops the run unless the runner names that interpreter
-   (LES-234). The runner ignores ``HERMES_PYTHON`` without saying so in two cases: when
+   main checkout (or ``--python``), checks that interpreter has pytest and :data:`LANE_MODULES`,
+   and stops the run unless the runner names that interpreter (LES-234). The runner ignores ``HERMES_PYTHON`` without saying so in two cases: when
    the shell was activated, or when the interpreter has no pytest.
-3. **Prints every skip reason** at the end (LES-204). It also fails the run when a file
-   skipped because a module could not be imported, because a skipped file has not passed.
+3. **Prints every skip reason** at the end (LES-204). It also fails the run when a file or test
+   skipped for a missing module (any ``pytest.importorskip``): what skipped has not passed.
 4. **Keeps to three workers on a Mac people work on** (:data:`MAC_WORKERS`), whatever
    ``HERMES_TEST_WORKERS`` asks for; fewer is fine. Linux and a macOS VM use what is asked,
    or one worker per CPU. It prints the count it used.
@@ -58,7 +57,8 @@ from typing import Iterable, Optional, Sequence
 REFUSED = 2
 RUNNER = Path("scripts") / "run_tests.sh"
 TEAM_VENV = ".venv-test"
-RDFLIB_VERSION = "7.6.0"  # what CI installs for the Blackbox lane
+# What CI installs for the Blackbox lane beside the locked test packages (blackbox-ci.yml).
+LANE_MODULES = {"rdflib": "7.6.0", "pyoxigraph": "0.5.8"}
 # The runner prints this line only when it really uses HERMES_PYTHON.
 NAMED_PREFIX = "using HERMES_PYTHON: "
 # Each of these lines means the runner has chosen another interpreter, or has already
@@ -68,7 +68,7 @@ OTHER_INTERPRETER_MARKERS = (
     "running per-file parallel test suite",
     "launching test runner",
 )
-# How a skip caused by a missing dependency reads (pytest.importorskip, ImportError).
+# A skip a test raised itself after an ImportError; an importorskip is known by its own line.
 MISSING_MODULE_MARKERS = ("could not import", "no module named")
 # All pytest writes as the message of a file skipped whole; the reason is in the element's text.
 WHOLE_FILE_MESSAGE = "collection skipped"
@@ -90,15 +90,16 @@ class Refused(Exception):
 
 @dataclass(frozen=True)
 class Skip:
-    """One skipped test: the file it is in, its name, and pytest's reason."""
+    """One skipped test: the file it is in, its name, pytest's reason, and whether an importorskip raised it."""
 
     file: str
     test: str
     reason: str
+    by_importorskip: bool = False
 
     @property
     def missing_module(self) -> bool:
-        return any(marker in self.reason.lower() for marker in MISSING_MODULE_MARKERS)
+        return self.by_importorskip or any(marker in self.reason.lower() for marker in MISSING_MODULE_MARKERS)
 
     @property
     def not_live(self) -> bool:
@@ -156,18 +157,19 @@ def default_python(repo_root: Path) -> Path:
 
 
 def check_python(python: Path) -> None:
-    """Refuse an interpreter that is missing, has no pytest, or has a different rdflib."""
+    """Refuse an interpreter that is missing, or lacks pytest or one of :data:`LANE_MODULES` at its version."""
     if not os.access(python, os.X_OK):
         raise Refused(f"test interpreter not found: {python} (pass --python)")
-    probe = subprocess.run(
-        [str(python), "-c", "import pytest, rdflib; print(rdflib.__version__)"],
-        capture_output=True, text=True, check=False, timeout=PROBE_TIMEOUT_S,
-    )
+    names = ", ".join(LANE_MODULES)
+    install = "; install " + " ".join(f"{name}=={version}" for name, version in LANE_MODULES.items())
+    code = f"import pytest, {names}; print(*(module.__version__ for module in ({names})))"
+    probe = subprocess.run([str(python), "-c", code], capture_output=True, encoding="utf-8", check=False,
+                           timeout=PROBE_TIMEOUT_S)
     if probe.returncode != 0:
-        raise Refused(f"{python} cannot import pytest and rdflib (LES-204/234)")
-    version = probe.stdout.strip()
-    if version != RDFLIB_VERSION:
-        raise Refused(f"{python} has rdflib {version}; the Blackbox lane needs {RDFLIB_VERSION}")
+        raise Refused(f"{python} cannot import pytest, {names} (LES-204/234){install}")
+    for (name, wanted), version in zip(LANE_MODULES.items(), probe.stdout.split()):
+        if version != wanted:
+            raise Refused(f"{python} has {name} {version}; the Blackbox lane needs {wanted}{install}")
 
 
 # ---------------------------------------------------------------- the workers
@@ -298,17 +300,21 @@ def read_reports(report_dir: Path) -> tuple[set[str], list[Skip]]:
             for skipped in case.findall("skipped"):
                 reason, text = skipped.get("message") or "", (skipped.text or "").strip()
                 whole = reason == WHOLE_FILE_MESSAGE
-                skips.append(Skip(file, "(the whole file)" if whole else case.get("name", ""),
-                                  _whole_file_reason(text) if whole else reason or text))
+                why, by_importorskip = _skip_origin(text, whole)
+                name, reason = ("(the whole file)", why) if whole else (case.get("name", ""), reason or text)
+                skips.append(Skip(file, name, reason, by_importorskip))
     return reported, skips
 
 
-def _whole_file_reason(text: str) -> str:
-    """Why a file was skipped whole, from pytest's ``('<path>', <line>, 'Skipped: <why>')``; *text* when it reads otherwise."""
+def _skip_origin(text: str, whole: bool) -> tuple[str, bool]:
+    """Why a test skipped, and whether ``importorskip`` did it, by its source line (its reason need not name a module).
+    *text* is pytest's: ``('<path>', <line>, 'Skipped: <why>')`` for a *whole* file, else ``<path>:<line>: <why>``."""
     try:
-        return str(ast.literal_eval(text)[2]).removeprefix("Skipped: ")
-    except (ValueError, SyntaxError, TypeError, LookupError):
-        return text
+        path, line, why = ast.literal_eval(text) if whole else text.split(":", 2)
+        source = Path(path).read_text(encoding="utf-8-sig").splitlines()[int(line) - 1]
+    except (ValueError, SyntaxError, TypeError, OSError, IndexError):
+        return text, False
+    return why.removeprefix("Skipped: "), "importorskip(" in source
 
 
 def _file_from_classname(classname: str) -> str:
