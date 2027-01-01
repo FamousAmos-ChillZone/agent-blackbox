@@ -133,6 +133,21 @@ def test_a_skip_for_a_missing_module_is_not_green(repo, monkeypatch):
     assert _main(repo, "tests/plugins/test_blackbox_alpha.py") != 0
 
 
+@pytest.mark.parametrize("skip, reason, missing", [
+    ('pytest.importorskip("no_such_module")', "could not import 'no_such_module'", True),
+    ('pytest.skip("only on Linux", allow_module_level=True)', "only on Linux", False),
+], ids=["missing module", "another reason"])
+def test_a_file_skipped_whole_is_named_with_its_reason(tmp_path, capsys, skip, reason, missing):
+    """pytest's own report: its message is only "collection skipped", so a file that never ran for a missing module was green."""
+    (tmp_path / "test_gone.py").write_text(f"import pytest\n{skip}\n\ndef test_a():\n    pass\n", encoding="utf-8")
+    subprocess.run([sys.executable, "-m", "pytest", "test_gone.py", "-q", "-p", "no:cacheprovider", "-o", "junit_family=xunit1",
+                    "--junitxml=report.xml"], cwd=tmp_path, env={"PATH": "/usr/bin:/bin", "HOME": str(tmp_path)},
+                   capture_output=True, text=True, encoding="utf-8", timeout=120, check=False)
+    problems = run_targeted.summarise(["test_gone.py"], *run_targeted.read_reports(tmp_path))
+    assert f"SKIPPED test_gone.py::(the whole file) — {reason}" in capsys.readouterr().out
+    assert problems == (["skipped for a missing module: test_gone.py::(the whole file)"] if missing else [])
+
+
 def test_a_file_that_wrote_no_report_is_not_green(repo, capsys, monkeypatch):
     monkeypatch.setenv("FAKE_NAMES", "1")
     assert _main(repo, "tests/plugins/test_blackbox_*.py") != 0

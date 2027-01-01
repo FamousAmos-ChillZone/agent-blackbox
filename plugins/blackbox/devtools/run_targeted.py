@@ -42,6 +42,7 @@ This is a stdlib-only script, not a package: nothing in the plugin imports it.
 from __future__ import annotations
 
 import argparse
+import ast
 import glob
 import os
 import platform
@@ -69,6 +70,8 @@ OTHER_INTERPRETER_MARKERS = (
 )
 # How a skip caused by a missing dependency reads (pytest.importorskip, ImportError).
 MISSING_MODULE_MARKERS = ("could not import", "no module named")
+# All pytest writes as the message of a file skipped whole; the reason is in the element's text.
+WHOLE_FILE_MESSAGE = "collection skipped"
 PROBE_TIMEOUT_S = 60  # git and the interpreter probe answer in well under a second
 WORKERS_VARIABLE = "HERMES_TEST_WORKERS"  # what the runner reads its worker count from
 # WHY three: more slowed the Mac for the person and the other sessions on it, and a loaded
@@ -293,9 +296,19 @@ def read_reports(report_dir: Path) -> tuple[set[str], list[Skip]]:
             file = case.get("file") or _file_from_classname(case.get("classname", ""))
             reported.add(file)
             for skipped in case.findall("skipped"):
-                reason = skipped.get("message") or (skipped.text or "").strip()
-                skips.append(Skip(file, case.get("name", ""), reason))
+                reason, text = skipped.get("message") or "", (skipped.text or "").strip()
+                whole = reason == WHOLE_FILE_MESSAGE
+                skips.append(Skip(file, "(the whole file)" if whole else case.get("name", ""),
+                                  _whole_file_reason(text) if whole else reason or text))
     return reported, skips
+
+
+def _whole_file_reason(text: str) -> str:
+    """Why a file was skipped whole, from pytest's ``('<path>', <line>, 'Skipped: <why>')``; *text* when it reads otherwise."""
+    try:
+        return str(ast.literal_eval(text)[2]).removeprefix("Skipped: ")
+    except (ValueError, SyntaxError, TypeError, LookupError):
+        return text
 
 
 def _file_from_classname(classname: str) -> str:
