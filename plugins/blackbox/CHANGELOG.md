@@ -40,8 +40,7 @@ that the two version fields agree.
 
 ### Fixed
 
-- Linux: File Shield's page says when blocking the clipboard does not fully close it on this computer: on an X11 desktop
-  with a kernel older than 6.12, an agent may still read what you copy. It said such a read fails.
+- Linux: File Shield's page now says how far blocking the clipboard reaches on this computer.
 - One short pause of the threat graph is counted once, however many agents are running. It could be
   counted twice and shown as "the threat graph keeps stopping" when nothing was wrong.
 - `blackbox read-front recompile --wait` tries again until its time is over when the node refuses the
@@ -56,6 +55,10 @@ that the two version fields agree.
 - Linux: the saved sign-ins and cookies of a Firefox profile in `~/.config/mozilla`, where Firefox 147 and later makes a
   new one, are closed to agents too, for the Flatpak as well.
 - macOS and Linux: installing or updating Blackbox no longer restarts its DKG node when nothing about the node changed.
+- The installer runs only the system's own `sudo`: root's program at `/usr/bin/sudo`, `/bin/sudo`,
+  `/run/wrappers/bin/sudo` (NixOS) or `/usr/sbin/sudo`. On a machine with none there, it says which `sudo` it found, if
+  any, and what to do. A new install then stops before it changes anything; an update goes on and keeps the system
+  protection you have.
 
 ## [1.10.0] - 2026-12-29
 
