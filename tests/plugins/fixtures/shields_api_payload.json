@@ -104,6 +104,7 @@
       "secret:exchange-api-key",
       "secret:token-approval-drainer",
       "secret:token-approval-unlimited",
+      "secret:token-approval-zero",
       "secret:token-approval-unchecked-spender",
       "*:crypto-wallet",
       "*:macos-keychain"

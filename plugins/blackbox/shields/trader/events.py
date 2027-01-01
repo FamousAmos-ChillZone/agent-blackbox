@@ -81,6 +81,7 @@ _KEYS = {"secret:wallet-private-key": "a wallet private key, written next to a k
          "secret:bitcoin-private-key": "a Bitcoin private key (a WIF key, or an xprv / yprv / zprv extended key that opens the whole wallet)"}
 _APPROVALS = {"secret:token-approval-drainer": "a token approval to an address listed as a wallet drainer",
               "secret:token-approval-unlimited": "an unlimited token approval (approve MAX or approve-all)",
+              "secret:token-approval-zero": "a token approval being taken back (set to 0) from an address listed as a wallet drainer",
               "secret:token-approval-unchecked-spender": "a token approval to a spender Blackbox cannot check "
                                                          "(an ENS name, or an exchange router on a chain the call does not name)"}
 #: A finding's title or evidence names its wallet or exchange in brackets: "… (MetaMask)".

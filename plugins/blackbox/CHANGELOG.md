@@ -40,6 +40,9 @@ that the two version fields agree.
 
 ### Fixed
 
+- Trader Shield: an agent can take a token approval back from an address listed as a wallet drainer. It has to be one plain
+  `cast send` command that sets the approval to 0 on a well-known token, or an approve-all to false. Setting an approval to 0
+  is flagged, so you see it. In any other form it is still refused, and the refusal says what to do.
 - Linux: File Shield's page now says how far blocking the clipboard reaches on this computer.
 - One short pause of the threat graph is counted once, however many agents are running. It could be
   counted twice and shown as "the threat graph keeps stopping" when nothing was wrong.

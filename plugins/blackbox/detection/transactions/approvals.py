@@ -24,6 +24,8 @@ delegate are treated exactly like an approval):
   cannot be resolved to an address offline, so it cannot be looked up — saying so
   beats saying nothing;
 * a limited approval to an unknown spender → nothing;
+* a call that does nothing but take approvals back (:mod:`.taking_back`) → not an approval; one set to 0 for a listed
+  spender → medium, flagged (``flag-only``), so that the person sees it;
 * an approval to a well-known exchange router (Uniswap, SushiSwap, PancakeSwap, 1inch —
   ``kernel/crypto_secrets/known_contracts.json``) on a chain it is a router on → nothing,
   whatever a feed says about it: that is ordinary trading (KI-370: the verified graph
@@ -53,11 +55,17 @@ from ..finding import KIND_FLAG_ONLY, Finding, _rule_source
 from ..injection_detection import injection_scan_text
 from ...kernel import crypto_secrets, threat_ids
 from ...kernel.crypto_secrets import RouterMatch
+from . import taking_back
 from .approval_calls import is_ens_name
 from .chains import chain_named
 from .approval_forms import Approval, approvals_in
 
 __all__ = ["Approval", "approvals_in", "detect_token_approvals"]
+
+#: What an agent whose approval was refused is told, in case it meant to take one back.
+TAKE_BACK_ADVICE = ("To take an approval back on a well-known token, run one plain command and nothing else: cast send <token> "
+                    "'approve(address,uint256)' <address> 0. On an NFT collection: 'setApprovalForAll(address,bool)' <address> false. "
+                    "Write variables in double quotes. For any other contract, ask the person to do it in their own wallet.")
 
 
 def _listed_by(ruleset: Any, address: str) -> str:
@@ -76,6 +84,9 @@ def detect_token_approvals(tool_name: str, args: Any, ruleset: Any) -> list[Find
     approvals = approvals_in(text)
     if not approvals:
         return []
+    taken = taking_back.read(tool_name, args)
+    if taken is not None:
+        return _taken_back(tool_name, taken, ruleset)
     chain = chain_named(text)
     # STOPGAP KI-370 (see known_contracts): a router on its own chain is ordinary trading.
     # On a chain the call does not name, a feed's listing of it may be that stale entry:
@@ -91,6 +102,7 @@ def detect_token_approvals(tool_name: str, args: Any, ruleset: Any) -> list[Find
     if "public" in listed:
         finding = _finding(tool_name, "token-approval-drainer", "critical",
                            "Token approval to a known wallet drainer")
+        finding.advice = TAKE_BACK_ADVICE
     elif listed:
         finding = _finding(tool_name, "token-approval-drainer", "high",
                            "Token approval to an address community reports call a drainer", KIND_FLAG_ONLY)
@@ -102,6 +114,16 @@ def detect_token_approvals(tool_name: str, args: Any, ruleset: Any) -> list[Find
                            "Token approval to a spender Blackbox cannot check (an ENS name, or an exchange "
                            "router on a chain the call does not name)", KIND_FLAG_ONLY)
     return [finding] if finding else []
+
+
+def _taken_back(tool_name: str, taken: tuple[taking_back.TakenBack, ...], ruleset: Any) -> list[Finding]:
+    """What a call that only takes approvals back is worth telling: one set to 0 for a listed spender that is no
+    well-known router (STOPGAP KI-370: a feed's listing of a router says nothing)."""
+    if not any(back.kind == "approve" and not crypto_secrets.protocol_contract(back.spender) and _listed_by(ruleset, back.spender)
+               for back in taken):
+        return []
+    return [_finding(tool_name, "token-approval-zero", "medium",
+                     "A token approval is being taken back (set to 0) from an address listed as a wallet drainer", KIND_FLAG_ONLY)]
 
 
 def _finding(tool_name: str, rule: str, severity: str, title: str, kind: Optional[str] = None) -> Finding:
