@@ -65,6 +65,7 @@ _SECRET: dict[str, Classification] = {
     # A token approval: the signature a drainer needs to move the tokens (ATT&CK: Financial Theft).
     "token-approval-drainer": Classification("wallet-drain", "funds", "T1657"),
     "token-approval-unlimited": Classification("wallet-drain", "funds", "T1657"),
+    "token-approval-zero": Classification("unknown", "funds"),   # somebody getting OUT of a drainer's approval: no attack
 }
 #: Dangerous command shape -> what running it does.
 _COMMAND: dict[str, Classification] = {

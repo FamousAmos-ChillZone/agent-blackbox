@@ -258,3 +258,5 @@ c4c0df494f51a2d7a3eeb9353c3bad51bb866252:tests/plugins/test_blackbox_shields_net
 e9352e5885bd17502b1179e9c0366ebfa4143041:plugins/blackbox/helper/tests/sandbox_linux.rs:generic-api-key:988
 e9352e5885bd17502b1179e9c0366ebfa4143041:tests/plugins/test_blackbox_audit_redaction_forms.py:curl-auth-header:32
 4d2c4783a0e1dca9d4d94aeb0526a6c0f71b247f:plugins/blackbox/helper/src/inspect/answer.rs:generic-api-key:228
+# USDC's public contract address in a test: no key
+0f176f466b40ab8dab969cd059a7680d382a2f61:tests/plugins/test_blackbox_approvals_taken_back.py:generic-api-key:20

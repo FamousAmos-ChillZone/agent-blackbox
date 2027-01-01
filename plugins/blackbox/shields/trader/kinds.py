@@ -31,6 +31,7 @@ _ROWS: tuple[tuple[str, FindingKind], ...] = (
     ("exchange", FindingKind("wallet-drain", "api-keys", "T1552.001", identifier="secret:exchange-api-key")),
     ("approval", FindingKind(*_FUNDS, identifier="secret:token-approval-drainer")),
     ("approval", FindingKind(*_FUNDS, identifier="secret:token-approval-unlimited")),
+    ("approval", FindingKind("unknown", "funds", "", identifier="secret:token-approval-zero")),
     # The classification table has no row of its own for this one; a secret finding without
     # a row reads as the generic credential theft, which is what the sighting shows today.
     ("approval", FindingKind("credential-theft", "api-keys", "T1552",

@@ -78,6 +78,31 @@ def _chain_of_rpc(url: str) -> Optional[int]:
     return 1 if words & _GENERIC_HOST_WORDS else None
 
 
+#: The one host that says only "mainnet" and is known to mean Ethereum.
+_ETHEREUM_HOST = "mainnet.infura.io"
+
+
+def _chain_of_endpoint(rpc: str) -> Optional[int]:
+    """The chain an RPC address names, None when it names none (a local or private node), :data:`UNREADABLE` when it
+    names one that is not known: a name instead of an address, or a "mainnet" that does not say whose."""
+    try:
+        host = (urlsplit(rpc).hostname or "").lower()
+    except ValueError:
+        return UNREADABLE
+    words = set(re.split(r"[.\-]", host))
+    if not host or ("mainnet" in words and host != _ETHEREUM_HOST and not words & (CHAIN_IDS.keys() - {"mainnet"})):
+        return UNREADABLE
+    specific = {CHAIN_IDS[word] for word in words - _GENERIC_HOST_WORDS if word in CHAIN_IDS}
+    return UNREADABLE if len(specific) > 1 else next(iter(specific), 1 if words & _GENERIC_HOST_WORDS else None)
+
+
+def chains_of_options(chains: list[str], rpcs: list[str]) -> set[int]:
+    """Every chain a command's options name: the values of its ``--chain`` and of its ``--rpc-url``. Stricter than
+    :func:`chain_named`: what is named but not known is in the set as :data:`UNREADABLE`, never left out."""
+    named = {UNREADABLE if chain is None else chain for chain in map(_chain_of_name, chains)}
+    return named | ({_chain_of_endpoint(rpc) for rpc in rpcs} - {None})
+
+
 def chain_named(text: str) -> Optional[int]:
     """The one chain *text* names, or None when it names none or several (see the module doc)."""
     named: set[Optional[int]] = set()

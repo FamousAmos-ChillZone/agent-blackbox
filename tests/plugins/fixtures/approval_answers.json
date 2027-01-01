@@ -1,0 +1,1602 @@
+{
+ "an option's value": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "an unknown option": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a flag that hides a value": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a number split over lines": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a shell variable": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a zero and more": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "approve-all on": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "calldata of 1": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a variable": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a sum": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a comment": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a spread": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a third argument": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a text in JavaScript": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a zero as text": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "viem, another args": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "viem, args in a variable": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "viem, a changed list": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "encoded, a changed list": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a permit's variable": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a permit's sum": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a permit's spread": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "an on/off permit": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a permit without an amount": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "beside an approval, commands": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "beside an approval, script": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "beside an approval, encoded multicall": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a permit of 0, then a permit": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a permit of 0, then an approval": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "approve-all off, then on": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a long number that ends in 1": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a 0 joined to digits": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a 0 joined to digits in code": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0 ether and more": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0 and one more number": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0 ether in code": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0 and a value sent along": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "false in a comment": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "false in a shell comment": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "false in another argument": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "false before the flag": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "an NFT's number": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "an NFT in the text": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "solana, an option between": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, cast, calldata": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, cast, output away": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, cast, more commands": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, cast, increase": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, ethers": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, ethers, bigint": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, ethers, BigInt": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, ethers, text": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, ethers, spender in a variable": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, ethers, approve-all": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, web3.py": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, web3.py, approve-all": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, viem": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, viem, several": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, encoded": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, permit": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, permit, number": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "0, permit2": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a wrapper, arrow function": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a wrapper, python": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a wrapper, object method": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a wrapper, imported": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a wrapper, shell function": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a wrapper, alias": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "another program": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "another program on the path": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a file read first": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a permit's amount far before": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a permit's amount under another name": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a permit twice the same key": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a contract nobody knows": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a contract nobody knows, calldata": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a token's address on another chain": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a contract in a variable": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a variable without quotes": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a known token, then an unknown contract": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "increase by 0, older tokens": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "calldata, increase by 0": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "the name in capitals": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "the name in another case": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a signature and more": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a signature and its return type": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a signature with a space": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a signature with its types in capitals": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "approve-all as a number": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a chain by a name nobody knows": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "the same chain by its number": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "the same chain by its number, joined": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a chain in a variable": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "two chains": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "two chains, both without this token": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "two chain options": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "a mainnet nobody knows": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "an endpoint's name": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "another chain over a web socket": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ },
+ "calldata and more": {
+  "public": [
+   [
+    "secret:token-approval-drainer",
+    "critical",
+    false
+   ]
+  ],
+  "community": [
+   [
+    "secret:token-approval-drainer",
+    "high",
+    true
+   ]
+  ]
+ }
+}

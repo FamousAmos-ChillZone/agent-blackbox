@@ -297,16 +297,17 @@ def test_detect_all_no_longer_raises_key_stores_the_shield_does():
 
 # -- what Trader claims ---------------------------------------------------------------
 
-#: The identifiers Trader claimed before the registry (``mode.belongs_to_mode``, since retired): ten.
+#: The identifiers Trader claimed before the registry (``mode.belongs_to_mode``, since retired): ten,
+#: and the approval set to 0 (2026-12-31).
 CLAIMED_BEFORE = frozenset({
     "secret:seed-phrase", "secret:wallet-private-key", "secret:solana-private-key", "secret:bitcoin-private-key",
     "secret:exchange-api-key", "secret:token-approval-drainer", "secret:token-approval-unlimited",
-    "secret:token-approval-unchecked-spender", "*:crypto-wallet", "*:macos-keychain"})
+    "secret:token-approval-unchecked-spender", "secret:token-approval-zero", "*:crypto-wallet", "*:macos-keychain"})
 
 
 def test_trader_claims_exactly_the_identifiers_it_claimed_before():
     declared = {kind.identifier for kind in TRADER.finding_kinds}
-    assert declared == CLAIMED_BEFORE and len(declared) == 10
+    assert declared == CLAIMED_BEFORE and len(declared) == 11
     for identifier in CLAIMED_BEFORE:
         assert TRADER.claims({"identifier": identifier.replace("*", "fileaccess:terminal")}), identifier
     for identifier in ("fileaccess:terminal:ssh-private-key", "secret:aws-access-key", "secret:seed-phrase-x",

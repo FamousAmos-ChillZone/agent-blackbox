@@ -3,7 +3,8 @@ followed by its ABI-encoded 32-byte argument words.
 
 Recognised however the hex is written: with ``0x`` or ``0X`` or none (a JSON
 ``"data":"095ea7b3…"``), upper or lower case, and split across lines (with or without
-a ``\\`` continuation). An argument word that should hold an address but does not
+a ``\\`` continuation). A call inside another one (a multicall's list)
+is read too. An argument word that should hold an address but does not
 start with 12 zero bytes is not that call (random hex that happens to begin with a
 selector), so it is skipped.
 
@@ -27,15 +28,19 @@ _MAX_WORDS = 1 + max(max(call.spender_at, call.amount_at) for call in APPROVAL_C
 #: A line break inside a run of hex (indentation and a ``\\`` continuation included).
 _HEX_LINE_BREAK = re.compile(r"(?<=[0-9a-fA-F])(?:[ \t]*\\?[ \t]*\r?\n[ \t]*)+(?=[0-9a-fA-F])")
 _CALLDATA = re.compile(
-    rf"(?<![0-9a-fA-F])(?:0x)?({'|'.join(_CALLS_BY_SELECTOR)})((?:[0-9a-f]{{64}}){{1,{_MAX_WORDS}}})",
-    re.IGNORECASE)
+    # A look-ahead, so that a call right after another one is not read as its last argument.
+    rf"(?=({'|'.join(_CALLS_BY_SELECTOR)})((?:[0-9a-f]{{64}}){{1,{_MAX_WORDS}}}))", re.IGNORECASE)
 _ADDRESS_PADDING = "0" * 24
+#: A contract's code holds the selector as a 32-byte constant: these zeros follow it there, and no spender has them.
+_CONSTANT_PADDING = "0" * 56
+_HEX = frozenset("0123456789abcdefABCDEF")
 
 
 def from_text(text: str) -> list[Approval]:
     """Every approval the raw calldata in *text* would send (see the module doc)."""
     out: list[Approval] = []
-    for match in _CALLDATA.finditer(_HEX_LINE_BREAK.sub("", text)):
+    text = _HEX_LINE_BREAK.sub("", text)
+    for match in _CALLDATA.finditer(text):
         call = _CALLS_BY_SELECTOR[match.group(1).lower()]
         body = match.group(2).lower()
         words = [body[start:start + 64] for start in range(0, len(body), 64)]
@@ -43,6 +48,9 @@ def from_text(text: str) -> list[Approval]:
             continue
         spender_word = words[call.spender_at]
         if not spender_word.startswith(_ADDRESS_PADDING):
+            continue
+        inside = match.start() > 0 and text[match.start() - 1] in _HEX
+        if inside and spender_word.startswith(_CONSTANT_PADDING):
             continue
         amount = int(words[call.amount_at], 16)
         unlimited = amount == 1 if call.kind == "approve-all" else amount >= UNLIMITED_FLOOR

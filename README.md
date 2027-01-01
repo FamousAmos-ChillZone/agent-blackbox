@@ -989,16 +989,16 @@ plugins/blackbox/
 
 ### Inside the plugin: module sizes
 
-1,173 Python files, 176,622 lines, counted from the code on 2027-01-01 (`scripts/blackbox-readme-inventory.py`).
+1,175 Python files, 176,935 lines, counted from the code on 2027-01-01 (`scripts/blackbox-readme-inventory.py`).
 
 | Module | Files | Lines | Share of the code |
 |---|---:|---:|---|
-| `shields/` | 221 | 32,052 | `████████████████████` |
+| `shields/` | 221 | 32,054 | `████████████████████` |
 | `kernel/` | 160 | 21,749 | `██████████████` |
-| `detection/` | 97 | 16,479 | `██████████` |
+| `detection/` | 99 | 16,789 | `██████████` |
 | `curate/` | 88 | 14,848 | `█████████` |
 | `agent_hooks/` | 76 | 14,462 | `█████████` |
-| `community/` | 73 | 11,032 | `███████` |
+| `community/` | 73 | 11,033 | `███████` |
 | `engine/` | 66 | 9,840 | `██████` |
 | `ruleset/` | 49 | 9,360 | `██████` |
 | `dashboard/` | 71 | 8,835 | `██████` |
@@ -1054,7 +1054,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>detection/</code></b> · 97 files · 16,479 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
+<summary><b><code>detection/</code></b> · 99 files · 16,789 lines · Is this action a threat? Pure functions, no I/O on the hot path.</summary>
 
 | File | What it does |
 |---|---|
@@ -1153,8 +1153,10 @@ Click a module to open its file list.
 | `transactions/calldata.py` | Approvals written as raw calldata: a selector from:data:`.approval_calls.APPROVAL_CALLS` |
 | `transactions/cast_forms.py` | Approvals written as command-line tools write them: Foundry's ``cast`` and ``spl-token`` |
 | `transactions/chains.py` | Which chain a transaction is for, as far as the call itself says |
+| `transactions/known_tokens.py` | Contracts known to be ERC-20 tokens, per chain |
 | `transactions/permits.py` | Approvals by signature: EIP-712 typed data whose primary type is a permit |
 | `transactions/script_forms.py` | Approvals written as script code: ethers, web3.py and viem |
+| `transactions/taking_back.py` | Whether a tool call does nothing but take token approvals BACK |
 
 </details>
 
@@ -1216,7 +1218,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>shields/</code></b> · 221 files · 32,052 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
+<summary><b><code>shields/</code></b> · 221 files · 32,054 lines · Opt-in protection packs; Trader Shield's wallets and browser folders as data.</summary>
 
 | File | What it does |
 |---|---|
@@ -1445,7 +1447,7 @@ Click a module to open its file list.
 </details>
 
 <details>
-<summary><b><code>community/</code></b> · 73 files · 11,032 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
+<summary><b><code>community/</code></b> · 73 files · 11,033 lines · Everything about the community graph: write, sign, read, verify, stage.</summary>
 
 | File | What it does |
 |---|---|
