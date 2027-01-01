@@ -13,7 +13,8 @@ place by mounting over it, and a missing one gets no mount).
 * Hermes' ``.env``: empty; its ``config.yaml``: only the config-version stamp Hermes is at now (review:
   an EMPTY one read as version 0, "below the support floor", and skipped Hermes' config migrations;
   a missing one reads as current, and so does this); its saved plugin catalogue: empty, which Hermes
-  reads as no saved copy and fetches again (a valid but empty catalogue would count as fresh).
+  reads as no saved copy and fetches again (a valid but empty catalogue would count as fresh);
+* curl's settings files: each sends curl on to the next one it would look for, the last sets nothing (:func:`_curl_forms`).
 
 Every script and plugin form carries ``kernel.agent_hosts.PLACEHOLDER_MARK`` (JSON can hold no
 comment: Blackbox's installer merges into or overwrites a JSON form anyway): Blackbox's hook installer then
@@ -35,7 +36,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
-from ......kernel import agent_hosts, constants
+from ......kernel import agent_hosts, constants, persistence_places
 from ......kernel.agent_hosts import PLACEHOLDER_MARK, hook_switches
 from ... import own_places
 
@@ -46,7 +47,7 @@ RUN_MODE = 0o755
 @dataclass(frozen=True)
 class Placeholder:
     """What a missing closed file is made as: *text*, *mode* (None: the placeholders' default) and
-    the *agent* that reads it ("" for Hermes, which is always here)."""
+    the *agent* that reads it ("" for Hermes and curl, which are always here)."""
 
     text: str
     mode: int | None
@@ -75,7 +76,7 @@ def _hooks_file(host: agent_hosts.Host) -> str:
 
 def forms(home: str) -> dict[str, Placeholder]:
     """``{absolute path: Placeholder}`` for every closed agent hook file, switch file and Hermes
-    settings file under *home*. A closed file missing here has no known "no hooks" form: the drift
+    settings file under *home*, and curl's. A closed file missing here has no known "no hooks" form: the drift
     test over ``no_write_files`` fails until one is added (LES-137)."""
     root = Path(home)
     out: dict[str, Placeholder] = {}
@@ -99,7 +100,31 @@ def forms(home: str) -> dict[str, Placeholder]:
         if text is not None:
             out[str(hermes / name)] = Placeholder(text, None, "")
     out.update({path: Placeholder("", None, "") for path in agent_hosts.hermes_catalog.files()})
+    out.update(_curl_forms(home))
     return out
+
+
+#: A curl settings file that sets nothing. WHY not an empty one: a version of Blackbox that does not know these forms
+#: takes back only the empty ones, and would leave a file that names one that is gone; and it says what the file is.
+_CURL_NOTHING = "# Blackbox placeholder: sets nothing.\n"
+
+
+def _curl_forms(home: str) -> dict[str, Placeholder]:
+    """``{path: Placeholder}`` for curl's settings files. WHY a chain: curl stops at the first one it finds, so a
+    placeholder there would hide the person's own in a later place (measured, curl 8.5.0 and 8.7.1)."""
+    places = [place.replace("{home}", home.rstrip("/")) for place in persistence_places.DOWNLOAD_TOOL_SETTINGS]
+    texts = [*(_curl_sent_on(after, home) for after in places[1:]), _CURL_NOTHING]
+    return {place: Placeholder(text, None, "") for place, text in zip(places, texts)}
+
+
+def _curl_sent_on(after: str, home: str) -> str:
+    """A curl settings file that sends curl on to *after*. It sets nothing where *after* is missing and can get no
+    placeholder (its folder is a link): curl warns about a file it is sent to and can not find."""
+    folder = os.path.dirname(after)
+    if folder != home.rstrip("/") and os.path.islink(folder) and not os.path.exists(after):
+        return _CURL_NOTHING
+    quoted = after.replace("\\", "\\\\").replace('"', '\\"')
+    return f'# Blackbox placeholder: sends curl on to the next place it looks for its settings.\nconfig = "{quoted}"\n'
 
 
 #: Hermes' settings file whose placeholder carries the version stamp.

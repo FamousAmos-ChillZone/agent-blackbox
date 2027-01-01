@@ -43,6 +43,9 @@ _USER_SITES = ("{home}/.local/lib/python3*/site-packages", "{home}/Library/Pytho
 #: Per OS: each OS's sandbox list holds only its own places; Linux makes an EMPTY placeholder for a missing refused
 #: file only for an editor on the machine (``editors.present``). Claude's desktop app has no Linux build.
 MACOS, LINUX = "darwin", "linux"
+#: curl's settings files, in the order it looks for them: it reads the first one there and no other. The first of these
+#: counts where ``XDG_CONFIG_HOME`` is set (here: to the default folder).
+DOWNLOAD_TOOL_SETTINGS = ("{home}/.config/.curlrc", "{home}/.curlrc", "{home}/.config/curlrc")
 RUN_LATER_SETTINGS = (
     RunLaterSetting("git's settings", ("{home}/.gitconfig", "{home}/.config/git/config"), REFUSE),
     RunLaterSetting("Claude's desktop app's MCP servers", ("{home}/Library/Application Support/Claude/claude_desktop_config.json",),
@@ -53,6 +56,8 @@ RUN_LATER_SETTINGS = (
     # Build tools' and package managers' (N11): :mod:`.package_settings`.
     RunLaterSetting("a build tool's settings", package_settings.REFUSED_SETTINGS, REFUSE),
     RunLaterSetting("a build tool's settings", package_settings.MACOS_BUILD_SETTINGS, REFUSE, (MACOS,)),
+    # curl's. Linux's placeholders for the missing ones are not empty: ``sandbox/platform/linux/agent_placeholders``.
+    RunLaterSetting("a download tool's settings", DOWNLOAD_TOOL_SETTINGS, REFUSE),
     RunLaterSetting("a package manager's settings", package_settings.PACKAGE_SETTINGS, FLAG),
     RunLaterSetting("a Python startup file", tuple(f"{site}/{name}" for site in _USER_SITES
                                                    for name in ("*.pth", "usercustomize.py", "sitecustomize.py")), FLAG),
@@ -67,4 +72,4 @@ def decided(choice: str, globbed: bool, system: str = "") -> tuple[str, ...]:
                  for place in setting.places if ("*" in place) is globbed)
 
 
-__all__ = ["FLAG", "LINUX", "MACOS", "REFUSE", "RUN_LATER_SETTINGS", "RunLaterSetting", "decided"]
+__all__ = ["DOWNLOAD_TOOL_SETTINGS", "FLAG", "LINUX", "MACOS", "REFUSE", "RUN_LATER_SETTINGS", "RunLaterSetting", "decided"]
