@@ -76,7 +76,7 @@ from .xdg_homes import moved
 from .real_places import Consulted, KeptReading, automounted, hook_key, one_snapshot, record_hook_inputs, with_real_spellings
 from .schedules import git_settings, schedules
 from .shell_lines import flagged_lines as flagged_shell_lines, suspicious as suspicious_shell_lines
-from .run_later import FLAG, LINUX, MACOS, REFUSE, RUN_LATER_SETTINGS, RunLaterSetting, decided
+from .run_later import DOWNLOAD_TOOL_SETTINGS, FLAG, LINUX, MACOS, REFUSE, RUN_LATER_SETTINGS, RunLaterSetting, decided
 
 #: The places every OS has (OpenSSH's login files, the system cron table, XDG autostart, and fish's
 #: start files — every fish shell runs ``config.fish`` and ``conf.d/*.fish``; Linux round L1: an
@@ -352,7 +352,7 @@ def describe(path: str) -> str:
 
 
 __all__ = [
-    "EVERY_SYSTEM",
+    "DOWNLOAD_TOOL_SETTINGS", "EVERY_SYSTEM",
     "FLAG",
     "HOMEBREW_OWNED",
     "HOMEBREW_PREFIXES",

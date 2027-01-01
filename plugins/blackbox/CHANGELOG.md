@@ -62,6 +62,8 @@ that the two version fields agree.
   `/run/wrappers/bin/sudo` (NixOS) or `/usr/sbin/sudo`. On a machine with none there, it says which `sudo` it found, if
   any, and what to do. A new install then stops before it changes anything; an update goes on and keeps the system
   protection you have.
+- curl's settings files (`~/.curlrc`, `~/.config/curlrc` and `~/.config/.curlrc`) are closed to agents in the sandbox,
+  from the one list. An agent can still read them, curl keeps working, and a file you already have is left as it is.
 
 ## [1.10.0] - 2026-12-29
 
