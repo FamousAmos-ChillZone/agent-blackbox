@@ -46,6 +46,15 @@ that the two version fields agree.
   counted twice and shown as "the threat graph keeps stopping" when nothing was wrong.
 - `blackbox read-front recompile --wait` tries again until its time is over when the node refuses the
   rebuild for a moment, instead of failing at once.
+- Linux: Blackbox now protects your keyring files (GNOME Keyring, KWallet) and the
+  folders of Thunderbird, Evolution, Signal and Telegram, as it already did for the private apps on macOS. In the
+  sandbox an agent can not open them. For an agent outside it, a call that names one of them is flagged in Audit mode
+  and refused in Block mode; if you saved your own list of protected paths, add them there. Restart running agents after
+  the update, and after installing one of these apps.
+- The notice for a read of a private app's folder says Blackbox protects it by default. It said one of your own rules
+  covers it, on macOS too.
+- Linux: the saved sign-ins and cookies of a Firefox profile in `~/.config/mozilla`, where Firefox 147 and later makes a
+  new one, are closed to agents too, for the Flatpak as well.
 
 ## [1.10.0] - 2026-12-29
 

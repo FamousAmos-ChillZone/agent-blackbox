@@ -11,6 +11,7 @@ one HIGH finding per root; with the browser installed, its own first run makes t
 
 from __future__ import annotations
 
+import json
 import pytest
 
 from plugins.blackbox import audit
@@ -59,6 +60,30 @@ def test_roots_already_there_at_the_first_look_are_history(machine):
     assert not _found()
 
 
+def test_a_root_a_newer_release_added_to_the_list_is_history_at_its_first_look(machine):
+    """The file an older release left names only the folders it saw: one the list has since gained was there before."""
+    home, state, _installed = machine
+    state.mkdir()
+    (state / browser_roots.SEEN_FILE).write_text("[]", encoding="utf-8")   # 1.10.0's file: nothing seen
+    (home / ".config" / "mozilla" / "firefox").mkdir(parents=True)
+    browser_roots.check(str(home), state)
+    assert not _found()
+    (home / ".mozilla" / "firefox").mkdir(parents=True)   # and from then on a new one is reported as ever
+    browser_roots.check(str(home), state)
+    assert len(_found()) == 1
+
+
+def test_an_older_release_still_reads_the_file(machine):
+    """A rollback: 1.10.0 takes the file for a plain list of the folders seen."""
+    home, state, _installed = machine
+    root = home / ".config" / "mozilla" / "firefox"
+    root.mkdir(parents=True)
+    browser_roots.check(str(home), state)
+    kept = json.loads((state / browser_roots.SEEN_FILE).read_text(encoding="utf-8"))
+    assert str(root) in kept and all(isinstance(entry, str) for entry in kept)
+    assert [entry for entry in kept if entry.startswith("/")] == [str(root)], "only a folder that is there reads as seen"
+
+
 def test_a_fake_browser_in_the_persons_folders_does_not_count_as_installed(tmp_path, monkeypatch):
     """Review FIX FIRST on 70c13e9215: "installed" was any program of that name on PATH, so a one-line
     ~/.local/bin/firefox hid a new ~/.mozilla/firefox. Only a root-owned program in the system's own
@@ -78,13 +103,15 @@ def test_a_flatpak_browser_is_known_by_its_app_id(machine):
     first run read as a profile made without its browser."""
     expected = {
         "~/.var/app/org.mozilla.firefox/.mozilla/firefox": ("org.mozilla.firefox",),
+        "~/.var/app/org.mozilla.firefox/config/mozilla/firefox": ("org.mozilla.firefox",),
         "~/.var/app/com.google.Chrome/config/google-chrome": ("com.google.Chrome",),
         "~/.var/app/org.chromium.Chromium/config/chromium": ("org.chromium.Chromium",),
         "~/.var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser": ("com.brave.Browser",),
     }
     for root, programs in expected.items():
         assert browser_roots._programs("/home/me" + root[1:]) == programs, root
-    assert "firefox" in browser_roots._programs("/home/me/.mozilla/firefox"), "a distribution package keeps its program name"
+    for root in ("/home/me/.mozilla/firefox", "/home/me/.config/mozilla/firefox"):
+        assert "firefox" in browser_roots._programs(root), "a distribution package keeps its program name"
 
 
 def test_installed_reads_ownership_through_the_shared_root_owned_check(tmp_path, monkeypatch):
