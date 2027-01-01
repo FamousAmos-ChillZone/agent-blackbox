@@ -55,6 +55,7 @@ that the two version fields agree.
   covers it, on macOS too.
 - Linux: the saved sign-ins and cookies of a Firefox profile in `~/.config/mozilla`, where Firefox 147 and later makes a
   new one, are closed to agents too, for the Flatpak as well.
+- macOS and Linux: installing or updating Blackbox no longer restarts its DKG node when nothing about the node changed.
 
 ## [1.10.0] - 2026-12-29
 

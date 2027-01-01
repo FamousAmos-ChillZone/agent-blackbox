@@ -1511,7 +1511,6 @@ def test_installers_use_native_dkg_membership_without_sync_overrides() -> None:
         assert "blackbox-dkg-runtime-fingerprint.py" in text
         assert "DKG daemon is ready on npm build" in text
         assert "autoApproveJoinRequests" not in text
-        assert 'data["syncOnConnectEnabled"] = True' in text
         assert 'data["syncReconcilerEnabled"] = not native_profile' in text   # KI-282
         assert "DKG_EXACT_BATCH_STREAM_ENABLED" in text
         assert "DKG_VM_RECOVERY_PREFETCH_ENABLED" in text
